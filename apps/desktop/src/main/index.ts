@@ -266,17 +266,6 @@ function applyWindowTheme(theme: 'light' | 'dark'): void {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   const palette = THEME_COLORS[theme];
   mainWindow.setBackgroundColor(palette.bg);
-  if (process.platform === 'win32') {
-    try {
-      mainWindow.setTitleBarOverlay({
-        color: palette.overlay,
-        symbolColor: palette.symbol,
-        height: 48,
-      });
-    } catch {
-      // Ignore if platform rejects overlay updates.
-    }
-  }
 }
 
 function createWindow(): BrowserWindow {
@@ -293,15 +282,6 @@ function createWindow(): BrowserWindow {
     titleBarStyle: 'hidden',
     autoHideMenuBar: true,
     backgroundColor: palette.bg,
-    ...(process.platform === 'win32'
-      ? {
-          titleBarOverlay: {
-            color: palette.overlay,
-            symbolColor: palette.symbol,
-            height: 48,
-          },
-        }
-      : {}),
     ...(process.platform === 'darwin'
       ? {
           trafficLightPosition: { x: 14, y: 13 },
@@ -314,6 +294,16 @@ function createWindow(): BrowserWindow {
       nodeIntegration: false,
     },
   });
+
+  const emitWindowState = () => {
+    if (!win.isDestroyed()) {
+      win.webContents.send('pergel:windowState', { maximized: win.isMaximized() });
+    }
+  };
+  win.on('maximize', emitWindowState);
+  win.on('unmaximize', emitWindowState);
+  win.on('enter-full-screen', emitWindowState);
+  win.on('leave-full-screen', emitWindowState);
 
   win.once('ready-to-show', () => {
     win.show();
@@ -393,6 +383,38 @@ function registerIpcHandlers(): void {
       applyWindowTheme(theme);
     }
     return { ok: true };
+  });
+
+  ipcMain.handle('pergel:windowMinimize', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.minimize();
+    }
+    return { ok: true };
+  });
+
+  ipcMain.handle('pergel:windowToggleMaximize', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) {
+      return { maximized: false };
+    }
+    if (mainWindow.isMaximized()) {
+      mainWindow.unmaximize();
+    } else {
+      mainWindow.maximize();
+    }
+    return { maximized: mainWindow.isMaximized() };
+  });
+
+  ipcMain.handle('pergel:windowClose', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.close();
+    }
+    return { ok: true };
+  });
+
+  ipcMain.handle('pergel:windowIsMaximized', () => {
+    return {
+      maximized: Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isMaximized()),
+    };
   });
 
   ipcMain.handle('pergel:pickDirectory', async () => {

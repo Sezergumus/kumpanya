@@ -21,6 +21,11 @@ export interface PergelHostApi {
   openInTerminal: (cwd: string) => Promise<{ ok: boolean; error?: string }>;
   setAttention: (count: number) => Promise<{ ok: boolean }>;
   getPathForFile: (file: File) => string;
+  minimizeWindow: () => Promise<void>;
+  toggleMaximizeWindow: () => Promise<boolean>;
+  closeWindow: () => Promise<void>;
+  isWindowMaximized: () => Promise<boolean>;
+  onWindowMaximizedChange: (cb: (maximized: boolean) => void) => () => void;
 }
 
 declare global {

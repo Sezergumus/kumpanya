@@ -26,6 +26,88 @@ import { ProviderIcon } from './ProviderIcon';
 
 export type MainView = 'stream' | 'diff' | 'commits' | 'orchestrate' | 'bot';
 
+function WindowControls() {
+  const [maximized, setMaximized] = useState(false);
+
+  useEffect(() => {
+    const host = window.pergelHost;
+    if (!host?.isWindowMaximized) return;
+    let active = true;
+    void host.isWindowMaximized().then((next) => {
+      if (active) setMaximized(next);
+    });
+    const unsubscribe = host.onWindowMaximizedChange?.((next) => {
+      setMaximized(next);
+    });
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, []);
+
+  const btnClass =
+    'inline-grid h-[26px] w-[28px] place-items-center rounded-[6px] transition-colors';
+
+  return (
+    <div className="app-no-drag flex shrink-0 items-center gap-0.5" data-window-controls="">
+      <button
+        type="button"
+        aria-label="Minimize"
+        title="Minimize"
+        onClick={() => void window.pergelHost?.minimizeWindow?.()}
+        className={`${btnClass} text-[var(--mu)] hover:bg-[var(--hv)] hover:text-[var(--ink)]`}
+      >
+        <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+          <path d="M1.5 5.25H8.5" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        aria-label={maximized ? 'Restore' : 'Maximize'}
+        title={maximized ? 'Restore' : 'Maximize'}
+        onClick={() => {
+          void window.pergelHost?.toggleMaximizeWindow?.().then((next) => {
+            setMaximized(next);
+          });
+        }}
+        className={`${btnClass} text-[var(--mu)] hover:bg-[var(--hv)] hover:text-[var(--ink)]`}
+      >
+        {maximized ? (
+          <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+            <rect x="1.5" y="3.25" width="5.25" height="5.25" rx="1" stroke="currentColor" strokeWidth="1.2" />
+            <path
+              d="M3.25 3.25V2.25C3.25 1.83579 3.58579 1.5 4 1.5H7.75C8.16421 1.5 8.5 1.83579 8.5 2.25V6C8.5 6.41421 8.16421 6.75 7.75 6.75H6.75"
+              stroke="currentColor"
+              strokeWidth="1.2"
+              strokeLinecap="round"
+            />
+          </svg>
+        ) : (
+          <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+            <rect x="1.75" y="1.75" width="6.5" height="6.5" rx="1.2" stroke="currentColor" strokeWidth="1.2" />
+          </svg>
+        )}
+      </button>
+      <button
+        type="button"
+        aria-label="Close"
+        title="Close"
+        onClick={() => void window.pergelHost?.closeWindow?.()}
+        className={`${btnClass} text-[var(--mu)] hover:bg-[#e5484d] hover:text-white`}
+      >
+        <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+          <path
+            d="M2.25 2.25L7.75 7.75M7.75 2.25L2.25 7.75"
+            stroke="currentColor"
+            strokeWidth="1.25"
+            strokeLinecap="round"
+          />
+        </svg>
+      </button>
+    </div>
+  );
+}
+
 interface TitleBarProps {
   platform: PergelPlatform;
   sidebarOpen: boolean;
@@ -106,9 +188,9 @@ export function TitleBar({
   }, [verifyOpen]);
 
   const mac = isMac(platform);
-  const win = platform === 'win32';
   const leftPad = mac && !sidebarOpen ? 'pl-[76px]' : 'pl-4';
-  const rightPad = win ? 'pr-[140px]' : 'pr-3';
+  const rightPad = mac ? 'pr-3' : 'pr-2';
+  const showWindowControls = !mac && Boolean(window.pergelHost?.closeWindow);
 
   const startRename = () => {
     if (!task) return;
@@ -136,6 +218,19 @@ export function TitleBar({
   const isWorkspaceReview = Boolean(
     task && task.kind === 'workspace' && activeView === 'diff',
   );
+
+  const hasBotActions = activeView === 'bot' && Boolean(botHeader);
+  const hasWorkspaceActions = (isWorkspaceChat || isWorkspaceReview) && Boolean(task);
+  const hasBotChatActions = Boolean(
+    task &&
+      activeView !== 'bot' &&
+      activeView !== 'commits' &&
+      activeView !== 'orchestrate' &&
+      task.kind === 'bot' &&
+      activeBot,
+  );
+  const hasBackAction = (activeView === 'commits' || activeView === 'orchestrate') && hasActiveProject;
+  const hasRightActions = hasBotActions || hasWorkspaceActions || hasBotChatActions || hasBackAction;
 
   return (
     <header
@@ -245,179 +340,191 @@ export function TitleBar({
         )}
       </div>
 
-      {/* Right: context-aware actions */}
-      {activeView === 'bot' && botHeader && (
-        <div className="app-no-drag flex shrink-0 items-center gap-2">
-          {botHeader.isNew ? (
-            <Button variant="secondary" onClick={botHeader.onCancel} disabled={botHeader.saving}>
-              Cancel
-            </Button>
-          ) : (
-            botHeader.onOpenChat && (
-              <Button variant="secondary" onClick={botHeader.onOpenChat}>
-                Chat
+      {/* Right: context-aware actions + custom window controls */}
+      <div className="app-no-drag flex shrink-0 items-center gap-1.5">
+        {hasBotActions && botHeader && (
+          <div className="flex shrink-0 items-center gap-2">
+            {botHeader.isNew ? (
+              <Button variant="secondary" onClick={botHeader.onCancel} disabled={botHeader.saving}>
+                Cancel
               </Button>
-            )
-          )}
-          <Button
-            variant="primary"
-            disabled={botHeader.saving || !botHeader.name.trim() || (!botHeader.isNew && !botHeader.dirty)}
-            onClick={botHeader.onSave}
-          >
-            {botHeader.saving ? 'Saving…' : botHeader.isNew ? 'Create bot' : 'Save changes'}
-          </Button>
-        </div>
-      )}
-
-      {(isWorkspaceChat || isWorkspaceReview) && task && (
-        <div className="app-no-drag flex shrink-0 items-center gap-1.5">
-          {/* Verify popover */}
-          <div className="relative">
-            <Button
-              variant="secondary"
-              disabled={!canVerify && !verifyRunning}
-              onClick={() => {
-                if (canVerify) setVerifyOpen((v) => !v);
-              }}
-              title={
-                latestVerification
-                  ? `Last reviewed by ${PROVIDER_LABELS[latestVerification.verifierProvider]}`
-                  : 'Verify uncommitted diff with another CLI'
-              }
-            >
-              <ShieldCheck
-                size={14}
-                strokeWidth={1.7}
-                style={{ color: verifyRunning ? 'var(--ac-fg)' : 'var(--ink)' }}
-              />
-              <span>{verifyRunning ? 'Verifying…' : 'Verify'}</span>
-            </Button>
-
-            {verifyOpen && (
-              <>
-                <div className="fixed inset-0 z-30" onClick={() => setVerifyOpen(false)} />
-                <div
-                  className="pergel-popover absolute top-full right-0 z-40 mt-1.5 w-64 rounded-[11px] border p-1.5"
-                  style={
-                    {
-                      '--popover-origin': 'top right',
-                      backgroundColor: 'var(--in)',
-                      borderColor: 'var(--l2)',
-                      boxShadow: 'var(--shadow-popover)',
-                    } as React.CSSProperties
-                  }
-                >
-                  <div
-                    className="px-2.5 pt-1 pb-1.5 text-[12px] font-medium"
-                    style={{ color: 'var(--mu)' }}
-                  >
-                    Cross-verify with another CLI
-                  </div>
-
-                  <div className="space-y-0.5">
-                    {orderedReviewers.map((id) => {
-                      const cli = clis.find((c) => c.id === id);
-                      const installed = Boolean(cli?.installed);
-                      const isAuthor = id === task.provider;
-                      return (
-                        <button
-                          key={id}
-                          type="button"
-                          disabled={!installed}
-                          onClick={() => {
-                            setVerifyOpen(false);
-                            onRunVerify(id, includeTests);
-                          }}
-                          className="flex w-full items-center justify-between rounded-[7px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[var(--hv)] disabled:cursor-not-allowed disabled:opacity-45"
-                          style={{ color: isAuthor ? 'var(--mu)' : 'var(--ink)' }}
-                        >
-                          <span className="flex items-center gap-2">
-                            <ProviderIcon provider={id} size={14} decorative />
-                            <span className={!isAuthor && installed ? 'font-medium' : ''}>
-                              {PROVIDER_LABELS[id]}
-                            </span>
-                          </span>
-                          <span className="text-[11.5px]" style={{ color: 'var(--fa)' }}>
-                            {!installed ? 'Missing' : isAuthor ? 'Author' : 'Independent'}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div
-                    className="mt-1.5 border-t pt-1.5"
-                    style={{ borderColor: 'var(--ln)' }}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setIncludeTests((v) => !v)}
-                      className="flex w-full items-center justify-between rounded-[7px] px-2.5 py-1.5 text-[12.5px] hover:bg-[var(--hv)]"
-                      style={{ color: 'var(--mu)' }}
-                    >
-                      <span>{includeTests ? 'Diff + run tests' : 'Uncommitted diff only'}</span>
-                      <span
-                        className="inline-flex h-4 w-4 items-center justify-center rounded-[4px] border"
-                        style={{
-                          borderColor: includeTests ? 'var(--ac)' : 'var(--l2)',
-                          backgroundColor: includeTests ? 'var(--ac)' : 'transparent',
-                          color: '#ffffff',
-                        }}
-                      >
-                        {includeTests && <Check size={11} strokeWidth={2.5} />}
-                      </span>
-                    </button>
-                  </div>
-                </div>
-              </>
+            ) : (
+              botHeader.onOpenChat && (
+                <Button variant="secondary" onClick={botHeader.onOpenChat}>
+                  Chat
+                </Button>
+              )
             )}
-          </div>
-
-          {isWorkspaceChat && rightPanelOpen && (
             <Button
               variant="primary"
-              disabled={task.status === 'settled'}
-              onClick={onOpenMerge}
+              disabled={botHeader.saving || !botHeader.name.trim() || (!botHeader.isNew && !botHeader.dirty)}
+              onClick={botHeader.onSave}
             >
-              <GitMerge size={14} strokeWidth={1.7} />
-              <span>Merge</span>
+              {botHeader.saving ? 'Saving…' : botHeader.isNew ? 'Create bot' : 'Save changes'}
             </Button>
-          )}
+          </div>
+        )}
 
-          <IconButton
-            active={rightPanelOpen || isWorkspaceReview}
-            onClick={() => {
-              if (isWorkspaceReview) {
-                onViewChange('stream');
-              } else {
-                onToggleRightPanel();
-              }
-            }}
-            title="Toggle side panel"
-            aria-label="Toggle side panel"
-          >
-            <PanelRight size={15} strokeWidth={1.7} />
-          </IconButton>
-        </div>
-      )}
+        {hasWorkspaceActions && task && (
+          <div className="flex shrink-0 items-center gap-1.5">
+            {/* Verify popover */}
+            <div className="relative">
+              <Button
+                variant="secondary"
+                disabled={!canVerify && !verifyRunning}
+                onClick={() => {
+                  if (canVerify) setVerifyOpen((v) => !v);
+                }}
+                title={
+                  latestVerification
+                    ? `Last reviewed by ${PROVIDER_LABELS[latestVerification.verifierProvider]}`
+                    : 'Verify uncommitted diff with another CLI'
+                }
+              >
+                <ShieldCheck
+                  size={14}
+                  strokeWidth={1.7}
+                  style={{ color: verifyRunning ? 'var(--ac-fg)' : 'var(--ink)' }}
+                />
+                <span>{verifyRunning ? 'Verifying…' : 'Verify'}</span>
+              </Button>
 
-      {task && activeView !== 'bot' && activeView !== 'commits' && activeView !== 'orchestrate' && task.kind === 'bot' && activeBot && (
-        <div className="app-no-drag flex shrink-0 items-center gap-2">
-          <Button variant="secondary" onClick={() => onEditBot(activeBot)}>
-            <Settings size={14} strokeWidth={1.6} />
-            <span>Edit bot</span>
-          </Button>
-        </div>
-      )}
+              {verifyOpen && (
+                <>
+                  <div className="fixed inset-0 z-30" onClick={() => setVerifyOpen(false)} />
+                  <div
+                    className="pergel-popover absolute top-full right-0 z-40 mt-1.5 w-64 rounded-[11px] border p-1.5"
+                    style={
+                      {
+                        '--popover-origin': 'top right',
+                        backgroundColor: 'var(--in)',
+                        borderColor: 'var(--l2)',
+                        boxShadow: 'var(--shadow-popover)',
+                      } as React.CSSProperties
+                    }
+                  >
+                    <div
+                      className="px-2.5 pt-1 pb-1.5 text-[12px] font-medium"
+                      style={{ color: 'var(--mu)' }}
+                    >
+                      Cross-verify with another CLI
+                    </div>
 
-      {(activeView === 'commits' || activeView === 'orchestrate') && hasActiveProject && (
-        <div className="app-no-drag flex shrink-0 items-center gap-2">
-          <Button variant="secondary" onClick={() => onViewChange('stream')}>
-            <ChevronDown size={13} strokeWidth={1.7} className="rotate-90" />
-            <span>Back to tasks</span>
-          </Button>
-        </div>
-      )}
+                    <div className="space-y-0.5">
+                      {orderedReviewers.map((id) => {
+                        const cli = clis.find((c) => c.id === id);
+                        const installed = Boolean(cli?.installed);
+                        const isAuthor = id === task.provider;
+                        return (
+                          <button
+                            key={id}
+                            type="button"
+                            disabled={!installed}
+                            onClick={() => {
+                              setVerifyOpen(false);
+                              onRunVerify(id, includeTests);
+                            }}
+                            className="flex w-full items-center justify-between rounded-[7px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[var(--hv)] disabled:cursor-not-allowed disabled:opacity-45"
+                            style={{ color: isAuthor ? 'var(--mu)' : 'var(--ink)' }}
+                          >
+                            <span className="flex items-center gap-2">
+                              <ProviderIcon provider={id} size={14} decorative />
+                              <span className={!isAuthor && installed ? 'font-medium' : ''}>
+                                {PROVIDER_LABELS[id]}
+                              </span>
+                            </span>
+                            <span className="text-[11.5px]" style={{ color: 'var(--fa)' }}>
+                              {!installed ? 'Missing' : isAuthor ? 'Author' : 'Independent'}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div
+                      className="mt-1.5 border-t pt-1.5"
+                      style={{ borderColor: 'var(--ln)' }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setIncludeTests((v) => !v)}
+                        className="flex w-full items-center justify-between rounded-[7px] px-2.5 py-1.5 text-[12.5px] hover:bg-[var(--hv)]"
+                        style={{ color: 'var(--mu)' }}
+                      >
+                        <span>{includeTests ? 'Diff + run tests' : 'Uncommitted diff only'}</span>
+                        <span
+                          className="inline-flex h-4 w-4 items-center justify-center rounded-[4px] border"
+                          style={{
+                            borderColor: includeTests ? 'var(--ac)' : 'var(--l2)',
+                            backgroundColor: includeTests ? 'var(--ac)' : 'transparent',
+                            color: '#ffffff',
+                          }}
+                        >
+                          {includeTests && <Check size={11} strokeWidth={2.5} />}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+
+            {isWorkspaceChat && rightPanelOpen && (
+              <Button
+                variant="primary"
+                disabled={task.status === 'settled'}
+                onClick={onOpenMerge}
+              >
+                <GitMerge size={14} strokeWidth={1.7} />
+                <span>Merge</span>
+              </Button>
+            )}
+
+            <IconButton
+              active={rightPanelOpen || isWorkspaceReview}
+              onClick={() => {
+                if (isWorkspaceReview) {
+                  onViewChange('stream');
+                } else {
+                  onToggleRightPanel();
+                }
+              }}
+              title="Toggle side panel"
+              aria-label="Toggle side panel"
+            >
+              <PanelRight size={15} strokeWidth={1.7} />
+            </IconButton>
+          </div>
+        )}
+
+        {hasBotChatActions && activeBot && (
+          <div className="flex shrink-0 items-center gap-2">
+            <Button variant="secondary" onClick={() => onEditBot(activeBot)}>
+              <Settings size={14} strokeWidth={1.6} />
+              <span>Edit bot</span>
+            </Button>
+          </div>
+        )}
+
+        {hasBackAction && (
+          <div className="flex shrink-0 items-center gap-2">
+            <Button variant="secondary" onClick={() => onViewChange('stream')}>
+              <ChevronDown size={13} strokeWidth={1.7} className="rotate-90" />
+              <span>Back to tasks</span>
+            </Button>
+          </div>
+        )}
+
+        {hasRightActions && showWindowControls && (
+          <span
+            className="mx-1 h-4 w-px shrink-0"
+            style={{ backgroundColor: 'var(--ln)' }}
+            aria-hidden="true"
+          />
+        )}
+
+        {showWindowControls && <WindowControls />}
+      </div>
     </header>
   );
 }

@@ -19,6 +19,11 @@ export interface PergelHostApi {
   openInTerminal: (cwd: string) => Promise<{ ok: boolean; error?: string }>;
   setAttention: (count: number) => Promise<{ ok: boolean }>;
   getPathForFile: (file: File) => string;
+  minimizeWindow: () => Promise<void>;
+  toggleMaximizeWindow: () => Promise<boolean>;
+  closeWindow: () => Promise<void>;
+  isWindowMaximized: () => Promise<boolean>;
+  onWindowMaximizedChange: (cb: (maximized: boolean) => void) => () => void;
 }
 
 const hostApi: PergelHostApi = {
@@ -38,6 +43,33 @@ const hostApi: PergelHostApi = {
   setAttention: (count) =>
     ipcRenderer.invoke('pergel:setAttention', count) as Promise<{ ok: boolean }>,
   getPathForFile: (file) => webUtils.getPathForFile(file),
+  minimizeWindow: async () => {
+    await ipcRenderer.invoke('pergel:windowMinimize');
+  },
+  toggleMaximizeWindow: async () => {
+    const res = (await ipcRenderer.invoke('pergel:windowToggleMaximize')) as {
+      maximized?: boolean;
+    };
+    return Boolean(res?.maximized);
+  },
+  closeWindow: async () => {
+    await ipcRenderer.invoke('pergel:windowClose');
+  },
+  isWindowMaximized: async () => {
+    const res = (await ipcRenderer.invoke('pergel:windowIsMaximized')) as {
+      maximized?: boolean;
+    };
+    return Boolean(res?.maximized);
+  },
+  onWindowMaximizedChange: (cb) => {
+    const listener = (_event: Electron.IpcRendererEvent, payload: { maximized?: boolean }) => {
+      cb(Boolean(payload?.maximized));
+    };
+    ipcRenderer.on('pergel:windowState', listener);
+    return () => {
+      ipcRenderer.removeListener('pergel:windowState', listener);
+    };
+  },
 };
 
 contextBridge.exposeInMainWorld('pergelHost', hostApi);
