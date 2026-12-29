@@ -18,6 +18,7 @@ import {
   type Project,
   type ProviderId,
   type RunRecord,
+  type SkillInfo,
   type Task,
   type VerificationIssue,
   type VerificationRecord,
@@ -103,6 +104,7 @@ export function App() {
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [bots, setBots] = useState<Bot[]>([]);
+  const [skills, setSkills] = useState<SkillInfo[]>([]);
   const [orchestrations, setOrchestrations] = useState<Orchestration[]>([]);
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
   const [activeOrchestrationId, setActiveOrchestrationId] = useState<string | null>(null);
@@ -329,6 +331,18 @@ export function App() {
     }
   }, []);
 
+  const loadSkills = useCallback(
+    async (c: DaemonClient, projectId: string | null, taskId: string | null) => {
+      try {
+        const list = await c.rpc('skill.list', { projectId, taskId });
+        setSkills(list);
+      } catch {
+        // Keep previous skills list if discovery fails.
+      }
+    },
+    [],
+  );
+
   const loadCliUsage = useCallback(async (c: DaemonClient, refresh = false) => {
     setUsageLoading(true);
     try {
@@ -446,6 +460,11 @@ export function App() {
       setBooting(false);
     }
   }, [loadTaskDetails, loadCliUsage]);
+
+  useEffect(() => {
+    if (!client) return;
+    void loadSkills(client, activeProjectId, activeTaskId);
+  }, [client, activeProjectId, activeTaskId, loadSkills]);
 
   useEffect(() => {
     void connectAndHydrate();
@@ -1804,6 +1823,8 @@ export function App() {
                       ? getBotAvatarMood(activeTask, recentlyFinishedTaskIds.has(activeBot.taskId))
                       : 'open'
                   }
+                  bots={bots}
+                  skills={skills}
                   runs={activeRuns}
                   eventsByRun={eventsByRun}
                   latestVerification={latestVerification}
@@ -1905,6 +1926,8 @@ export function App() {
                         ? getBotAvatarMood(activeTask, recentlyFinishedTaskIds.has(activeBot.taskId))
                         : 'open'
                     }
+                    bots={bots}
+                    skills={skills}
                     runs={activeRuns}
                     eventsByRun={eventsByRun}
                     latestVerification={latestVerification}
@@ -1989,6 +2012,8 @@ export function App() {
                 permissionMode={newTaskPermission}
                 useWorktree={newTaskUseWorktree}
                 clis={clis}
+                bots={bots}
+                skills={skills}
                 onRefreshClis={() => void handleRescanClis()}
                 onProviderModelChange={(nextProvider, nextModel) => {
                   setNewTaskProvider(nextProvider);

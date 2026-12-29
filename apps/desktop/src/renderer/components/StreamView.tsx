@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
+  AtSign,
   ChevronDown,
   ChevronRight,
   CircleDot,
@@ -30,6 +31,7 @@ import {
   type PermissionMode,
   type ProviderId,
   type RunRecord,
+  type SkillInfo,
   type Task,
   type VerificationIssue,
   type VerificationRecord,
@@ -44,11 +46,21 @@ import {
   type StreamRunBlock,
   type ToolCallItem,
 } from '../lib/stream';
+import {
+  applyComposerTrigger,
+  detectComposerTrigger,
+  findActiveMentions,
+  getBotMentionToken,
+  insertTriggerChar,
+  tokenizePrompt,
+  type ComposerTrigger,
+} from '../lib/mentions';
 import { formatCompactAge } from '../lib/time';
 import { formatVerificationCardTitle } from '../lib/verification';
 import type { PergelPlatform } from '../env';
 import { BotAvatar, type BotAvatarMood } from './BotAvatar';
 import { Button, IconButton } from './Button';
+import { ActiveContextChips, ComposerSuggestPopover } from './ComposerSuggestPopover';
 import { EffortSelector } from './EffortSelector';
 import { ModelSelector } from './ModelSelector';
 import { ProviderIcon } from './ProviderIcon';
@@ -58,6 +70,8 @@ export interface StreamViewProps {
   task: Task;
   activeBot?: Bot | null;
   activeBotMood?: BotAvatarMood;
+  bots: Bot[];
+  skills: SkillInfo[];
   runs: RunRecord[];
   eventsByRun: Record<string, AgentEvent[]>;
   latestVerification: VerificationRecord | null;
@@ -382,6 +396,8 @@ function RunBlockView({
   task,
   activeBot,
   activeBotMood,
+  bots,
+  skills,
   isLastAuthorRun,
   latestVerification,
   inReviewSplit,
@@ -395,6 +411,8 @@ function RunBlockView({
   task: Task;
   activeBot?: Bot | null;
   activeBotMood?: BotAvatarMood;
+  bots: readonly Bot[];
+  skills: readonly SkillInfo[];
   isLastAuthorRun: boolean;
   latestVerification: VerificationRecord | null;
   inReviewSplit: boolean;
@@ -468,6 +486,17 @@ function RunBlockView({
 
   const hasChangedFiles = task.changedFilesCount > 0 || task.diffAdded > 0 || task.diffRemoved > 0;
   const isBotThread = task.kind === 'bot' && Boolean(activeBot);
+  const runBot = (run.botId ? bots.find((b) => b.id === run.botId) : undefined) ?? (isBotThread ? activeBot ?? undefined : undefined);
+  const promptSegments = useMemo(
+    () => tokenizePrompt(run.prompt, bots, skills),
+    [run.prompt, bots, skills],
+  );
+  const runBotMood: BotAvatarMood =
+    run.status === 'running'
+      ? 'work'
+      : runBot && activeBot && runBot.id === activeBot.id
+        ? (activeBotMood ?? 'open')
+        : 'open';
 
   const handleCopyAssistant = async () => {
     if (!allText) return;
@@ -643,23 +672,54 @@ function RunBlockView({
         className="mb-5 ml-auto w-fit max-w-[82%] rounded-[10px] px-3.5 py-[9px] text-[14.5px] leading-[1.55] whitespace-pre-wrap"
         style={{ backgroundColor: 'var(--me)', color: 'var(--ink)' }}
       >
-        {run.prompt}
+        {promptSegments.map((seg, idx) => {
+          if (seg.type === 'bot') {
+            return (
+              <span
+                key={`b_${idx}`}
+                className="mx-0.5 inline-flex items-center gap-1 rounded-[5px] px-1.5 py-[1px] align-baseline text-[13.5px] font-medium"
+                style={{
+                  backgroundColor: 'var(--accent-soft)',
+                  color: 'var(--ac-fg)',
+                }}
+              >
+                <BotAvatar avatar={seg.bot.avatar} size={15} mood="open" />
+                <span>{seg.raw}</span>
+              </span>
+            );
+          }
+          if (seg.type === 'skill') {
+            return (
+              <span
+                key={`s_${idx}`}
+                className="no-ligatures mx-0.5 inline-flex items-center rounded-[5px] px-1.5 py-[1px] align-baseline font-mono text-[13px] font-medium"
+                style={{
+                  backgroundColor: 'var(--cd)',
+                  color: 'var(--cc)',
+                }}
+              >
+                {seg.raw}
+              </span>
+            );
+          }
+          return <React.Fragment key={`t_${idx}`}>{seg.text}</React.Fragment>;
+        })}
       </div>
 
-      {/* Assistant message — with bot avatar/name/role header for bot threads */}
-      {isBotThread && activeBot ? (
-        <div className="grid grid-cols-[32px_1fr] gap-x-3">
+      {/* Assistant message — with bot avatar/name/role header for bot threads or @bot replies */}
+      {runBot ? (
+        <div className="grid grid-cols-[32px_1fr] gap-x-3" data-run-bot={runBot.name}>
           <div className="pt-0.5">
-            <BotAvatar avatar={activeBot.avatar} size={32} mood={activeBotMood ?? 'open'} />
+            <BotAvatar avatar={runBot.avatar} size={32} mood={runBotMood} />
           </div>
           <div className="min-w-0">
             <div className="mb-1 flex flex-wrap items-center gap-1.5 leading-[1.3]">
               <span className="font-semibold" style={{ color: 'var(--ink)' }}>
-                {activeBot.name}
+                {runBot.name}
               </span>
-              {activeBot.role && (
+              {runBot.role && (
                 <span className="text-[13px]" style={{ color: 'var(--mu)' }}>
-                  {activeBot.role}
+                  {runBot.role}
                 </span>
               )}
               <ProviderIcon provider={run.provider} size={13} decorative />
@@ -683,6 +743,8 @@ export function StreamView({
   task,
   activeBot,
   activeBotMood,
+  bots,
+  skills,
   runs,
   eventsByRun,
   latestVerification,
@@ -711,6 +773,9 @@ export function StreamView({
   onNotify,
 }: StreamViewProps) {
   const [draft, setDraft] = useState('');
+  const [cursorPos, setCursorPos] = useState(0);
+  const [suggestDismissed, setSuggestDismissed] = useState(false);
+  const [suggestIdx, setSuggestIdx] = useState(0);
   const [permOpen, setPermOpen] = useState(false);
   const [permPos, setPermPos] = useState<{ right: number; bottom: number; width: number } | null>(
     null,
@@ -721,8 +786,97 @@ export function StreamView({
   const scrollRef = useRef<HTMLDivElement>(null);
   const nearBottomRef = useRef(true);
   const permBtnRef = useRef<HTMLButtonElement>(null);
+  const composerCardRef = useRef<HTMLDivElement>(null);
   const fallbackTextareaRef = useRef<HTMLTextAreaElement>(null);
   const textareaRef = composerRef ?? fallbackTextareaRef;
+
+  const detectedTrigger: ComposerTrigger | null = useMemo(
+    () => detectComposerTrigger(draft, cursorPos),
+    [draft, cursorPos],
+  );
+  const activeTrigger = suggestDismissed ? null : detectedTrigger;
+
+  const filteredBots = useMemo(() => {
+    if (activeTrigger?.kind !== 'bot') return [];
+    const q = activeTrigger.query.toLowerCase();
+    return bots.filter(
+      (b) =>
+        !q ||
+        b.name.toLowerCase().includes(q) ||
+        b.slug.toLowerCase().includes(q) ||
+        b.role.toLowerCase().includes(q),
+    );
+  }, [activeTrigger, bots]);
+
+  const filteredSkills = useMemo(() => {
+    if (activeTrigger?.kind !== 'skill') return [];
+    const q = activeTrigger.query.toLowerCase();
+    return skills.filter(
+      (s) =>
+        !q ||
+        s.name.toLowerCase().includes(q) ||
+        s.description.toLowerCase().includes(q),
+    );
+  }, [activeTrigger, skills]);
+
+  const activeMentions = useMemo(
+    () => findActiveMentions(draft, bots, skills),
+    [draft, bots, skills],
+  );
+
+  useEffect(() => {
+    setSuggestIdx(0);
+    setSuggestDismissed(false);
+  }, [detectedTrigger?.kind, detectedTrigger?.start, detectedTrigger?.query]);
+
+  const handleSelectBotSuggestion = (bot: Bot) => {
+    if (!activeTrigger) return;
+    const { nextText, nextCursor } = applyComposerTrigger(
+      draft,
+      activeTrigger,
+      `@${getBotMentionToken(bot)}`,
+    );
+    setDraft(nextText);
+    setCursorPos(nextCursor);
+    setSuggestDismissed(false);
+    window.requestAnimationFrame(() => {
+      const el = textareaRef.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(nextCursor, nextCursor);
+      }
+    });
+  };
+
+  const handleSelectSkillSuggestion = (skill: SkillInfo) => {
+    if (!activeTrigger) return;
+    const { nextText, nextCursor } = applyComposerTrigger(draft, activeTrigger, `/${skill.name}`);
+    setDraft(nextText);
+    setCursorPos(nextCursor);
+    setSuggestDismissed(false);
+    window.requestAnimationFrame(() => {
+      const el = textareaRef.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(nextCursor, nextCursor);
+      }
+    });
+  };
+
+  const handleInsertTrigger = (char: '@' | '/') => {
+    const el = textareaRef.current;
+    const start = el?.selectionStart ?? draft.length;
+    const { nextText, nextCursor } = insertTriggerChar(draft, start, char);
+    setDraft(nextText);
+    setCursorPos(nextCursor);
+    setSuggestDismissed(false);
+    window.requestAnimationFrame(() => {
+      if (el) {
+        el.focus();
+        el.setSelectionRange(nextCursor, nextCursor);
+      }
+    });
+  };
 
   useEffect(() => {
     if (!permOpen) {
@@ -911,6 +1065,8 @@ export function StreamView({
                 task={task}
                 activeBot={activeBot}
                 activeBotMood={activeBotMood}
+                bots={bots}
+                skills={skills}
                 isLastAuthorRun={block.run.id === lastAuthorRunId}
                 latestVerification={latestVerification}
                 inReviewSplit={inReviewSplit}
@@ -994,6 +1150,7 @@ export function StreamView({
       {/* Composer */}
       <div className="shrink-0 pb-3.5">
         <div
+          ref={composerCardRef}
           onDragOver={(e) => {
             e.preventDefault();
             if (!dragging) setDragging(true);
@@ -1012,6 +1169,8 @@ export function StreamView({
             borderColor: dragging ? 'var(--ac)' : 'var(--l2)',
           }}
         >
+          <ActiveContextChips bots={activeMentions.bots} skills={activeMentions.skills} />
+
           {queuedNote && (
             <div
               className="flex items-start gap-2.5 border-b px-3.5 py-2"
@@ -1046,20 +1205,94 @@ export function StreamView({
             ref={textareaRef}
             rows={1}
             value={draft}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              setCursorPos(e.target.selectionStart ?? e.target.value.length);
+            }}
+            onClick={(e) => setCursorPos(e.currentTarget.selectionStart ?? draft.length)}
+            onSelect={(e) => setCursorPos(e.currentTarget.selectionStart ?? draft.length)}
+            onKeyUp={(e) => setCursorPos(e.currentTarget.selectionStart ?? draft.length)}
             onKeyDown={(e) => {
+              if (activeTrigger) {
+                const count =
+                  activeTrigger.kind === 'bot' ? filteredBots.length : filteredSkills.length;
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setSuggestDismissed(true);
+                  return;
+                }
+                if (count > 0 && e.key === 'ArrowDown') {
+                  e.preventDefault();
+                  setSuggestIdx((prev) => (prev + 1) % count);
+                  return;
+                }
+                if (count > 0 && e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  setSuggestIdx((prev) => (prev - 1 + count) % count);
+                  return;
+                }
+                if (count > 0 && (e.key === 'Enter' || e.key === 'Tab')) {
+                  e.preventDefault();
+                  if (activeTrigger.kind === 'bot') {
+                    const target = filteredBots[Math.min(suggestIdx, count - 1)];
+                    if (target) handleSelectBotSuggestion(target);
+                  } else {
+                    const target = filteredSkills[Math.min(suggestIdx, count - 1)];
+                    if (target) handleSelectSkillSuggestion(target);
+                  }
+                  return;
+                }
+              }
               if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
                 e.preventDefault();
                 submit();
               }
             }}
-            placeholder={queuedNote ? 'Add instructions, or send the queued note…' : 'Write a message…'}
+            placeholder={
+              queuedNote
+                ? 'Add instructions, or send the queued note…'
+                : 'Write a message… (@ for bots, / for skills)'
+            }
             aria-label="Message"
             className="block w-full resize-none bg-transparent px-4 pt-3 pb-1.5 text-[14.5px] leading-[1.5] outline-none placeholder:text-[var(--fa)]"
             style={{ color: 'var(--ink)', minHeight: '46px', maxHeight: '180px' }}
           />
 
+          {activeTrigger && (
+            <ComposerSuggestPopover
+              kind={activeTrigger.kind}
+              bots={filteredBots}
+              skills={filteredSkills}
+              activeIndex={suggestIdx}
+              anchorRef={composerCardRef}
+              onHoverIndex={setSuggestIdx}
+              onSelectBot={handleSelectBotSuggestion}
+              onSelectSkill={handleSelectSkillSuggestion}
+              onClose={() => setSuggestDismissed(true)}
+            />
+          )}
+
           <div className="flex flex-nowrap items-center gap-1 px-2 pb-2" data-composer-toolbar="">
+            <IconButton
+              size="sm"
+              title="Mention a bot (@)"
+              aria-label="Mention a bot"
+              onClick={() => handleInsertTrigger('@')}
+            >
+              <AtSign size={14} strokeWidth={1.7} />
+            </IconButton>
+
+            <IconButton
+              size="sm"
+              title="Invoke a skill (/)"
+              aria-label="Invoke a skill"
+              onClick={() => handleInsertTrigger('/')}
+              className="font-mono text-[13.5px] font-medium"
+            >
+              /
+            </IconButton>
+
             <div className="min-w-0 shrink">
               <ModelSelector
                 provider={selectedProvider}

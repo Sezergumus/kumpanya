@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ArrowRight,
@@ -15,13 +15,23 @@ import {
   PROVIDER_LABELS,
   PROVIDER_ORDER,
   PROVIDER_SHORT_LABELS,
+  type Bot,
   type DetectedCli,
   type EffortLevel,
   type PermissionMode,
   type ProviderId,
+  type SkillInfo,
 } from '@pergel/protocol';
+import {
+  applyComposerTrigger,
+  detectComposerTrigger,
+  findActiveMentions,
+  getBotMentionToken,
+  type ComposerTrigger,
+} from '../lib/mentions';
 import { BrandMark } from './BrandMark';
 import { Button } from './Button';
+import { ActiveContextChips, ComposerSuggestPopover } from './ComposerSuggestPopover';
 import { formatShortcut } from '../lib/shortcuts';
 import type { PergelPlatform } from '../env';
 
@@ -177,6 +187,8 @@ interface NewTaskEmptyStateProps {
   permissionMode: PermissionMode;
   useWorktree: boolean;
   clis: DetectedCli[];
+  bots: Bot[];
+  skills: SkillInfo[];
   onRefreshClis?: () => void;
   onProviderModelChange: (provider: ProviderId, model: string | null) => void;
   onEffortChange: (effort: EffortLevel | null) => void;
@@ -201,6 +213,8 @@ export function NewTaskEmptyState({
   permissionMode,
   useWorktree,
   clis,
+  bots,
+  skills,
   onRefreshClis,
   onProviderModelChange,
   onEffortChange,
@@ -210,11 +224,89 @@ export function NewTaskEmptyState({
   busy,
 }: NewTaskEmptyStateProps) {
   const [prompt, setPrompt] = useState('');
+  const [cursorPos, setCursorPos] = useState(0);
+  const [suggestDismissed, setSuggestDismissed] = useState(false);
+  const [suggestIdx, setSuggestIdx] = useState(0);
   const [permOpen, setPermOpen] = useState(false);
   const [permPos, setPermPos] = useState<{ left: number; bottom: number; width: number } | null>(
     null,
   );
   const permBtnRef = useRef<HTMLButtonElement>(null);
+  const composerCardRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const detectedTrigger: ComposerTrigger | null = useMemo(
+    () => detectComposerTrigger(prompt, cursorPos),
+    [prompt, cursorPos],
+  );
+  const activeTrigger = suggestDismissed ? null : detectedTrigger;
+
+  const filteredBots = useMemo(() => {
+    if (activeTrigger?.kind !== 'bot') return [];
+    const q = activeTrigger.query.toLowerCase();
+    return bots.filter(
+      (b) =>
+        !q ||
+        b.name.toLowerCase().includes(q) ||
+        b.slug.toLowerCase().includes(q) ||
+        b.role.toLowerCase().includes(q),
+    );
+  }, [activeTrigger, bots]);
+
+  const filteredSkills = useMemo(() => {
+    if (activeTrigger?.kind !== 'skill') return [];
+    const q = activeTrigger.query.toLowerCase();
+    return skills.filter(
+      (s) =>
+        !q ||
+        s.name.toLowerCase().includes(q) ||
+        s.description.toLowerCase().includes(q),
+    );
+  }, [activeTrigger, skills]);
+
+  const activeMentions = useMemo(
+    () => findActiveMentions(prompt, bots, skills),
+    [prompt, bots, skills],
+  );
+
+  useEffect(() => {
+    setSuggestIdx(0);
+    setSuggestDismissed(false);
+  }, [detectedTrigger?.kind, detectedTrigger?.start, detectedTrigger?.query]);
+
+  const handleSelectBotSuggestion = (bot: Bot) => {
+    if (!activeTrigger) return;
+    const { nextText, nextCursor } = applyComposerTrigger(
+      prompt,
+      activeTrigger,
+      `@${getBotMentionToken(bot)}`,
+    );
+    setPrompt(nextText);
+    setCursorPos(nextCursor);
+    setSuggestDismissed(false);
+    window.requestAnimationFrame(() => {
+      const el = textareaRef.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(nextCursor, nextCursor);
+      }
+    });
+  };
+
+  const handleSelectSkillSuggestion = (skill: SkillInfo) => {
+    if (!activeTrigger) return;
+    const { nextText, nextCursor } = applyComposerTrigger(prompt, activeTrigger, `/${skill.name}`);
+    setPrompt(nextText);
+    setCursorPos(nextCursor);
+    setSuggestDismissed(false);
+    window.requestAnimationFrame(() => {
+      const el = textareaRef.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(nextCursor, nextCursor);
+      }
+    });
+  };
 
   useEffect(() => {
     if (!permOpen) {
@@ -264,6 +356,7 @@ export function NewTaskEmptyState({
     <div className="flex h-full w-full flex-col items-center justify-center px-6 pb-10">
       <div className="w-full max-w-[780px]">
         <div
+          ref={composerCardRef}
           className="overflow-hidden rounded-[12px] border"
           style={{
             backgroundColor: 'var(--in)',
@@ -271,10 +364,50 @@ export function NewTaskEmptyState({
             boxShadow: 'var(--shadow-composer)',
           }}
         >
+          <ActiveContextChips bots={activeMentions.bots} skills={activeMentions.skills} />
+
           <textarea
+            ref={textareaRef}
             value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
+            onChange={(e) => {
+              setPrompt(e.target.value);
+              setCursorPos(e.target.selectionStart ?? e.target.value.length);
+            }}
+            onClick={(e) => setCursorPos(e.currentTarget.selectionStart ?? prompt.length)}
+            onSelect={(e) => setCursorPos(e.currentTarget.selectionStart ?? prompt.length)}
+            onKeyUp={(e) => setCursorPos(e.currentTarget.selectionStart ?? prompt.length)}
             onKeyDown={(e) => {
+              if (activeTrigger) {
+                const count =
+                  activeTrigger.kind === 'bot' ? filteredBots.length : filteredSkills.length;
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setSuggestDismissed(true);
+                  return;
+                }
+                if (count > 0 && e.key === 'ArrowDown') {
+                  e.preventDefault();
+                  setSuggestIdx((prev) => (prev + 1) % count);
+                  return;
+                }
+                if (count > 0 && e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  setSuggestIdx((prev) => (prev - 1 + count) % count);
+                  return;
+                }
+                if (count > 0 && (e.key === 'Enter' || e.key === 'Tab')) {
+                  e.preventDefault();
+                  if (activeTrigger.kind === 'bot') {
+                    const target = filteredBots[Math.min(suggestIdx, count - 1)];
+                    if (target) handleSelectBotSuggestion(target);
+                  } else {
+                    const target = filteredSkills[Math.min(suggestIdx, count - 1)];
+                    if (target) handleSelectSkillSuggestion(target);
+                  }
+                  return;
+                }
+              }
               if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
                 e.preventDefault();
                 submit();
@@ -282,10 +415,24 @@ export function NewTaskEmptyState({
             }}
             rows={4}
             autoFocus
-            placeholder={`Describe a task for ${PROVIDER_LABELS[provider]}…`}
+            placeholder={`Describe a task for ${PROVIDER_LABELS[provider]}… (@ for bots, / for skills)`}
             className="w-full resize-none bg-transparent px-4 pt-4 pb-2 text-[14px] leading-[1.55] outline-none placeholder:text-[var(--fa)]"
             style={{ color: 'var(--ink)' }}
           />
+
+          {activeTrigger && (
+            <ComposerSuggestPopover
+              kind={activeTrigger.kind}
+              bots={filteredBots}
+              skills={filteredSkills}
+              activeIndex={suggestIdx}
+              anchorRef={composerCardRef}
+              onHoverIndex={setSuggestIdx}
+              onSelectBot={handleSelectBotSuggestion}
+              onSelectSkill={handleSelectSkillSuggestion}
+              onClose={() => setSuggestDismissed(true)}
+            />
+          )}
 
           <div
             data-new-task-toolbar=""
