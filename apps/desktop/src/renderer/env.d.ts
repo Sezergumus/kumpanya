@@ -20,6 +20,7 @@ export interface PergelHostApi {
   ) => Promise<{ ok: boolean; editor?: string; error?: string }>;
   openInTerminal: (cwd: string) => Promise<{ ok: boolean; error?: string }>;
   setAttention: (count: number) => Promise<{ ok: boolean }>;
+  getPathForFile: (file: File) => string;
 }
 
 declare global {

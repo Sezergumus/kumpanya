@@ -730,8 +730,9 @@ export function StreamView({
     const inserted: string[] = [];
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
       for (const file of Array.from(e.dataTransfer.files)) {
-        const electronFile = file as File & { path?: string };
-        inserted.push(electronFile.path || file.name);
+        // Electron no longer exposes File.path; the preload resolves the full path.
+        const fullPath = window.pergelHost?.getPathForFile(file) || file.name;
+        inserted.push(/\s/.test(fullPath) ? `"${fullPath}"` : fullPath);
       }
     } else {
       const plain = e.dataTransfer.getData('text/plain').trim();

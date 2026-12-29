@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
 
 export interface PergelBootstrap {
   port: number;
@@ -18,6 +18,7 @@ export interface PergelHostApi {
   ) => Promise<{ ok: boolean; editor?: string; error?: string }>;
   openInTerminal: (cwd: string) => Promise<{ ok: boolean; error?: string }>;
   setAttention: (count: number) => Promise<{ ok: boolean }>;
+  getPathForFile: (file: File) => string;
 }
 
 const hostApi: PergelHostApi = {
@@ -36,6 +37,7 @@ const hostApi: PergelHostApi = {
     ipcRenderer.invoke('pergel:openInTerminal', cwd) as Promise<{ ok: boolean; error?: string }>,
   setAttention: (count) =>
     ipcRenderer.invoke('pergel:setAttention', count) as Promise<{ ok: boolean }>,
+  getPathForFile: (file) => webUtils.getPathForFile(file),
 };
 
 contextBridge.exposeInMainWorld('pergelHost', hostApi);
