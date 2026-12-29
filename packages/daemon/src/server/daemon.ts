@@ -45,6 +45,12 @@ import {
   removeWorktree,
   type CreatedWorktree,
 } from '../git/worktree.js';
+import {
+  discoverSkills,
+  extractBotMentions,
+  extractSkillInvocations,
+  readSkillContent,
+} from '../skills/discover.js';
 
 const DAEMON_VERSION = '0.1.0';
 const MAX_BODY_BYTES = 10 * 1024 * 1024;
@@ -395,25 +401,83 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       throw new RpcError('WORKTREE_MISSING', `Working directory does not exist: ${task.worktreePath}`);
     }
 
-    const provider: ProviderId = params.provider ?? task.provider;
-    const model = params.model?.trim() || (provider === task.provider ? task.model : undefined);
-    const effort = params.effort ?? (provider === task.provider ? task.effort : undefined);
-    const permissionMode = params.permissionMode ?? task.permissionMode;
+    const allBots = store.listBots();
+    const mentionedBots = extractBotMentions(params.prompt, allBots);
+    const taskBot = task.kind === 'bot' && task.botId ? store.getBot(task.botId) : undefined;
+    const leadBot = mentionedBots.length > 0 ? mentionedBots[0] : taskBot;
+    const isDelegatedBot = Boolean(
+      mentionedBots.length > 0 && leadBot && !(task.kind === 'bot' && task.botId === leadBot.id),
+    );
+
+    const provider: ProviderId =
+      isDelegatedBot && leadBot ? leadBot.provider : (params.provider ?? task.provider);
+    const model =
+      isDelegatedBot && leadBot
+        ? leadBot.model
+        : params.model?.trim() || (provider === task.provider ? task.model : undefined);
+    const effort =
+      isDelegatedBot && leadBot
+        ? leadBot.effort
+        : (params.effort ?? (provider === task.provider ? task.effort : undefined));
+    const permissionMode =
+      isDelegatedBot && leadBot ? leadBot.permissionMode : (params.permissionMode ?? task.permissionMode);
     const adapter = getAdapter(provider);
     const settings = store.getSettings();
-    const switchingProvider = provider !== task.provider;
-    const resumeSessionId = !switchingProvider && adapter.supportsResume ? task.sessionId : undefined;
+    const switchingProvider = !isDelegatedBot && provider !== task.provider;
+    const resumeSessionId =
+      !isDelegatedBot && !switchingProvider && adapter.supportsResume ? task.sessionId : undefined;
 
-    let effectivePrompt = params.prompt;
-    if (!resumeSessionId && task.kind === 'bot' && task.botId) {
-      const bot = store.getBot(task.botId);
-      if (bot) {
-        const instructions = store.readBotInstructions(bot).trim();
-        if (instructions) {
-          effectivePrompt = `<bot-instructions>\n${instructions}\n</bot-instructions>\n\n${params.prompt}`;
-        }
+    const promptSections: string[] = [];
+
+    if (isDelegatedBot && leadBot) {
+      const instructions = store.readBotInstructions(leadBot).trim();
+      const roleAttr = leadBot.role ? ` role="${leadBot.role.replace(/"/g, '&quot;')}"` : '';
+      const nameAttr = leadBot.name.replace(/"/g, '&quot;');
+      promptSections.push(
+        `<bot-instructions name="${nameAttr}"${roleAttr}>\n${instructions || `Respond as ${leadBot.name}.`}\n</bot-instructions>`,
+      );
+      if (mentionedBots.length > 1) {
+        const others = mentionedBots
+          .slice(1)
+          .map((b) => {
+            const bi = store.readBotInstructions(b).trim();
+            return `- ${b.name}${b.role ? ` (${b.role})` : ''}: ${bi || 'No extra instructions.'}`;
+          })
+          .join('\n');
+        promptSections.push(`<mentioned-bots>\n${others}\n</mentioned-bots>`);
+      }
+    } else if (!resumeSessionId && task.kind === 'bot' && leadBot) {
+      const instructions = store.readBotInstructions(leadBot).trim();
+      if (instructions) {
+        promptSections.push(`<bot-instructions>\n${instructions}\n</bot-instructions>`);
       }
     }
+
+    const invokedSkills = extractSkillInvocations(params.prompt);
+    if (invokedSkills.length > 0) {
+      const projectPath =
+        task.kind === 'workspace'
+          ? task.worktreePath
+          : task.projectId
+            ? store.getProject(task.projectId)?.path ?? null
+            : null;
+      const availableSkills = discoverSkills({
+        projectPath,
+        pergelHome: store.pergelHome,
+      });
+      for (const invoked of invokedSkills) {
+        const skill = availableSkills.find((s) => s.name.toLowerCase() === invoked);
+        if (!skill) continue;
+        const content = readSkillContent(skill.filePath);
+        if (!content) continue;
+        const nameAttr = skill.name.replace(/"/g, '&quot;');
+        const pathAttr = skill.filePath.replace(/"/g, '&quot;');
+        promptSections.push(`<skill name="${nameAttr}" path="${pathAttr}">\n${content}\n</skill>`);
+      }
+    }
+
+    const effectivePrompt =
+      promptSections.length > 0 ? `${promptSections.join('\n\n')}\n\n${params.prompt}` : params.prompt;
 
     const spec = adapter.buildRunSpec({
       cwd: task.worktreePath,
@@ -438,18 +502,21 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       provider,
       model: model ?? null,
       effort: effort ?? null,
+      botId: leadBot?.id ?? null,
       prompt: params.prompt,
       status: 'running',
       sessionId: resumeSessionId,
     });
 
-    const updatedTask = store.updateTask(task.id, {
-      status: 'running',
-      permissionMode,
-      model: model ?? null,
-      effort: effort ?? null,
-      ...(switchingProvider ? { provider, sessionId: null } : {}),
-    });
+    const updatedTask = isDelegatedBot
+      ? store.updateTask(task.id, { status: 'running' })
+      : store.updateTask(task.id, {
+          status: 'running',
+          permissionMode,
+          model: model ?? null,
+          effort: effort ?? null,
+          ...(switchingProvider ? { provider, sessionId: null } : {}),
+        });
     broadcast({ type: 'run.updated', run });
     if (updatedTask) {
       broadcast({ type: 'task.updated', task: updatedTask });
@@ -482,10 +549,12 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
 
       if (event.type === 'session.started') {
         capturedSessionId = event.sessionId;
-        const t = store.updateTask(task.id, { sessionId: event.sessionId });
         const r = store.updateRun(run.id, { sessionId: event.sessionId });
         if (r) broadcast({ type: 'run.updated', run: r });
-        if (t) broadcast({ type: 'task.updated', task: t });
+        if (!isDelegatedBot) {
+          const t = store.updateTask(task.id, { sessionId: event.sessionId });
+          if (t) broadcast({ type: 'task.updated', task: t });
+        }
       } else if (event.type === 'usage.reported') {
         if (event.costUsd !== undefined) costUsd = event.costUsd;
         if (event.durationMs !== undefined) durationMs = event.durationMs;
@@ -580,7 +649,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         const nextTaskStatus: TaskStatus = finalStatus === 'error' ? 'error' : 'waiting';
         const finalTask = store.updateTask(task.id, {
           status: nextTaskStatus,
-          ...(capturedSessionId ? { sessionId: capturedSessionId } : {}),
+          ...(capturedSessionId && !isDelegatedBot ? { sessionId: capturedSessionId } : {}),
           diffAdded,
           diffRemoved,
           changedFilesCount,
@@ -1630,6 +1699,28 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         store.deleteBot(p.botId);
         broadcast({ type: 'bot.deleted', botId: p.botId });
         return { ok: true } as RpcMethodMap[M]['result'];
+      }
+
+      case 'skill.list': {
+        const p = params as RpcMethodMap['skill.list']['params'];
+        let projectPath: string | null = null;
+        if (p.taskId) {
+          const t = store.getTask(p.taskId);
+          if (t) {
+            if (t.kind === 'workspace' && t.worktreePath) {
+              projectPath = t.worktreePath;
+            } else if (t.projectId) {
+              projectPath = store.getProject(t.projectId)?.path ?? null;
+            }
+          }
+        }
+        if (!projectPath && p.projectId) {
+          projectPath = store.getProject(p.projectId)?.path ?? null;
+        }
+        return discoverSkills({
+          projectPath,
+          pergelHome: store.pergelHome,
+        }) as RpcMethodMap[M]['result'];
       }
 
       case 'task.list': {

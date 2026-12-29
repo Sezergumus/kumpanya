@@ -96,6 +96,7 @@ interface RunRow {
   provider: ProviderId;
   model: string | null;
   effort: EffortLevel | null;
+  bot_id: string | null;
   prompt: string;
   status: 'running' | 'success' | 'error' | 'cancelled';
   session_id: string | null;
@@ -291,6 +292,9 @@ function mapRun(row: RunRow): RunRecord {
   if (row.effort !== null) {
     run.effort = row.effort;
   }
+  if (row.bot_id !== null && row.bot_id.trim()) {
+    run.botId = row.bot_id;
+  }
   if (row.session_id !== null) {
     run.sessionId = row.session_id;
   }
@@ -462,6 +466,7 @@ export interface CreateRunInput {
   provider: ProviderId;
   model?: string | null;
   effort?: EffortLevel | null;
+  botId?: string | null;
   prompt: string;
   status?: 'running' | 'success' | 'error' | 'cancelled';
   sessionId?: string;
@@ -599,6 +604,7 @@ export class DaemonStore {
         task_id TEXT REFERENCES tasks(id) ON DELETE CASCADE,
         kind TEXT NOT NULL,
         provider TEXT NOT NULL,
+        bot_id TEXT,
         prompt TEXT NOT NULL,
         status TEXT NOT NULL,
         session_id TEXT,
@@ -659,6 +665,7 @@ export class DaemonStore {
     this.ensureColumn('bots', 'effort', 'TEXT');
     this.ensureColumn('bots', 'avatar_json', 'TEXT');
     this.ensureColumn('runs', 'effort', 'TEXT');
+    this.ensureColumn('runs', 'bot_id', 'TEXT');
     this.db.exec(`
       UPDATE tasks SET provider = 'agy', model = NULL WHERE provider = 'gemini';
       UPDATE bots SET provider = 'agy', model = NULL WHERE provider = 'gemini';
@@ -1249,9 +1256,9 @@ export class DaemonStore {
     const now = new Date().toISOString();
     const stmt = this.db.prepare(`
       INSERT INTO runs (
-        id, task_id, kind, provider, model, effort, prompt, status, session_id,
+        id, task_id, kind, provider, model, effort, bot_id, prompt, status, session_id,
         exit_code, cost_usd, duration_ms, started_at, completed_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, NULL)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, NULL)
     `);
     stmt.run(
       id,
@@ -1260,6 +1267,7 @@ export class DaemonStore {
       input.provider,
       input.model?.trim() || null,
       input.effort ?? null,
+      input.botId ?? null,
       input.prompt,
       input.status ?? 'running',
       input.sessionId ?? null,
