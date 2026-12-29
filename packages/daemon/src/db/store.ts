@@ -1286,7 +1286,8 @@ export class DaemonStore {
 
   public listVerifications(taskId: string): VerificationRecord[] {
     const stmt = this.db.prepare(
-      'SELECT * FROM verifications WHERE task_id = ? ORDER BY created_at DESC',
+      // Oldest first, so clients can append live results and read the last one as the latest.
+      'SELECT * FROM verifications WHERE task_id = ? ORDER BY created_at ASC, rowid ASC',
     );
     return (stmt.all(taskId) as unknown as VerificationRow[]).map(mapVerification);
   }

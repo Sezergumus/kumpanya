@@ -242,6 +242,39 @@ describe('DaemonStore', () => {
     expect(saved.cliOverrides).toEqual({ codex: 'C:\\bin\\codex.exe' });
   });
 
+  it('lists task verifications oldest first so the last one is the latest', () => {
+    const task = store.createTask({
+      projectId: null,
+      kind: 'chat',
+      title: 'Ordering',
+      provider: 'claude',
+      branchName: '',
+      worktreePath: tempDir,
+      baseBranch: '',
+      useWorktree: false,
+    });
+    const ids = ['first', 'second', 'third'].map((summary) => {
+      const run = store.createRun({
+        taskId: task.id,
+        kind: 'verify',
+        provider: 'codex',
+        prompt: summary,
+        status: 'success',
+      });
+      return store.createVerification({
+        taskId: task.id,
+        runId: run.id,
+        authorProvider: 'claude',
+        verifierProvider: 'codex',
+        verdict: 'pass',
+        summary,
+        issues: [],
+        mutatedWorktree: false,
+      }).id;
+    });
+    expect(store.listVerifications(task.id).map((v) => v.id)).toEqual(ids);
+  });
+
   it('supports no-project chat tasks, bot CRUD with BOT.md sync, and commit verifications', () => {
     const chat = store.createTask({
       projectId: null,
