@@ -157,125 +157,36 @@ export function parseCodexModelsCacheJson(raw: string): ModelPreset[] {
   return dedupePresets(ranked.map((r) => r.preset));
 }
 
-export function parseGeminiModelsJson(raw: string): ModelPreset[] {
-  const clean = stripAnsi(raw).trim();
-  if (!clean) return [];
-
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(clean);
-  } catch {
-    const start = clean.indexOf('[');
-    const end = clean.lastIndexOf(']');
-    if (start === -1 || end <= start) return [];
-    try {
-      parsed = JSON.parse(clean.slice(start, end + 1));
-    } catch {
-      return [];
-    }
-  }
-
-  const items = Array.isArray(parsed)
-    ? parsed
-    : Array.isArray(asRecord(parsed)?.['models'])
-      ? (asRecord(parsed)!['models'] as unknown[])
-      : [];
-
-  const presets: ModelPreset[] = [];
-  for (const item of items) {
-    const rec = asRecord(item);
-    if (!rec) continue;
-    const id = nonEmptyString(rec['modelId']) ?? nonEmptyString(rec['id']);
-    if (!id) continue;
-    const label =
-      nonEmptyString(rec['displayName']) ?? nonEmptyString(rec['name']) ?? id;
-    const description = nonEmptyString(rec['description']);
-    presets.push({
-      id,
-      label,
-      ...(description ? { description } : {}),
-    });
-  }
-  return dedupePresets(presets);
+function agyModelGroup(id: string): string {
+  const lower = id.toLowerCase();
+  if (lower.includes('orchestrator')) return 'Orchestrator';
+  if (lower.startsWith('gemini-4-neon')) return 'Gemini Neon';
+  if (lower.startsWith('gemini-4-carbon')) return 'Gemini Carbon';
+  if (lower.startsWith('gemini-helium')) return 'Gemini Helium';
+  if (lower.startsWith('gemini-4-hydrogen')) return 'Gemini Hydrogen';
+  if (lower.startsWith('gemini-')) return 'Gemini';
+  if (lower.startsWith('claude-')) return 'Claude';
+  return 'Other';
 }
 
-export function parseGeminiModelsText(raw: string): ModelPreset[] {
+export function parseAgyModelsOutput(raw: string): ModelPreset[] {
   const clean = stripAnsi(raw);
   const presets: ModelPreset[] = [];
   for (const line of clean.split(/\r?\n/)) {
     const trimmed = line.trim();
-    const match = /^([a-zA-Z0-9._-]+)\s+\(([^)]+)\)/.exec(trimmed);
-    if (!match) continue;
-    const id = match[1]!;
-    const label = match[2]!.trim() || id;
-    presets.push({ id, label });
-  }
-  return dedupePresets(presets);
-}
-
-const GEMINI_BUNDLE_PREVIEW_KEYS = [
-  'PREVIEW_GEMINI_3_1_MODEL',
-  'PREVIEW_GEMINI_MODEL',
-  'LATEST_GEMINI_FLASH_MODEL',
-  'PREVIEW_GEMINI_FLASH_MODEL',
-  'LATEST_GEMINI_FLASH_LITE_MODEL',
-] as const;
-
-const GEMINI_BUNDLE_PREVIEW_REGEX =
-  /(?:var|const|let)\s+(PREVIEW_GEMINI_3_1_MODEL|PREVIEW_GEMINI_MODEL|LATEST_GEMINI_FLASH_MODEL|PREVIEW_GEMINI_FLASH_MODEL|LATEST_GEMINI_FLASH_LITE_MODEL)\s*=\s*["'](gemini-[a-z0-9._-]+)["']/g;
-
-export function parseGeminiBundlePreviewModels(text: string): ModelPreset[] {
-  const found = new Map<string, string>();
-  GEMINI_BUNDLE_PREVIEW_REGEX.lastIndex = 0;
-  let match: RegExpExecArray | null;
-  while ((match = GEMINI_BUNDLE_PREVIEW_REGEX.exec(text)) !== null) {
-    const key = match[1];
-    const modelId = match[2];
-    if (key && modelId && !found.has(key)) {
-      found.set(key, modelId);
-    }
-  }
-
-  const presets: ModelPreset[] = [];
-  for (const key of GEMINI_BUNDLE_PREVIEW_KEYS) {
-    const id = found.get(key);
-    if (!id) continue;
+    if (!trimmed) continue;
+    const tabIdx = line.indexOf('\t');
+    if (tabIdx <= 0) continue;
+    const id = line.slice(0, tabIdx).trim();
+    const label = line.slice(tabIdx + 1).trim() || id;
+    if (!id || /\s/.test(id)) continue;
     presets.push({
       id,
-      label: id,
-      group: 'Latest / Preview',
+      label,
+      group: agyModelGroup(id),
     });
   }
   return dedupePresets(presets);
-}
-
-function readGeminiBundlePreviewModels(resolved: ResolvedCommand): ModelPreset[] {
-  const entry = resolved.prefixArgs[0];
-  if (!entry) return [];
-  const bundleDir = path.dirname(entry);
-  let files: string[];
-  try {
-    files = fs.readdirSync(bundleDir);
-  } catch {
-    return [];
-  }
-
-  for (const file of files) {
-    if (!file.endsWith('.js')) continue;
-    const fullPath = path.join(bundleDir, file);
-    let content: string;
-    try {
-      content = fs.readFileSync(fullPath, 'utf8');
-    } catch {
-      continue;
-    }
-    if (!content.includes('PREVIEW_GEMINI_MODEL =')) continue;
-    const models = parseGeminiBundlePreviewModels(content);
-    if (models.length > 0) {
-      return models;
-    }
-  }
-  return [];
 }
 
 export function parseOpencodeModelsOutput(raw: string): ModelPreset[] {
@@ -553,32 +464,13 @@ export async function discoverSlowCliModels(
   resolved: ResolvedCommand,
 ): Promise<{ models: ModelPreset[]; source: ModelsDiscoverySource }> {
   switch (id) {
-    case 'gemini': {
-      let cliModels: ModelPreset[] = [];
-      const jsonProbe = await runModelProbe(resolved, ['models', '-o', 'json']);
-      if (jsonProbe.ok) {
-        cliModels = parseGeminiModelsJson(jsonProbe.stdout);
-      }
-      if (cliModels.length === 0) {
-        const textProbe = await runModelProbe(resolved, ['--list-models']);
-        if (textProbe.ok) {
-          cliModels = parseGeminiModelsText(`${textProbe.stdout}\n${textProbe.stderr}`);
+    case 'agy': {
+      const probe = await runModelProbe(resolved, ['models']);
+      if (probe.ok) {
+        const models = parseAgyModelsOutput(probe.stdout);
+        if (models.length > 0) {
+          return { models, source: 'cli' };
         }
-      }
-
-      const defaultModels: ModelPreset[] = [];
-      const standardModels: ModelPreset[] = [];
-      for (const m of cliModels) {
-        if (m.id === 'auto') {
-          defaultModels.push({ ...m, group: 'Default' });
-        } else {
-          standardModels.push({ ...m, group: 'Standard' });
-        }
-      }
-      const previewModels = readGeminiBundlePreviewModels(resolved);
-      const merged = dedupePresets([...defaultModels, ...previewModels, ...standardModels]);
-      if (merged.length > 0) {
-        return { models: merged, source: 'cli' };
       }
       return { models: [], source: 'none' };
     }

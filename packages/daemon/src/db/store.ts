@@ -756,6 +756,13 @@ export class DaemonStore {
       }
 
       this.db.exec(`
+        UPDATE tasks SET provider = 'agy', model = NULL WHERE provider = 'gemini';
+        UPDATE bots SET provider = 'agy', model = NULL WHERE provider = 'gemini';
+        UPDATE runs SET provider = 'agy' WHERE provider = 'gemini';
+        UPDATE verifications SET author_provider = 'agy' WHERE author_provider = 'gemini';
+        UPDATE verifications SET verifier_provider = 'agy' WHERE verifier_provider = 'gemini';
+        UPDATE orchestrations SET planner_provider = 'agy', planner_model = NULL WHERE planner_provider = 'gemini';
+
         CREATE INDEX IF NOT EXISTS idx_tasks_project_id ON tasks(project_id);
         CREATE INDEX IF NOT EXISTS idx_tasks_kind ON tasks(kind);
         CREATE INDEX IF NOT EXISTS idx_runs_task_id ON runs(task_id);
@@ -1398,14 +1405,32 @@ export class DaemonStore {
     }
 
     try {
-      const parsed = JSON.parse(row.value_json) as Partial<AppSettings>;
+      const parsed = JSON.parse(row.value_json) as Omit<
+        Partial<AppSettings>,
+        'defaultProvider' | 'cliOverrides' | 'defaultModels'
+      > & {
+        defaultProvider?: string;
+        cliOverrides?: Record<string, string>;
+        defaultModels?: Record<string, string>;
+      };
+      const rawDefault = parsed.defaultProvider;
+      const defaultProvider: ProviderId =
+        rawDefault === 'gemini'
+          ? 'agy'
+          : (rawDefault as ProviderId | undefined) ?? DEFAULT_SETTINGS.defaultProvider;
+      const cliOverrides: Record<string, string> = parsed.cliOverrides
+        ? { ...parsed.cliOverrides }
+        : {};
+      delete cliOverrides['gemini'];
       const merged: AppSettings = {
         theme: parsed.theme === 'light' || parsed.theme === 'dark' ? parsed.theme : DEFAULT_SETTINGS.theme,
-        defaultProvider: parsed.defaultProvider ?? DEFAULT_SETTINGS.defaultProvider,
-        cliOverrides: parsed.cliOverrides ? { ...parsed.cliOverrides } : {},
+        defaultProvider,
+        cliOverrides: cliOverrides as Partial<Record<ProviderId, string>>,
       };
       if (parsed.defaultModels) {
-        merged.defaultModels = { ...parsed.defaultModels };
+        const defaultModels: Record<string, string> = { ...parsed.defaultModels };
+        delete defaultModels['gemini'];
+        merged.defaultModels = defaultModels as Partial<Record<ProviderId, string>>;
       }
       if (parsed.worktreeRoot) {
         merged.worktreeRoot = parsed.worktreeRoot;

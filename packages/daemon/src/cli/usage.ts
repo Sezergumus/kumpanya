@@ -371,13 +371,145 @@ function collectCodexUsage(): CliUsageSummary {
   };
 }
 
-function collectGeminiUsage(): CliUsageSummary {
+function shortAgyGroupName(rawName: string): string {
+  const lower = rawName.toLowerCase();
+  if (lower.includes('gemini')) return 'Gemini';
+  if (lower.includes('claude') && lower.includes('gpt')) return 'Claude / GPT';
+  return rawName;
+}
+
+export function parseAgyUsageJson(raw: string, nowMs = Date.now()): CliUsageSummary {
+  const clean = stripAnsi(raw).trim();
+  if (!clean) {
+    return {
+      provider: 'agy',
+      source: 'none',
+      windows: [],
+      note: 'Antigravity usage unavailable',
+    };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(clean);
+  } catch {
+    const start = clean.indexOf('{');
+    const end = clean.lastIndexOf('}');
+    if (start === -1 || end <= start) {
+      return {
+        provider: 'agy',
+        source: 'none',
+        windows: [],
+        note: 'Antigravity usage unavailable',
+      };
+    }
+    try {
+      parsed = JSON.parse(clean.slice(start, end + 1));
+    } catch {
+      return {
+        provider: 'agy',
+        source: 'none',
+        windows: [],
+        note: 'Antigravity usage unavailable',
+      };
+    }
+  }
+
+  const root = asRecord(parsed);
+  const command = asRecord(root?.['command']);
+  const data = asRecord(command?.['data']);
+  const groups = data?.['groups'];
+  if (!Array.isArray(groups)) {
+    return {
+      provider: 'agy',
+      source: 'none',
+      windows: [],
+      note: 'Run agy usage to check account quotas',
+    };
+  }
+
+  const windows: CliQuotaWindow[] = [];
+  for (const rawGroup of groups) {
+    const group = asRecord(rawGroup);
+    if (!group) continue;
+    const rawGroupName = typeof group['name'] === 'string' ? group['name'].trim() : 'Quota';
+    const shortGroup = shortAgyGroupName(rawGroupName);
+    const buckets = group['buckets'];
+    if (!Array.isArray(buckets)) continue;
+
+    const parsedBuckets: Array<{ order: number; index: number; window: CliQuotaWindow }> = [];
+    for (let i = 0; i < buckets.length; i++) {
+      const bucket = asRecord(buckets[i]);
+      if (!bucket) continue;
+      const remainingFraction = asFiniteNumber(bucket['remaining_fraction']);
+      if (remainingFraction === undefined) continue;
+
+      const windowKey = typeof bucket['window'] === 'string' ? bucket['window'] : '';
+      const bucketId =
+        typeof bucket['id'] === 'string' && bucket['id'].trim().length > 0
+          ? bucket['id'].trim()
+          : `${shortGroup.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${i}`;
+      const bucketName = typeof bucket['name'] === 'string' ? bucket['name'].trim() : 'limit';
+      const suffix =
+        windowKey === '5h' ? '5h' : windowKey === 'weekly' ? 'weekly' : bucketName;
+      const label = `${shortGroup} · ${suffix}`;
+      const resetsAt =
+        typeof bucket['reset_time'] === 'string' && bucket['reset_time'].trim().length > 0
+          ? bucket['reset_time'].trim()
+          : undefined;
+      const rawUsedPercent = (1 - Math.max(0, Math.min(1, remainingFraction))) * 100;
+      const order = windowKey === '5h' ? 0 : windowKey === 'weekly' ? 1 : 2;
+
+      parsedBuckets.push({
+        order,
+        index: i,
+        window: buildWindow(bucketId, label, rawUsedPercent, resetsAt, nowMs),
+      });
+    }
+
+    parsedBuckets.sort((a, b) => a.order - b.order || a.index - b.index);
+    for (const item of parsedBuckets) {
+      windows.push(item.window);
+    }
+  }
+
+  if (windows.length === 0) {
+    return {
+      provider: 'agy',
+      source: 'none',
+      windows: [],
+      note: 'Run agy usage to check account quotas',
+    };
+  }
+
   return {
-    provider: 'gemini',
-    source: 'none',
-    windows: [],
-    note: 'Quota % is only available inside Gemini CLI (/stats)',
+    provider: 'agy',
+    source: 'cli_stats',
+    windows,
+    updatedAt: new Date(nowMs).toISOString(),
   };
+}
+
+async function collectAgyUsage(overridePath?: string): Promise<CliUsageSummary> {
+  const resolved = resolveExecutable('agy', overridePath);
+  if (!resolved) {
+    return {
+      provider: 'agy',
+      source: 'none',
+      windows: [],
+      note: 'Antigravity CLI not installed',
+    };
+  }
+  const probe = await runStatsProbe(resolved, ['usage', '--json']);
+  if (!probe.ok) {
+    return {
+      provider: 'agy',
+      source: 'none',
+      windows: [],
+      note: 'Antigravity usage unavailable',
+    };
+  }
+  return parseAgyUsageJson(probe.stdout);
 }
 
 function buildProbeEnv(): NodeJS.ProcessEnv {
@@ -591,7 +723,7 @@ export async function collectCliUsage(
   const results = await Promise.all([
     Promise.resolve(collectClaudeUsage()),
     Promise.resolve(collectCodexUsage()),
-    Promise.resolve(collectGeminiUsage()),
+    collectAgyUsage(overrides?.agy),
     collectOpencodeUsage(overrides?.opencode),
     Promise.resolve(collectCopilotUsage()),
   ]);

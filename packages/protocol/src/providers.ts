@@ -1,4 +1,4 @@
-export type ProviderId = 'claude' | 'codex' | 'gemini' | 'opencode' | 'copilot';
+export type ProviderId = 'claude' | 'codex' | 'agy' | 'opencode' | 'copilot';
 
 export type ToolKind =
   | 'shell'
@@ -93,7 +93,7 @@ export interface CliUsageSummary {
 export const PROVIDER_ORDER: readonly ProviderId[] = [
   'claude',
   'codex',
-  'gemini',
+  'agy',
   'opencode',
   'copilot',
 ];
@@ -101,7 +101,7 @@ export const PROVIDER_ORDER: readonly ProviderId[] = [
 export const PROVIDER_LABELS: Record<ProviderId, string> = {
   claude: 'Claude Code',
   codex: 'Codex',
-  gemini: 'Gemini CLI',
+  agy: 'Antigravity',
   opencode: 'OpenCode',
   copilot: 'Copilot CLI',
 };
@@ -109,7 +109,7 @@ export const PROVIDER_LABELS: Record<ProviderId, string> = {
 export const PROVIDER_SHORT_LABELS: Record<ProviderId, string> = {
   claude: 'Claude',
   codex: 'Codex',
-  gemini: 'Gemini',
+  agy: 'AGY',
   opencode: 'OpenCode',
   copilot: 'Copilot',
 };

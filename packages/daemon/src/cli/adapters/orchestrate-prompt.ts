@@ -44,7 +44,7 @@ export const ORCHESTRATION_PLAN_JSON_SCHEMA = JSON.stringify({
           prompt: { type: 'string', minLength: 1 },
           suggestedProvider: {
             type: 'string',
-            enum: ['claude', 'codex', 'gemini', 'opencode', 'copilot'],
+            enum: ['claude', 'codex', 'agy', 'opencode', 'copilot'],
           },
         },
       },

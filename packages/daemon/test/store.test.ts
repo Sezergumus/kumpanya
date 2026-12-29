@@ -174,7 +174,7 @@ describe('DaemonStore', () => {
     const task = store.createTask({
       projectId: project.id,
       title: 'Stale task',
-      provider: 'gemini',
+      provider: 'agy',
       branchName: 'stave/stale',
       worktreePath: tempDir,
       baseBranch: 'main',
@@ -184,7 +184,7 @@ describe('DaemonStore', () => {
     const run = store.createRun({
       taskId: task.id,
       kind: 'author',
-      provider: 'gemini',
+      provider: 'agy',
       prompt: 'Run',
       status: 'running',
     });

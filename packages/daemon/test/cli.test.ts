@@ -12,16 +12,15 @@ import {
 import type { AdapterParserContext } from '../src/cli/adapters/types.js';
 import { RunProcessManager } from '../src/cli/process.js';
 import {
+  parseAgyModelsOutput,
   parseClaudeCatalogJson,
   parseClaudeHelpAliases,
   parseCodexModelsCacheJson,
   parseCopilotHelpConfig,
-  parseGeminiBundlePreviewModels,
-  parseGeminiModelsJson,
-  parseGeminiModelsText,
   parseOpencodeModelsOutput,
 } from '../src/cli/models.js';
 import {
+  parseAgyUsageJson,
   parseClaudeUsageJson,
   parseCodexRolloutRateLimits,
   parseOpencodeStatsJson,
@@ -195,7 +194,7 @@ describe('unwrapWindowsCmd', () => {
 describe('adapters registry', () => {
   it('registers all 5 providers', () => {
     const ids = listAdapters().map((a) => a.id);
-    expect(ids).toEqual(['claude', 'codex', 'gemini', 'opencode', 'copilot']);
+    expect(ids).toEqual(['claude', 'codex', 'agy', 'opencode', 'copilot']);
   });
 });
 
@@ -517,101 +516,157 @@ describe('codex adapter', () => {
   });
 });
 
-describe('gemini adapter', () => {
-  const adapter = getAdapter('gemini');
+describe('agy adapter', () => {
+  const adapter = getAdapter('agy');
 
-  it('maps permission modes and uses plan mode for verification', () => {
-    expect(
-      adapter.buildRunSpec({ cwd: '.', prompt: 'hi', permissionMode: 'auto' }).args,
-    ).toContain('auto_edit');
+  it('maps permission modes, model, resume, and verify schema flags', () => {
+    const autoSpec = adapter.buildRunSpec({
+      cwd: '.',
+      prompt: 'hi',
+      permissionMode: 'auto',
+      model: 'gemini-4-neon-high',
+      sessionId: 'conv-1',
+    });
+    expect(autoSpec.binName).toBe('agy');
+    expect(autoSpec.args).toEqual(
+      expect.arrayContaining([
+        '-p',
+        '--output-format',
+        'stream-json',
+        '--mode',
+        'accept-edits',
+        '--model',
+        'gemini-4-neon-high',
+        '--resume',
+        'conv-1',
+      ]),
+    );
     expect(
       adapter.buildRunSpec({ cwd: '.', prompt: 'hi', permissionMode: 'turbo' }).args,
-    ).toContain('yolo');
+    ).toContain('--dangerously-skip-permissions');
     expect(
       adapter.buildRunSpec({ cwd: '.', prompt: 'hi', permissionMode: 'plan' }).args,
-    ).toContain('plan');
-    expect(adapter.buildVerifySpec({ cwd: '.', prompt: 'verify' }).args).toContain('plan');
+    ).toEqual(expect.arrayContaining(['--mode', 'plan']));
+
+    const verifySpec = adapter.buildVerifySpec({
+      cwd: '.',
+      prompt: 'verify',
+      model: 'gemini-4-carbon-high',
+      schemaJson: VERIFICATION_JSON_SCHEMA,
+    });
+    expect(verifySpec.args).toEqual(
+      expect.arrayContaining([
+        '--mode',
+        'plan',
+        '--model',
+        'gemini-4-carbon-high',
+        '--json-schema',
+        VERIFICATION_JSON_SCHEMA,
+      ]),
+    );
   });
 
-  it('parses tool_name/parameters, assistant deltas, ignores user echo, and maps stats', () => {
-    const events = collectLines('gemini', [
-      JSON.stringify({ type: 'init', session_id: 'gem-1', model: 'gemini-2.5-pro' }),
-      JSON.stringify({ type: 'message', role: 'user', content: 'echoed user prompt' }),
+  it('parses init, step_update deltas/tools, and result envelope with usage', () => {
+    const events = collectLines('agy', [
       JSON.stringify({
-        type: 'tool_use',
-        tool_name: 'read_file',
-        tool_id: 'gt-1',
-        parameters: { path: 'src/app.ts' },
+        event: 'init',
+        init: { conversation_id: 'agy-1', model: 'gemini-4-neon-high' },
       }),
       JSON.stringify({
-        type: 'tool_result',
-        tool_id: 'gt-1',
-        status: 'success',
-        output: 'export const ok = true;',
+        event: 'step_update',
+        step_update: { conversation_id: 'agy-1', thinking_delta: 'Checking files...' },
       }),
       JSON.stringify({
-        type: 'message',
-        role: 'assistant',
-        content: 'Looks ',
-        delta: true,
+        event: 'step_update',
+        step_update: {
+          tool_call: { call_id: 'tc-1', name: 'read_file', input: { path: 'src/app.ts' } },
+        },
       }),
       JSON.stringify({
-        type: 'message',
-        role: 'assistant',
-        content: 'good.',
-        delta: true,
+        event: 'step_update',
+        step_update: {
+          tool_result: { call_id: 'tc-1', status: 'ok', output: 'export const ok = true;' },
+        },
       }),
       JSON.stringify({
-        type: 'result',
-        status: 'success',
-        stats: {
-          input_tokens: 300,
-          cached: 150,
-          output_tokens: 40,
-          duration_ms: 920,
+        event: 'step_update',
+        step_update: { text_delta: 'Looks ' },
+      }),
+      JSON.stringify({
+        event: 'step_update',
+        step_update: { text_delta: 'good.' },
+      }),
+      JSON.stringify({
+        event: 'result',
+        result: {
+          conversation_id: 'agy-1',
+          status: 'SUCCESS',
+          response: 'Looks good.',
+          duration_seconds: 1.5,
+          usage: {
+            input_tokens: 400,
+            cache_read_tokens: 120,
+            output_tokens: 55,
+          },
         },
       }),
     ]);
 
-    expect(
-      events.some(
-        (e) =>
-          (e.type === 'text.delta' && e.delta.includes('echoed user prompt')) ||
-          (e.type === 'text.completed' && e.text.includes('echoed user prompt')),
-      ),
-    ).toBe(false);
-
+    expect(events.find((e) => e.type === 'session.started')).toMatchObject({
+      sessionId: 'agy-1',
+      model: 'gemini-4-neon-high',
+    });
+    expect(events.find((e) => e.type === 'thinking.completed')).toMatchObject({
+      text: 'Checking files...',
+    });
     expect(events.find((e) => e.type === 'tool.started')).toMatchObject({
-      callId: 'gt-1',
+      callId: 'tc-1',
       toolName: 'read_file',
       kind: 'file_read',
       input: { path: 'src/app.ts' },
     });
     expect(events.find((e) => e.type === 'tool.completed')).toMatchObject({
-      callId: 'gt-1',
+      callId: 'tc-1',
       toolName: 'read_file',
       status: 'ok',
       output: 'export const ok = true;',
     });
-
-    const deltas = events
-      .filter((e): e is Extract<AgentEvent, { type: 'text.delta' }> => e.type === 'text.delta')
-      .map((e) => e.delta);
-    expect(deltas).toEqual(['Looks ', 'good.']);
-
     expect(events.find((e) => e.type === 'text.completed')).toMatchObject({
       text: 'Looks good.',
     });
     expect(events.find((e) => e.type === 'usage.reported')).toMatchObject({
-      inputTokens: 300,
-      cachedInputTokens: 150,
-      outputTokens: 40,
-      durationMs: 920,
+      inputTokens: 400,
+      cachedInputTokens: 120,
+      outputTokens: 55,
+      durationMs: 1500,
     });
     expect(events.find((e) => e.type === 'run.completed')).toMatchObject({
       status: 'success',
       finalText: 'Looks good.',
-      sessionId: 'gem-1',
+      sessionId: 'agy-1',
+    });
+  });
+
+  it('handles result error envelopes and non-streamed response text', () => {
+    const events = collectLines('agy', [
+      JSON.stringify({
+        event: 'result',
+        result: {
+          conversation_id: 'agy-err',
+          status: 'ERROR',
+          error: 'Quota exceeded',
+          response: '',
+        },
+      }),
+    ]);
+    expect(events.find((e) => e.type === 'error')).toMatchObject({
+      severity: 'fatal',
+      message: 'Quota exceeded',
+    });
+    expect(events.find((e) => e.type === 'run.completed')).toMatchObject({
+      status: 'error',
+      exitCode: 1,
+      sessionId: 'agy-err',
     });
   });
 });
@@ -862,8 +917,8 @@ describe('model selection flags and orchestration prompt helpers', () => {
       expect.arrayContaining(['-m', 'gpt-5.4']),
     );
     expect(
-      getAdapter('gemini').buildRunSpec({ cwd: '.', prompt: 'hi', model: 'gemini-2.5-pro' }).args,
-    ).toEqual(expect.arrayContaining(['-m', 'gemini-2.5-pro']));
+      getAdapter('agy').buildRunSpec({ cwd: '.', prompt: 'hi', model: 'gemini-4-neon-high' }).args,
+    ).toEqual(expect.arrayContaining(['--model', 'gemini-4-neon-high']));
     expect(
       getAdapter('opencode').buildRunSpec({ cwd: '.', prompt: 'hi', model: 'openai/gpt-5' }).args,
     ).toEqual(expect.arrayContaining(['-m', 'openai/gpt-5']));
@@ -900,7 +955,7 @@ describe('model selection flags and orchestration prompt helpers', () => {
 
     const fenced = parseOrchestrationPlan(
       'Here is the plan:\n```json\n{"summary":"One","subtasks":[{"title":"Only","ownedPaths":["a.ts"],"prompt":"do a"}]}\n```',
-      'gemini',
+      'agy',
       'fallback',
     );
     expect(fenced.subtasks).toHaveLength(1);
@@ -1002,36 +1057,25 @@ describe('CLI model discovery parsers', () => {
     ]);
   });
 
-  it('parses Gemini models JSON including noisy preamble before array', () => {
+  it('parses agy models tab-separated output and groups families', () => {
     const raw = [
-      'Loading local cache...',
-      JSON.stringify([
-        { modelId: 'auto', displayName: 'Auto', description: 'Best model' },
-        { id: 'gemini-3.5-flash', name: 'gemini-3.5-flash' },
-      ]),
-    ].join('\n');
-
-    expect(parseGeminiModelsJson(raw)).toEqual([
-      { id: 'auto', label: 'Auto', description: 'Best model' },
-      { id: 'gemini-3.5-flash', label: 'gemini-3.5-flash' },
-    ]);
-  });
-
-  it('parses Gemini --list-models text output', () => {
-    const raw = [
-      'Available Gemini Models:',
+      'Fetching available models...',
+      'gemini-4-neon-high\tGemini Neon (High)',
+      'gemini-4-carbon-medium\tGemini Carbon (Medium)',
+      'gemini-helium-high\tGemini Helium (High)',
+      'gemini-4-hydrogen-low\tGemini Hydrogen (Low)',
+      'gemini-pro-orchestrator-neon\tOrchestrator (Neon)',
+      'claude-opus-5-5-high\tClaude Opus 5.5 (High)',
       '',
-      'auto (Auto)',
-      '  Description: Let Gemini CLI decide',
-      'gemini-2.5-pro (gemini-2.5-pro)',
-      '  Context limit: 1,048,576 input tokens',
-      'gemini-3.5-flash (Gemini 3.5 Flash)',
     ].join('\n');
 
-    expect(parseGeminiModelsText(raw)).toEqual([
-      { id: 'auto', label: 'Auto' },
-      { id: 'gemini-2.5-pro', label: 'gemini-2.5-pro' },
-      { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash' },
+    expect(parseAgyModelsOutput(raw)).toEqual([
+      { id: 'gemini-4-neon-high', label: 'Gemini Neon (High)', group: 'Gemini Neon' },
+      { id: 'gemini-4-carbon-medium', label: 'Gemini Carbon (Medium)', group: 'Gemini Carbon' },
+      { id: 'gemini-helium-high', label: 'Gemini Helium (High)', group: 'Gemini Helium' },
+      { id: 'gemini-4-hydrogen-low', label: 'Gemini Hydrogen (Low)', group: 'Gemini Hydrogen' },
+      { id: 'gemini-pro-orchestrator-neon', label: 'Orchestrator (Neon)', group: 'Orchestrator' },
+      { id: 'claude-opus-5-5-high', label: 'Claude Opus 5.5 (High)', group: 'Claude' },
     ]);
   });
 
@@ -1080,26 +1124,96 @@ describe('CLI model discovery parsers', () => {
       { id: 'kimi-k3', label: 'kimi-k3', group: 'Other' },
     ]);
   });
-
-  it('extracts Gemini CLI latest/preview model constants from bundle source in priority order', () => {
-    const sample = `
-      var PREVIEW_GEMINI_MODEL = "gemini-3-pro-preview";
-      var PREVIEW_GEMINI_3_1_MODEL = "gemini-3.1-pro-preview";
-      var PREVIEW_GEMINI_FLASH_MODEL = "gemini-3-flash-preview";
-      var LATEST_GEMINI_FLASH_MODEL = "gemini-3.8-flash";
-      var LATEST_GEMINI_FLASH_LITE_MODEL = "gemini-3.5-flash-lite";
-    `;
-    expect(parseGeminiBundlePreviewModels(sample)).toEqual([
-      { id: 'gemini-3.1-pro-preview', label: 'gemini-3.1-pro-preview', group: 'Latest / Preview' },
-      { id: 'gemini-3-pro-preview', label: 'gemini-3-pro-preview', group: 'Latest / Preview' },
-      { id: 'gemini-3.8-flash', label: 'gemini-3.8-flash', group: 'Latest / Preview' },
-      { id: 'gemini-3-flash-preview', label: 'gemini-3-flash-preview', group: 'Latest / Preview' },
-      { id: 'gemini-3.5-flash-lite', label: 'gemini-3.5-flash-lite', group: 'Latest / Preview' },
-    ]);
-  });
 });
 
 describe('CLI usage parsers', () => {
+  it('parses agy usage --json ordering 5h before weekly and handling expired reset', () => {
+    const now = Date.parse('2026-12-29T10:00:00.000Z');
+    const raw = JSON.stringify({
+      status: 'SUCCESS',
+      command: {
+        name: 'usage',
+        data: {
+          groups: [
+            {
+              name: 'Gemini Models',
+              buckets: [
+                {
+                  id: 'gemini-weekly',
+                  name: 'Weekly Limit Remaining',
+                  window: 'weekly',
+                  remaining_fraction: 0.85,
+                  reset_time: '2027-01-05T00:00:00Z',
+                },
+                {
+                  id: 'gemini-5h',
+                  name: 'Five Hour Limit Remaining',
+                  window: '5h',
+                  remaining_fraction: 0.46,
+                  reset_time: '2026-12-29T13:00:00Z',
+                },
+              ],
+            },
+            {
+              name: 'Claude and GPT models',
+              buckets: [
+                {
+                  id: '3p-weekly',
+                  name: 'Weekly Limit Remaining',
+                  window: 'weekly',
+                  remaining_fraction: 0.44,
+                  reset_time: '2026-12-29T09:00:00Z',
+                },
+                {
+                  id: '3p-5h',
+                  name: 'Five Hour Limit Remaining',
+                  window: '5h',
+                  remaining_fraction: 1,
+                },
+              ],
+            },
+          ],
+        },
+      },
+    });
+
+    const result = parseAgyUsageJson(raw, now);
+    expect(result.provider).toBe('agy');
+    expect(result.source).toBe('cli_stats');
+    expect(result.windows).toEqual([
+      {
+        id: 'gemini-5h',
+        label: 'Gemini · 5h',
+        usedPercent: 54,
+        remainingPercent: 46,
+        resetsAt: '2026-12-29T13:00:00Z',
+        windowReset: false,
+      },
+      {
+        id: 'gemini-weekly',
+        label: 'Gemini · weekly',
+        usedPercent: 15,
+        remainingPercent: 85,
+        resetsAt: '2027-01-05T00:00:00Z',
+        windowReset: false,
+      },
+      {
+        id: '3p-5h',
+        label: 'Claude / GPT · 5h',
+        usedPercent: 0,
+        remainingPercent: 100,
+        windowReset: false,
+      },
+      {
+        id: '3p-weekly',
+        label: 'Claude / GPT · weekly',
+        usedPercent: 0,
+        remainingPercent: 100,
+        resetsAt: '2026-12-29T09:00:00Z',
+        windowReset: true,
+      },
+    ]);
+  });
   it('parses Claude cachedUsageUtilization with active and expired windows', () => {
     const now = Date.parse('2026-12-29T10:00:00.000Z');
     const raw = JSON.stringify({

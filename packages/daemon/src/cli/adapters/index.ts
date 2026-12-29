@@ -1,15 +1,15 @@
 import { PROVIDER_ORDER, type ProviderId } from '@stave/protocol';
+import { agyAdapter } from './agy.js';
 import { claudeAdapter } from './claude.js';
 import { codexAdapter } from './codex.js';
 import { copilotAdapter } from './copilot.js';
-import { geminiAdapter } from './gemini.js';
 import { opencodeAdapter } from './opencode.js';
 import type { CliAdapter } from './types.js';
 
 const ADAPTERS: Record<ProviderId, CliAdapter> = {
   claude: claudeAdapter,
   codex: codexAdapter,
-  gemini: geminiAdapter,
+  agy: agyAdapter,
   opencode: opencodeAdapter,
   copilot: copilotAdapter,
 };
