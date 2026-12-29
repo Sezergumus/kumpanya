@@ -1465,6 +1465,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
           nodeVersion: process.version,
           pid: process.pid,
           pergelHome: store.pergelHome,
+          activeRuns: processManager.activeRunIds().length,
         } as RpcMethodMap[M]['result'];
       }
 
@@ -2111,10 +2112,19 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   const close = (): Promise<void> => {
     if (closePromise) return closePromise;
     closePromise = (async () => {
+      // Record interrupted runs as cancelled rather than failed.
+      for (const id of processManager.activeRunIds()) {
+        cancelledRunIds.add(id);
+      }
       processManager.cancelAll();
+      const deadline = Date.now() + DISCARD_CANCEL_WAIT_MS;
       const activeIds = Array.from(runTaskIndex.keys());
       if (activeIds.length > 0) {
         await Promise.all(activeIds.map((id) => waitForRunExit(id, DISCARD_CANCEL_WAIT_MS)));
+      }
+      // Planner and commit review processes are not linked to a task.
+      while (processManager.activeRunIds().length > 0 && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 25));
       }
 
       for (const client of clients) {

@@ -32,6 +32,15 @@ async function main(): Promise<void> {
   process.on('SIGTERM', () => shutdown(0));
   process.on('disconnect', () => shutdown(0));
 
+  // Windows has no SIGTERM, so a parent that hosts the daemon as an Electron
+  // utility process asks for a clean stop with a message instead.
+  const { parentPort } = process as NodeJS.Process & {
+    parentPort?: { on(event: 'message', listener: (event: { data: unknown }) => void): void };
+  };
+  parentPort?.on('message', ({ data }) => {
+    if (data === 'shutdown') shutdown(0);
+  });
+
   process.stdout.write(`READY ${JSON.stringify({ port: daemon.port, token: daemon.token })}\n`);
 }
 

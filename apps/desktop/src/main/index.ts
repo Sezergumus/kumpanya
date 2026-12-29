@@ -32,6 +32,10 @@ let daemonProcess: UtilityProcess | null = null;
 let bootstrap: BootstrapInfo | null = null;
 let currentTheme: 'light' | 'dark' = 'light';
 let isQuitting = false;
+let quitReady = false;
+let quitCheckPending = false;
+
+const DAEMON_SHUTDOWN_TIMEOUT_MS = 6000;
 
 function resolveDaemonEntry(): string {
   const candidates = [
@@ -184,14 +188,76 @@ async function startDaemon(): Promise<BootstrapInfo> {
   });
 }
 
-function stopDaemon(): void {
-  if (daemonProcess) {
-    try {
-      daemonProcess.kill();
-    } catch {
-      // Process may have already exited.
-    }
-    daemonProcess = null;
+/** Lets the daemon stop its agent processes first, then kills it if it hangs. */
+async function stopDaemon(): Promise<void> {
+  const child = daemonProcess;
+  if (!child) return;
+  await new Promise<void>((resolve) => {
+    const timer = setTimeout(() => {
+      child.kill();
+      resolve();
+    }, DAEMON_SHUTDOWN_TIMEOUT_MS);
+    child.once('exit', () => {
+      clearTimeout(timer);
+      resolve();
+    });
+    child.postMessage('shutdown');
+  });
+  daemonProcess = null;
+}
+
+async function countActiveRuns(): Promise<number> {
+  // An external daemon keeps its agents running after this window closes.
+  if (!bootstrap || !daemonProcess) return 0;
+  try {
+    const res = await fetch(`http://127.0.0.1:${bootstrap.port}/rpc`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${bootstrap.token}`,
+      },
+      body: JSON.stringify({ id: 'quit', method: 'health', params: {} }),
+      signal: AbortSignal.timeout(1500),
+    });
+    const payload = (await res.json()) as { result?: { activeRuns?: number } };
+    return payload.result?.activeRuns ?? 0;
+  } catch {
+    return 0;
+  }
+}
+
+async function confirmQuit(): Promise<boolean> {
+  const count = await countActiveRuns();
+  if (count === 0) return true;
+  const options: Electron.MessageBoxOptions = {
+    type: 'warning',
+    title: 'Pergel',
+    message: count === 1 ? 'An agent is still running.' : `${count} agents are still running.`,
+    detail: 'Quitting stops them. Changes already written to their worktrees are kept.',
+    buttons: ['Keep running', 'Stop and quit'],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true,
+  };
+  const { response } =
+    mainWindow && !mainWindow.isDestroyed()
+      ? await dialog.showMessageBox(mainWindow, options)
+      : await dialog.showMessageBox(options);
+  return response === 1;
+}
+
+async function quitGracefully(): Promise<void> {
+  if (quitCheckPending) return;
+  quitCheckPending = true;
+  try {
+    if (!(await confirmQuit())) return;
+    isQuitting = true;
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.hide();
+    await stopDaemon();
+    quitReady = true;
+    app.quit();
+  } finally {
+    quitCheckPending = false;
   }
 }
 
@@ -267,6 +333,13 @@ function createWindow(): BrowserWindow {
       void shell.openExternal(url);
     }
     return { action: 'deny' };
+  });
+
+  // Closing the last window quits the app, so ask before the window is gone.
+  win.on('close', (event) => {
+    if (quitReady || process.platform === 'darwin') return;
+    event.preventDefault();
+    app.quit();
   });
 
   win.on('closed', () => {
@@ -417,9 +490,10 @@ function registerIpcHandlers(): void {
   });
 }
 
-app.on('before-quit', () => {
-  isQuitting = true;
-  stopDaemon();
+app.on('before-quit', (event) => {
+  if (quitReady || !hasInstanceLock) return;
+  event.preventDefault();
+  void quitGracefully();
 });
 
 app.on('window-all-closed', () => {
