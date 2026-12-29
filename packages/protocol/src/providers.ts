@@ -53,6 +53,43 @@ export interface DetectedCli {
   error?: string;
 }
 
+export interface CliQuotaWindow {
+  id: string;
+  label: string;
+  usedPercent: number;
+  remainingPercent: number;
+  resetsAt?: string;
+  windowReset?: boolean;
+}
+
+export interface CliUsageMetrics {
+  periodLabel: string;
+  sessions?: number;
+  requests?: number;
+  inputTokens?: number;
+  outputTokens?: number;
+  totalTokens?: number;
+  aiCredits?: number;
+  costUsd?: number;
+}
+
+export type CliUsageSource =
+  | 'quota_cache'
+  | 'session_log'
+  | 'local_db'
+  | 'cli_stats'
+  | 'none';
+
+export interface CliUsageSummary {
+  provider: ProviderId;
+  plan?: string;
+  source: CliUsageSource;
+  windows: CliQuotaWindow[];
+  metrics?: CliUsageMetrics;
+  updatedAt?: string;
+  note?: string;
+}
+
 export const PROVIDER_ORDER: readonly ProviderId[] = [
   'claude',
   'codex',

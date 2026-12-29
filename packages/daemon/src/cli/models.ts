@@ -213,6 +213,71 @@ export function parseGeminiModelsText(raw: string): ModelPreset[] {
   return dedupePresets(presets);
 }
 
+const GEMINI_BUNDLE_PREVIEW_KEYS = [
+  'PREVIEW_GEMINI_3_1_MODEL',
+  'PREVIEW_GEMINI_MODEL',
+  'LATEST_GEMINI_FLASH_MODEL',
+  'PREVIEW_GEMINI_FLASH_MODEL',
+  'LATEST_GEMINI_FLASH_LITE_MODEL',
+] as const;
+
+const GEMINI_BUNDLE_PREVIEW_REGEX =
+  /(?:var|const|let)\s+(PREVIEW_GEMINI_3_1_MODEL|PREVIEW_GEMINI_MODEL|LATEST_GEMINI_FLASH_MODEL|PREVIEW_GEMINI_FLASH_MODEL|LATEST_GEMINI_FLASH_LITE_MODEL)\s*=\s*["'](gemini-[a-z0-9._-]+)["']/g;
+
+export function parseGeminiBundlePreviewModels(text: string): ModelPreset[] {
+  const found = new Map<string, string>();
+  GEMINI_BUNDLE_PREVIEW_REGEX.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = GEMINI_BUNDLE_PREVIEW_REGEX.exec(text)) !== null) {
+    const key = match[1];
+    const modelId = match[2];
+    if (key && modelId && !found.has(key)) {
+      found.set(key, modelId);
+    }
+  }
+
+  const presets: ModelPreset[] = [];
+  for (const key of GEMINI_BUNDLE_PREVIEW_KEYS) {
+    const id = found.get(key);
+    if (!id) continue;
+    presets.push({
+      id,
+      label: id,
+      group: 'Latest / Preview',
+    });
+  }
+  return dedupePresets(presets);
+}
+
+function readGeminiBundlePreviewModels(resolved: ResolvedCommand): ModelPreset[] {
+  const entry = resolved.prefixArgs[0];
+  if (!entry) return [];
+  const bundleDir = path.dirname(entry);
+  let files: string[];
+  try {
+    files = fs.readdirSync(bundleDir);
+  } catch {
+    return [];
+  }
+
+  for (const file of files) {
+    if (!file.endsWith('.js')) continue;
+    const fullPath = path.join(bundleDir, file);
+    let content: string;
+    try {
+      content = fs.readFileSync(fullPath, 'utf8');
+    } catch {
+      continue;
+    }
+    if (!content.includes('PREVIEW_GEMINI_MODEL =')) continue;
+    const models = parseGeminiBundlePreviewModels(content);
+    if (models.length > 0) {
+      return models;
+    }
+  }
+  return [];
+}
+
 export function parseOpencodeModelsOutput(raw: string): ModelPreset[] {
   const clean = stripAnsi(raw);
   const presets: ModelPreset[] = [];
@@ -489,19 +554,31 @@ export async function discoverSlowCliModels(
 ): Promise<{ models: ModelPreset[]; source: ModelsDiscoverySource }> {
   switch (id) {
     case 'gemini': {
+      let cliModels: ModelPreset[] = [];
       const jsonProbe = await runModelProbe(resolved, ['models', '-o', 'json']);
       if (jsonProbe.ok) {
-        const models = parseGeminiModelsJson(jsonProbe.stdout);
-        if (models.length > 0) {
-          return { models, source: 'cli' };
+        cliModels = parseGeminiModelsJson(jsonProbe.stdout);
+      }
+      if (cliModels.length === 0) {
+        const textProbe = await runModelProbe(resolved, ['--list-models']);
+        if (textProbe.ok) {
+          cliModels = parseGeminiModelsText(`${textProbe.stdout}\n${textProbe.stderr}`);
         }
       }
-      const textProbe = await runModelProbe(resolved, ['--list-models']);
-      if (textProbe.ok) {
-        const models = parseGeminiModelsText(`${textProbe.stdout}\n${textProbe.stderr}`);
-        if (models.length > 0) {
-          return { models, source: 'cli' };
+
+      const defaultModels: ModelPreset[] = [];
+      const standardModels: ModelPreset[] = [];
+      for (const m of cliModels) {
+        if (m.id === 'auto') {
+          defaultModels.push({ ...m, group: 'Default' });
+        } else {
+          standardModels.push({ ...m, group: 'Standard' });
         }
+      }
+      const previewModels = readGeminiBundlePreviewModels(resolved);
+      const merged = dedupePresets([...defaultModels, ...previewModels, ...standardModels]);
+      if (merged.length > 0) {
+        return { models: merged, source: 'cli' };
       }
       return { models: [], source: 'none' };
     }

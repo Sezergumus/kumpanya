@@ -58,6 +58,7 @@ export const OrchestrationPlanOutputSchema = z.object({
 export const RpcParamSchemas = {
   health: z.object({}).strict(),
   'cli.detect': z.object({ rescan: z.boolean().optional() }),
+  'cli.usage': z.object({ refresh: z.boolean().optional() }),
   'project.list': z.object({}).strict(),
   'project.add': z.object({ path: z.string().min(1) }),
   'project.remove': z.object({ projectId: z.string().min(1) }),

@@ -18,6 +18,7 @@ import {
   PROVIDER_ORDER,
   PROVIDER_SHORT_LABELS,
   type Bot,
+  type CliUsageSummary,
   type DetectedCli,
   type Orchestration,
   type Project,
@@ -25,6 +26,7 @@ import {
   type TaskStatus,
 } from '@stave/protocol';
 import { BrandMark } from './BrandMark';
+import { UsagePopover } from './UsagePopover';
 
 interface SidebarProps {
   open: boolean;
@@ -52,6 +54,9 @@ interface SidebarProps {
   onEditBot: (bot: Bot) => void;
   onSelectTask: (taskId: string) => void;
   onRescanClis: () => void;
+  cliUsage: CliUsageSummary[];
+  usageLoading: boolean;
+  onRefreshUsage: () => void;
   onToggleTheme: () => void;
   onOpenSettings: () => void;
   rescanning?: boolean;
@@ -174,6 +179,9 @@ export function Sidebar({
   onEditBot,
   onSelectTask,
   onRescanClis,
+  cliUsage,
+  usageLoading,
+  onRefreshUsage,
   onToggleTheme,
   onOpenSettings,
   rescanning,
@@ -792,6 +800,11 @@ export function Sidebar({
         </div>
 
         <div className="flex items-center gap-0.5">
+          <UsagePopover
+            usage={cliUsage}
+            loading={usageLoading}
+            onRefresh={onRefreshUsage}
+          />
           <button
             type="button"
             onClick={onToggleTheme}

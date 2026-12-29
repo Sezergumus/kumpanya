@@ -16,10 +16,16 @@ import {
   parseClaudeHelpAliases,
   parseCodexModelsCacheJson,
   parseCopilotHelpConfig,
+  parseGeminiBundlePreviewModels,
   parseGeminiModelsJson,
   parseGeminiModelsText,
   parseOpencodeModelsOutput,
 } from '../src/cli/models.js';
+import {
+  parseClaudeUsageJson,
+  parseCodexRolloutRateLimits,
+  parseOpencodeStatsJson,
+} from '../src/cli/usage.js';
 import { resolveExecutable, unwrapWindowsCmd } from '../src/cli/resolve.js';
 
 function createCtx(provider: AdapterParserContext['provider']): AdapterParserContext {
@@ -1073,5 +1079,130 @@ describe('CLI model discovery parsers', () => {
       { id: 'mai-code-1.1-flash', label: 'mai-code-1.1-flash', group: 'Other' },
       { id: 'kimi-k3', label: 'kimi-k3', group: 'Other' },
     ]);
+  });
+
+  it('extracts Gemini CLI latest/preview model constants from bundle source in priority order', () => {
+    const sample = `
+      var PREVIEW_GEMINI_MODEL = "gemini-3-pro-preview";
+      var PREVIEW_GEMINI_3_1_MODEL = "gemini-3.1-pro-preview";
+      var PREVIEW_GEMINI_FLASH_MODEL = "gemini-3-flash-preview";
+      var LATEST_GEMINI_FLASH_MODEL = "gemini-3.8-flash";
+      var LATEST_GEMINI_FLASH_LITE_MODEL = "gemini-3.5-flash-lite";
+    `;
+    expect(parseGeminiBundlePreviewModels(sample)).toEqual([
+      { id: 'gemini-3.1-pro-preview', label: 'gemini-3.1-pro-preview', group: 'Latest / Preview' },
+      { id: 'gemini-3-pro-preview', label: 'gemini-3-pro-preview', group: 'Latest / Preview' },
+      { id: 'gemini-3.8-flash', label: 'gemini-3.8-flash', group: 'Latest / Preview' },
+      { id: 'gemini-3-flash-preview', label: 'gemini-3-flash-preview', group: 'Latest / Preview' },
+      { id: 'gemini-3.5-flash-lite', label: 'gemini-3.5-flash-lite', group: 'Latest / Preview' },
+    ]);
+  });
+});
+
+describe('CLI usage parsers', () => {
+  it('parses Claude cachedUsageUtilization with active and expired windows', () => {
+    const now = Date.parse('2026-12-29T10:00:00.000Z');
+    const raw = JSON.stringify({
+      secretToken: 'should-not-leak',
+      cachedUsageUtilization: {
+        fetchedAtMs: now - 60_000,
+        utilization: {
+          five_hour: {
+            utilization: 2,
+            utilization_precise: 1.2,
+            resets_at: '2026-12-29T09:00:00.000Z',
+          },
+          seven_day: {
+            utilization: 32,
+            utilization_precise: 32,
+            resets_at: '2027-01-01T04:00:00.000Z',
+          },
+          seven_day_opus: null,
+        },
+      },
+    });
+    const result = parseClaudeUsageJson(raw, now);
+    expect(result.source).toBe('quota_cache');
+    expect(result.windows).toEqual([
+      {
+        id: 'five_hour',
+        label: '5-hour session',
+        usedPercent: 0,
+        remainingPercent: 100,
+        resetsAt: '2026-12-29T09:00:00.000Z',
+        windowReset: true,
+      },
+      {
+        id: 'seven_day',
+        label: '7-day weekly',
+        usedPercent: 32,
+        remainingPercent: 68,
+        resetsAt: '2027-01-01T04:00:00.000Z',
+        windowReset: false,
+      },
+    ]);
+  });
+
+  it('parses Codex rollout rate_limits including expired reset and plan_type', () => {
+    const now = Date.parse('2026-12-29T10:00:00.000Z');
+    const jsonl = [
+      JSON.stringify({ timestamp: '2026-12-29T09:00:00.000Z', payload: { type: 'other' } }),
+      JSON.stringify({
+        timestamp: '2026-12-29T09:30:00.000Z',
+        payload: {
+          rate_limits: {
+            plan_type: 'plus',
+            primary: {
+              used_percent: 45,
+              window_minutes: 300,
+              resets_at: Math.floor((now - 10_000) / 1000),
+            },
+            secondary: {
+              used_percent: 12,
+              window_minutes: 10080,
+              resets_at: Math.floor((now + 86_400_000) / 1000),
+            },
+          },
+        },
+      }),
+    ].join('\n');
+
+    const result = parseCodexRolloutRateLimits(jsonl, now);
+    expect(result.source).toBe('session_log');
+    expect(result.plan).toBe('Plus');
+    expect(result.windows[0]?.windowReset).toBe(true);
+    expect(result.windows[0]?.remainingPercent).toBe(100);
+    expect(result.windows[1]?.label).toBe('7-day limit');
+    expect(result.windows[1]?.usedPercent).toBe(12);
+    expect(result.windows[1]?.remainingPercent).toBe(88);
+  });
+
+  it('parses OpenCode stats JSON with noisy preamble', () => {
+    const raw = [
+      'Loading stats...',
+      JSON.stringify({
+        range: { from: 1793806614149, to: 1798537728981 },
+        sessions: 160,
+        prompts: 191,
+        tokens: {
+          input: 1000,
+          output: 200,
+          reasoning: 300,
+          cache: { read: 500, write: 0 },
+        },
+        cost: 0,
+      }),
+    ].join('\n');
+    const result = parseOpencodeStatsJson(raw);
+    expect(result.source).toBe('cli_stats');
+    expect(result.metrics).toEqual({
+      periodLabel: 'All time',
+      sessions: 160,
+      requests: 191,
+      inputTokens: 1000,
+      outputTokens: 200,
+      totalTokens: 2000,
+      costUsd: 0,
+    });
   });
 });

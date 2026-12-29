@@ -1,5 +1,10 @@
 import type { AgentEvent } from './events.js';
-import type { DetectedCli, PermissionMode, ProviderId } from './providers.js';
+import type {
+  CliUsageSummary,
+  DetectedCli,
+  PermissionMode,
+  ProviderId,
+} from './providers.js';
 
 export type TaskKind = 'workspace' | 'chat' | 'bot';
 
@@ -195,6 +200,10 @@ export interface RpcMethodMap {
   'cli.detect': {
     params: { rescan?: boolean };
     result: DetectedCli[];
+  };
+  'cli.usage': {
+    params: { refresh?: boolean };
+    result: CliUsageSummary[];
   };
   'project.list': {
     params: Record<string, never>;

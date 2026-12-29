@@ -6,6 +6,7 @@ import {
   type AgentEvent,
   type AppSettings,
   type Bot,
+  type CliUsageSummary,
   type CommitSummary,
   type DaemonWsMessage,
   type DetectedCli,
@@ -82,6 +83,8 @@ export function App() {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [clis, setClis] = useState<DetectedCli[]>([]);
   const [rescanning, setRescanning] = useState(false);
+  const [cliUsage, setCliUsage] = useState<CliUsageSummary[]>([]);
+  const [usageLoading, setUsageLoading] = useState(false);
 
   const [projects, setProjects] = useState<Project[]>([]);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
@@ -281,6 +284,18 @@ export function App() {
     }
   }, []);
 
+  const loadCliUsage = useCallback(async (c: DaemonClient, refresh = false) => {
+    setUsageLoading(true);
+    try {
+      const result = await c.rpc('cli.usage', { refresh });
+      setCliUsage(result);
+    } catch {
+      // Usage panel is best-effort; never interrupt workflow.
+    } finally {
+      setUsageLoading(false);
+    }
+  }, []);
+
   const connectAndHydrate = useCallback(async () => {
     setBooting(true);
     setBootError(null);
@@ -355,13 +370,14 @@ export function App() {
 
       setClient(nextClient);
       nextClient.connect();
+      void loadCliUsage(nextClient, false);
     } catch (err) {
       nextClient?.disconnect();
       setBootError(err instanceof Error ? err.message : String(err));
     } finally {
       setBooting(false);
     }
-  }, [loadTaskDetails]);
+  }, [loadTaskDetails, loadCliUsage]);
 
   useEffect(() => {
     void connectAndHydrate();
@@ -395,6 +411,9 @@ export function App() {
         }
         case 'run.updated': {
           const run = msg.run;
+          if (run.status !== 'running') {
+            void loadCliUsage(client, true);
+          }
           if (!run.taskId) break;
           const runTaskId = run.taskId;
           setRunsByTask((prev) => {
@@ -1387,6 +1406,11 @@ export function App() {
         }}
         onSelectTask={handleSelectTask}
         onRescanClis={() => void handleRescanClis()}
+        cliUsage={cliUsage}
+        usageLoading={usageLoading}
+        onRefreshUsage={() => {
+          if (client) void loadCliUsage(client, true);
+        }}
         onToggleTheme={handleToggleTheme}
         onOpenSettings={() => setSettingsOpen(true)}
         rescanning={rescanning}

@@ -4,6 +4,7 @@ import http from 'node:http';
 import {
   RpcParamSchemas,
   type AgentEvent,
+  type CliUsageSummary,
   type DaemonWsMessage,
   type DetectedCli,
   type Orchestration,
@@ -30,6 +31,7 @@ import {
 } from '../cli/adapters/index.js';
 import { RunProcessManager } from '../cli/process.js';
 import { detectInstalledClis, enrichCliModels, resolveExecutable } from '../cli/resolve.js';
+import { collectCliUsage } from '../cli/usage.js';
 import { DaemonStore } from '../db/store.js';
 import {
   commitWorktree,
@@ -183,6 +185,9 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   let cachedClis: DetectedCli[] | null = null;
   let pendingCliScan: Promise<DetectedCli[]> | null = null;
   let cliScanGen = 0;
+  let cachedUsage: CliUsageSummary[] | null = null;
+  let cachedUsageAt = 0;
+  let pendingUsageFetch: Promise<CliUsageSummary[]> | null = null;
   let closePromise: Promise<void> | null = null;
 
   function broadcast(message: DaemonWsMessage): void {
@@ -352,6 +357,30 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       });
     pendingCliScan = fastScanPromise;
     return fastScanPromise;
+  }
+
+  async function getCliUsageCached(refresh = false): Promise<CliUsageSummary[]> {
+    const TTL_MS = 60_000;
+    if (!refresh && cachedUsage && Date.now() - cachedUsageAt < TTL_MS) {
+      return cachedUsage;
+    }
+    if (pendingUsageFetch) {
+      return pendingUsageFetch;
+    }
+    const overrides = store.getSettings().cliOverrides;
+    const promise = collectCliUsage(overrides)
+      .then((usage) => {
+        cachedUsage = usage;
+        cachedUsageAt = Date.now();
+        return usage;
+      })
+      .finally(() => {
+        if (pendingUsageFetch === promise) {
+          pendingUsageFetch = null;
+        }
+      });
+    pendingUsageFetch = promise;
+    return promise;
   }
 
   function startAuthorRun(params: RpcMethodMap['task.run']['params']): RunRecord {
@@ -1436,6 +1465,11 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       case 'cli.detect': {
         const p = params as RpcMethodMap['cli.detect']['params'];
         return (await detectClisCached(Boolean(p.rescan))) as RpcMethodMap[M]['result'];
+      }
+
+      case 'cli.usage': {
+        const p = params as RpcMethodMap['cli.usage']['params'];
+        return (await getCliUsageCached(Boolean(p.refresh))) as RpcMethodMap[M]['result'];
       }
 
       case 'project.list': {
