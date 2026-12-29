@@ -1574,6 +1574,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
           effort: p.effort ?? null,
           permissionMode: p.permissionMode ?? 'plan',
           projectId: boundProject ? boundProject.id : null,
+          avatar: p.avatar,
           worktreePath: boundProject ? boundProject.path : '',
         });
         broadcast({ type: 'bot.updated', bot: created.bot });
@@ -1607,6 +1608,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
             effort: p.effort,
             permissionMode: p.permissionMode,
             projectId: p.projectId,
+            avatar: p.avatar,
           },
           nextWorktreePath,
         );

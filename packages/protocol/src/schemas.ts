@@ -1,4 +1,25 @@
 import { z } from 'zod';
+import {
+  BOT_AVATAR_BODIES,
+  BOT_AVATAR_COLORS,
+  BOT_AVATAR_EYES,
+  BOT_AVATAR_HEADS,
+  BOT_AVATAR_MOUTHS,
+} from './bots.js';
+
+export const BotAvatarBodySchema = z.enum(BOT_AVATAR_BODIES);
+export const BotAvatarEyesSchema = z.enum(BOT_AVATAR_EYES);
+export const BotAvatarHeadSchema = z.enum(BOT_AVATAR_HEADS);
+export const BotAvatarMouthSchema = z.enum(BOT_AVATAR_MOUTHS);
+export const BotAvatarColorSchema = z.enum(BOT_AVATAR_COLORS);
+
+export const BotAvatarSchema = z.object({
+  body: BotAvatarBodySchema,
+  eyes: BotAvatarEyesSchema,
+  head: BotAvatarHeadSchema,
+  mouth: BotAvatarMouthSchema,
+  color: BotAvatarColorSchema,
+});
 
 export const ProviderIdSchema = z.enum([
   'claude',
@@ -98,6 +119,7 @@ export const RpcParamSchemas = {
     effort: EffortLevelSchema.optional(),
     permissionMode: PermissionModeSchema.optional(),
     projectId: z.string().min(1).nullable().optional(),
+    avatar: BotAvatarSchema.optional(),
   }),
   'bot.update': z.object({
     botId: z.string().min(1),
@@ -109,6 +131,7 @@ export const RpcParamSchemas = {
     effort: EffortLevelSchema.nullable().optional(),
     permissionMode: PermissionModeSchema.optional(),
     projectId: z.string().min(1).nullable().optional(),
+    avatar: BotAvatarSchema.optional(),
   }),
   'bot.delete': z.object({ botId: z.string().min(1) }),
   'task.list': z.object({

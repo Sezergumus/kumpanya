@@ -3,24 +3,27 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import type {
-  AgentEvent,
-  AppSettings,
-  Bot,
-  EffortLevel,
-  Orchestration,
-  OrchestrationStatus,
-  OrchestrationSubtask,
-  PermissionMode,
-  Project,
-  ProviderId,
-  RunRecord,
-  Task,
-  TaskKind,
-  TaskStatus,
-  VerificationIssue,
-  VerificationRecord,
-  VerificationVerdict,
+import {
+  BotAvatarSchema,
+  deriveBotAvatarFromId,
+  type AgentEvent,
+  type AppSettings,
+  type Bot,
+  type BotAvatar,
+  type EffortLevel,
+  type Orchestration,
+  type OrchestrationStatus,
+  type OrchestrationSubtask,
+  type PermissionMode,
+  type Project,
+  type ProviderId,
+  type RunRecord,
+  type Task,
+  type TaskKind,
+  type TaskStatus,
+  type VerificationIssue,
+  type VerificationRecord,
+  type VerificationVerdict,
 } from '@pergel/protocol';
 
 export function getPergelHome(): string {
@@ -57,6 +60,7 @@ interface BotRow {
   permission_mode: string;
   project_id: string | null;
   task_id: string;
+  avatar_json: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -152,6 +156,20 @@ function sanitizeBotSlug(name: string): string {
   return slug || 'bot';
 }
 
+function parseBotAvatar(raw: string | null | undefined, botId: string): BotAvatar {
+  if (!raw) return deriveBotAvatarFromId(botId);
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    const result = BotAvatarSchema.safeParse(parsed);
+    if (result.success) {
+      return result.data;
+    }
+  } catch {
+    // Fall back to deterministic avatar on invalid stored JSON.
+  }
+  return deriveBotAvatarFromId(botId);
+}
+
 function mapBot(row: BotRow): Bot {
   const bot: Bot = {
     id: row.id,
@@ -163,6 +181,7 @@ function mapBot(row: BotRow): Bot {
     permissionMode: normalizePermissionMode(row.permission_mode),
     projectId: row.project_id,
     taskId: row.task_id,
+    avatar: parseBotAvatar(row.avatar_json, row.id),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -420,6 +439,7 @@ export interface CreateBotInput {
   effort?: EffortLevel | null;
   permissionMode?: PermissionMode;
   projectId?: string | null;
+  avatar?: BotAvatar;
   worktreePath: string;
 }
 
@@ -432,6 +452,7 @@ export interface UpdateBotPatch {
   effort?: EffortLevel | null;
   permissionMode?: PermissionMode;
   projectId?: string | null;
+  avatar?: BotAvatar;
 }
 
 export interface CreateRunInput {
@@ -636,6 +657,7 @@ export class DaemonStore {
     this.ensureColumn('runs', 'model', 'TEXT');
     this.ensureColumn('tasks', 'effort', 'TEXT');
     this.ensureColumn('bots', 'effort', 'TEXT');
+    this.ensureColumn('bots', 'avatar_json', 'TEXT');
     this.ensureColumn('runs', 'effort', 'TEXT');
     this.db.exec(`
       UPDATE tasks SET provider = 'agy', model = NULL WHERE provider = 'gemini';
@@ -864,6 +886,7 @@ export class DaemonStore {
     const instructions = input.instructions;
     const worktreePath = input.worktreePath || this.getBotDir(slug);
     const effort = input.effort ?? null;
+    const avatar = input.avatar ?? deriveBotAvatarFromId(botId);
 
     this.writeBotFile(slug, instructions);
 
@@ -894,8 +917,8 @@ export class DaemonStore {
       .prepare(`
         INSERT INTO bots (
           id, slug, name, role, instructions, provider, model, effort,
-          permission_mode, project_id, task_id, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          permission_mode, project_id, task_id, avatar_json, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `)
       .run(
         botId,
@@ -909,6 +932,7 @@ export class DaemonStore {
         permissionMode,
         projectId,
         taskId,
+        JSON.stringify(avatar),
         now,
         now,
       );
@@ -936,6 +960,7 @@ export class DaemonStore {
       patch.effort !== undefined ? (patch.effort ?? null) : (current.effort ?? null);
     const permissionMode = patch.permissionMode ?? current.permissionMode;
     const projectId = patch.projectId !== undefined ? patch.projectId : current.projectId;
+    const avatar = patch.avatar ?? current.avatar;
     const now = new Date().toISOString();
 
     this.writeBotFile(current.slug, instructions);
@@ -944,10 +969,22 @@ export class DaemonStore {
       .prepare(`
         UPDATE bots
         SET name = ?, role = ?, instructions = ?, provider = ?, model = ?, effort = ?,
-            permission_mode = ?, project_id = ?, updated_at = ?
+            permission_mode = ?, project_id = ?, avatar_json = ?, updated_at = ?
         WHERE id = ?
       `)
-      .run(name, role, instructions, provider, model, effort, permissionMode, projectId, now, botId);
+      .run(
+        name,
+        role,
+        instructions,
+        provider,
+        model,
+        effort,
+        permissionMode,
+        projectId,
+        JSON.stringify(avatar),
+        now,
+        botId,
+      );
 
     const taskPatch: UpdateTaskPatch = {
       title: name,

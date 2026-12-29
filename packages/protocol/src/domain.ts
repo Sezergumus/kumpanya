@@ -1,3 +1,4 @@
+import type { BotAvatar } from './bots.js';
 import type { AgentEvent } from './events.js';
 import type {
   CliUsageSummary,
@@ -50,6 +51,7 @@ export interface Bot {
   permissionMode: PermissionMode;
   projectId: string | null;
   taskId: string;
+  avatar: BotAvatar;
   createdAt: string;
   updatedAt: string;
 }
@@ -261,6 +263,7 @@ export interface RpcMethodMap {
       effort?: EffortLevel;
       permissionMode?: PermissionMode;
       projectId?: string | null;
+      avatar?: BotAvatar;
     };
     result: Bot;
   };
@@ -275,6 +278,7 @@ export interface RpcMethodMap {
       effort?: EffortLevel | null;
       permissionMode?: PermissionMode;
       projectId?: string | null;
+      avatar?: BotAvatar;
     };
     result: Bot;
   };

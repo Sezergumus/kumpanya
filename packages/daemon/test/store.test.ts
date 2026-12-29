@@ -2,7 +2,13 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { RpcParamSchemas, type AgentEvent } from '@pergel/protocol';
+import { DatabaseSync } from 'node:sqlite';
+import {
+  deriveBotAvatarFromId,
+  RpcParamSchemas,
+  type AgentEvent,
+  type BotAvatar,
+} from '@pergel/protocol';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DaemonStore } from '../src/db/store.js';
 
@@ -396,5 +402,171 @@ describe('DaemonStore', () => {
     expect(updated?.status).toBe('completed');
     expect(store.deleteOrchestration(orch.id)).toBe(true);
     expect(store.listOrchestrations(project.id)).toHaveLength(0);
+  });
+
+  it('persists explicit and derived bot avatars across create and update', () => {
+    const customAvatar: BotAvatar = {
+      body: 'fluff',
+      eyes: 'three',
+      head: 'feelers',
+      mouth: 'fang',
+      color: '#9c89d8',
+    };
+
+    const { bot: explicitBot } = store.createBot({
+      name: 'Glorp',
+      role: 'Reviewer',
+      instructions: 'Inspect carefully.',
+      provider: 'claude',
+      permissionMode: 'plan',
+      projectId: null,
+      avatar: customAvatar,
+      worktreePath: '',
+    });
+    expect(explicitBot.avatar).toEqual(customAvatar);
+
+    const { bot: defaultBot } = store.createBot({
+      name: 'Snorp',
+      role: 'Helper',
+      instructions: 'Help out.',
+      provider: 'codex',
+      permissionMode: 'plan',
+      projectId: null,
+      worktreePath: '',
+    });
+    expect(defaultBot.avatar).toEqual(deriveBotAvatarFromId(defaultBot.id));
+
+    const updatedSame = store.updateBot(explicitBot.id, { role: 'Lead Reviewer' });
+    expect(updatedSame?.bot.avatar).toEqual(customAvatar);
+
+    const nextAvatar: BotAvatar = {
+      body: 'pear',
+      eyes: 'dots',
+      head: 'ears',
+      mouth: 'oh',
+      color: '#62b0ab',
+    };
+    const updatedAvatar = store.updateBot(explicitBot.id, { avatar: nextAvatar });
+    expect(updatedAvatar?.bot.avatar).toEqual(nextAvatar);
+
+    expect(
+      RpcParamSchemas['bot.create'].safeParse({
+        name: 'Test',
+        instructions: 'Hi',
+        provider: 'claude',
+        avatar: customAvatar,
+      }).success,
+    ).toBe(true);
+    expect(
+      RpcParamSchemas['bot.create'].safeParse({
+        name: 'Test',
+        instructions: 'Hi',
+        provider: 'claude',
+        avatar: { ...customAvatar, color: '#000000' },
+      }).success,
+    ).toBe(false);
+    expect(
+      RpcParamSchemas['bot.update'].safeParse({
+        botId: explicitBot.id,
+        avatar: { ...customAvatar, body: 'triangle' },
+      }).success,
+    ).toBe(false);
+  });
+
+  it('migrates old bots table without avatar_json column and preserves data', () => {
+    const legacyDir = fs.mkdtempSync(path.join(os.tmpdir(), `pergel-legacy-${crypto.randomUUID()}-`));
+    try {
+      const legacyDb = new DatabaseSync(path.join(legacyDir, 'state.db'));
+      legacyDb.exec(`
+        CREATE TABLE projects (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          path TEXT NOT NULL UNIQUE,
+          base_branch TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          last_opened_at TEXT NOT NULL
+        );
+        CREATE TABLE tasks (
+          id TEXT PRIMARY KEY,
+          project_id TEXT,
+          kind TEXT NOT NULL DEFAULT 'workspace',
+          bot_id TEXT,
+          permission_mode TEXT NOT NULL DEFAULT 'auto',
+          title TEXT NOT NULL,
+          provider TEXT NOT NULL,
+          branch_name TEXT NOT NULL,
+          worktree_path TEXT NOT NULL,
+          base_branch TEXT NOT NULL,
+          use_worktree INTEGER NOT NULL DEFAULT 1,
+          session_id TEXT,
+          status TEXT NOT NULL,
+          diff_added INTEGER NOT NULL DEFAULT 0,
+          diff_removed INTEGER NOT NULL DEFAULT 0,
+          changed_files_count INTEGER NOT NULL DEFAULT 0,
+          latest_verify_verdict TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE TABLE bots (
+          id TEXT PRIMARY KEY,
+          slug TEXT NOT NULL UNIQUE,
+          name TEXT NOT NULL,
+          role TEXT NOT NULL DEFAULT '',
+          instructions TEXT NOT NULL,
+          provider TEXT NOT NULL,
+          permission_mode TEXT NOT NULL DEFAULT 'plan',
+          project_id TEXT,
+          task_id TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        INSERT INTO bots (
+          id, slug, name, role, instructions, provider, permission_mode, project_id, task_id, created_at, updated_at
+        ) VALUES (
+          'bot_legacy_1', 'legacy-bot', 'Legacy Bot', 'Old role', 'Keep me.', 'claude', 'plan', NULL, 'tsk_legacy_1',
+          '2026-01-01T00:00:00.000Z', '2026-01-02T00:00:00.000Z'
+        );
+      `);
+      legacyDb.close();
+
+      const migrated = new DaemonStore(legacyDir);
+      try {
+        const bot = migrated.getBot('bot_legacy_1');
+        expect(bot).toBeDefined();
+        expect(bot?.name).toBe('Legacy Bot');
+        expect(bot?.role).toBe('Old role');
+        expect(bot?.instructions).toBe('Keep me.');
+        expect(bot?.avatar).toEqual(deriveBotAvatarFromId('bot_legacy_1'));
+      } finally {
+        migrated.close();
+      }
+    } finally {
+      fs.rmSync(legacyDir, { recursive: true, force: true });
+    }
+  });
+
+  it('falls back to deterministic avatar when stored avatar_json is corrupt or invalid', () => {
+    const { bot: created } = store.createBot({
+      name: 'Corrupt',
+      role: 'Tester',
+      instructions: 'Stay safe.',
+      provider: 'claude',
+      permissionMode: 'plan',
+      projectId: null,
+      worktreePath: '',
+    });
+
+    const rawDb = new DatabaseSync(store.dbPath);
+    try {
+      rawDb.prepare('UPDATE bots SET avatar_json = ? WHERE id = ?').run('{not-json', created.id);
+      expect(store.getBot(created.id)?.avatar).toEqual(deriveBotAvatarFromId(created.id));
+
+      rawDb
+        .prepare('UPDATE bots SET avatar_json = ? WHERE id = ?')
+        .run(JSON.stringify({ body: 'round', eyes: 'four', head: 'none', mouth: 'smile', color: '#74b07c' }), created.id);
+      expect(store.getBot(created.id)?.avatar).toEqual(deriveBotAvatarFromId(created.id));
+    } finally {
+      rawDb.close();
+    }
   });
 });
