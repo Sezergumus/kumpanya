@@ -30,8 +30,7 @@ import { Button } from './components/Button';
 import { TitleBar, type MainView } from './components/TitleBar';
 import { Sidebar } from './components/Sidebar';
 import { UsageBar } from './components/UsageBar';
-import { VerifyBanner } from './components/VerifyBanner';
-import { VerifyDrawer } from './components/VerifyDrawer';
+import { TaskInspector } from './components/TaskInspector';
 import { StreamView } from './components/StreamView';
 import { DiffView, type JumpTarget } from './components/DiffView';
 import { CommitReviewView } from './components/CommitReviewView';
@@ -133,7 +132,7 @@ export function App() {
 
   const [activeView, setActiveView] = useState<MainView>('stream');
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [verifyDrawerOpen, setVerifyDrawerOpen] = useState(false);
+  const [rightPanelOpen, setRightPanelOpen] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
@@ -265,6 +264,12 @@ export function App() {
     },
     []
   );
+
+  useEffect(() => {
+    if (activeTask && activeTask.kind === 'workspace' && client) {
+      void loadDiff(client, activeTask.id, true);
+    }
+  }, [activeTask?.id, activeTask?.kind, client, loadDiff]);
 
   const loadTaskDetails = useCallback(
     async (c: DaemonClient, taskId: string) => {
@@ -512,7 +517,7 @@ export function App() {
           });
           setVerifyRunningByTask((prev) => ({ ...prev, [vTaskId]: false }));
           if (activeTaskIdRef.current === vTaskId) {
-            setVerifyDrawerOpen(true);
+            setRightPanelOpen(true);
           }
           notify(
             `Reviewed by ${PROVIDER_SHORT_LABELS[v.verifierProvider]} · ${
@@ -566,7 +571,6 @@ export function App() {
   const handleSelectProject = useCallback(
     (projectId: string) => {
       setActiveProjectId(projectId);
-      setVerifyDrawerOpen(false);
       setActiveView('stream');
       setCommits([]);
       setSelectedCommitHash(null);
@@ -592,7 +596,6 @@ export function App() {
         setActiveProjectId(target.projectId);
       }
       setActiveTaskId(taskId);
-      setVerifyDrawerOpen(false);
       if (target && target.kind !== 'workspace') {
         setActiveView('stream');
       } else if (activeView === 'commits' || activeView === 'orchestrate') {
@@ -648,7 +651,6 @@ export function App() {
 
   const handleNewTask = useCallback(() => {
     setActiveTaskId(null);
-    setVerifyDrawerOpen(false);
     setActiveView('stream');
   }, []);
 
@@ -711,7 +713,6 @@ export function App() {
       setTasks((prev) => upsertById(prev, task, true));
       setActiveTaskId(task.id);
       setActiveView('stream');
-      setVerifyDrawerOpen(false);
       setTaskComposerProvider(task.provider);
       setTaskComposerPermission(task.permissionMode);
       window.setTimeout(() => composerRef.current?.focus(), 60);
@@ -735,7 +736,6 @@ export function App() {
       projectId: null,
       avatar: pickRandomBotAvatar(),
     });
-    setVerifyDrawerOpen(false);
     setActiveView('bot');
   }, [bots, settings.defaultProvider]);
 
@@ -753,7 +753,6 @@ export function App() {
       projectId: bot.projectId,
       avatar: bot.avatar,
     });
-    setVerifyDrawerOpen(false);
     setActiveView('bot');
   }, []);
 
@@ -970,7 +969,6 @@ export function App() {
   const handleOpenOrchestrateForProject = useCallback((projectId: string) => {
     setActiveProjectId(projectId);
     setActiveOrchestrationId(null);
-    setVerifyDrawerOpen(false);
     setActiveView('orchestrate');
   }, []);
 
@@ -981,7 +979,6 @@ export function App() {
         setActiveProjectId(target.projectId);
       }
       setActiveOrchestrationId(orchestrationId);
-      setVerifyDrawerOpen(false);
       setActiveView('orchestrate');
     },
     [orchestrations],
@@ -1160,7 +1157,6 @@ export function App() {
   const handleOpenCommits = useCallback(() => {
     if (!activeProject || !client) return;
     setActiveView('commits');
-    setVerifyDrawerOpen(false);
     void loadCommits(client, activeProject.id);
   }, [activeProject, client, loadCommits]);
 
@@ -1303,7 +1299,7 @@ export function App() {
             [activeTask.id]: upsertById(prev[activeTask.id] ?? [], verification),
           }));
           setVerifyRunningByTask((prev) => ({ ...prev, [activeTask.id]: false }));
-          setVerifyDrawerOpen(true);
+          setRightPanelOpen(true);
         }
       } catch (err) {
         setVerifyRunningByTask((prev) => ({ ...prev, [activeTask.id]: false }));
@@ -1464,9 +1460,6 @@ export function App() {
         } else if (settingsOpen) {
           e.preventDefault();
           setSettingsOpen(false);
-        } else if (verifyDrawerOpen) {
-          e.preventDefault();
-          setVerifyDrawerOpen(false);
         }
         return;
       }
@@ -1520,7 +1513,6 @@ export function App() {
     platform,
     paletteOpen,
     settingsOpen,
-    verifyDrawerOpen,
     activeProject,
     activeTask,
     activeTaskId,
@@ -1614,12 +1606,10 @@ export function App() {
         onNewTaskForProject={(projectId) => {
           setActiveProjectId(projectId);
           setActiveTaskId(null);
-          setVerifyDrawerOpen(false);
           setActiveView('stream');
         }}
         onOpenCommitsForProject={(projectId) => {
           setActiveProjectId(projectId);
-          setVerifyDrawerOpen(false);
           setActiveView('commits');
           if (client) void loadCommits(client, projectId);
         }}
@@ -1642,9 +1632,17 @@ export function App() {
           sidebarOpen={sidebarOpen}
           onToggleSidebar={() => setSidebarOpen((v) => !v)}
           task={activeTask}
+          activeProject={activeProject}
           activeBot={activeBot}
+          activeBotMood={
+            activeBot
+              ? getBotAvatarMood(activeTask ?? undefined, recentlyFinishedTaskIds.has(activeBot.taskId))
+              : 'open'
+          }
           hasActiveProject={Boolean(activeProject)}
           activeView={activeView}
+          rightPanelOpen={rightPanelOpen}
+          onToggleRightPanel={() => setRightPanelOpen((v) => !v)}
           onViewChange={handleViewChange}
           onRenameTask={(id, title) => void handleRenameTask(id, title)}
           onEditBot={openEditBotPage}
@@ -1678,33 +1676,7 @@ export function App() {
           latestVerification={latestVerification}
           verifyRunning={activeVerifyRunning}
           onRunVerify={(verifier, includeTests) => void handleRunVerify(verifier, includeTests)}
-          onToggleVerifyDrawer={() => setVerifyDrawerOpen((v) => !v)}
-          onOpenInEditor={
-            window.pergelHost?.openInEditor
-              ? (targetPath) => {
-                  void window.pergelHost?.openInEditor(targetPath, 'code').then((res) => {
-                    if (!res.ok) notify(res.error ?? 'Could not open editor');
-                  });
-                }
-              : undefined
-          }
-          onOpenInTerminal={
-            window.pergelHost?.openInTerminal
-              ? (cwd) => {
-                  void window.pergelHost?.openInTerminal(cwd).then((res) => {
-                    if (!res.ok) notify(res.error ?? 'Could not open terminal');
-                  });
-                }
-              : undefined
-          }
-          onRevealFolder={
-            window.pergelHost?.openPath
-              ? (targetPath) => {
-                  void window.pergelHost?.openPath(targetPath);
-                }
-              : undefined
-          }
-          onNotify={notify}
+          onOpenMerge={() => handleViewChange('diff')}
         />
 
         {hasConnectedOnce && !wsConnected && (
@@ -1719,17 +1691,6 @@ export function App() {
             <AlertTriangle size={12.5} strokeWidth={1.8} />
             <span>Reconnecting to local daemon…</span>
           </div>
-        )}
-
-        {activeTask && activeView !== 'bot' && latestVerification && (
-          <VerifyBanner
-            verification={latestVerification}
-            verifyRunning={activeVerifyRunning}
-            onInspect={() => setVerifyDrawerOpen(true)}
-            onReverify={() =>
-              void handleRunVerify(latestVerification.verifierProvider, false)
-            }
-          />
         )}
 
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
@@ -1808,37 +1769,89 @@ export function App() {
                 onCreateFixTask={(commit, issue) => void handleCreateFixTaskFromCommit(commit, issue)}
               />
             ) : activeTask && activeView === 'stream' ? (
-              <StreamView
-                platform={platform}
-                task={activeTask}
-                runs={activeRuns}
-                eventsByRun={eventsByRun}
-                clis={clis}
-                onRefreshClis={() => void handleRescanClis()}
-                selectedProvider={taskComposerProvider}
-                selectedModel={taskComposerModel ?? undefined}
-                selectedEffort={taskComposerEffort ?? undefined}
-                onProviderModelChange={(p, m) => void handleProviderModelChange(p, m)}
-                onEffortChange={(effort) => void handleEffortChange(effort)}
-                selectedPermission={taskComposerPermission}
-                onPermissionChange={(mode) => void handlePermissionChange(mode)}
-                queuedNote={queuedNotesByTask[activeTask.id] ?? null}
-                onClearQueuedNote={() =>
-                  setQueuedNotesByTask((prev) => {
-                    const next = { ...prev };
-                    delete next[activeTask.id];
-                    return next;
-                  })
-                }
-                onSendMessage={(prompt, provider) => void handleSendMessage(prompt, provider)}
-                onStopRun={() => void handleStopRun()}
-                onOpenDiff={() => handleViewChange('diff')}
-                onRetryAutoMode={(prompt) =>
-                  void handleSendMessage(prompt, taskComposerProvider, 'turbo')
-                }
-                composerRef={composerRef}
-                onNotify={notify}
-              />
+              <div className="flex min-h-0 flex-1 overflow-hidden">
+                <StreamView
+                  platform={platform}
+                  task={activeTask}
+                  activeBot={activeBot}
+                  activeBotMood={
+                    activeBot
+                      ? getBotAvatarMood(activeTask, recentlyFinishedTaskIds.has(activeBot.taskId))
+                      : 'open'
+                  }
+                  runs={activeRuns}
+                  eventsByRun={eventsByRun}
+                  latestVerification={latestVerification}
+                  verifyRunning={activeVerifyRunning}
+                  rightPanelOpen={rightPanelOpen}
+                  inReviewSplit={false}
+                  clis={clis}
+                  onRefreshClis={() => void handleRescanClis()}
+                  selectedProvider={taskComposerProvider}
+                  selectedModel={taskComposerModel ?? undefined}
+                  selectedEffort={taskComposerEffort ?? undefined}
+                  onProviderModelChange={(p, m) => void handleProviderModelChange(p, m)}
+                  onEffortChange={(effort) => void handleEffortChange(effort)}
+                  selectedPermission={taskComposerPermission}
+                  onPermissionChange={(mode) => void handlePermissionChange(mode)}
+                  queuedNote={queuedNotesByTask[activeTask.id] ?? null}
+                  onClearQueuedNote={() =>
+                    setQueuedNotesByTask((prev) => {
+                      const next = { ...prev };
+                      delete next[activeTask.id];
+                      return next;
+                    })
+                  }
+                  onSendMessage={(prompt, provider) => void handleSendMessage(prompt, provider)}
+                  onStopRun={() => void handleStopRun()}
+                  onOpenDiff={(file, line) => {
+                    if (file) {
+                      handleJumpToLocation(file, line);
+                    } else {
+                      handleViewChange('diff');
+                    }
+                  }}
+                  onQuickVerify={handleQuickVerify}
+                  onSendIssueToAuthor={(issue) => handleQueueNote(formatIssueNote(issue), true)}
+                  onSendAllIssuesToAuthor={() => {
+                    if (!latestVerification || latestVerification.issues.length === 0) return;
+                    const combined = latestVerification.issues.map(formatIssueNote).join('\n\n---\n\n');
+                    handleQueueNote(combined, true);
+                  }}
+                  onRetryAutoMode={(prompt) =>
+                    void handleSendMessage(prompt, taskComposerProvider, 'turbo')
+                  }
+                  composerRef={composerRef}
+                  onNotify={notify}
+                />
+                {activeTask.kind === 'workspace' && rightPanelOpen && (
+                  <TaskInspector
+                    task={activeTask}
+                    diff={diffByTask[activeTask.id] ?? null}
+                    verifyRunning={activeVerifyRunning}
+                    latestVerification={latestVerification}
+                    onOpenReview={(file) => {
+                      if (file) {
+                        handleJumpToLocation(file);
+                      } else {
+                        handleViewChange('diff');
+                      }
+                    }}
+                    onQuickVerify={handleQuickVerify}
+                    onDiscardWorktree={handleDiscardWorktree}
+                    onOpenInEditor={
+                      window.pergelHost?.openInEditor
+                        ? (targetPath) => {
+                            void window.pergelHost?.openInEditor(targetPath, 'code').then((res) => {
+                              if (!res.ok) notify(res.error ?? 'Could not open editor');
+                            });
+                          }
+                        : undefined
+                    }
+                    onNotify={notify}
+                  />
+                )}
+              </div>
             ) : activeTask && activeView === 'diff' && activeTask.kind === 'workspace' ? (
               <DiffView
                 task={activeTask}
@@ -1895,22 +1908,6 @@ export function App() {
               />
             )}
           </main>
-
-          <VerifyDrawer
-            open={Boolean(activeTask && verifyDrawerOpen && latestVerification)}
-            verification={latestVerification}
-            authorProviderLabel={
-              activeTask ? PROVIDER_SHORT_LABELS[activeTask.provider] : 'Author'
-            }
-            onClose={() => setVerifyDrawerOpen(false)}
-            onJumpToLocation={handleJumpToLocation}
-            onSendToAuthor={(issue) => handleQueueNote(formatIssueNote(issue), true)}
-            onSendAllToAuthor={() => {
-              if (!latestVerification || latestVerification.issues.length === 0) return;
-              const combined = latestVerification.issues.map(formatIssueNote).join('\n\n---\n\n');
-              handleQueueNote(combined, true);
-            }}
-          />
         </div>
       </div>
       </div>

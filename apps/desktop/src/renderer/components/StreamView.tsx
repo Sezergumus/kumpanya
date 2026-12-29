@@ -2,15 +2,17 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   ArrowDown,
-  Check,
+  ArrowUp,
   ChevronDown,
   ChevronRight,
-  CornerDownLeft,
-  FileCode2,
+  CircleDot,
+  Copy,
+  Eye,
   FileDiff,
-  GitBranch,
+  FilePen,
+  FilePlus,
+  LoaderCircle,
   Search,
-  ShieldCheck,
   Square,
   Terminal,
   X,
@@ -21,34 +23,45 @@ import {
   PERMISSION_MODE_ORDER,
   PROVIDER_SHORT_LABELS,
   type AgentEvent,
+  type Bot,
   type DetectedCli,
   type EffortLevel,
   type PermissionMode,
   type ProviderId,
   type RunRecord,
   type Task,
+  type VerificationIssue,
+  type VerificationRecord,
 } from '@pergel/protocol';
+import { copyToClipboard } from '../lib/client';
+import { MarkdownProse } from '../lib/markdown';
 import {
   buildRunStream,
   formatDuration,
-  formatToolLabel,
   summarizeToolInput,
-  type ExplorationGroupItem,
   type RunBodyItem,
   type StreamRunBlock,
   type ToolCallItem,
 } from '../lib/stream';
-import { MarkdownProse } from '../lib/markdown';
-import { formatShortcut } from '../lib/shortcuts';
+import { formatCompactAge } from '../lib/time';
 import type { PergelPlatform } from '../env';
-import { ModelSelector } from './ModelSelector';
+import { BotAvatar, type BotAvatarMood } from './BotAvatar';
+import { Button, IconButton } from './Button';
 import { EffortSelector } from './EffortSelector';
+import { ModelSelector } from './ModelSelector';
+import { ProviderIcon } from './ProviderIcon';
 
 export interface StreamViewProps {
   platform: PergelPlatform;
   task: Task;
+  activeBot?: Bot | null;
+  activeBotMood?: BotAvatarMood;
   runs: RunRecord[];
   eventsByRun: Record<string, AgentEvent[]>;
+  latestVerification: VerificationRecord | null;
+  verifyRunning: boolean;
+  rightPanelOpen: boolean;
+  inReviewSplit: boolean;
   clis: DetectedCli[];
   onRefreshClis?: () => void;
   selectedProvider: ProviderId;
@@ -62,131 +75,105 @@ export interface StreamViewProps {
   onClearQueuedNote: () => void;
   onSendMessage: (prompt: string, provider: ProviderId) => void;
   onStopRun: () => void;
-  onOpenDiff: () => void;
+  onOpenDiff: (file?: string, line?: number) => void;
+  onQuickVerify?: () => void;
+  onSendIssueToAuthor?: (issue: VerificationIssue) => void;
+  onSendAllIssuesToAuthor?: () => void;
   onRetryAutoMode?: (prompt: string) => void;
   composerRef?: React.RefObject<HTMLTextAreaElement | null>;
   onNotify: (msg: string) => void;
 }
 
-function ToolRow({ tool }: { tool: ToolCallItem }) {
+function getStepVerbAndIcon(tool: ToolCallItem): { verb: string; icon: React.ReactNode } {
+  const name = tool.toolName;
+  if (tool.kind === 'shell' || name === 'Bash' || name === 'shell' || name === 'run_shell_command') {
+    return { verb: 'Ran', icon: <Terminal size={14} strokeWidth={1.6} /> };
+  }
+  if (tool.kind === 'search' || name === 'Grep' || name === 'Glob' || name === 'search') {
+    return { verb: 'Searched', icon: <Search size={14} strokeWidth={1.6} /> };
+  }
+  if (tool.kind === 'file_read' || name === 'Read' || name === 'read_file') {
+    return { verb: 'Read', icon: <Eye size={14} strokeWidth={1.6} /> };
+  }
+  const added = tool.changedFiles?.some((f) => f.kind === 'add');
+  if (added || name === 'Write' || name === 'write_file') {
+    return { verb: 'Created', icon: <FilePlus size={14} strokeWidth={1.6} /> };
+  }
+  return { verb: 'Edited', icon: <FilePen size={14} strokeWidth={1.6} /> };
+}
+
+function ToolStepRow({ tool }: { tool: ToolCallItem }) {
   const [expanded, setExpanded] = useState(false);
   const summary = summarizeToolInput(tool);
+  const { verb, icon } = getStepVerbAndIcon(tool);
   const hasDetails = Boolean(
-    tool.output.trim() || tool.error || (tool.changedFiles && tool.changedFiles.length > 0)
+    tool.output.trim() || tool.error || (tool.changedFiles && tool.changedFiles.length > 0),
   );
-  const label = formatToolLabel(tool);
+  const useMono = tool.kind !== 'web';
 
-  const icon =
-    tool.kind === 'shell' ? (
-      <Terminal size={12.5} strokeWidth={1.6} />
-    ) : tool.kind === 'search' ? (
-      <Search size={12.5} strokeWidth={1.6} />
-    ) : (
-      <FileCode2 size={12.5} strokeWidth={1.6} />
-    );
+  const statusText =
+    tool.status === 'running' ? null : tool.status === 'error' ? (
+      <span style={{ color: 'var(--rd)' }}>
+        {tool.exitCode !== undefined ? `exit ${tool.exitCode}` : 'failed'}
+      </span>
+    ) : tool.status === 'denied' ? (
+      <span style={{ color: 'var(--am)' }}>blocked</span>
+    ) : tool.changedFiles && tool.changedFiles.length > 0 ? (
+      <span style={{ color: 'var(--gr)' }}>
+        {tool.changedFiles.length} {tool.changedFiles.length === 1 ? 'file' : 'files'}
+      </span>
+    ) : tool.kind === 'shell' && tool.output.trim() && tool.output.trim().length < 24 ? (
+      <span style={{ color: 'var(--mu)' }}>{tool.output.trim()}</span>
+    ) : null;
 
   return (
-    <div className="my-0.5">
+    <div>
       <button
         type="button"
         onClick={() => hasDetails && setExpanded((v) => !v)}
-        className={`flex h-[30px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[12.5px] leading-[18px] ${
-          hasDetails ? 'hover:bg-[var(--bg-hover)] cursor-pointer' : 'cursor-default'
+        className={`flex h-[28px] w-full items-center gap-[9px] text-left text-[13px] transition-colors hover:text-[var(--ink)] ${
+          hasDetails ? 'cursor-pointer' : 'cursor-default'
         }`}
-        style={{ color: 'var(--text-secondary)' }}
+        style={{ color: 'var(--mu)' }}
       >
-        <span
-          className="inline-flex w-3 shrink-0 items-center justify-center"
-          style={{ color: 'var(--text-muted)' }}
-        >
-          {hasDetails ? (
-            expanded ? (
-              <ChevronDown size={11.5} strokeWidth={1.8} />
-            ) : (
-              <ChevronRight size={11.5} strokeWidth={1.8} />
-            )
-          ) : null}
-        </span>
-
-        <span className="shrink-0" style={{ color: 'var(--text-muted)' }}>
-          {icon}
-        </span>
-
-        <span className="shrink-0 font-medium" style={{ color: 'var(--text-secondary)' }}>
-          {label}
-        </span>
-
+        <span className="shrink-0">{icon}</span>
+        <span className="shrink-0">{verb}</span>
         {summary && (
           <span
-            className="no-ligatures min-w-0 flex-1 truncate font-mono text-[12px]"
-            style={{ color: 'var(--text-muted)' }}
+            className={`min-w-0 flex-1 truncate ${useMono ? 'no-ligatures font-mono text-[12.5px]' : ''}`}
+            style={{ color: 'var(--ink)' }}
           >
             {summary}
           </span>
         )}
-
-        <span className="ml-auto flex shrink-0 items-center gap-1.5 text-[11.5px] tabular-nums">
-          {tool.status === 'running' ? (
-            <span
-              className="pergel-dot-running inline-block h-[6px] w-[6px] rounded-full"
-              style={{ backgroundColor: 'var(--status-running)' }}
-            />
-          ) : tool.status === 'error' ? (
-            <span style={{ color: 'var(--status-error)' }}>
-              {tool.exitCode !== undefined ? `exit ${tool.exitCode}` : 'failed'}
-            </span>
-          ) : tool.status === 'denied' ? (
-            <span style={{ color: 'var(--status-waiting)' }}>blocked</span>
-          ) : tool.changedFiles && tool.changedFiles.length > 0 ? (
-            <span style={{ color: 'var(--status-verified)' }}>
-              {tool.changedFiles.length} {tool.changedFiles.length === 1 ? 'file' : 'files'}
-            </span>
-          ) : (
-            <Check size={12} strokeWidth={1.8} style={{ color: 'var(--text-muted)' }} />
-          )}
-        </span>
+        <span className="flex-1" />
+        {tool.status === 'running' ? (
+          <LoaderCircle
+            size={13}
+            strokeWidth={1.8}
+            className="pergel-spin shrink-0"
+            style={{ color: 'var(--ac-fg)' }}
+          />
+        ) : (
+          <span className="tabular-nums shrink-0 text-[12.5px]">{statusText}</span>
+        )}
       </button>
 
       {expanded && hasDetails && (
         <div
-          className="mt-1 mb-2 ml-5 overflow-hidden rounded-[8px] border"
+          className="mt-1 mb-2 overflow-hidden rounded-[8px] border"
           style={{
-            backgroundColor: 'var(--bg-surface)',
-            borderColor: 'var(--border)',
+            backgroundColor: 'var(--pn)',
+            borderColor: 'var(--ln)',
           }}
         >
-          {tool.changedFiles && tool.changedFiles.length > 0 && (
-            <div
-              className="border-b px-3 py-1.5 text-[11.5px]"
-              style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
-            >
-              {tool.changedFiles.map((cf, i) => (
-                <div key={`${cf.path}_${i}`} className="no-ligatures font-mono">
-                  <span
-                    className="mr-2 uppercase"
-                    style={{
-                      color:
-                        cf.kind === 'add'
-                          ? 'var(--diff-add-fg)'
-                          : cf.kind === 'delete'
-                            ? 'var(--diff-del-fg)'
-                            : 'var(--status-waiting)',
-                    }}
-                  >
-                    {cf.kind}
-                  </span>
-                  {cf.path}
-                </div>
-              ))}
-            </div>
-          )}
           {tool.error && (
             <div
               className="border-b px-3 py-2 text-[12px]"
               style={{
-                borderColor: 'var(--border-subtle)',
-                color: 'var(--status-error)',
-                backgroundColor: 'var(--diff-del-bg)',
+                borderColor: 'var(--ln)',
+                color: 'var(--rd)',
+                backgroundColor: 'var(--ra)',
               }}
             >
               {tool.error}
@@ -194,69 +181,12 @@ function ToolRow({ tool }: { tool: ToolCallItem }) {
           )}
           {tool.output.trim() && (
             <pre
-              className="no-ligatures max-h-[260px] overflow-auto px-3 py-2 font-mono text-[12px] leading-[1.5]"
-              style={{ color: 'var(--text-secondary)' }}
+              className="no-ligatures max-h-[240px] overflow-auto px-3 py-2 font-mono text-[12px] leading-[1.5]"
+              style={{ color: 'var(--mu)' }}
             >
               {tool.output}
             </pre>
           )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function ExplorationGroupRow({ group }: { group: ExplorationGroupItem }) {
-  const [expanded, setExpanded] = useState(false);
-  const running = group.calls.some((c) => c.status === 'running');
-  const readCount = group.calls.filter((c) => c.kind === 'file_read').length;
-  const searchCount = group.calls.filter((c) => c.kind === 'search').length;
-
-  const summaryParts: string[] = [];
-  if (readCount > 0) summaryParts.push(`read ${readCount} ${readCount === 1 ? 'file' : 'files'}`);
-  if (searchCount > 0) {
-    summaryParts.push(`${searchCount} ${searchCount === 1 ? 'search' : 'searches'}`);
-  }
-
-  return (
-    <div className="my-0.5">
-      <button
-        type="button"
-        onClick={() => setExpanded((v) => !v)}
-        className="flex h-[30px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[12.5px] leading-[18px] hover:bg-[var(--bg-hover)]"
-        style={{ color: 'var(--text-secondary)' }}
-      >
-        <span
-          className="inline-flex w-3 shrink-0 items-center justify-center"
-          style={{ color: 'var(--text-muted)' }}
-        >
-          {expanded ? (
-            <ChevronDown size={11.5} strokeWidth={1.8} />
-          ) : (
-            <ChevronRight size={11.5} strokeWidth={1.8} />
-          )}
-        </span>
-        <span className="font-medium">Explored</span>
-        <span className="tabular-nums truncate" style={{ color: 'var(--text-muted)' }}>
-          {summaryParts.join(', ')}
-        </span>
-        <span className="ml-auto shrink-0">
-          {running ? (
-            <span
-              className="pergel-dot-running inline-block h-[6px] w-[6px] rounded-full"
-              style={{ backgroundColor: 'var(--status-running)' }}
-            />
-          ) : null}
-        </span>
-      </button>
-      {expanded && (
-        <div
-          className="mt-0.5 ml-3 border-l pl-2"
-          style={{ borderColor: 'var(--border-subtle)' }}
-        >
-          {group.calls.map((call) => (
-            <ToolRow key={call.id} tool={call} />
-          ))}
         </div>
       )}
     </div>
@@ -270,25 +200,19 @@ function ThinkingRow({ text, completed }: { text: string; completed: boolean }) 
       <button
         type="button"
         onClick={() => setExpanded((v) => !v)}
-        className="flex h-[28px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[12px] hover:bg-[var(--bg-hover)]"
-        style={{ color: 'var(--text-muted)' }}
+        className="flex h-[26px] items-center gap-1.5 text-[12.5px] hover:text-[var(--ink)]"
+        style={{ color: 'var(--fa)' }}
       >
-        <span className="inline-flex w-3 shrink-0 items-center justify-center">
-          {expanded ? (
-            <ChevronDown size={11} strokeWidth={1.8} />
-          ) : (
-            <ChevronRight size={11} strokeWidth={1.8} />
-          )}
-        </span>
+        {expanded ? <ChevronDown size={12} strokeWidth={1.8} /> : <ChevronRight size={12} strokeWidth={1.8} />}
         <span>{completed ? 'Reasoning' : 'Thinking…'}</span>
       </button>
       {expanded && (
         <div
-          className="mt-1 mb-2 ml-5 rounded-[8px] border px-3 py-2 text-[12.5px] leading-[1.55] whitespace-pre-wrap"
+          className="mt-1 mb-2 rounded-[8px] border px-3 py-2 text-[12.5px] leading-[1.55] whitespace-pre-wrap"
           style={{
-            backgroundColor: 'var(--bg-rail)',
-            borderColor: 'var(--border-subtle)',
-            color: 'var(--text-secondary)',
+            backgroundColor: 'var(--pn)',
+            borderColor: 'var(--ln)',
+            color: 'var(--mu)',
           }}
         >
           {text}
@@ -310,209 +234,216 @@ function DeniedApprovalCard({
   const commandSummary = summarizeToolInput(tool) || tool.toolName;
   return (
     <div
-      className="my-3 rounded-[10px] border p-4"
+      className="my-3 rounded-[9px] border p-3.5"
       style={{
-        backgroundColor: 'var(--bg-surface)',
-        borderColor: 'rgba(158, 94, 16, 0.28)',
-        borderLeftWidth: '3px',
-        borderLeftColor: 'var(--status-waiting)',
+        backgroundColor: 'var(--in)',
+        borderColor: 'var(--l2)',
       }}
     >
-      <div
-        className="flex items-center gap-2 text-[13px] font-semibold"
-        style={{ color: 'var(--text-primary)' }}
-      >
-        <AlertTriangle size={14} strokeWidth={1.8} style={{ color: 'var(--status-waiting)' }} />
+      <div className="flex items-center gap-2 text-[13px] font-[550]" style={{ color: 'var(--ink)' }}>
+        <AlertTriangle size={14} strokeWidth={1.8} style={{ color: 'var(--am)' }} />
         <span>Action required permission</span>
       </div>
       <div
-        className="no-ligatures mt-2.5 overflow-x-auto rounded-[7px] px-3 py-2 font-mono text-[12.5px] leading-[1.5]"
-        style={{ backgroundColor: 'var(--bg-canvas)', color: 'var(--text-primary)' }}
+        className="no-ligatures mt-2 overflow-x-auto rounded-[6px] px-2.5 py-1.5 font-mono text-[12px]"
+        style={{ backgroundColor: 'var(--cd)', color: 'var(--cc)' }}
       >
         {commandSummary}
       </div>
       {tool.error && (
-        <p className="mt-2 text-[12.5px]" style={{ color: 'var(--text-secondary)' }}>
+        <p className="mt-2 text-[12.5px]" style={{ color: 'var(--mu)' }}>
           {tool.error}
         </p>
       )}
       {onRetryAutoMode && (
-        <div className="mt-3 flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onRetryAutoMode(prompt)}
-            className="pergel-press inline-flex h-7 items-center rounded-[6px] px-3 text-[12px] font-medium text-white"
-            style={{ backgroundColor: 'var(--accent)' }}
-          >
-            Re-run with auto approval
-          </button>
+        <div className="mt-3">
+          <Button variant="primary" size="sm" onClick={() => onRetryAutoMode(prompt)}>
+            Re-run in turbo mode
+          </Button>
         </div>
       )}
     </div>
   );
 }
 
-function RunItems({
-  items,
-  prompt,
-  onRetryAutoMode,
+function VerificationCard({
+  verification,
+  authorLabel,
+  onOpenDiff,
+  onSendIssue,
+  onSendAll,
 }: {
-  items: RunBodyItem[];
-  prompt: string;
-  onRetryAutoMode?: (prompt: string) => void;
+  verification: VerificationRecord;
+  authorLabel: string;
+  onOpenDiff: (file?: string, line?: number) => void;
+  onSendIssue?: (issue: VerificationIssue) => void;
+  onSendAll?: () => void;
 }) {
+  const [expandedIdx, setExpandedIdx] = useState<number | null>(null);
+  const count = verification.issues.length;
+  const reviewerName = PROVIDER_SHORT_LABELS[verification.verifierProvider];
+
   return (
-    <>
-      {items.map((item) => {
-        switch (item.type) {
-          case 'assistant_text':
-            return (
-              <div key={item.id} className="my-3">
-                <MarkdownProse content={item.text} />
+    <div
+      className="mt-3.5 overflow-hidden rounded-[9px] border text-[13.5px]"
+      style={{ borderColor: 'var(--ln)', backgroundColor: 'var(--bg)' }}
+    >
+      <div className="flex min-h-[44px] items-center gap-2 px-3.5 py-2">
+        <ProviderIcon provider={verification.verifierProvider} size={15} decorative />
+        <span style={{ color: 'var(--ink)' }}>
+          {count === 0
+            ? `${reviewerName} found no issues`
+            : `${reviewerName} found ${count} ${count === 1 ? 'issue' : 'issues'}`}
+        </span>
+        <span className="flex-1" />
+        {count > 0 && onSendAll && (
+          <Button variant="secondary" size="sm" onClick={onSendAll}>
+            Send to {authorLabel}
+          </Button>
+        )}
+      </div>
+
+      {count === 0 && verification.summary && (
+        <div
+          className="border-t px-3.5 py-2.5 text-[13px]"
+          style={{ borderColor: 'var(--ln)', color: 'var(--mu)' }}
+        >
+          {verification.summary}
+        </div>
+      )}
+
+      {verification.issues.map((issue, idx) => {
+        const isMajor = issue.severity === 'blocker' || issue.severity === 'major';
+        const loc = issue.file ? `${issue.file.split(/[/\\]/).pop() ?? issue.file}${issue.line ? `:${issue.line}` : ''}` : '';
+        const expanded = expandedIdx === idx;
+
+        return (
+          <div
+            key={`${issue.title}_${idx}`}
+            className="border-t"
+            style={{ borderColor: 'var(--ln)' }}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                if (issue.file) {
+                  onOpenDiff(issue.file, issue.line);
+                } else {
+                  setExpandedIdx(expanded ? null : idx);
+                }
+              }}
+              className="grid w-full grid-cols-[16px_1fr_auto] items-center gap-x-[9px] px-3.5 py-[9px] text-left transition-colors hover:bg-[var(--hv)]"
+            >
+              {isMajor ? (
+                <AlertTriangle size={14} strokeWidth={1.7} style={{ color: 'var(--am)' }} />
+              ) : (
+                <CircleDot size={14} strokeWidth={1.7} style={{ color: 'var(--fa)' }} />
+              )}
+              <span className="truncate" style={{ color: 'var(--ink)' }}>
+                {issue.title}
+              </span>
+              {loc && (
+                <span className="no-ligatures font-mono text-[12px]" style={{ color: 'var(--fa)' }}>
+                  {loc}
+                </span>
+              )}
+            </button>
+            {expanded && (
+              <div className="px-3.5 pt-0 pb-3 pl-[39px] text-[13px]" style={{ color: 'var(--mu)' }}>
+                <p className="m-0">{issue.detail}</p>
+                {issue.suggestedFix && (
+                  <p className="mt-1.5 mb-0" style={{ color: 'var(--ink)' }}>
+                    {issue.suggestedFix}
+                  </p>
+                )}
+                {onSendIssue && (
+                  <div className="mt-2">
+                    <Button variant="secondary" size="sm" onClick={() => onSendIssue(issue)}>
+                      Send to {authorLabel}
+                    </Button>
+                  </div>
+                )}
               </div>
-            );
-          case 'thinking':
-            return (
-              <ThinkingRow
-                key={item.id}
-                text={item.text}
-                completed={item.completed}
-              />
-            );
-          case 'exploration':
-            return <ExplorationGroupRow key={item.id} group={item} />;
-          case 'tool':
-            if (item.status === 'denied') {
-              return (
-                <React.Fragment key={item.id}>
-                  <ToolRow tool={item} />
-                  <DeniedApprovalCard
-                    tool={item}
-                    prompt={prompt}
-                    onRetryAutoMode={onRetryAutoMode}
-                  />
-                </React.Fragment>
-              );
-            }
-            return <ToolRow key={item.id} tool={item} />;
-          case 'error':
-            return (
-              <div
-                key={item.id}
-                className="my-3 rounded-[8px] border px-3.5 py-2.5 text-[13px] leading-[1.5]"
-                style={{
-                  backgroundColor:
-                    item.severity === 'fatal' ? 'var(--diff-del-bg)' : 'var(--bg-surface)',
-                  borderColor:
-                    item.severity === 'fatal'
-                      ? 'rgba(174, 54, 46, 0.25)'
-                      : 'rgba(158, 94, 16, 0.25)',
-                  borderLeftWidth: '3px',
-                  borderLeftColor:
-                    item.severity === 'fatal' ? 'var(--status-error)' : 'var(--status-waiting)',
-                  color:
-                    item.severity === 'fatal' ? 'var(--status-error)' : 'var(--text-primary)',
-                }}
-              >
-                <div className="font-medium">
-                  {item.severity === 'fatal' ? 'Run error' : 'Warning'}
-                  {item.code ? ` (${item.code})` : ''}
-                </div>
-                <div className="mt-0.5 whitespace-pre-wrap">{item.message}</div>
-              </div>
-            );
-          default:
-            return null;
-        }
+            )}
+          </div>
+        );
       })}
-    </>
+    </div>
   );
 }
 
 function RunBlockView({
   block,
+  task,
+  activeBot,
+  activeBotMood,
   isLastAuthorRun,
-  changedFilesCount,
+  latestVerification,
+  inReviewSplit,
   onOpenDiff,
+  onSendIssueToAuthor,
+  onSendAllIssuesToAuthor,
   onRetryAutoMode,
+  onNotify,
 }: {
   block: StreamRunBlock;
+  task: Task;
+  activeBot?: Bot | null;
+  activeBotMood?: BotAvatarMood;
   isLastAuthorRun: boolean;
-  changedFilesCount: number;
-  onOpenDiff: () => void;
+  latestVerification: VerificationRecord | null;
+  inReviewSplit: boolean;
+  onOpenDiff: (file?: string, line?: number) => void;
+  onSendIssueToAuthor?: (issue: VerificationIssue) => void;
+  onSendAllIssuesToAuthor?: () => void;
   onRetryAutoMode?: (prompt: string) => void;
+  onNotify: (msg: string) => void;
 }) {
   const { run, items, usage } = block;
   const isVerify = run.kind === 'verify';
-  const [verifyExpanded, setVerifyExpanded] = useState(run.status === 'running');
+  const [stepsOpen, setStepsOpen] = useState(run.status === 'running');
 
   useEffect(() => {
-    if (isVerify && run.status === 'running') {
-      setVerifyExpanded(true);
+    if (run.status === 'running') {
+      setStepsOpen(true);
     }
-  }, [isVerify, run.status]);
+  }, [run.status]);
 
+  // Verify runs are summarized inline via VerificationCard on the last author run.
   if (isVerify) {
-    const dur = formatDuration(usage?.durationMs ?? run.durationMs);
-    return (
-      <div
-        className="my-5 rounded-[8px] border"
-        style={{
-          backgroundColor: 'var(--verify-surface)',
-          borderColor: 'var(--verify-border)',
-        }}
-      >
-        <button
-          type="button"
-          onClick={() => setVerifyExpanded((v) => !v)}
-          className="flex h-[36px] w-full items-center gap-2 px-3 text-left text-[12.5px]"
+    if (run.status === 'running') {
+      return (
+        <div
+          className="my-3 flex h-[30px] items-center gap-2 text-[13px]"
+          style={{ color: 'var(--mu)' }}
         >
-          <ShieldCheck
-            size={13.5}
+          <LoaderCircle
+            size={14}
             strokeWidth={1.8}
-            className="shrink-0"
-            style={{ color: 'var(--verify-accent)' }}
+            className="pergel-spin"
+            style={{ color: 'var(--ac-fg)' }}
           />
-          <span className="font-medium" style={{ color: 'var(--verify-accent)' }}>
-            Verification · {PROVIDER_SHORT_LABELS[run.provider]}
-          </span>
-          <span style={{ color: 'var(--text-muted)' }}>
-            {run.status === 'running'
-              ? 'reviewing…'
-              : run.status === 'success'
-                ? `completed${dur ? ` · ${dur}` : ''}`
-                : run.status}
-          </span>
-          <span className="ml-auto inline-flex items-center gap-2" style={{ color: 'var(--text-muted)' }}>
-            {run.status === 'running' && (
-              <span
-                className="pergel-dot-running inline-block h-[6px] w-[6px] rounded-full"
-                style={{ backgroundColor: 'var(--verify-accent)' }}
-              />
-            )}
-            {verifyExpanded ? (
-              <ChevronDown size={13} strokeWidth={1.7} />
-            ) : (
-              <ChevronRight size={13} strokeWidth={1.7} />
-            )}
-          </span>
-        </button>
-        {verifyExpanded && (
-          <div
-            className="border-t px-3.5 py-2.5"
-            style={{ borderColor: 'var(--verify-border)' }}
-          >
-            {items.length === 0 && run.status === 'running' ? (
-              <div className="text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
-                Inspecting uncommitted changes…
-              </div>
-            ) : (
-              <RunItems items={items} prompt={run.prompt} />
-            )}
-          </div>
-        )}
-      </div>
-    );
+          <span>Reviewing changes with {PROVIDER_SHORT_LABELS[run.provider]}…</span>
+        </div>
+      );
+    }
+    return null;
+  }
+
+  const toolCalls: ToolCallItem[] = [];
+  const thinkingItems: Extract<RunBodyItem, { type: 'thinking' }>[] = [];
+  const textAndErrorItems: RunBodyItem[] = [];
+
+  for (const item of items) {
+    if (item.type === 'exploration') {
+      toolCalls.push(...item.calls);
+    } else if (item.type === 'tool') {
+      toolCalls.push(item);
+    } else if (item.type === 'thinking') {
+      thinkingItems.push(item);
+    } else {
+      textAndErrorItems.push(item);
+    }
   }
 
   const dur = formatDuration(usage?.durationMs ?? run.durationMs);
@@ -520,99 +451,239 @@ function RunBlockView({
     usage?.costUsd !== undefined && Number.isFinite(usage.costUsd)
       ? `$${usage.costUsd.toFixed(usage.costUsd < 0.01 ? 4 : 2)}`
       : '';
+  const age = formatCompactAge(run.completedAt ?? run.startedAt);
+  const metaParts: string[] = [];
+  if (cost) metaParts.push(cost);
+  if (age) metaParts.push(age === 'now' ? 'just now' : `${age} ago`);
+
+  const allText = textAndErrorItems
+    .filter((i): i is Extract<RunBodyItem, { type: 'assistant_text' }> => i.type === 'assistant_text')
+    .map((i) => i.text)
+    .join('\n\n');
+
+  const hasChangedFiles = task.changedFilesCount > 0 || task.diffAdded > 0 || task.diffRemoved > 0;
+  const isBotThread = task.kind === 'bot' && Boolean(activeBot);
+
+  const handleCopyAssistant = async () => {
+    if (!allText) return;
+    const ok = await copyToClipboard(allText);
+    if (ok) onNotify('Copied message');
+  };
+
+  const assistantBody = (
+    <div className="min-w-0">
+      {/* Collapsible tool steps header */}
+      {(toolCalls.length > 0 || run.status === 'running') && (
+        <div className="mb-1">
+          <button
+            type="button"
+            aria-expanded={stepsOpen}
+            onClick={() => setStepsOpen((v) => !v)}
+            className="flex h-[30px] items-center gap-1.5 text-[13.5px] transition-colors hover:text-[var(--ink)]"
+            style={{ color: 'var(--mu)' }}
+          >
+            {run.status === 'running' && (
+              <LoaderCircle
+                size={14}
+                strokeWidth={1.8}
+                className="pergel-spin"
+                style={{ color: 'var(--ac-fg)' }}
+              />
+            )}
+            <span>
+              {run.status === 'running'
+                ? `Working with ${PROVIDER_SHORT_LABELS[run.provider]}…`
+                : dur
+                  ? `Worked for ${dur}`
+                  : `${toolCalls.length} ${toolCalls.length === 1 ? 'step' : 'steps'}`}
+            </span>
+            {toolCalls.length > 0 &&
+              (stepsOpen ? (
+                <ChevronDown size={14} strokeWidth={1.7} />
+              ) : (
+                <ChevronRight size={14} strokeWidth={1.7} />
+              ))}
+          </button>
+
+          {stepsOpen && toolCalls.length > 0 && (
+            <div className="mb-3 pl-5">
+              {toolCalls.map((call) => (
+                <React.Fragment key={call.id}>
+                  <ToolStepRow tool={call} />
+                  {call.status === 'denied' && (
+                    <DeniedApprovalCard
+                      tool={call}
+                      prompt={run.prompt}
+                      onRetryAutoMode={onRetryAutoMode}
+                    />
+                  )}
+                </React.Fragment>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Thinking */}
+      {thinkingItems.map((th) => (
+        <ThinkingRow key={th.id} text={th.text} completed={th.completed} />
+      ))}
+
+      {/* Prose & errors */}
+      {textAndErrorItems.map((item) => {
+        if (item.type === 'assistant_text') {
+          return (
+            <div key={item.id} className="my-2.5 text-[14.5px] leading-[1.6]" style={{ color: 'var(--ink)' }}>
+              <MarkdownProse content={item.text} />
+            </div>
+          );
+        }
+        if (item.type === 'error') {
+          return (
+            <div
+              key={item.id}
+              className="my-3 rounded-[9px] border px-3.5 py-2.5 text-[13px] leading-[1.5]"
+              style={{
+                backgroundColor: item.severity === 'fatal' ? 'var(--ra)' : 'var(--pn)',
+                borderColor: item.severity === 'fatal' ? 'color-mix(in srgb, var(--rd), transparent 70%)' : 'var(--ln)',
+                color: item.severity === 'fatal' ? 'var(--rd)' : 'var(--ink)',
+              }}
+            >
+              <div className="font-[550]">
+                {item.severity === 'fatal' ? 'Run error' : 'Warning'}
+                {item.code ? ` (${item.code})` : ''}
+              </div>
+              <div className="mt-0.5 whitespace-pre-wrap">{item.message}</div>
+            </div>
+          );
+        }
+        return null;
+      })}
+
+      {/* Compact changed files card when Review split is open */}
+      {isLastAuthorRun && inReviewSplit && task.kind === 'workspace' && hasChangedFiles && (
+        <div
+          className="mt-3.5 flex min-h-[44px] items-center gap-2 rounded-[9px] border px-3.5 py-2 text-[13.5px]"
+          style={{ borderColor: 'var(--ln)', backgroundColor: 'var(--bg)' }}
+        >
+          <span style={{ color: 'var(--ink)' }}>
+            {task.changedFilesCount} {task.changedFilesCount === 1 ? 'file' : 'files'} changed
+          </span>
+          <span className="tabular-nums font-mono text-[12px]">
+            <span style={{ color: 'var(--gr)' }}>+{task.diffAdded}</span>
+            {task.diffRemoved > 0 && (
+              <span className="ml-1" style={{ color: 'var(--rd)' }}>
+                {'\u2212'}
+                {task.diffRemoved}
+              </span>
+            )}
+          </span>
+          <span className="flex-1" />
+          <Button variant="secondary" size="sm" onClick={() => onOpenDiff()}>
+            <FileDiff size={14} strokeWidth={1.6} />
+            <span>Review</span>
+          </Button>
+        </div>
+      )}
+
+      {/* Inline verification findings card */}
+      {isLastAuthorRun && latestVerification && (
+        <VerificationCard
+          verification={latestVerification}
+          authorLabel={PROVIDER_SHORT_LABELS[task.provider]}
+          onOpenDiff={onOpenDiff}
+          onSendIssue={onSendIssueToAuthor}
+          onSendAll={onSendAllIssuesToAuthor}
+        />
+      )}
+
+      {/* Footer metadata */}
+      {run.status !== 'running' && (
+        <div
+          className="mt-2.5 -ml-1.5 flex flex-wrap items-center gap-1 text-[13px]"
+          style={{ color: 'var(--fa)' }}
+        >
+          {allText && (
+            <IconButton
+              size="sm"
+              onClick={() => void handleCopyAssistant()}
+              title="Copy"
+              aria-label="Copy message"
+            >
+              <Copy size={14} strokeWidth={1.6} />
+            </IconButton>
+          )}
+          {run.status === 'cancelled' && (
+            <span className="ml-1" style={{ color: 'var(--am)' }}>
+              Cancelled
+            </span>
+          )}
+          {run.status === 'error' && (
+            <span className="ml-1" style={{ color: 'var(--rd)' }}>
+              Exited{run.exitCode !== undefined && run.exitCode !== null ? ` (${run.exitCode})` : ''}
+            </span>
+          )}
+          {metaParts.length > 0 && (
+            <span className="tabular-nums ml-1">{metaParts.join(', ')}</span>
+          )}
+        </div>
+      )}
+    </div>
+  );
 
   return (
-    <article className="mb-8 last:mb-3">
-      {/* Editorial user prompt with 2px left rule — no chat bubbles */}
+    <article className="mb-7 last:mb-2">
+      {/* Right-aligned user message bubble */}
       <div
-        className="mb-4 border-l-2 pl-3.5 text-[14px] font-medium leading-[1.58] whitespace-pre-wrap"
-        style={{
-          borderColor: 'var(--border-strong)',
-          color: 'var(--text-primary)',
-        }}
+        className="mb-5 ml-auto w-fit max-w-[82%] rounded-[10px] px-3.5 py-[9px] text-[14.5px] leading-[1.55] whitespace-pre-wrap"
+        style={{ backgroundColor: 'var(--me)', color: 'var(--ink)' }}
       >
         {run.prompt}
       </div>
 
-      {/* Run body */}
-      <div className="min-w-0">
-        {items.length === 0 && run.status === 'running' && (
-          <div
-            className="flex h-[30px] items-center gap-2 text-[12.5px]"
-            style={{ color: 'var(--text-muted)' }}
-          >
-            <span
-              className="pergel-dot-running inline-block h-[7px] w-[7px] rounded-full"
-              style={{ backgroundColor: 'var(--status-running)' }}
-            />
-            <span>Working with {PROVIDER_SHORT_LABELS[run.provider]}…</span>
+      {/* Assistant message — with bot avatar/name/role header for bot threads */}
+      {isBotThread && activeBot ? (
+        <div className="grid grid-cols-[32px_1fr] gap-x-3">
+          <div className="pt-0.5">
+            <BotAvatar avatar={activeBot.avatar} size={32} mood={activeBotMood ?? 'open'} />
           </div>
-        )}
-
-        <RunItems
-          items={items}
-          prompt={run.prompt}
-          onRetryAutoMode={onRetryAutoMode}
-        />
-
-        {items.length > 0 && run.status === 'running' && (
-          <div
-            className="mt-2 flex h-[26px] items-center gap-2 text-[12px]"
-            style={{ color: 'var(--text-muted)' }}
-          >
-            <span
-              className="pergel-dot-running inline-block h-[6px] w-[6px] rounded-full"
-              style={{ backgroundColor: 'var(--status-running)' }}
-            />
-            <span>{PROVIDER_SHORT_LABELS[run.provider]} is running…</span>
-          </div>
-        )}
-
-        {run.status !== 'running' && (
-          <div
-            className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] tabular-nums"
-            style={{ color: 'var(--text-muted)' }}
-          >
-            <span>{PROVIDER_SHORT_LABELS[run.provider]}</span>
-            {run.status === 'cancelled' && (
-              <span style={{ color: 'var(--status-waiting)' }}>· cancelled</span>
-            )}
-            {run.status === 'error' && (
-              <span style={{ color: 'var(--status-error)' }}>
-                · exited{run.exitCode !== undefined && run.exitCode !== null ? ` (${run.exitCode})` : ''}
+          <div className="min-w-0">
+            <div className="mb-1 flex flex-wrap items-center gap-1.5 leading-[1.3]">
+              <span className="font-semibold" style={{ color: 'var(--ink)' }}>
+                {activeBot.name}
               </span>
-            )}
-            {dur && <span>· {dur}</span>}
-            {cost && <span>· {cost}</span>}
-            {isLastAuthorRun && changedFilesCount > 0 && (
-              <>
-                <span>·</span>
-                <button
-                  type="button"
-                  onClick={onOpenDiff}
-                  className="inline-flex items-center gap-1 font-medium hover:underline"
-                  style={{ color: 'var(--accent)' }}
-                >
-                  <FileDiff size={12} strokeWidth={1.6} />
-                  <span>
-                    Review {changedFilesCount} changed{' '}
-                    {changedFilesCount === 1 ? 'file' : 'files'}
-                  </span>
-                </button>
-              </>
-            )}
+              {activeBot.role && (
+                <span className="text-[13px]" style={{ color: 'var(--mu)' }}>
+                  {activeBot.role}
+                </span>
+              )}
+              <ProviderIcon provider={run.provider} size={13} decorative />
+              {age && (
+                <span className="text-[12.5px]" style={{ color: 'var(--fa)' }}>
+                  {age === 'now' ? 'now' : `${age} ago`}
+                </span>
+              )}
+            </div>
+            {assistantBody}
           </div>
-        )}
-      </div>
+        </div>
+      ) : (
+        assistantBody
+      )}
     </article>
   );
 }
 
 export function StreamView({
-  platform,
   task,
+  activeBot,
+  activeBotMood,
   runs,
   eventsByRun,
+  latestVerification,
+  verifyRunning,
+  rightPanelOpen,
+  inReviewSplit,
   clis,
   onRefreshClis,
   selectedProvider,
@@ -627,6 +698,9 @@ export function StreamView({
   onSendMessage,
   onStopRun,
   onOpenDiff,
+  onQuickVerify,
+  onSendIssueToAuthor,
+  onSendAllIssuesToAuthor,
   onRetryAutoMode,
   composerRef,
   onNotify,
@@ -643,7 +717,7 @@ export function StreamView({
 
   const blocks = useMemo<StreamRunBlock[]>(
     () => runs.map((run) => buildRunStream(run, eventsByRun[run.id] ?? [])),
-    [runs, eventsByRun]
+    [runs, eventsByRun],
   );
 
   const lastAuthorRunId = useMemo(() => {
@@ -691,12 +765,11 @@ export function StreamView({
     }
   }, [scrollSignature, scrollToBottom]);
 
-  // Auto-resize composer textarea cleanly
   useEffect(() => {
     const ta = textareaRef.current;
     if (!ta) return;
     ta.style.height = 'auto';
-    ta.style.height = `${Math.min(200, Math.max(44, ta.scrollHeight))}px`;
+    ta.style.height = `${Math.min(180, Math.max(46, ta.scrollHeight))}px`;
   }, [draft, textareaRef]);
 
   const handleScroll = () => {
@@ -730,7 +803,6 @@ export function StreamView({
     const inserted: string[] = [];
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
       for (const file of Array.from(e.dataTransfer.files)) {
-        // Electron no longer exposes File.path; the preload resolves the full path.
         const fullPath = window.pergelHost?.getPathForFile(file) || file.name;
         inserted.push(/\s/.test(fullPath) ? `"${fullPath}"` : fullPath);
       }
@@ -741,34 +813,47 @@ export function StreamView({
 
     if (inserted.length === 0) return;
     const token = inserted.join(' ');
-    setDraft((prev) => (prev ? `${prev}${prev.endsWith(' ') || prev.endsWith('\n') ? '' : ' '}${token} ` : `${token} `));
+    setDraft((prev) =>
+      prev ? `${prev}${prev.endsWith(' ') || prev.endsWith('\n') ? '' : ' '}${token} ` : `${token} `,
+    );
     textareaRef.current?.focus();
     onNotify(`Inserted ${inserted.length === 1 ? 'path' : `${inserted.length} paths`}`);
   };
 
+  const hasChanges = task.changedFilesCount > 0 || task.diffAdded > 0 || task.diffRemoved > 0;
+  const issueCount = latestVerification?.issues.length ?? 0;
+  const showDockedSummary =
+    task.kind === 'workspace' && !rightPanelOpen && !inReviewSplit && (hasChanges || issueCount > 0);
+
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
-      {/* Scrollable reading stream */}
-      <div
-        ref={scrollRef}
-        onScroll={handleScroll}
-        className="relative flex-1 overflow-y-auto"
-      >
-        <div className="mx-auto w-full max-w-[780px] px-8 pt-6 pb-8">
+    <section
+      className="relative flex min-w-0 flex-1 flex-col overflow-hidden"
+      style={{ backgroundColor: 'var(--bg)' }}
+    >
+      {/* Scrollable conversation */}
+      <div ref={scrollRef} onScroll={handleScroll} className="relative flex-1 overflow-y-auto">
+        <div className="mx-auto w-full max-w-[760px] px-6 pt-6 pb-5">
           {blocks.length === 0 ? (
-            <div className="py-12 text-center text-[13.5px]" style={{ color: 'var(--text-muted)' }}>
+            <div className="py-16 text-center text-[13.5px]" style={{ color: 'var(--fa)' }}>
               {task.kind === 'workspace' && task.branchName ? (
                 <>
-                  Send a prompt below to start working in{' '}
-                  <span className="no-ligatures font-mono text-[12.5px]" style={{ color: 'var(--text-secondary)' }}>
+                  Write a message below to start working on{' '}
+                  <span className="no-ligatures font-mono text-[12.5px]" style={{ color: 'var(--mu)' }}>
                     {task.branchName}
                   </span>
                   .
                 </>
               ) : task.kind === 'bot' ? (
-                'Send a message below. This bot applies its BOT.md instructions on a new session.'
+                <div className="flex flex-col items-center gap-3">
+                  {activeBot && (
+                    <BotAvatar avatar={activeBot.avatar} size={56} mood={activeBotMood ?? 'open'} />
+                  )}
+                  <span style={{ color: 'var(--mu)' }}>
+                    {activeBot ? `Start a conversation with ${activeBot.name}.` : 'Send a message to start.'}
+                  </span>
+                </div>
               ) : (
-                'Start a conversation using your local CLI. No repository required.'
+                'Start a conversation using your local CLI.'
               )}
             </div>
           ) : (
@@ -776,41 +861,91 @@ export function StreamView({
               <RunBlockView
                 key={block.run.id}
                 block={block}
+                task={task}
+                activeBot={activeBot}
+                activeBotMood={activeBotMood}
                 isLastAuthorRun={block.run.id === lastAuthorRunId}
-                changedFilesCount={task.changedFilesCount}
+                latestVerification={latestVerification}
+                inReviewSplit={inReviewSplit}
                 onOpenDiff={onOpenDiff}
+                onSendIssueToAuthor={onSendIssueToAuthor}
+                onSendAllIssuesToAuthor={onSendAllIssuesToAuthor}
                 onRetryAutoMode={onRetryAutoMode}
+                onNotify={onNotify}
               />
             ))
           )}
         </div>
       </div>
 
-      {/* Latest pill when scrolled up */}
+      {/* Latest jump pill */}
       {showLatest && (
-        <div className="pointer-events-none absolute right-8 bottom-[124px] z-10">
-          <button
-            type="button"
+        <div className="pointer-events-none absolute right-6 bottom-[120px] z-10">
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={() => scrollToBottom('smooth')}
-            className="pointer-events-auto pergel-press inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12px] font-medium"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-strong)',
-              color: 'var(--text-primary)',
-              boxShadow: 'var(--shadow-popover)',
-            }}
+            className="pointer-events-auto rounded-full"
           >
             <ArrowDown size={12.5} strokeWidth={1.8} />
             <span>Latest</span>
-          </button>
+          </Button>
         </div>
       )}
 
-      {/* Sticky elevated composer */}
-      <div
-        className="shrink-0 px-8 pt-2 pb-5"
-        style={{ backgroundColor: 'var(--bg-canvas)' }}
-      >
+      {/* Docked summary strip when right inspector is collapsed */}
+      {showDockedSummary && (
+        <div
+          className="mx-auto flex w-[calc(100%-40px)] max-w-[776px] shrink-0 items-center gap-2 rounded-t-[11px] border border-b-0 px-3.5 py-1.5 text-[13px]"
+          style={{
+            backgroundColor: 'var(--pn)',
+            borderColor: 'var(--l2)',
+          }}
+        >
+          <span style={{ color: 'var(--ink)' }}>
+            {task.changedFilesCount} {task.changedFilesCount === 1 ? 'file' : 'files'}
+          </span>
+          {(task.diffAdded > 0 || task.diffRemoved > 0) && (
+            <span className="tabular-nums font-mono text-[12px]">
+              <span style={{ color: 'var(--gr)' }}>+{task.diffAdded}</span>
+              {task.diffRemoved > 0 && (
+                <span className="ml-1" style={{ color: 'var(--rd)' }}>
+                  {'\u2212'}
+                  {task.diffRemoved}
+                </span>
+              )}
+            </span>
+          )}
+          {issueCount > 0 && (
+            <span className="ml-1.5 inline-flex items-center gap-1" style={{ color: 'var(--am)' }}>
+              <AlertTriangle size={13} strokeWidth={1.7} />
+              <span>
+                {issueCount} {issueCount === 1 ? 'issue' : 'issues'}
+              </span>
+            </span>
+          )}
+          <span className="flex-1" />
+          <Button variant="secondary" size="sm" onClick={() => onOpenDiff()}>
+            Review
+          </Button>
+          {onQuickVerify && (
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={isRunning || verifyRunning}
+              onClick={onQuickVerify}
+            >
+              Verify
+            </Button>
+          )}
+          <Button variant="primary" size="sm" onClick={() => onOpenDiff()}>
+            Merge
+          </Button>
+        </div>
+      )}
+
+      {/* Composer */}
+      <div className="shrink-0 pb-3.5">
         <div
           onDragOver={(e) => {
             e.preventDefault();
@@ -822,49 +957,41 @@ export function StreamView({
             }
           }}
           onDrop={handleDrop}
-          className="mx-auto w-full max-w-[716px] rounded-[12px] border"
+          className={`mx-auto w-[calc(100%-40px)] max-w-[776px] border ${
+            showDockedSummary ? 'rounded-b-[11px]' : 'rounded-[11px]'
+          }`}
           style={{
-            backgroundColor: 'var(--bg-surface)',
-            borderColor: dragging ? 'var(--accent)' : 'var(--border-strong)',
-            boxShadow: 'var(--shadow-composer)',
-            transition: 'border-color 140ms var(--ease-out)',
+            backgroundColor: 'var(--in)',
+            borderColor: dragging ? 'var(--ac)' : 'var(--l2)',
           }}
         >
           {queuedNote && (
             <div
-              className="flex items-start gap-2.5 border-b px-3.5 py-2.5"
+              className="flex items-start gap-2.5 border-b px-3.5 py-2"
               style={{
-                borderColor: 'var(--border-subtle)',
-                backgroundColor: 'var(--bg-canvas)',
-                borderTopLeftRadius: '11px',
-                borderTopRightRadius: '11px',
+                borderColor: 'var(--ln)',
+                backgroundColor: 'var(--pn)',
+                borderTopLeftRadius: showDockedSummary ? 0 : '10px',
+                borderTopRightRadius: showDockedSummary ? 0 : '10px',
               }}
             >
               <div
-                className="min-w-0 flex-1 border-l-2 pl-2.5 text-[12px] leading-[1.45]"
-                style={{
-                  borderColor: 'var(--verify-accent)',
-                  color: 'var(--text-secondary)',
-                }}
+                className="min-w-0 flex-1 border-l-2 pl-2.5 text-[12.5px] leading-[1.45]"
+                style={{ borderColor: 'var(--ac)', color: 'var(--mu)' }}
               >
-                <div
-                  className="mb-0.5 text-[11px] font-medium uppercase tracking-[0.03em]"
-                  style={{ color: 'var(--verify-accent)' }}
-                >
-                  Queued review note
+                <div className="mb-0.5 text-[11px] font-[550]" style={{ color: 'var(--ac-fg)' }}>
+                  Queued note
                 </div>
                 <div className="line-clamp-3 whitespace-pre-wrap">{queuedNote}</div>
               </div>
-              <button
-                type="button"
+              <IconButton
+                size="sm"
                 onClick={onClearQueuedNote}
                 title="Remove queued note"
                 aria-label="Remove queued note"
-                className="pergel-press inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] hover:bg-[var(--bg-hover)]"
-                style={{ color: 'var(--text-muted)' }}
               >
                 <X size={13} strokeWidth={1.7} />
-              </button>
+              </IconButton>
             </div>
           )}
 
@@ -879,147 +1006,119 @@ export function StreamView({
                 submit();
               }
             }}
-            placeholder={
-              queuedNote
-                ? 'Add instructions, or send the queued note…'
-                : 'Follow up, or drop a file…'
-            }
-            className="block w-full resize-none bg-transparent px-3.5 pt-3 pb-1.5 text-[14px] leading-[1.52] outline-none placeholder:text-[var(--text-muted)]"
-            style={{ color: 'var(--text-primary)', minHeight: '44px', maxHeight: '200px' }}
+            placeholder={queuedNote ? 'Add instructions, or send the queued note…' : 'Write a message…'}
+            aria-label="Message"
+            className="block w-full resize-none bg-transparent px-4 pt-3 pb-1.5 text-[14.5px] leading-[1.5] outline-none placeholder:text-[var(--fa)]"
+            style={{ color: 'var(--ink)', minHeight: '46px', maxHeight: '180px' }}
           />
 
-          <div className="flex items-center justify-between gap-2 px-2.5 pt-0.5 pb-2.5">
-            <div className="flex min-w-0 items-center gap-1.5">
-              {/* Unified CLI & Model selector */}
-              <ModelSelector
-                provider={selectedProvider}
-                value={selectedModel}
-                clis={clis}
-                onChange={onProviderModelChange}
-                onRefreshModels={onRefreshClis}
-                placement="up"
-              />
+          <div className="flex flex-wrap items-center gap-1 px-2 pb-2">
+            <ModelSelector
+              provider={selectedProvider}
+              value={selectedModel}
+              clis={clis}
+              onChange={onProviderModelChange}
+              onRefreshModels={onRefreshClis}
+              placement="up"
+            />
 
-              <EffortSelector
-                provider={selectedProvider}
-                model={selectedModel}
-                clis={clis}
-                value={selectedEffort}
-                onChange={onEffortChange}
-                placement="up"
-              />
+            <EffortSelector
+              provider={selectedProvider}
+              model={selectedModel}
+              clis={clis}
+              value={selectedEffort}
+              onChange={onEffortChange}
+              placement="up"
+            />
 
-              {/* 3-level Permission selector */}
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setPermOpen((v) => !v)}
-                  title={PERMISSION_MODE_DESCRIPTIONS[selectedPermission]}
-                  className="pergel-press inline-flex h-7 items-center gap-1 rounded-[6px] px-2 text-[12px] font-medium hover:bg-[var(--bg-hover)]"
-                  style={{
-                    color:
-                      selectedPermission === 'turbo'
-                        ? 'var(--status-waiting)'
-                        : selectedPermission === 'plan'
-                          ? 'var(--verify-accent)'
-                          : 'var(--text-secondary)',
-                  }}
-                >
-                  <span>{PERMISSION_MODE_LABELS[selectedPermission]}</span>
-                  <ChevronDown size={11.5} strokeWidth={1.6} style={{ color: 'var(--text-muted)' }} />
-                </button>
-                {permOpen && (
-                  <>
-                    <div className="fixed inset-0 z-20" onClick={() => setPermOpen(false)} />
-                    <div
-                      className="pergel-popover-up absolute bottom-full left-0 z-30 mb-1.5 w-60 rounded-[8px] border p-1"
-                      style={
-                        {
-                          '--popover-origin': 'bottom left',
-                          backgroundColor: 'var(--bg-surface)',
-                          borderColor: 'var(--border)',
-                          boxShadow: 'var(--shadow-popover)',
-                        } as React.CSSProperties
-                      }
-                    >
-                      {PERMISSION_MODE_ORDER.map((mode) => (
-                        <button
-                          key={mode}
-                          type="button"
-                          onClick={() => {
-                            onPermissionChange(mode);
-                            setPermOpen(false);
+            <span className="flex-1" />
+
+            {/* Permission picker */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setPermOpen((v) => !v)}
+                title={PERMISSION_MODE_DESCRIPTIONS[selectedPermission]}
+                className="pergel-btn pergel-btn-ghost h-[28px] px-2 text-[13px] font-normal"
+                style={{
+                  color:
+                    selectedPermission === 'turbo'
+                      ? 'var(--am)'
+                      : selectedPermission === 'plan'
+                        ? 'var(--ac-fg)'
+                        : 'var(--mu)',
+                }}
+              >
+                <span>{PERMISSION_MODE_LABELS[selectedPermission]}</span>
+                <ChevronDown size={13} strokeWidth={1.6} />
+              </button>
+              {permOpen && (
+                <>
+                  <div className="fixed inset-0 z-20" onClick={() => setPermOpen(false)} />
+                  <div
+                    className="pergel-popover-up absolute right-0 bottom-full z-30 mb-1.5 w-60 rounded-[11px] border p-1"
+                    style={
+                      {
+                        '--popover-origin': 'bottom right',
+                        backgroundColor: 'var(--in)',
+                        borderColor: 'var(--l2)',
+                        boxShadow: 'var(--shadow-popover)',
+                      } as React.CSSProperties
+                    }
+                  >
+                    {PERMISSION_MODE_ORDER.map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => {
+                          onPermissionChange(mode);
+                          setPermOpen(false);
+                        }}
+                        className="w-full rounded-[7px] px-2.5 py-1.5 text-left hover:bg-[var(--hv)]"
+                      >
+                        <div
+                          className="text-[13px] font-medium"
+                          style={{
+                            color: mode === selectedPermission ? 'var(--ac-fg)' : 'var(--ink)',
                           }}
-                          className="w-full rounded-[6px] px-2.5 py-1.5 text-left hover:bg-[var(--bg-hover)]"
                         >
-                          <div
-                            className="text-[12.5px] font-medium"
-                            style={{
-                              color:
-                                mode === selectedPermission ? 'var(--accent)' : 'var(--text-primary)',
-                            }}
-                          >
-                            {PERMISSION_MODE_LABELS[mode]}
-                          </div>
-                          <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                            {PERMISSION_MODE_DESCRIPTIONS[mode]}
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  </>
-                )}
-              </div>
-
-              {task.kind === 'workspace' && (
-                <span
-                  className="inline-flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[12px]"
-                  style={{ color: 'var(--text-muted)' }}
-                  title={task.worktreePath}
-                >
-                  <GitBranch size={12} strokeWidth={1.6} />
-                  <span className="hidden sm:inline">
-                    {task.useWorktree ? 'Isolated worktree' : 'Current repo'}
-                  </span>
-                </span>
+                          {PERMISSION_MODE_LABELS[mode]}
+                        </div>
+                        <div className="text-[11.5px]" style={{ color: 'var(--mu)' }}>
+                          {PERMISSION_MODE_DESCRIPTIONS[mode]}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </>
               )}
             </div>
 
-            <div className="flex shrink-0 items-center gap-2">
-              {!isRunning && (
-                <span className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
-                  {formatShortcut(platform, 'Mod+Enter')}
-                </span>
-              )}
-              {isRunning ? (
-                <button
-                  type="button"
-                  onClick={onStopRun}
-                  className="pergel-press inline-flex h-7 items-center gap-1.5 rounded-[7px] border px-3 text-[12.5px] font-medium hover:bg-[var(--diff-del-bg)]"
-                  style={{
-                    borderColor: 'rgba(174, 54, 46, 0.35)',
-                    color: 'var(--status-error)',
-                  }}
-                >
-                  <Square size={11} strokeWidth={2} fill="currentColor" />
-                  <span>Stop</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  disabled={!canSend}
-                  onClick={submit}
-                  className="pergel-press inline-flex h-7 items-center gap-1 rounded-[7px] px-3 text-[12.5px] font-medium text-white disabled:opacity-40"
-                  style={{ backgroundColor: 'var(--accent)' }}
-                >
-                  <span>Send</span>
-                  <CornerDownLeft size={12} strokeWidth={1.8} />
-                </button>
-              )}
-            </div>
+            {isRunning ? (
+              <Button
+                variant="danger"
+                onClick={onStopRun}
+                aria-label="Stop"
+                title="Stop run"
+                className="ml-1 h-[30px] w-[30px] rounded-[8px] p-0"
+              >
+                <Square size={12} fill="currentColor" strokeWidth={0} />
+              </Button>
+            ) : (
+              <Button
+                variant="primary"
+                disabled={!canSend}
+                onClick={submit}
+                aria-label="Send"
+                title="Send (Ctrl+Enter)"
+                className="ml-1 h-[30px] w-[30px] rounded-[8px] p-0"
+              >
+                <ArrowUp size={16} strokeWidth={2} />
+              </Button>
+            )}
           </div>
         </div>
       </div>
-    </div>
+    </section>
   );
 }

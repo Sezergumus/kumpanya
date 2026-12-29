@@ -63,8 +63,8 @@ function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
       nodes.push(
         <code
           key={`${keyPrefix}_c_${idx}`}
-          className="no-ligatures rounded-[4px] px-1.5 py-[1px] font-mono text-[12.5px]"
-          style={{ backgroundColor: 'var(--bg-subtle)', color: 'var(--text-primary)' }}
+          className="no-ligatures rounded-[5px] px-[5px] py-[2px] font-mono text-[0.88em] font-medium"
+          style={{ backgroundColor: 'var(--cd)', color: 'var(--cc)' }}
         >
           {token.slice(1, -1)}
         </code>

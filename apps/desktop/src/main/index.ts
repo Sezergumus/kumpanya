@@ -271,7 +271,7 @@ function applyWindowTheme(theme: 'light' | 'dark'): void {
       mainWindow.setTitleBarOverlay({
         color: palette.overlay,
         symbolColor: palette.symbol,
-        height: 40,
+        height: 48,
       });
     } catch {
       // Ignore if platform rejects overlay updates.
@@ -298,7 +298,7 @@ function createWindow(): BrowserWindow {
           titleBarOverlay: {
             color: palette.overlay,
             symbolColor: palette.symbol,
-            height: 40,
+            height: 48,
           },
         }
       : {}),
