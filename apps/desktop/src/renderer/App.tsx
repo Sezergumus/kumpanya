@@ -624,7 +624,7 @@ export function App() {
       setActiveTaskId(taskId);
       if (target && target.kind !== 'workspace') {
         setActiveView('stream');
-      } else if (activeView === 'commits' || activeView === 'orchestrate') {
+      } else if (activeView === 'commits' || activeView === 'orchestrate' || activeView === 'bot') {
         setActiveView('stream');
       }
       if (client) {
