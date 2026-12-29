@@ -425,7 +425,7 @@ export function Sidebar({
       </div>
 
       {/* Bots section */}
-      <div className="max-h-[42%] shrink-0 overflow-y-auto px-2 pb-1.5">
+      <div className="max-h-[42%] shrink-0 overflow-x-hidden overflow-y-auto px-2 pb-1.5">
         <div className="mt-2 flex h-[30px] items-center gap-[7px] pr-1 pl-2 text-[13px] font-[550]" style={{ color: 'var(--ink)' }}>
           <span>Bots</span>
           {bots.length > 0 && (
@@ -474,21 +474,26 @@ export function Sidebar({
                   key={bot.id}
                   type="button"
                   onClick={() => onEditBot(bot)}
-                  className="grid w-full grid-cols-[34px_1fr_auto] items-center gap-x-[10px] rounded-[7px] px-2 py-[6px] text-left leading-[1.35] transition-colors hover:bg-[var(--hv)]"
+                  className="grid w-full min-w-0 grid-cols-[34px_minmax(0,1fr)_auto] items-center gap-x-[10px] overflow-hidden rounded-[7px] px-2 py-[6px] text-left leading-[1.35] transition-colors hover:bg-[var(--hv)]"
                   style={{ backgroundColor: selected ? 'var(--sl)' : 'transparent' }}
                 >
                   <span className="row-span-2">
                     <BotAvatar avatar={bot.avatar} size={34} mood={mood} />
                   </span>
-                  <span className="flex min-w-0 items-center gap-1.5">
+                  <span className="flex min-w-0 items-center gap-1.5 overflow-hidden">
                     <span
-                      className="shrink-0 whitespace-nowrap text-[13.5px] font-medium"
+                      title={bot.name}
+                      className="min-w-0 truncate text-[13.5px] font-medium"
                       style={{ color: 'var(--ink)' }}
                     >
                       {bot.name}
                     </span>
                     {bot.role && (
-                      <span className="truncate text-[12.5px]" style={{ color: 'var(--mu)' }}>
+                      <span
+                        title={bot.role}
+                        className="min-w-0 shrink-[2] truncate text-[12.5px]"
+                        style={{ color: 'var(--mu)' }}
+                      >
                         {bot.role}
                       </span>
                     )}

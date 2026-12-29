@@ -150,7 +150,7 @@ export function UsageBar({ usage, loading, onRefresh }: UsageBarProps) {
       const rect = el.getBoundingClientRect();
       const vw = window.innerWidth;
       const vh = window.innerHeight;
-      const width = Math.min(340, vw - POPOVER_MARGIN * 2);
+      const width = Math.min(392, vw - POPOVER_MARGIN * 2);
       const left = POPOVER_MARGIN;
       const bottom = Math.max(POPOVER_MARGIN, vh - rect.top + POPOVER_GAP);
       setPos({ left, bottom, width });
@@ -264,37 +264,39 @@ export function UsageBar({ usage, loading, onRefresh }: UsageBarProps) {
                         )}
                       </h3>
                       {summary.windows.map((w) => {
-                        const rem = Math.max(0, Math.min(100, w.remainingPercent));
+                        const rem = Math.max(0, Math.min(100, w.windowReset ? 100 : w.remainingPercent));
                         const isLow = rem < 25;
                         const resetText = formatResetText(w.resetsAt, w.windowReset);
                         return (
-                          <div
-                            key={w.id}
-                            className="tabular-nums grid h-[24px] grid-cols-[72px_1fr_36px_92px] items-center gap-2.5 text-[13px]"
-                            style={{ color: 'var(--mu)' }}
-                          >
-                            <span className="truncate">{w.label}</span>
-                            <span
-                              className="block h-[4px] overflow-hidden rounded-[2px]"
+                          <div key={w.id} className="space-y-1 py-1">
+                            <div className="flex items-baseline justify-between gap-3 text-[13px]">
+                              <span
+                                className="min-w-0 break-words"
+                                style={{ color: 'var(--mu)' }}
+                              >
+                                {w.label}
+                              </span>
+                              <span className="tabular-nums flex shrink-0 items-baseline gap-2.5 whitespace-nowrap">
+                                <span style={{ color: isLow ? 'var(--am)' : 'var(--ink)' }}>
+                                  {formatPercent(rem)}
+                                </span>
+                                {resetText && (
+                                  <span style={{ color: 'var(--fa)' }}>{resetText}</span>
+                                )}
+                              </span>
+                            </div>
+                            <div
+                              className="block h-[4px] w-full overflow-hidden rounded-[2px]"
                               style={{ backgroundColor: 'var(--l2)' }}
                             >
-                              <span
+                              <div
                                 className="block h-full rounded-[2px]"
                                 style={{
                                   width: `${rem}%`,
                                   backgroundColor: isLow ? 'var(--am)' : 'var(--mu)',
                                 }}
                               />
-                            </span>
-                            <span
-                              className="text-right"
-                              style={{ color: isLow ? 'var(--am)' : undefined }}
-                            >
-                              {formatPercent(rem)}
-                            </span>
-                            <span className="truncate text-right" style={{ color: 'var(--fa)' }}>
-                              {resetText}
-                            </span>
+                            </div>
                           </div>
                         );
                       })}
