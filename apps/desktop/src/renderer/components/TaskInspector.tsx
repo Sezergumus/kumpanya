@@ -17,6 +17,10 @@ import {
   type VerificationRecord,
 } from '@pergel/protocol';
 import { copyToClipboard } from '../lib/client';
+import {
+  formatInspectorCheckStatus,
+  isCleanVerificationPass,
+} from '../lib/verification';
 import { Button } from './Button';
 
 export interface TaskInspectorProps {
@@ -156,10 +160,17 @@ export function TaskInspector({
         {verifyRunning ? (
           <LoaderCircle size={15} strokeWidth={1.7} className="pergel-spin shrink-0" style={{ color: 'var(--ac-fg)' }} />
         ) : latestVerification ? (
-          latestVerification.verdict === 'pass' && issueCount === 0 ? (
+          isCleanVerificationPass(latestVerification) ? (
             <CircleCheck size={15} strokeWidth={1.7} style={{ color: 'var(--gr)' }} className="shrink-0" />
           ) : (
-            <AlertTriangle size={15} strokeWidth={1.7} style={{ color: 'var(--am)' }} className="shrink-0" />
+            <AlertTriangle
+              size={15}
+              strokeWidth={1.7}
+              style={{
+                color: latestVerification.verdict === 'fail' ? 'var(--rd)' : 'var(--am)',
+              }}
+              className="shrink-0"
+            />
           )
         ) : (
           <CircleDashed size={15} strokeWidth={1.7} style={{ color: 'var(--fa)' }} className="shrink-0" />
@@ -170,13 +181,19 @@ export function TaskInspector({
             : 'Review'}
         </span>
         <span className="flex-1" />
-        <span className="shrink-0 whitespace-nowrap text-[12.5px]" style={{ color: 'var(--mu)' }}>
+        <span
+          className="shrink-0 whitespace-nowrap text-[12.5px]"
+          style={{
+            color:
+              !verifyRunning && latestVerification?.verdict === 'fail'
+                ? 'var(--rd)'
+                : 'var(--mu)',
+          }}
+        >
           {verifyRunning
             ? 'Running…'
             : latestVerification
-              ? issueCount === 0
-                ? 'Passed'
-                : `${issueCount} ${issueCount === 1 ? 'issue' : 'issues'}`
+              ? formatInspectorCheckStatus(latestVerification)
               : 'Not run'}
         </span>
       </button>

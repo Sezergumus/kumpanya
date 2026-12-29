@@ -22,6 +22,11 @@ import {
 } from '@pergel/protocol';
 import { parseUnifiedPatch } from '../lib/diff';
 import { highlightCodeLine } from '../lib/highlight';
+import {
+  formatInspectorCheckStatus,
+  formatVerdictLabel,
+  isCleanVerificationPass,
+} from '../lib/verification';
 import { Button, IconButton } from './Button';
 import { ProviderIcon } from './ProviderIcon';
 
@@ -242,16 +247,21 @@ export function CommitReviewView({
                   onClick={() => setDrawerOpen((v) => !v)}
                   className="pergel-press inline-flex h-7 items-center gap-1.5 rounded-[6px] border px-2.5 text-[12px] font-medium"
                   style={{
-                    backgroundColor: 'var(--verify-surface)',
-                    borderColor: 'var(--verify-border)',
-                    color: 'var(--verify-accent)',
+                    backgroundColor:
+                      activeVerification.verdict === 'fail'
+                        ? 'var(--ra)'
+                        : 'var(--verify-surface)',
+                    borderColor:
+                      activeVerification.verdict === 'fail'
+                        ? 'color-mix(in srgb, var(--rd), transparent 70%)'
+                        : 'var(--verify-border)',
+                    color:
+                      activeVerification.verdict === 'fail'
+                        ? 'var(--rd)'
+                        : 'var(--verify-accent)',
                   }}
                 >
-                  <span>
-                    {activeVerification.issues.length === 0
-                      ? 'Verified'
-                      : `${activeVerification.issues.length} ${activeVerification.issues.length === 1 ? 'finding' : 'findings'}`}
-                  </span>
+                  <span>{formatInspectorCheckStatus(activeVerification)}</span>
                 </button>
               )}
 
@@ -416,13 +426,30 @@ export function CommitReviewView({
             </p>
             <div className="mt-4 space-y-3 border-t pt-4" style={{ borderColor: 'var(--border-subtle)' }}>
               {activeVerification.issues.length === 0 ? (
-                <div
-                  className="flex items-center gap-2 rounded-[8px] px-3 py-3 text-[12.5px]"
-                  style={{ backgroundColor: 'var(--verify-surface)', color: 'var(--verify-accent)' }}
-                >
-                  <CheckCircle2 size={15} strokeWidth={1.7} />
-                  <span>No issues found in this commit.</span>
-                </div>
+                isCleanVerificationPass(activeVerification) ? (
+                  <div
+                    className="flex items-center gap-2 rounded-[8px] px-3 py-3 text-[12.5px]"
+                    style={{ backgroundColor: 'var(--verify-surface)', color: 'var(--gr)' }}
+                  >
+                    <CheckCircle2 size={15} strokeWidth={1.7} />
+                    <span>Passed with no issues found in this commit.</span>
+                  </div>
+                ) : (
+                  <div
+                    className="flex items-center gap-2 rounded-[8px] px-3 py-3 text-[12.5px]"
+                    style={{
+                      backgroundColor:
+                        activeVerification.verdict === 'fail' ? 'var(--ra)' : 'var(--pn)',
+                      color:
+                        activeVerification.verdict === 'fail' ? 'var(--rd)' : 'var(--am)',
+                    }}
+                  >
+                    <AlertTriangle size={15} strokeWidth={1.7} />
+                    <span>
+                      {formatVerdictLabel(activeVerification.verdict)} (no line-level issues reported).
+                    </span>
+                  </div>
+                )
               ) : (
                 activeVerification.issues.map((issue, idx) => {
                   const sev = SEVERITY_COLORS[issue.severity];

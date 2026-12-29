@@ -29,6 +29,7 @@ import {
   type ConnectionStatus,
 } from './lib/client';
 import { isPrimaryMod } from './lib/shortcuts';
+import { formatVerificationToastDetail } from './lib/verification';
 import type { PergelPlatform } from './env';
 import { BrandMark } from './components/BrandMark';
 import { Button } from './components/Button';
@@ -534,11 +535,7 @@ export function App() {
             setCommitVerification(v);
             setCommitReviewRunning(false);
             notify(
-              `Commit reviewed by ${PROVIDER_SHORT_LABELS[v.verifierProvider]} · ${
-                v.issues.length === 0
-                  ? 'no issues'
-                  : `${v.issues.length} ${v.issues.length === 1 ? 'finding' : 'findings'}`
-              }`
+              `Commit reviewed by ${PROVIDER_SHORT_LABELS[v.verifierProvider]} · ${formatVerificationToastDetail(v)}`
             );
             break;
           }
@@ -553,11 +550,7 @@ export function App() {
             setRightPanelOpen(true);
           }
           notify(
-            `Reviewed by ${PROVIDER_SHORT_LABELS[v.verifierProvider]} · ${
-              v.issues.length === 0
-                ? 'no issues'
-                : `${v.issues.length} ${v.issues.length === 1 ? 'finding' : 'findings'}`
-            }`
+            `Reviewed by ${PROVIDER_SHORT_LABELS[v.verifierProvider]} · ${formatVerificationToastDetail(v)}`
           );
           break;
         }

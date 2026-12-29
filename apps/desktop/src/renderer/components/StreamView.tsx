@@ -44,6 +44,7 @@ import {
   type ToolCallItem,
 } from '../lib/stream';
 import { formatCompactAge } from '../lib/time';
+import { formatVerificationCardTitle } from '../lib/verification';
 import type { PergelPlatform } from '../env';
 import { BotAvatar, type BotAvatarMood } from './BotAvatar';
 import { Button, IconButton } from './Button';
@@ -290,10 +291,13 @@ function VerificationCard({
     >
       <div className="flex min-h-[44px] items-center gap-2 px-3.5 py-2">
         <ProviderIcon provider={verification.verifierProvider} size={15} decorative />
-        <span style={{ color: 'var(--ink)' }}>
-          {count === 0
-            ? `${reviewerName} found no issues`
-            : `${reviewerName} found ${count} ${count === 1 ? 'issue' : 'issues'}`}
+        <span
+          style={{
+            color: verification.verdict === 'fail' ? 'var(--rd)' : 'var(--ink)',
+            fontWeight: verification.verdict === 'fail' ? 550 : 400,
+          }}
+        >
+          {formatVerificationCardTitle(verification, reviewerName)}
         </span>
         <span className="flex-1" />
         {count > 0 && onSendAll && (
@@ -303,7 +307,7 @@ function VerificationCard({
         )}
       </div>
 
-      {count === 0 && verification.summary && (
+      {verification.summary && (
         <div
           className="border-t px-3.5 py-2.5 text-[13px]"
           style={{ borderColor: 'var(--ln)', color: 'var(--mu)' }}
