@@ -1588,6 +1588,7 @@ export function App() {
       {/* Left sidebar */}
       <Sidebar
         open={sidebarOpen}
+        platform={platform}
         projects={projects}
         activeProjectId={activeProjectId}
         allTasks={tasks}
@@ -1602,9 +1603,12 @@ export function App() {
         clis={clis}
         theme={settings.theme}
         canPickDirectory={canPickDirectory}
+        onToggleSidebar={() => setSidebarOpen((v) => !v)}
+        onOpenPalette={() => setPaletteOpen(true)}
         onSelectProject={handleSelectProject}
         onPickDirectory={() => void handlePickDirectory()}
         onOpenProjectPath={(p) => void handleOpenProjectPath(p)}
+        onNewTask={handleNewTask}
         onNewTaskForProject={(projectId) => {
           setActiveProjectId(projectId);
           setActiveTaskId(null);
