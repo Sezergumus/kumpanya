@@ -108,7 +108,7 @@ export function SettingsModal({
                 Appearance
               </div>
               <div className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                Warm Paper light or Quiet Ink dark
+                Chiaro light or Scuro dark
               </div>
             </div>
             <div
@@ -123,13 +123,13 @@ export function SettingsModal({
                   key={t}
                   type="button"
                   onClick={() => setTheme(t)}
-                  className="h-full rounded-[5px] px-3 text-[12px] font-medium capitalize"
+                  className="h-full rounded-[5px] px-3 text-[12px] font-medium"
                   style={{
                     backgroundColor: theme === t ? 'var(--bg-surface)' : 'transparent',
                     color: theme === t ? 'var(--text-primary)' : 'var(--text-secondary)',
                   }}
                 >
-                  {t}
+                  {t === 'light' ? 'Chiaro' : 'Scuro'}
                 </button>
               ))}
             </div>

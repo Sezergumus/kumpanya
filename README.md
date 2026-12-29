@@ -4,7 +4,7 @@
 
 A calm, open-source, cross-platform desktop orchestrator for local AI coding agents (BYOS — Bring Your Own Subscription).
 
-`Pergel` sits one layer above your existing CLI coding agents (`claude`, `codex`, `gemini`, `opencode`, `copilot`). It never sells API tokens or replaces agent loops: every task runs inside an isolated Git worktree using your already-authenticated local CLIs, with a quiet Warm Paper / Quiet Ink workbench for streaming runs, reviewing diffs, and running **independent cross-agent verification**.
+`Pergel` sits one layer above your existing CLI coding agents (`claude`, `codex`, `gemini`, `opencode`, `copilot`). It never sells API tokens or replaces agent loops: every task runs inside an isolated Git worktree using your already-authenticated local CLIs, with a quiet Chiaro / Scuro workbench for streaming runs, reviewing diffs, and running **independent cross-agent verification**.
 
 ## Architecture
 
