@@ -1875,6 +1875,22 @@ export function App() {
                           }
                         : undefined
                     }
+                    onOpenInTerminal={
+                      window.pergelHost?.openInTerminal
+                        ? (cwd) => {
+                            void window.pergelHost?.openInTerminal(cwd).then((res) => {
+                              if (!res.ok) notify(res.error ?? 'Could not open terminal');
+                            });
+                          }
+                        : undefined
+                    }
+                    onRevealFolder={
+                      window.pergelHost?.openPath
+                        ? (targetPath) => {
+                            void window.pergelHost?.openPath(targetPath);
+                          }
+                        : undefined
+                    }
                     onNotify={notify}
                   />
                 )}

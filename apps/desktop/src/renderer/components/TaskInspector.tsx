@@ -1,13 +1,19 @@
-import React, { useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
+  ChevronDown,
   CircleCheck,
   CircleDashed,
+  Copy,
   FilePen,
   FilePlus,
   FileMinus,
   FileDiff,
+  FolderOpen,
+  GitBranch,
   LoaderCircle,
+  Terminal,
 } from 'lucide-react';
 import {
   PROVIDER_SHORT_LABELS,
@@ -32,6 +38,8 @@ export interface TaskInspectorProps {
   onQuickVerify: () => void;
   onDiscardWorktree: () => Promise<void>;
   onOpenInEditor?: (targetPath: string) => void;
+  onOpenInTerminal?: (cwd: string) => void;
+  onRevealFolder?: (targetPath: string) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -54,10 +62,56 @@ export function TaskInspector({
   onQuickVerify,
   onDiscardWorktree,
   onOpenInEditor,
+  onOpenInTerminal,
+  onRevealFolder,
   onNotify,
 }: TaskInspectorProps) {
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [discarding, setDiscarding] = useState(false);
+  const [branchMenuOpen, setBranchMenuOpen] = useState(false);
+  const [menuPos, setMenuPos] = useState<{ left: number; bottom: number; width: number } | null>(null);
+  const branchBtnRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    setBranchMenuOpen(false);
+  }, [task.id]);
+
+  useEffect(() => {
+    if (!branchMenuOpen) {
+      setMenuPos(null);
+      return;
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setBranchMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [branchMenuOpen]);
+
+  useLayoutEffect(() => {
+    if (!branchMenuOpen) return;
+    const updatePosition = () => {
+      const el = branchBtnRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const width = Math.min(248, vw - 24);
+      const left = Math.max(12, Math.min(rect.left + 12, vw - width - 12));
+      const bottom = Math.max(12, vh - rect.top + 6);
+      setMenuPos({ left, bottom, width });
+    };
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [branchMenuOpen]);
 
   const files = diff?.files ?? [];
   const totalAdded = diff ? diff.totalAdded : task.diffAdded;
@@ -231,18 +285,100 @@ export function TaskInspector({
 
       <span className="min-h-[16px] flex-1" />
 
-      {/* Footer: branch + Discard + Open in editor */}
+      {/* Footer: branch menu + Discard + Open in editor */}
       <div className="shrink-0">
         {task.branchName && (
-          <button
-            type="button"
-            onClick={() => void handleCopyBranchPath()}
-            title={`Copy worktree path: ${task.worktreePath}`}
-            className="no-ligatures flex h-[28px] w-full items-center px-3.5 text-left font-mono text-[12px] hover:bg-[var(--hv)]"
-            style={{ color: 'var(--mu)' }}
-          >
-            <span className="truncate">{task.branchName}</span>
-          </button>
+          <>
+            <button
+              ref={branchBtnRef}
+              type="button"
+              aria-expanded={branchMenuOpen}
+              aria-haspopup="menu"
+              onClick={() => setBranchMenuOpen((v) => !v)}
+              title={task.worktreePath}
+              className="no-ligatures flex h-[30px] w-full items-center gap-1.5 px-3.5 text-left font-mono text-[12px] transition-colors hover:bg-[var(--hv)]"
+              style={{ color: branchMenuOpen ? 'var(--ink)' : 'var(--mu)' }}
+            >
+              <GitBranch size={12.5} strokeWidth={1.6} className="shrink-0" />
+              <span className="min-w-0 flex-1 truncate">{task.branchName}</span>
+              <ChevronDown size={12} strokeWidth={1.6} className="shrink-0" style={{ color: 'var(--fa)' }} />
+            </button>
+
+            {branchMenuOpen &&
+              menuPos &&
+              createPortal(
+                <>
+                  <div className="fixed inset-0 z-[70]" onClick={() => setBranchMenuOpen(false)} />
+                  <div
+                    role="menu"
+                    className="pergel-popover-up fixed z-[80] rounded-[10px] border p-1"
+                    style={
+                      {
+                        left: `${menuPos.left}px`,
+                        bottom: `${menuPos.bottom}px`,
+                        width: `${menuPos.width}px`,
+                        '--popover-origin': 'bottom left',
+                        backgroundColor: 'var(--in)',
+                        borderColor: 'var(--l2)',
+                        boxShadow: 'var(--shadow-popover)',
+                      } as React.CSSProperties
+                    }
+                  >
+                    <div
+                      className="no-ligatures truncate border-b px-2.5 py-1.5 font-mono text-[11px]"
+                      style={{ borderColor: 'var(--ln)', color: 'var(--fa)' }}
+                      title={task.worktreePath}
+                    >
+                      {task.worktreePath}
+                    </div>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setBranchMenuOpen(false);
+                        void handleCopyBranchPath();
+                      }}
+                      className="mt-0.5 flex w-full items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[var(--hv)]"
+                      style={{ color: 'var(--ink)' }}
+                    >
+                      <Copy size={13.5} strokeWidth={1.6} style={{ color: 'var(--mu)' }} />
+                      <span>Copy worktree path</span>
+                    </button>
+                    {onOpenInTerminal && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setBranchMenuOpen(false);
+                          onOpenInTerminal(task.worktreePath);
+                        }}
+                        className="flex w-full items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[var(--hv)]"
+                        style={{ color: 'var(--ink)' }}
+                      >
+                        <Terminal size={13.5} strokeWidth={1.6} style={{ color: 'var(--mu)' }} />
+                        <span>Open in Terminal</span>
+                      </button>
+                    )}
+                    {onRevealFolder && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setBranchMenuOpen(false);
+                          onRevealFolder(task.worktreePath);
+                        }}
+                        className="flex w-full items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[var(--hv)]"
+                        style={{ color: 'var(--ink)' }}
+                      >
+                        <FolderOpen size={13.5} strokeWidth={1.6} style={{ color: 'var(--mu)' }} />
+                        <span>Reveal folder</span>
+                      </button>
+                    )}
+                  </div>
+                </>,
+                document.body,
+              )}
+          </>
         )}
 
         <div className="flex items-center gap-2 px-3 py-2.5">
