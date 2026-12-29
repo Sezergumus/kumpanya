@@ -394,6 +394,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
 
     const provider: ProviderId = params.provider ?? task.provider;
     const model = params.model?.trim() || (provider === task.provider ? task.model : undefined);
+    const effort = params.effort ?? (provider === task.provider ? task.effort : undefined);
     const permissionMode = params.permissionMode ?? task.permissionMode;
     const adapter = getAdapter(provider);
     const settings = store.getSettings();
@@ -415,6 +416,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       cwd: task.worktreePath,
       prompt: effectivePrompt,
       model,
+      effort,
       sessionId: resumeSessionId,
       permissionMode,
     });
@@ -432,6 +434,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       kind: 'author',
       provider,
       model: model ?? null,
+      effort: effort ?? null,
       prompt: params.prompt,
       status: 'running',
       sessionId: resumeSessionId,
@@ -441,6 +444,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       status: 'running',
       permissionMode,
       model: model ?? null,
+      effort: effort ?? null,
       ...(switchingProvider ? { provider, sessionId: null } : {}),
     });
     broadcast({ type: 'run.updated', run });
@@ -1385,6 +1389,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         title: sub.title,
         provider: sub.provider,
         model: sub.model ?? null,
+        effort: sub.effort ?? null,
         branchName: wt.branchName,
         worktreePath: wt.worktreePath,
         baseBranch: wt.baseBranch,
@@ -1399,6 +1404,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
           prompt: sub.prompt,
           provider: sub.provider,
           model: sub.model,
+          effort: sub.effort,
           permissionMode: sub.permissionMode,
         });
       } catch {
@@ -1532,6 +1538,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
           instructions: p.instructions,
           provider: p.provider,
           model: p.model ?? null,
+          effort: p.effort ?? null,
           permissionMode: p.permissionMode ?? 'plan',
           projectId: boundProject ? boundProject.id : null,
           worktreePath: boundProject ? boundProject.path : '',
@@ -1564,6 +1571,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
             instructions: p.instructions,
             provider: p.provider,
             model: p.model,
+            effort: p.effort,
             permissionMode: p.permissionMode,
             projectId: p.projectId,
           },
@@ -1606,6 +1614,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
             title: p.title,
             provider: p.provider,
             model: p.model ?? null,
+            effort: p.effort ?? null,
             branchName: '',
             worktreePath: store.scratchDir,
             baseBranch: '',
@@ -1642,6 +1651,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
           title: p.title,
           provider: p.provider,
           model: p.model ?? null,
+          effort: p.effort ?? null,
           branchName,
           worktreePath,
           baseBranch,
@@ -1666,6 +1676,17 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         const p = params as RpcMethodMap['task.updateModel']['params'];
         requireTask(p.taskId);
         const updated = store.updateTask(p.taskId, { model: p.model?.trim() || null });
+        if (!updated) {
+          throw new RpcError('NOT_FOUND', `Task not found: ${p.taskId}`);
+        }
+        broadcast({ type: 'task.updated', task: updated });
+        return updated as RpcMethodMap[M]['result'];
+      }
+
+      case 'task.updateEffort': {
+        const p = params as RpcMethodMap['task.updateEffort']['params'];
+        requireTask(p.taskId);
+        const updated = store.updateTask(p.taskId, { effort: p.effort ?? null });
         if (!updated) {
           throw new RpcError('NOT_FOUND', `Task not found: ${p.taskId}`);
         }
@@ -1706,6 +1727,13 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
               merged.model = patch.model.trim();
             } else {
               delete merged.model;
+            }
+          }
+          if (patch.effort !== undefined) {
+            if (patch.effort) {
+              merged.effort = patch.effort;
+            } else {
+              delete merged.effort;
             }
           }
           return merged;

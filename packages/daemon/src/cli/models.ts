@@ -2,7 +2,12 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { ModelPreset, ModelsDiscoverySource, ProviderId } from '@stave/protocol';
+import type {
+  EffortLevel,
+  ModelPreset,
+  ModelsDiscoverySource,
+  ProviderId,
+} from '@stave/protocol';
 import type { ResolvedCommand } from './resolve.js';
 
 const MODEL_PROBE_TIMEOUT_MS = 12_000;
@@ -24,6 +29,24 @@ function nonEmptyString(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : undefined;
+}
+
+const VALID_EFFORT_LEVELS = new Set<EffortLevel>([
+  'none',
+  'minimal',
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max',
+  'ultra',
+  'persistent',
+]);
+
+function asEffortLevel(value: unknown): EffortLevel | undefined {
+  if (typeof value !== 'string') return undefined;
+  const lower = value.trim().toLowerCase() as EffortLevel;
+  return VALID_EFFORT_LEVELS.has(lower) ? lower : undefined;
 }
 
 function dedupePresets(presets: ModelPreset[]): ModelPreset[] {
@@ -69,11 +92,23 @@ export function parseClaudeCatalogJson(raw: string): ModelPreset[] {
 
     const label = nonEmptyString(rec['name']) ?? nonEmptyString(rec['short_name']) ?? id;
     const description = nonEmptyString(rec['description']);
+    const thinking = asRecord(rec['thinking']);
+    const rawEffortOptions = thinking?.['effort_options'];
+    const effortLevels: EffortLevel[] = [];
+    if (Array.isArray(rawEffortOptions)) {
+      for (const opt of rawEffortOptions) {
+        const lvl = asEffortLevel(asRecord(opt)?.['id']);
+        if (lvl && !effortLevels.includes(lvl)) {
+          effortLevels.push(lvl);
+        }
+      }
+    }
     const preset: ModelPreset = {
       id,
       label,
       group: section === 'main' ? 'Recommended' : 'More',
       ...(description ? { description } : {}),
+      effortLevels,
     };
 
     if (section === 'main') {
@@ -141,6 +176,18 @@ export function parseCodexModelsCacheJson(raw: string): ModelPreset[] {
       typeof rawPriority === 'number' && Number.isFinite(rawPriority)
         ? rawPriority
         : Number.MAX_SAFE_INTEGER;
+    const rawLevels = rec['supported_reasoning_levels'];
+    let effortLevels: EffortLevel[] | undefined;
+    if (Array.isArray(rawLevels)) {
+      effortLevels = [];
+      for (const entry of rawLevels) {
+        const lvl = asEffortLevel(asRecord(entry)?.['effort']);
+        if (lvl && !effortLevels.includes(lvl)) {
+          effortLevels.push(lvl);
+        }
+      }
+    }
+    const defaultEffort = asEffortLevel(rec['default_reasoning_level']);
 
     ranked.push({
       priority,
@@ -149,6 +196,8 @@ export function parseCodexModelsCacheJson(raw: string): ModelPreset[] {
         id,
         label,
         ...(description ? { description } : {}),
+        ...(effortLevels !== undefined ? { effortLevels } : {}),
+        ...(defaultEffort ? { defaultEffort } : {}),
       },
     });
   }

@@ -8,6 +8,18 @@ export const ProviderIdSchema = z.enum([
   'copilot',
 ]);
 
+export const EffortLevelSchema = z.enum([
+  'none',
+  'minimal',
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max',
+  'ultra',
+  'persistent',
+]);
+
 export const PermissionModeSchema = z.preprocess(
   (value) => (value === 'default' ? 'auto' : value),
   z.enum(['plan', 'auto', 'turbo']),
@@ -83,6 +95,7 @@ export const RpcParamSchemas = {
     instructions: z.string().max(16000),
     provider: ProviderIdSchema,
     model: z.string().max(120).optional(),
+    effort: EffortLevelSchema.optional(),
     permissionMode: PermissionModeSchema.optional(),
     projectId: z.string().min(1).nullable().optional(),
   }),
@@ -93,6 +106,7 @@ export const RpcParamSchemas = {
     instructions: z.string().max(16000).optional(),
     provider: ProviderIdSchema.optional(),
     model: z.string().max(120).nullable().optional(),
+    effort: EffortLevelSchema.nullable().optional(),
     permissionMode: PermissionModeSchema.optional(),
     projectId: z.string().min(1).nullable().optional(),
   }),
@@ -109,6 +123,7 @@ export const RpcParamSchemas = {
     title: z.string().min(1).max(200),
     provider: ProviderIdSchema,
     model: z.string().max(120).optional(),
+    effort: EffortLevelSchema.optional(),
     useWorktree: z.boolean().optional(),
     baseBranch: z.string().min(1).optional(),
   }),
@@ -119,6 +134,10 @@ export const RpcParamSchemas = {
   'task.updateModel': z.object({
     taskId: z.string().min(1),
     model: z.string().max(120).nullable(),
+  }),
+  'task.updateEffort': z.object({
+    taskId: z.string().min(1),
+    effort: EffortLevelSchema.nullable(),
   }),
   'orchestration.list': z.object({
     projectId: z.string().min(1).optional(),
@@ -139,6 +158,7 @@ export const RpcParamSchemas = {
         ownedPaths: z.array(z.string()).optional(),
         provider: ProviderIdSchema.optional(),
         model: z.string().max(120).nullable().optional(),
+        effort: EffortLevelSchema.nullable().optional(),
         permissionMode: PermissionModeSchema.optional(),
       }),
     ),
@@ -161,6 +181,7 @@ export const RpcParamSchemas = {
     prompt: z.string().min(1),
     provider: ProviderIdSchema.optional(),
     model: z.string().max(120).optional(),
+    effort: EffortLevelSchema.optional(),
     permissionMode: PermissionModeSchema.optional(),
   }),
   'task.cancel': z.object({

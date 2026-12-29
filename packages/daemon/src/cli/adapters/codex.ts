@@ -379,6 +379,9 @@ export const codexAdapter: CliAdapter = {
       if (model) {
         resumeArgs.push('-m', model);
       }
+      if (opts.effort) {
+        resumeArgs.push('-c', `model_reasoning_effort="${opts.effort}"`);
+      }
       resumeArgs.push(opts.sessionId, '-c', `sandbox_mode="${sandbox}"`, '-');
       return {
         binName: 'codex',
@@ -397,6 +400,9 @@ export const codexAdapter: CliAdapter = {
     ];
     if (model) {
       args.push('-m', model);
+    }
+    if (opts.effort) {
+      args.push('-c', `model_reasoning_effort="${opts.effort}"`);
     }
     if (opts.permissionMode !== 'plan') {
       args.push('--approve-for-me');

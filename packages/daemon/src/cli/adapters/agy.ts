@@ -364,6 +364,9 @@ export const agyAdapter: CliAdapter = {
     if (model) {
       args.push('--model', model);
     }
+    if (opts.effort) {
+      args.push('--effort', opts.effort);
+    }
     if (opts.sessionId) {
       args.push('--resume', opts.sessionId);
     }

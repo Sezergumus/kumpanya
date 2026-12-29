@@ -15,6 +15,7 @@ import {
   PROVIDER_ORDER,
   PROVIDER_SHORT_LABELS,
   type DetectedCli,
+  type EffortLevel,
   type PermissionMode,
   type ProviderId,
 } from '@stave/protocol';
@@ -23,6 +24,7 @@ import { formatShortcut } from '../lib/shortcuts';
 import type { StavePlatform } from '../env';
 
 import { ModelSelector } from './ModelSelector';
+import { EffortSelector } from './EffortSelector';
 
 interface NoProjectEmptyStateProps {
   clis: DetectedCli[];
@@ -186,11 +188,13 @@ interface NewTaskEmptyStateProps {
   baseBranch: string;
   provider: ProviderId;
   model?: string;
+  effort?: EffortLevel;
   permissionMode: PermissionMode;
   useWorktree: boolean;
   clis: DetectedCli[];
   onRefreshClis?: () => void;
   onProviderModelChange: (provider: ProviderId, model: string | null) => void;
+  onEffortChange: (effort: EffortLevel | null) => void;
   onPermissionChange: (mode: PermissionMode) => void;
   onWorktreeChange: (v: boolean) => void;
   onStartTask: (prompt: string) => void;
@@ -208,11 +212,13 @@ export function NewTaskEmptyState({
   baseBranch,
   provider,
   model,
+  effort,
   permissionMode,
   useWorktree,
   clis,
   onRefreshClis,
   onProviderModelChange,
+  onEffortChange,
   onPermissionChange,
   onWorktreeChange,
   onStartTask,
@@ -266,6 +272,15 @@ export function NewTaskEmptyState({
                 clis={clis}
                 onChange={onProviderModelChange}
                 onRefreshModels={onRefreshClis}
+                placement="up"
+              />
+
+              <EffortSelector
+                provider={provider}
+                model={model}
+                clis={clis}
+                value={effort}
+                onChange={onEffortChange}
                 placement="up"
               />
 

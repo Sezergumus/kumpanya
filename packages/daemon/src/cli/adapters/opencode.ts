@@ -173,7 +173,9 @@ export const opencodeAdapter: CliAdapter = {
     args.push('--thinking');
     const model = opts.model?.trim();
     if (model) {
-      args.push('-m', model);
+      const modelArg =
+        opts.effort && !model.includes('#') ? `${model}#${opts.effort}` : model;
+      args.push('-m', modelArg);
     }
     if (opts.sessionId) {
       args.push('--session', opts.sessionId);

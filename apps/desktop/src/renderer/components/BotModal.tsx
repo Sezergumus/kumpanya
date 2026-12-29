@@ -6,12 +6,14 @@ import {
   PERMISSION_MODE_ORDER,
   type Bot,
   type DetectedCli,
+  type EffortLevel,
   type PermissionMode,
   type Project,
   type ProviderId,
 } from '@stave/protocol';
 
 import { ModelSelector } from './ModelSelector';
+import { EffortSelector, getSupportedEfforts } from './EffortSelector';
 
 interface BotTemplate {
   id: 'blank' | 'reviewer' | 'research';
@@ -64,6 +66,7 @@ export interface BotFormValues {
   instructions: string;
   provider: ProviderId;
   model: string | null;
+  effort: EffortLevel | null;
   permissionMode: PermissionMode;
   projectId: string | null;
 }
@@ -94,6 +97,7 @@ export function BotModal({
   const [instructions, setInstructions] = useState('');
   const [provider, setProvider] = useState<ProviderId>(defaultProvider);
   const [model, setModel] = useState<string | null>(null);
+  const [effort, setEffort] = useState<EffortLevel | null>(null);
   const [permissionMode, setPermissionMode] = useState<PermissionMode>('plan');
   const [projectId, setProjectId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -110,6 +114,7 @@ export function BotModal({
       setInstructions(editingBot.instructions);
       setProvider(editingBot.provider);
       setModel(editingBot.model ?? null);
+      setEffort(editingBot.effort ?? null);
       setPermissionMode(editingBot.permissionMode);
       setProjectId(editingBot.projectId);
     } else {
@@ -118,6 +123,7 @@ export function BotModal({
       setInstructions('');
       setProvider(defaultProvider);
       setModel(null);
+      setEffort(null);
       setPermissionMode('plan');
       setProjectId(null);
     }
@@ -158,6 +164,7 @@ export function BotModal({
           instructions,
           provider,
           model,
+          effort,
           permissionMode,
           projectId,
         },
@@ -298,22 +305,47 @@ export function BotModal({
             </div>
           </div>
 
-          <div>
-            <div className="mb-1 text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-              CLI &amp; model
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_140px]">
+            <div>
+              <div className="mb-1 text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                CLI &amp; model
+              </div>
+              <ModelSelector
+                provider={provider}
+                value={model ?? undefined}
+                clis={clis}
+                onChange={(nextProvider, nextModel) => {
+                  setProvider(nextProvider);
+                  setModel(nextModel);
+                  const supported = getSupportedEfforts(
+                    nextProvider,
+                    nextModel ?? undefined,
+                    clis,
+                  );
+                  if (effort && !supported.levels.includes(effort)) {
+                    setEffort(null);
+                  }
+                }}
+                placement="down"
+                compact={false}
+                fullWidth
+              />
             </div>
-            <ModelSelector
-              provider={provider}
-              value={model ?? undefined}
-              clis={clis}
-              onChange={(nextProvider, nextModel) => {
-                setProvider(nextProvider);
-                setModel(nextModel);
-              }}
-              placement="down"
-              compact={false}
-              fullWidth
-            />
+            <div>
+              <div className="mb-1 text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                Effort
+              </div>
+              <EffortSelector
+                provider={provider}
+                model={model ?? undefined}
+                clis={clis}
+                value={effort ?? undefined}
+                onChange={setEffort}
+                placement="down"
+                compact={false}
+                fullWidth
+              />
+            </div>
           </div>
 
           <div className="grid grid-cols-1 gap-3">

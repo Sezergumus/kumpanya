@@ -29,6 +29,37 @@ export const PERMISSION_MODE_DESCRIPTIONS: Record<PermissionMode, string> = {
   turbo: 'Full access including shell commands and tests',
 };
 
+export type EffortLevel =
+  | 'none'
+  | 'minimal'
+  | 'low'
+  | 'medium'
+  | 'high'
+  | 'xhigh'
+  | 'max'
+  | 'ultra'
+  | 'persistent';
+
+export const EFFORT_LABELS: Record<EffortLevel, string> = {
+  none: 'None',
+  minimal: 'Minimal',
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+  xhigh: 'XHigh',
+  max: 'Max',
+  ultra: 'Ultra',
+  persistent: 'Persistent',
+};
+
+export const PROVIDER_DEFAULT_EFFORTS: Record<ProviderId, readonly EffortLevel[]> = {
+  claude: ['low', 'medium', 'high', 'xhigh', 'max'],
+  codex: ['low', 'medium', 'high', 'xhigh', 'max'],
+  agy: ['none', 'low', 'medium', 'high', 'xhigh', 'max'],
+  opencode: ['low', 'medium', 'high', 'max'],
+  copilot: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'],
+};
+
 export type ModelsDiscoverySource = 'cli' | 'cache' | 'help' | 'none';
 
 export interface ModelPreset {
@@ -36,6 +67,8 @@ export interface ModelPreset {
   label: string;
   group?: string;
   description?: string;
+  effortLevels?: EffortLevel[];
+  defaultEffort?: EffortLevel;
 }
 
 export interface DetectedCli {

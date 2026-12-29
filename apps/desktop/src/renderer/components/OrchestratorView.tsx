@@ -15,6 +15,7 @@ import {
   PROVIDER_LABELS,
   PROVIDER_SHORT_LABELS,
   type DetectedCli,
+  type EffortLevel,
   type Orchestration,
   type OrchestrationSubtask,
   type PermissionMode,
@@ -23,6 +24,7 @@ import {
   type Task,
 } from '@stave/protocol';
 import { ModelSelector } from './ModelSelector';
+import { EffortSelector, getSupportedEfforts } from './EffortSelector';
 
 interface OrchestratorViewProps {
   project: Project;
@@ -41,6 +43,7 @@ interface OrchestratorViewProps {
       prompt?: string;
       provider?: ProviderId;
       model?: string | null;
+      effort?: EffortLevel | null;
       permissionMode?: PermissionMode;
     },
   ) => void;
@@ -440,14 +443,35 @@ export function OrchestratorView({
                         provider={sub.provider}
                         value={sub.model}
                         clis={clis}
-                        onChange={(nextProvider, nextModel) =>
+                        onChange={(nextProvider, nextModel) => {
+                          const supported = getSupportedEfforts(
+                            nextProvider,
+                            nextModel ?? undefined,
+                            clis,
+                          );
+                          const keepEffort =
+                            sub.effort && supported.levels.includes(sub.effort)
+                              ? sub.effort
+                              : null;
                           onUpdateSubtask(orchestration.id, sub.id, {
                             provider: nextProvider,
                             model: nextModel,
-                          })
-                        }
+                            effort: keepEffort,
+                          });
+                        }}
                         placement="down"
                         requireInstalled
+                      />
+
+                      <EffortSelector
+                        provider={sub.provider}
+                        model={sub.model}
+                        clis={clis}
+                        value={sub.effort}
+                        onChange={(effort: EffortLevel | null) =>
+                          onUpdateSubtask(orchestration.id, sub.id, { effort })
+                        }
+                        placement="down"
                       />
 
                       <select

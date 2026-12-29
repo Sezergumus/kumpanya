@@ -2,6 +2,7 @@ import type { AgentEvent } from './events.js';
 import type {
   CliUsageSummary,
   DetectedCli,
+  EffortLevel,
   PermissionMode,
   ProviderId,
 } from './providers.js';
@@ -45,6 +46,7 @@ export interface Bot {
   instructions: string;
   provider: ProviderId;
   model?: string;
+  effort?: EffortLevel;
   permissionMode: PermissionMode;
   projectId: string | null;
   taskId: string;
@@ -61,6 +63,7 @@ export interface Task {
   title: string;
   provider: ProviderId;
   model?: string;
+  effort?: EffortLevel;
   branchName: string;
   worktreePath: string;
   baseBranch: string;
@@ -97,6 +100,7 @@ export interface OrchestrationSubtask {
   prompt: string;
   provider: ProviderId;
   model?: string;
+  effort?: EffortLevel;
   permissionMode: PermissionMode;
   taskId?: string;
   status: OrchestrationSubtaskStatus;
@@ -123,6 +127,7 @@ export interface RunRecord {
   kind: 'author' | 'verify';
   provider: ProviderId;
   model?: string;
+  effort?: EffortLevel;
   prompt: string;
   status: 'running' | 'success' | 'error' | 'cancelled';
   sessionId?: string;
@@ -245,6 +250,7 @@ export interface RpcMethodMap {
       instructions: string;
       provider: ProviderId;
       model?: string;
+      effort?: EffortLevel;
       permissionMode?: PermissionMode;
       projectId?: string | null;
     };
@@ -258,6 +264,7 @@ export interface RpcMethodMap {
       instructions?: string;
       provider?: ProviderId;
       model?: string | null;
+      effort?: EffortLevel | null;
       permissionMode?: PermissionMode;
       projectId?: string | null;
     };
@@ -280,6 +287,7 @@ export interface RpcMethodMap {
       title: string;
       provider: ProviderId;
       model?: string;
+      effort?: EffortLevel;
       useWorktree?: boolean;
       baseBranch?: string;
     };
@@ -291,6 +299,10 @@ export interface RpcMethodMap {
   };
   'task.updateModel': {
     params: { taskId: string; model: string | null };
+    result: Task;
+  };
+  'task.updateEffort': {
+    params: { taskId: string; effort: EffortLevel | null };
     result: Task;
   };
   'orchestration.list': {
@@ -316,6 +328,7 @@ export interface RpcMethodMap {
         ownedPaths?: string[];
         provider?: ProviderId;
         model?: string | null;
+        effort?: EffortLevel | null;
         permissionMode?: PermissionMode;
       }>;
     };
@@ -343,6 +356,7 @@ export interface RpcMethodMap {
       prompt: string;
       provider?: ProviderId;
       model?: string;
+      effort?: EffortLevel;
       permissionMode?: PermissionMode;
     };
     result: RunRecord;

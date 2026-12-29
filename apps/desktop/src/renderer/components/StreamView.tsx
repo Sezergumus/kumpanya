@@ -22,6 +22,7 @@ import {
   PROVIDER_SHORT_LABELS,
   type AgentEvent,
   type DetectedCli,
+  type EffortLevel,
   type PermissionMode,
   type ProviderId,
   type RunRecord,
@@ -41,6 +42,7 @@ import { MarkdownProse } from '../lib/markdown';
 import { formatShortcut } from '../lib/shortcuts';
 import type { StavePlatform } from '../env';
 import { ModelSelector } from './ModelSelector';
+import { EffortSelector } from './EffortSelector';
 
 export interface StreamViewProps {
   platform: StavePlatform;
@@ -51,7 +53,9 @@ export interface StreamViewProps {
   onRefreshClis?: () => void;
   selectedProvider: ProviderId;
   selectedModel?: string;
+  selectedEffort?: EffortLevel;
   onProviderModelChange: (provider: ProviderId, model: string | null) => void;
+  onEffortChange: (effort: EffortLevel | null) => void;
   selectedPermission: PermissionMode;
   onPermissionChange: (mode: PermissionMode) => void;
   queuedNote: string | null;
@@ -613,7 +617,9 @@ export function StreamView({
   onRefreshClis,
   selectedProvider,
   selectedModel,
+  selectedEffort,
   onProviderModelChange,
+  onEffortChange,
   selectedPermission,
   onPermissionChange,
   queuedNote,
@@ -890,6 +896,15 @@ export function StreamView({
                 clis={clis}
                 onChange={onProviderModelChange}
                 onRefreshModels={onRefreshClis}
+                placement="up"
+              />
+
+              <EffortSelector
+                provider={selectedProvider}
+                model={selectedModel}
+                clis={clis}
+                value={selectedEffort}
+                onChange={onEffortChange}
                 placement="up"
               />
 

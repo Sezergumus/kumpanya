@@ -1,6 +1,7 @@
 import type {
   AgentEvent,
   ChangedFileEntry,
+  EffortLevel,
   PermissionMode,
   ProviderId,
   ToolKind,
@@ -11,6 +12,7 @@ export interface AdapterRunOptions {
   prompt: string;
   sessionId?: string;
   model?: string;
+  effort?: EffortLevel;
   permissionMode?: PermissionMode;
 }
 

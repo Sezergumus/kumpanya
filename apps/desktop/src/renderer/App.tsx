@@ -11,6 +11,7 @@ import {
   type DaemonWsMessage,
   type DetectedCli,
   type DiffResult,
+  type EffortLevel,
   type MergeStrategy,
   type Orchestration,
   type PermissionMode,
@@ -37,6 +38,7 @@ import { BotModal, type BotFormValues } from './components/BotModal';
 import { CommandPalette } from './components/CommandPalette';
 import { SettingsModal } from './components/SettingsModal';
 import { NewTaskEmptyState, NoProjectEmptyState } from './components/EmptyStates';
+import { getSupportedEfforts } from './components/EffortSelector';
 
 interface ToastItem {
   id: number;
@@ -127,10 +129,12 @@ export function App() {
 
   const [newTaskProvider, setNewTaskProvider] = useState<ProviderId>('claude');
   const [newTaskModel, setNewTaskModel] = useState<string | null>(null);
+  const [newTaskEffort, setNewTaskEffort] = useState<EffortLevel | null>(null);
   const [newTaskPermission, setNewTaskPermission] = useState<PermissionMode>('auto');
   const [newTaskUseWorktree, setNewTaskUseWorktree] = useState(true);
   const [taskComposerProvider, setTaskComposerProvider] = useState<ProviderId>('claude');
   const [taskComposerModel, setTaskComposerModel] = useState<string | null>(null);
+  const [taskComposerEffort, setTaskComposerEffort] = useState<EffortLevel | null>(null);
   const [taskComposerPermission, setTaskComposerPermission] = useState<PermissionMode>('auto');
   const [queuedNotesByTask, setQueuedNotesByTask] = useState<Record<string, string>>({});
   const [jumpTarget, setJumpTarget] = useState<JumpTarget | null>(null);
@@ -207,9 +211,10 @@ export function App() {
     if (activeTask) {
       setTaskComposerProvider(activeTask.provider);
       setTaskComposerModel(activeTask.model ?? null);
+      setTaskComposerEffort(activeTask.effort ?? null);
       setTaskComposerPermission(activeTask.permissionMode);
     }
-  }, [activeTask?.id, activeTask?.provider, activeTask?.model, activeTask?.permissionMode]);
+  }, [activeTask?.id, activeTask?.provider, activeTask?.model, activeTask?.effort, activeTask?.permissionMode]);
 
   // Update window attention badge for waiting/error tasks
   useEffect(() => {
@@ -607,6 +612,7 @@ export function App() {
           title: deriveTaskTitle(prompt),
           provider: newTaskProvider,
           model: newTaskModel ?? undefined,
+          effort: newTaskEffort ?? undefined,
           useWorktree: newTaskUseWorktree,
           baseBranch: activeProject.baseBranch,
         });
@@ -615,6 +621,7 @@ export function App() {
         setActiveView('stream');
         setTaskComposerProvider(task.provider);
         setTaskComposerModel(task.model ?? null);
+        setTaskComposerEffort(task.effort ?? null);
         setTaskComposerPermission(task.permissionMode);
 
         const run = await client.rpc('task.run', {
@@ -622,6 +629,7 @@ export function App() {
           prompt,
           provider: newTaskProvider,
           model: newTaskModel ?? undefined,
+          effort: newTaskEffort ?? undefined,
           permissionMode: newTaskPermission,
         });
         setRunsByTask((prev) => ({
@@ -634,7 +642,7 @@ export function App() {
         setCreatingTask(false);
       }
     },
-    [client, activeProject, newTaskProvider, newTaskModel, newTaskPermission, newTaskUseWorktree, notify]
+    [client, activeProject, newTaskProvider, newTaskModel, newTaskEffort, newTaskPermission, newTaskUseWorktree, notify]
   );
 
   const handleNewChat = useCallback(async () => {
@@ -671,6 +679,7 @@ export function App() {
           instructions: values.instructions,
           provider: values.provider,
           model: values.model,
+          effort: values.effort,
           permissionMode: values.permissionMode,
           projectId: values.projectId,
         });
@@ -683,6 +692,7 @@ export function App() {
           instructions: values.instructions,
           provider: values.provider,
           model: values.model ?? undefined,
+          effort: values.effort ?? undefined,
           permissionMode: values.permissionMode,
           projectId: values.projectId,
         });
@@ -735,6 +745,14 @@ export function App() {
     async (nextProvider: ProviderId, nextModel: string | null) => {
       setTaskComposerProvider(nextProvider);
       setTaskComposerModel(nextModel);
+      const supported = getSupportedEfforts(nextProvider, nextModel ?? undefined, clis);
+      const nextEffort =
+        taskComposerEffort && supported.levels.includes(taskComposerEffort)
+          ? taskComposerEffort
+          : null;
+      if (nextEffort !== taskComposerEffort) {
+        setTaskComposerEffort(nextEffort);
+      }
       if (!client || !activeTask) return;
       if (nextProvider !== activeTask.provider) return;
       try {
@@ -742,12 +760,38 @@ export function App() {
           taskId: activeTask.id,
           model: nextModel,
         });
-        setTasks((prev) => upsertById(prev, updated));
+        if (nextEffort !== (activeTask.effort ?? null)) {
+          const withEffort = await client.rpc('task.updateEffort', {
+            taskId: activeTask.id,
+            effort: nextEffort,
+          });
+          setTasks((prev) => upsertById(prev, withEffort));
+        } else {
+          setTasks((prev) => upsertById(prev, updated));
+        }
       } catch (err) {
         notify(err instanceof Error ? err.message : 'Failed to update model');
       }
     },
-    [client, activeTask, notify]
+    [client, activeTask, clis, taskComposerEffort, notify]
+  );
+
+  const handleEffortChange = useCallback(
+    async (effort: EffortLevel | null) => {
+      setTaskComposerEffort(effort);
+      if (!client || !activeTask) return;
+      if (taskComposerProvider !== activeTask.provider) return;
+      try {
+        const updated = await client.rpc('task.updateEffort', {
+          taskId: activeTask.id,
+          effort,
+        });
+        setTasks((prev) => upsertById(prev, updated));
+      } catch (err) {
+        notify(err instanceof Error ? err.message : 'Failed to update effort');
+      }
+    },
+    [client, activeTask, taskComposerProvider, notify]
   );
 
   const handleOpenOrchestrateForProject = useCallback((projectId: string) => {
@@ -801,6 +845,7 @@ export function App() {
         prompt?: string;
         provider?: ProviderId;
         model?: string | null;
+        effort?: EffortLevel | null;
         permissionMode?: PermissionMode;
       },
     ) => {
@@ -825,6 +870,11 @@ export function App() {
                 delete next.model;
               } else if (typeof patch.model === 'string') {
                 next.model = patch.model;
+              }
+              if (patch.effort === null) {
+                delete next.effort;
+              } else if (typeof patch.effort === 'string') {
+                next.effort = patch.effort;
               }
               return next;
             }),
@@ -1009,6 +1059,7 @@ export function App() {
           prompt,
           provider,
           model: taskComposerModel ?? undefined,
+          effort: taskComposerEffort ?? undefined,
           permissionMode: permissionMode ?? taskComposerPermission,
         });
         setRunsByTask((prev) => ({
@@ -1019,7 +1070,7 @@ export function App() {
         notify(err instanceof Error ? err.message : 'Failed to send message');
       }
     },
-    [client, activeTask, taskComposerModel, taskComposerPermission, notify]
+    [client, activeTask, taskComposerModel, taskComposerEffort, taskComposerPermission, notify]
   );
 
   const handleStopRun = useCallback(async () => {
@@ -1555,7 +1606,9 @@ export function App() {
                 onRefreshClis={() => void handleRescanClis()}
                 selectedProvider={taskComposerProvider}
                 selectedModel={taskComposerModel ?? undefined}
+                selectedEffort={taskComposerEffort ?? undefined}
                 onProviderModelChange={(p, m) => void handleProviderModelChange(p, m)}
+                onEffortChange={(effort) => void handleEffortChange(effort)}
                 selectedPermission={taskComposerPermission}
                 onPermissionChange={(mode) => void handlePermissionChange(mode)}
                 queuedNote={queuedNotesByTask[activeTask.id] ?? null}
@@ -1606,6 +1659,7 @@ export function App() {
                 baseBranch={activeProject.baseBranch}
                 provider={newTaskProvider}
                 model={newTaskModel ?? undefined}
+                effort={newTaskEffort ?? undefined}
                 permissionMode={newTaskPermission}
                 useWorktree={newTaskUseWorktree}
                 clis={clis}
@@ -1613,7 +1667,16 @@ export function App() {
                 onProviderModelChange={(nextProvider, nextModel) => {
                   setNewTaskProvider(nextProvider);
                   setNewTaskModel(nextModel);
+                  const supported = getSupportedEfforts(
+                    nextProvider,
+                    nextModel ?? undefined,
+                    clis,
+                  );
+                  if (newTaskEffort && !supported.levels.includes(newTaskEffort)) {
+                    setNewTaskEffort(null);
+                  }
                 }}
+                onEffortChange={setNewTaskEffort}
                 onPermissionChange={setNewTaskPermission}
                 onWorktreeChange={setNewTaskUseWorktree}
                 onStartTask={(prompt) => void handleStartNewTask(prompt)}

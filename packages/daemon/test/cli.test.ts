@@ -990,6 +990,15 @@ describe('CLI model discovery parsers', () => {
               short_name: 'Opus',
               section: 'main',
               description: 'For complex work',
+              thinking: {
+                effort_options: [
+                  { id: 'low' },
+                  { id: 'medium' },
+                  { id: 'high' },
+                  { id: 'xhigh' },
+                  { id: 'max' },
+                ],
+              },
             },
             {
               id: 'claude-sonnet-4-6',
@@ -1013,11 +1022,13 @@ describe('CLI model discovery parsers', () => {
         label: 'Opus 5.6',
         group: 'Recommended',
         description: 'For complex work',
+        effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'],
       },
       {
         id: 'claude-opus-5-5',
         label: 'Opus 5.5',
         group: 'More',
+        effortLevels: [],
       },
     ]);
     expect(parseClaudeCatalogJson('{not-json')).toEqual([]);
@@ -1045,13 +1056,29 @@ describe('CLI model discovery parsers', () => {
       models: [
         { slug: 'gpt-6-luna', display_name: 'GPT-6-Luna', visibility: 'list', priority: 9 },
         { slug: 'gpt-reserve', display_name: 'GPT-Reserve', visibility: 'hide', priority: 1 },
-        { slug: 'gpt-6.3-astra', display_name: 'GPT-6.3-Astra', visibility: 'list', priority: 2 },
+        {
+          slug: 'gpt-6.3-astra',
+          display_name: 'GPT-6.3-Astra',
+          visibility: 'list',
+          priority: 2,
+          default_reasoning_level: 'low',
+          supported_reasoning_levels: [
+            { effort: 'low' },
+            { effort: 'medium' },
+            { effort: 'ultra' },
+          ],
+        },
         { slug: 'gpt-no-priority', display_name: 'No Priority', visibility: 'list' },
       ],
     });
 
     expect(parseCodexModelsCacheJson(raw)).toEqual([
-      { id: 'gpt-6.3-astra', label: 'GPT-6.3-Astra' },
+      {
+        id: 'gpt-6.3-astra',
+        label: 'GPT-6.3-Astra',
+        effortLevels: ['low', 'medium', 'ultra'],
+        defaultEffort: 'low',
+      },
       { id: 'gpt-6-luna', label: 'GPT-6-Luna' },
       { id: 'gpt-no-priority', label: 'No Priority' },
     ]);
@@ -1318,5 +1345,64 @@ describe('CLI usage parsers', () => {
       totalTokens: 2000,
       costUsd: 0,
     });
+  });
+});
+
+describe('CLI adapter effort flags', () => {
+  it('wires effort flags across all 5 adapters correctly', () => {
+    expect(
+      getAdapter('claude').buildRunSpec({ cwd: '.', prompt: 'hi', effort: 'xhigh' }).args,
+    ).toEqual(expect.arrayContaining(['--effort', 'xhigh']));
+
+    const codexFresh = getAdapter('codex').buildRunSpec({
+      cwd: '.',
+      prompt: 'hi',
+      effort: 'ultra',
+    }).args;
+    expect(codexFresh).toEqual(expect.arrayContaining(['-c', 'model_reasoning_effort="ultra"']));
+    expect(codexFresh[codexFresh.length - 1]).toBe('-');
+
+    const codexResume = getAdapter('codex').buildRunSpec({
+      cwd: '.',
+      prompt: 'hi',
+      sessionId: 'sess-1',
+      effort: 'high',
+    }).args;
+    expect(codexResume).toEqual(expect.arrayContaining(['-c', 'model_reasoning_effort="high"']));
+    expect(codexResume[codexResume.length - 1]).toBe('-');
+
+    expect(
+      getAdapter('agy').buildRunSpec({ cwd: '.', prompt: 'hi', effort: 'max' }).args,
+    ).toEqual(expect.arrayContaining(['--effort', 'max']));
+
+    expect(
+      getAdapter('copilot').buildRunSpec({ cwd: '.', prompt: 'hi', effort: 'minimal' }).args,
+    ).toEqual(expect.arrayContaining(['--reasoning-effort', 'minimal']));
+
+    expect(
+      getAdapter('opencode').buildRunSpec({
+        cwd: '.',
+        prompt: 'hi',
+        model: 'opencode/big-pickle',
+        effort: 'high',
+      }).args,
+    ).toEqual(expect.arrayContaining(['-m', 'opencode/big-pickle#high']));
+
+    expect(
+      getAdapter('opencode').buildRunSpec({
+        cwd: '.',
+        prompt: 'hi',
+        model: 'opencode/big-pickle#low',
+        effort: 'high',
+      }).args,
+    ).toEqual(expect.arrayContaining(['-m', 'opencode/big-pickle#low']));
+
+    expect(
+      getAdapter('opencode').buildRunSpec({
+        cwd: '.',
+        prompt: 'hi',
+        effort: 'high',
+      }).args,
+    ).not.toContain('-m');
   });
 });

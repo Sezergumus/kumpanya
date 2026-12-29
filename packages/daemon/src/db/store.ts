@@ -7,6 +7,7 @@ import type {
   AgentEvent,
   AppSettings,
   Bot,
+  EffortLevel,
   Orchestration,
   OrchestrationStatus,
   OrchestrationSubtask,
@@ -52,6 +53,7 @@ interface BotRow {
   instructions: string;
   provider: ProviderId;
   model: string | null;
+  effort: EffortLevel | null;
   permission_mode: string;
   project_id: string | null;
   task_id: string;
@@ -68,6 +70,7 @@ interface TaskRow {
   title: string;
   provider: ProviderId;
   model: string | null;
+  effort: EffortLevel | null;
   branch_name: string;
   worktree_path: string;
   base_branch: string;
@@ -88,6 +91,7 @@ interface RunRow {
   kind: 'author' | 'verify';
   provider: ProviderId;
   model: string | null;
+  effort: EffortLevel | null;
   prompt: string;
   status: 'running' | 'success' | 'error' | 'cancelled';
   session_id: string | null;
@@ -165,6 +169,9 @@ function mapBot(row: BotRow): Bot {
   if (row.model !== null && row.model.trim()) {
     bot.model = row.model;
   }
+  if (row.effort !== null) {
+    bot.effort = row.effort;
+  }
   return bot;
 }
 
@@ -234,6 +241,9 @@ function mapTask(row: TaskRow): Task {
   if (row.model !== null && row.model.trim()) {
     task.model = row.model;
   }
+  if (row.effort !== null) {
+    task.effort = row.effort;
+  }
   if (row.bot_id !== null) {
     task.botId = row.bot_id;
   }
@@ -258,6 +268,9 @@ function mapRun(row: RunRow): RunRecord {
   };
   if (row.model !== null && row.model.trim()) {
     run.model = row.model;
+  }
+  if (row.effort !== null) {
+    run.effort = row.effort;
   }
   if (row.session_id !== null) {
     run.sessionId = row.session_id;
@@ -372,6 +385,7 @@ export interface CreateTaskInput {
   title: string;
   provider: ProviderId;
   model?: string | null;
+  effort?: EffortLevel | null;
   branchName: string;
   worktreePath: string;
   baseBranch: string;
@@ -383,6 +397,7 @@ export interface UpdateTaskPatch {
   title?: string;
   provider?: ProviderId;
   model?: string | null;
+  effort?: EffortLevel | null;
   projectId?: string | null;
   permissionMode?: PermissionMode;
   branchName?: string;
@@ -402,6 +417,7 @@ export interface CreateBotInput {
   instructions: string;
   provider: ProviderId;
   model?: string | null;
+  effort?: EffortLevel | null;
   permissionMode?: PermissionMode;
   projectId?: string | null;
   worktreePath: string;
@@ -413,6 +429,7 @@ export interface UpdateBotPatch {
   instructions?: string;
   provider?: ProviderId;
   model?: string | null;
+  effort?: EffortLevel | null;
   permissionMode?: PermissionMode;
   projectId?: string | null;
 }
@@ -423,6 +440,7 @@ export interface CreateRunInput {
   kind: 'author' | 'verify';
   provider: ProviderId;
   model?: string | null;
+  effort?: EffortLevel | null;
   prompt: string;
   status?: 'running' | 'success' | 'error' | 'cancelled';
   sessionId?: string;
@@ -616,6 +634,17 @@ export class DaemonStore {
     this.ensureColumn('tasks', 'model', 'TEXT');
     this.ensureColumn('bots', 'model', 'TEXT');
     this.ensureColumn('runs', 'model', 'TEXT');
+    this.ensureColumn('tasks', 'effort', 'TEXT');
+    this.ensureColumn('bots', 'effort', 'TEXT');
+    this.ensureColumn('runs', 'effort', 'TEXT');
+    this.db.exec(`
+      UPDATE tasks SET provider = 'agy', model = NULL WHERE provider = 'gemini';
+      UPDATE bots SET provider = 'agy', model = NULL WHERE provider = 'gemini';
+      UPDATE runs SET provider = 'agy' WHERE provider = 'gemini';
+      UPDATE verifications SET author_provider = 'agy' WHERE author_provider = 'gemini';
+      UPDATE verifications SET verifier_provider = 'agy' WHERE verifier_provider = 'gemini';
+      UPDATE orchestrations SET planner_provider = 'agy', planner_model = NULL WHERE planner_provider = 'gemini';
+    `);
   }
 
   private ensureColumn(table: string, column: string, definition: string): void {
@@ -834,17 +863,18 @@ export class DaemonStore {
     const model = input.model?.trim() || null;
     const instructions = input.instructions;
     const worktreePath = input.worktreePath || this.getBotDir(slug);
+    const effort = input.effort ?? null;
 
     this.writeBotFile(slug, instructions);
 
     this.db
       .prepare(`
         INSERT INTO tasks (
-          id, project_id, kind, bot_id, permission_mode, title, provider, model,
+          id, project_id, kind, bot_id, permission_mode, title, provider, model, effort,
           branch_name, worktree_path, base_branch, use_worktree, session_id,
           status, diff_added, diff_removed, changed_files_count,
           latest_verify_verdict, created_at, updated_at
-        ) VALUES (?, ?, 'bot', ?, ?, ?, ?, ?, '', ?, '', 0, NULL, 'idle', 0, 0, 0, NULL, ?, ?)
+        ) VALUES (?, ?, 'bot', ?, ?, ?, ?, ?, ?, '', ?, '', 0, NULL, 'idle', 0, 0, 0, NULL, ?, ?)
       `)
       .run(
         taskId,
@@ -854,6 +884,7 @@ export class DaemonStore {
         input.name.trim(),
         input.provider,
         model,
+        effort,
         worktreePath,
         now,
         now,
@@ -862,9 +893,9 @@ export class DaemonStore {
     this.db
       .prepare(`
         INSERT INTO bots (
-          id, slug, name, role, instructions, provider, model,
+          id, slug, name, role, instructions, provider, model, effort,
           permission_mode, project_id, task_id, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `)
       .run(
         botId,
@@ -874,6 +905,7 @@ export class DaemonStore {
         instructions,
         input.provider,
         model,
+        effort,
         permissionMode,
         projectId,
         taskId,
@@ -900,6 +932,8 @@ export class DaemonStore {
       patch.model !== undefined
         ? patch.model?.trim() || null
         : (current.model ?? null);
+    const effort =
+      patch.effort !== undefined ? (patch.effort ?? null) : (current.effort ?? null);
     const permissionMode = patch.permissionMode ?? current.permissionMode;
     const projectId = patch.projectId !== undefined ? patch.projectId : current.projectId;
     const now = new Date().toISOString();
@@ -909,16 +943,17 @@ export class DaemonStore {
     this.db
       .prepare(`
         UPDATE bots
-        SET name = ?, role = ?, instructions = ?, provider = ?, model = ?,
+        SET name = ?, role = ?, instructions = ?, provider = ?, model = ?, effort = ?,
             permission_mode = ?, project_id = ?, updated_at = ?
         WHERE id = ?
       `)
-      .run(name, role, instructions, provider, model, permissionMode, projectId, now, botId);
+      .run(name, role, instructions, provider, model, effort, permissionMode, projectId, now, botId);
 
     const taskPatch: UpdateTaskPatch = {
       title: name,
       provider,
       model,
+      effort,
       permissionMode,
       projectId,
     };
@@ -1040,11 +1075,11 @@ export class DaemonStore {
       input.permissionMode ?? (kind === 'workspace' ? 'auto' : 'plan');
     const stmt = this.db.prepare(`
       INSERT INTO tasks (
-        id, project_id, kind, bot_id, permission_mode, title, provider, model,
+        id, project_id, kind, bot_id, permission_mode, title, provider, model, effort,
         branch_name, worktree_path, base_branch, use_worktree, session_id,
         status, diff_added, diff_removed, changed_files_count,
         latest_verify_verdict, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 0, 0, 0, NULL, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 0, 0, 0, NULL, ?, ?)
     `);
     stmt.run(
       id,
@@ -1055,6 +1090,7 @@ export class DaemonStore {
       input.title,
       input.provider,
       input.model?.trim() || null,
+      input.effort ?? null,
       input.branchName,
       input.worktreePath,
       input.baseBranch,
@@ -1084,6 +1120,10 @@ export class DaemonStore {
     if (patch.model !== undefined) {
       sets.push('model = ?');
       values.push(patch.model?.trim() || null);
+    }
+    if (patch.effort !== undefined) {
+      sets.push('effort = ?');
+      values.push(patch.effort ?? null);
     }
     if (patch.projectId !== undefined) {
       sets.push('project_id = ?');
@@ -1172,9 +1212,9 @@ export class DaemonStore {
     const now = new Date().toISOString();
     const stmt = this.db.prepare(`
       INSERT INTO runs (
-        id, task_id, kind, provider, model, prompt, status, session_id,
+        id, task_id, kind, provider, model, effort, prompt, status, session_id,
         exit_code, cost_usd, duration_ms, started_at, completed_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, NULL)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, NULL)
     `);
     stmt.run(
       id,
@@ -1182,6 +1222,7 @@ export class DaemonStore {
       input.kind,
       input.provider,
       input.model?.trim() || null,
+      input.effort ?? null,
       input.prompt,
       input.status ?? 'running',
       input.sessionId ?? null,
