@@ -22,13 +22,13 @@ import {
   type ProviderId,
   type Task,
   type VerificationRecord,
-} from '@stave/protocol';
+} from '@pergel/protocol';
 import { copyToClipboard } from '../lib/client';
 import { isMac } from '../lib/shortcuts';
-import type { StavePlatform } from '../env';
+import type { PergelPlatform } from '../env';
 
 interface TitleBarProps {
-  platform: StavePlatform;
+  platform: PergelPlatform;
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
   task: Task | null;
@@ -149,7 +149,7 @@ export function TitleBar({
           onClick={onToggleSidebar}
           title="Toggle sidebar"
           aria-label="Toggle sidebar"
-          className="app-no-drag stave-press inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] hover:bg-[var(--bg-hover)]"
+          className="app-no-drag pergel-press inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] hover:bg-[var(--bg-hover)]"
           style={{ color: 'var(--text-secondary)' }}
         >
           <PanelLeft size={15} strokeWidth={1.6} />
@@ -207,7 +207,7 @@ export function TitleBar({
                 <button
                   type="button"
                   onClick={() => setBranchMenuOpen((v) => !v)}
-                  className="stave-press inline-flex h-6 max-w-[280px] items-center gap-1 rounded-[5px] px-1.5 font-mono text-[12px] no-ligatures hover:bg-[var(--bg-hover)]"
+                  className="pergel-press inline-flex h-6 max-w-[280px] items-center gap-1 rounded-[5px] px-1.5 font-mono text-[12px] no-ligatures hover:bg-[var(--bg-hover)]"
                   style={{ color: 'var(--text-muted)' }}
                 >
                   <GitBranch size={11.5} strokeWidth={1.6} className="shrink-0" />
@@ -222,7 +222,7 @@ export function TitleBar({
                     onClick={() => setBranchMenuOpen(false)}
                   />
                   <div
-                    className="stave-popover absolute top-full left-0 z-40 mt-1.5 w-56 rounded-[8px] border p-1"
+                    className="pergel-popover absolute top-full left-0 z-40 mt-1.5 w-56 rounded-[8px] border p-1"
                     style={{
                       '--popover-origin': 'top left',
                       backgroundColor: 'var(--bg-surface)',
@@ -387,7 +387,7 @@ export function TitleBar({
                 e.preventDefault();
                 if (canVerify) setVerifyOpen((v) => !v);
               }}
-              className="stave-press inline-flex h-7 items-center gap-1.5 rounded-[7px] border px-2.5 text-[12px] font-medium disabled:opacity-45"
+              className="pergel-press inline-flex h-7 items-center gap-1.5 rounded-[7px] border px-2.5 text-[12px] font-medium disabled:opacity-45"
               style={{
                 backgroundColor: latestVerification
                   ? 'var(--verify-surface)'
@@ -400,7 +400,7 @@ export function TitleBar({
             >
               {verifyRunning ? (
                 <span
-                  className="stave-dot-running inline-block h-[7px] w-[7px] rounded-full"
+                  className="pergel-dot-running inline-block h-[7px] w-[7px] rounded-full"
                   style={{ backgroundColor: 'var(--verify-accent)' }}
                 />
               ) : latestVerification?.verdict === 'fail' ? (
@@ -422,7 +422,7 @@ export function TitleBar({
               <>
                 <div className="fixed inset-0 z-30" onClick={() => setVerifyOpen(false)} />
                 <div
-                  className="stave-popover absolute top-full right-0 z-40 mt-1.5 w-64 rounded-[10px] border p-1.5"
+                  className="pergel-popover absolute top-full right-0 z-40 mt-1.5 w-64 rounded-[10px] border p-1.5"
                   style={{
                     '--popover-origin': 'top right',
                     backgroundColor: 'var(--bg-surface)',
@@ -515,7 +515,7 @@ export function TitleBar({
           <button
             type="button"
             onClick={() => onEditBot(activeBot)}
-            className="stave-press inline-flex h-7 items-center gap-1.5 rounded-[7px] border px-2.5 text-[12px] font-medium hover:bg-[var(--bg-hover)]"
+            className="pergel-press inline-flex h-7 items-center gap-1.5 rounded-[7px] border px-2.5 text-[12px] font-medium hover:bg-[var(--bg-hover)]"
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border)',
@@ -533,7 +533,7 @@ export function TitleBar({
           <button
             type="button"
             onClick={() => onViewChange('stream')}
-            className="stave-press inline-flex h-7 items-center gap-1.5 rounded-[7px] border px-2.5 text-[12px] font-medium hover:bg-[var(--bg-hover)]"
+            className="pergel-press inline-flex h-7 items-center gap-1.5 rounded-[7px] border px-2.5 text-[12px] font-medium hover:bg-[var(--bg-hover)]"
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border)',

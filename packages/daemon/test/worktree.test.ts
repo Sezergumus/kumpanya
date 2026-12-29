@@ -33,8 +33,8 @@ function hashFile(filePath: string): string {
 function initRepo(dir: string, withCommit = true): void {
   fs.mkdirSync(dir, { recursive: true });
   git(dir, ['init', '-b', 'main']);
-  git(dir, ['config', 'user.name', 'Stave Test']);
-  git(dir, ['config', 'user.email', 'test@stave.local']);
+  git(dir, ['config', 'user.name', 'Pergel Test']);
+  git(dir, ['config', 'user.email', 'test@pergel.local']);
   git(dir, ['config', 'core.autocrlf', 'false']);
   if (withCommit) {
     fs.writeFileSync(path.join(dir, 'README.md'), 'line 1\nline 2\n', 'utf8');
@@ -50,7 +50,7 @@ describe('git worktree utilities', () => {
   let wtRoot: string;
 
   beforeEach(() => {
-    rootDir = fs.mkdtempSync(path.join(os.tmpdir(), `stave-wt-${crypto.randomUUID()}-`));
+    rootDir = fs.mkdtempSync(path.join(os.tmpdir(), `pergel-wt-${crypto.randomUUID()}-`));
     repoDir = path.join(rootDir, 'repo');
     wtRoot = path.join(rootDir, 'wt');
     initRepo(repoDir, true);

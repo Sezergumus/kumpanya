@@ -1,4 +1,4 @@
-import type { AgentEvent, PermissionMode } from '@stave/protocol';
+import type { AgentEvent, PermissionMode } from '@pergel/protocol';
 import {
   asNumber,
   asRecord,

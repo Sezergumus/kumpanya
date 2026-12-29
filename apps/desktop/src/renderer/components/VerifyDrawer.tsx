@@ -12,7 +12,7 @@ import {
   type VerificationIssue,
   type VerificationRecord,
   type VerificationSeverity,
-} from '@stave/protocol';
+} from '@pergel/protocol';
 
 interface VerifyDrawerProps {
   open: boolean;
@@ -63,7 +63,7 @@ export function VerifyDrawer({
 
   return (
     <aside
-      className="stave-drawer relative z-20 flex h-full w-[360px] shrink-0 flex-col border-l"
+      className="pergel-drawer relative z-20 flex h-full w-[360px] shrink-0 flex-col border-l"
       style={{
         backgroundColor: 'var(--bg-surface)',
         borderColor: 'var(--border)',
@@ -87,7 +87,7 @@ export function VerifyDrawer({
           type="button"
           onClick={onClose}
           aria-label="Close verification drawer"
-          className="stave-press inline-flex h-7 w-7 items-center justify-center rounded-[6px] hover:bg-[var(--bg-hover)]"
+          className="pergel-press inline-flex h-7 w-7 items-center justify-center rounded-[6px] hover:bg-[var(--bg-hover)]"
           style={{ color: 'var(--text-secondary)' }}
         >
           <X size={15} strokeWidth={1.6} />
@@ -163,7 +163,7 @@ export function VerifyDrawer({
               <button
                 type="button"
                 onClick={onSendAllToAuthor}
-                className="stave-press inline-flex items-center gap-1 rounded-[5px] px-1.5 py-0.5 text-[11.5px] font-medium hover:bg-[var(--bg-hover)]"
+                className="pergel-press inline-flex items-center gap-1 rounded-[5px] px-1.5 py-0.5 text-[11.5px] font-medium hover:bg-[var(--bg-hover)]"
                 style={{ color: 'var(--accent)' }}
               >
                 <Send size={11} strokeWidth={1.7} />
@@ -250,7 +250,7 @@ export function VerifyDrawer({
                       <button
                         type="button"
                         onClick={() => onSendToAuthor(issue)}
-                        className="stave-press inline-flex h-6 items-center gap-1 rounded-[5px] border px-2 text-[11.5px] font-medium hover:bg-[var(--bg-surface)]"
+                        className="pergel-press inline-flex h-6 items-center gap-1 rounded-[5px] border px-2 text-[11.5px] font-medium hover:bg-[var(--bg-surface)]"
                         style={{
                           borderColor: 'var(--border)',
                           color: 'var(--accent)',

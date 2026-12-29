@@ -8,6 +8,6 @@ export default defineConfig({
   fixedExtension: false,
   deps: {
     neverBundle: ['node:sqlite', 'ws', 'zod'],
-    alwaysBundle: ['@stave/protocol'],
+    alwaysBundle: ['@pergel/protocol'],
   },
 });

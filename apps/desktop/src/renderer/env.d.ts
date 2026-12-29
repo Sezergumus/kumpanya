@@ -1,16 +1,16 @@
 /// <reference types="vite/client" />
 
-export type StavePlatform = 'win32' | 'darwin' | 'linux' | string;
+export type PergelPlatform = 'win32' | 'darwin' | 'linux' | string;
 
-export interface StaveBootstrap {
+export interface PergelBootstrap {
   port: number;
   token: string;
-  platform: StavePlatform;
+  platform: PergelPlatform;
 }
 
-export interface StaveHostApi {
-  platform: StavePlatform;
-  getBootstrap: () => Promise<StaveBootstrap>;
+export interface PergelHostApi {
+  platform: PergelPlatform;
+  getBootstrap: () => Promise<PergelBootstrap>;
   setTheme: (theme: 'light' | 'dark') => Promise<{ ok: boolean }>;
   pickDirectory: () => Promise<string | null>;
   openPath: (targetPath: string) => Promise<string>;
@@ -24,7 +24,7 @@ export interface StaveHostApi {
 
 declare global {
   interface Window {
-    staveHost?: StaveHostApi;
+    pergelHost?: PergelHostApi;
   }
 }
 

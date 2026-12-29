@@ -10,7 +10,7 @@ import {
   type PermissionMode,
   type Project,
   type ProviderId,
-} from '@stave/protocol';
+} from '@pergel/protocol';
 
 import { ModelSelector } from './ModelSelector';
 import { EffortSelector, getSupportedEfforts } from './EffortSelector';
@@ -206,7 +206,7 @@ export function BotModal({
     >
       <form
         onSubmit={(e) => void handleSubmit(e)}
-        className="stave-modal flex max-h-[88vh] w-full max-w-[540px] flex-col overflow-hidden rounded-[12px] border"
+        className="pergel-modal flex max-h-[88vh] w-full max-w-[540px] flex-col overflow-hidden rounded-[12px] border"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border)',
@@ -224,7 +224,7 @@ export function BotModal({
             type="button"
             onClick={onClose}
             aria-label="Close bot modal"
-            className="stave-press inline-flex h-7 w-7 items-center justify-center rounded-[6px] hover:bg-[var(--bg-hover)]"
+            className="pergel-press inline-flex h-7 w-7 items-center justify-center rounded-[6px] hover:bg-[var(--bg-hover)]"
             style={{ color: 'var(--text-secondary)' }}
           >
             <X size={15} strokeWidth={1.6} />
@@ -243,7 +243,7 @@ export function BotModal({
                     key={tpl.id}
                     type="button"
                     onClick={() => applyTemplate(tpl)}
-                    className="stave-press rounded-[6px] border px-2.5 py-1 text-[12px] font-medium hover:bg-[var(--bg-hover)]"
+                    className="pergel-press rounded-[6px] border px-2.5 py-1 text-[12px] font-medium hover:bg-[var(--bg-hover)]"
                     style={{
                       borderColor: 'var(--border)',
                       color: 'var(--text-secondary)',
@@ -391,7 +391,7 @@ export function BotModal({
                     type="button"
                     onClick={() => setPermissionMode(mode)}
                     title={PERMISSION_MODE_DESCRIPTIONS[mode]}
-                    className="stave-press rounded-[7px] border px-2.5 py-2 text-left"
+                    className="pergel-press rounded-[7px] border px-2.5 py-2 text-left"
                     style={{
                       backgroundColor: active ? 'var(--accent-subtle)' : 'var(--bg-canvas)',
                       borderColor: active ? 'var(--accent)' : 'var(--border)',
@@ -460,7 +460,7 @@ export function BotModal({
                 type="button"
                 disabled={saving}
                 onClick={() => void handleDelete()}
-                className="stave-press inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[12.5px] font-medium hover:bg-[var(--diff-del-bg)] disabled:opacity-50"
+                className="pergel-press inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[12.5px] font-medium hover:bg-[var(--diff-del-bg)] disabled:opacity-50"
                 style={{ color: 'var(--status-error)' }}
               >
                 <Trash2 size={13} strokeWidth={1.6} />
@@ -472,7 +472,7 @@ export function BotModal({
             <button
               type="button"
               onClick={onClose}
-              className="stave-press h-8 rounded-[7px] border px-3 text-[12.5px] font-medium hover:bg-[var(--bg-hover)]"
+              className="pergel-press h-8 rounded-[7px] border px-3 text-[12.5px] font-medium hover:bg-[var(--bg-hover)]"
               style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
             >
               Cancel
@@ -480,7 +480,7 @@ export function BotModal({
             <button
               type="submit"
               disabled={saving || !name.trim()}
-              className="stave-press h-8 rounded-[7px] px-3.5 text-[12.5px] font-medium text-white disabled:opacity-45"
+              className="pergel-press h-8 rounded-[7px] px-3.5 text-[12.5px] font-medium text-white disabled:opacity-45"
               style={{ backgroundColor: 'var(--accent)' }}
             >
               {saving ? 'Saving…' : editingBot ? 'Save changes' : 'Create bot'}

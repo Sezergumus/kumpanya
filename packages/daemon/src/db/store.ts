@@ -21,10 +21,10 @@ import type {
   VerificationIssue,
   VerificationRecord,
   VerificationVerdict,
-} from '@stave/protocol';
+} from '@pergel/protocol';
 
-export function getStaveHome(): string {
-  const configured = process.env.STAVE_HOME?.trim();
+export function getPergelHome(): string {
+  const configured = process.env.PERGEL_HOME?.trim();
   return configured ? path.resolve(configured) : path.join(os.homedir(), '.stave');
 }
 
@@ -492,7 +492,7 @@ export interface CreateVerificationInput {
 }
 
 export class DaemonStore {
-  public readonly staveHome: string;
+  public readonly pergelHome: string;
   public readonly dbPath: string;
   public readonly runsDir: string;
   public readonly worktreesDir: string;
@@ -501,15 +501,15 @@ export class DaemonStore {
   public readonly runLog: JsonlRunLog;
   private readonly db: DatabaseSync;
 
-  constructor(staveHome: string = getStaveHome()) {
-    this.staveHome = path.resolve(staveHome);
-    this.runsDir = path.join(this.staveHome, 'runs');
-    this.worktreesDir = path.join(this.staveHome, 'wt');
-    this.scratchDir = path.join(this.staveHome, 'scratch');
-    this.botsDir = path.join(this.staveHome, 'bots');
-    this.dbPath = path.join(this.staveHome, 'state.db');
+  constructor(pergelHome: string = getPergelHome()) {
+    this.pergelHome = path.resolve(pergelHome);
+    this.runsDir = path.join(this.pergelHome, 'runs');
+    this.worktreesDir = path.join(this.pergelHome, 'wt');
+    this.scratchDir = path.join(this.pergelHome, 'scratch');
+    this.botsDir = path.join(this.pergelHome, 'bots');
+    this.dbPath = path.join(this.pergelHome, 'state.db');
 
-    fs.mkdirSync(this.staveHome, { recursive: true });
+    fs.mkdirSync(this.pergelHome, { recursive: true });
     fs.mkdirSync(this.runsDir, { recursive: true });
     fs.mkdirSync(this.worktreesDir, { recursive: true });
     fs.mkdirSync(this.scratchDir, { recursive: true });

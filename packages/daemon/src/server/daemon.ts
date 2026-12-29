@@ -18,7 +18,7 @@ import {
   type Task,
   type TaskStatus,
   type VerificationRecord,
-} from '@stave/protocol';
+} from '@pergel/protocol';
 import { WebSocket, WebSocketServer } from 'ws';
 import {
   buildOrchestrationPlanPrompt,
@@ -52,7 +52,7 @@ const DISCARD_CANCEL_WAIT_MS = 2000;
 export interface StartDaemonOptions {
   port?: number;
   token?: string;
-  staveHome?: string;
+  pergelHome?: string;
 }
 
 export interface RunningDaemon {
@@ -170,7 +170,7 @@ function verdictToTaskStatus(verdict: VerificationRecord['verdict']): TaskStatus
 export async function startDaemon(options: StartDaemonOptions = {}): Promise<RunningDaemon> {
   const listenPort = options.port ?? 0;
   const token = options.token?.trim() || crypto.randomBytes(24).toString('hex');
-  const store = new DaemonStore(options.staveHome);
+  const store = new DaemonStore(options.pergelHome);
   store.markStaleRunsCancelled();
 
   const processManager = new RunProcessManager();
@@ -1380,7 +1380,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         sub.title,
         project.baseBranch,
         settings.worktreeRoot,
-        store.staveHome,
+        store.pergelHome,
       );
       const task = store.createTask({
         projectId: project.id,
@@ -1464,7 +1464,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
           version: DAEMON_VERSION,
           nodeVersion: process.version,
           pid: process.pid,
-          staveHome: store.staveHome,
+          pergelHome: store.pergelHome,
         } as RpcMethodMap[M]['result'];
       }
 
@@ -1637,7 +1637,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
             p.title,
             baseBranch,
             settings.worktreeRoot,
-            store.staveHome,
+            store.pergelHome,
           );
           worktreePath = wt.worktreePath;
           branchName = wt.branchName;
@@ -1966,7 +1966,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         version: DAEMON_VERSION,
         nodeVersion: process.version,
         pid: process.pid,
-        staveHome: store.staveHome,
+        pergelHome: store.pergelHome,
       });
       return;
     }

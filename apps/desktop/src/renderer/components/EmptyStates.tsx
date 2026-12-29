@@ -18,10 +18,10 @@ import {
   type EffortLevel,
   type PermissionMode,
   type ProviderId,
-} from '@stave/protocol';
+} from '@pergel/protocol';
 import { BrandMark } from './BrandMark';
 import { formatShortcut } from '../lib/shortcuts';
-import type { StavePlatform } from '../env';
+import type { PergelPlatform } from '../env';
 
 import { ModelSelector } from './ModelSelector';
 import { EffortSelector } from './EffortSelector';
@@ -83,7 +83,7 @@ export function NoProjectEmptyState({
                 setShowPathInput(true);
               }
             }}
-            className="stave-press inline-flex h-9 items-center gap-2 rounded-[8px] px-4 text-[13px] font-medium text-white disabled:opacity-60"
+            className="pergel-press inline-flex h-9 items-center gap-2 rounded-[8px] px-4 text-[13px] font-medium text-white disabled:opacity-60"
             style={{ backgroundColor: 'var(--accent)' }}
           >
             <FolderOpen size={15} strokeWidth={1.6} />
@@ -93,7 +93,7 @@ export function NoProjectEmptyState({
           <button
             type="button"
             onClick={onStartChat}
-            className="stave-press inline-flex h-9 items-center gap-2 rounded-[8px] border px-3.5 text-[13px] font-medium hover:bg-[var(--bg-hover)]"
+            className="pergel-press inline-flex h-9 items-center gap-2 rounded-[8px] border px-3.5 text-[13px] font-medium hover:bg-[var(--bg-hover)]"
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border)',
@@ -108,7 +108,7 @@ export function NoProjectEmptyState({
             <button
               type="button"
               onClick={() => setShowPathInput((v) => !v)}
-              className="stave-press inline-flex h-9 items-center rounded-[8px] border px-3 text-[13px] font-medium hover:bg-[var(--bg-hover)]"
+              className="pergel-press inline-flex h-9 items-center rounded-[8px] border px-3 text-[13px] font-medium hover:bg-[var(--bg-hover)]"
               style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
             >
               Enter path
@@ -133,7 +133,7 @@ export function NoProjectEmptyState({
             <button
               type="submit"
               disabled={!manualPath.trim() || loading}
-              className="stave-press inline-flex h-9 items-center gap-1 rounded-[8px] border px-3 text-[13px] font-medium hover:bg-[var(--bg-hover)] disabled:opacity-40"
+              className="pergel-press inline-flex h-9 items-center gap-1 rounded-[8px] border px-3 text-[13px] font-medium hover:bg-[var(--bg-hover)] disabled:opacity-40"
               style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
             >
               <span>Open</span>
@@ -184,7 +184,7 @@ export function NoProjectEmptyState({
 }
 
 interface NewTaskEmptyStateProps {
-  platform: StavePlatform;
+  platform: PergelPlatform;
   baseBranch: string;
   provider: ProviderId;
   model?: string;
@@ -294,7 +294,7 @@ export function NewTaskEmptyState({
                   type="button"
                   onClick={() => setPermOpen((v) => !v)}
                   title={PERMISSION_MODE_DESCRIPTIONS[permissionMode]}
-                  className="stave-press inline-flex h-7 items-center gap-1 rounded-[6px] px-2 text-[12px] font-medium hover:bg-[var(--bg-hover)]"
+                  className="pergel-press inline-flex h-7 items-center gap-1 rounded-[6px] px-2 text-[12px] font-medium hover:bg-[var(--bg-hover)]"
                   style={{
                     color:
                       permissionMode === 'turbo'
@@ -311,7 +311,7 @@ export function NewTaskEmptyState({
                   <>
                     <div className="fixed inset-0 z-20" onClick={() => setPermOpen(false)} />
                     <div
-                      className="stave-popover-up absolute bottom-full left-0 z-30 mb-1.5 w-60 rounded-[8px] border p-1"
+                      className="pergel-popover-up absolute bottom-full left-0 z-30 mb-1.5 w-60 rounded-[8px] border p-1"
                       style={{
                         backgroundColor: 'var(--bg-surface)',
                         borderColor: 'var(--border)',
@@ -353,7 +353,7 @@ export function NewTaskEmptyState({
               <button
                 type="button"
                 onClick={() => onWorktreeChange(!useWorktree)}
-                className="stave-press inline-flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[12px] hover:bg-[var(--bg-hover)]"
+                className="pergel-press inline-flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[12px] hover:bg-[var(--bg-hover)]"
                 style={{
                   color: useWorktree ? 'var(--accent)' : 'var(--text-secondary)',
                 }}
@@ -378,7 +378,7 @@ export function NewTaskEmptyState({
                 type="button"
                 disabled={!prompt.trim() || busy}
                 onClick={submit}
-                className="stave-press inline-flex h-7 items-center gap-1 rounded-[6px] px-3 text-[12.5px] font-medium text-white disabled:opacity-40"
+                className="pergel-press inline-flex h-7 items-center gap-1 rounded-[6px] px-3 text-[12.5px] font-medium text-white disabled:opacity-40"
                 style={{ backgroundColor: 'var(--accent)' }}
               >
                 <span>Start</span>
@@ -394,7 +394,7 @@ export function NewTaskEmptyState({
               key={label}
               type="button"
               onClick={() => setPrompt(`${label}: `)}
-              className="stave-press rounded-[7px] border px-3 py-1.5 text-[12.5px] hover:bg-[var(--bg-hover)]"
+              className="pergel-press rounded-[7px] border px-3 py-1.5 text-[12.5px] hover:bg-[var(--bg-hover)]"
               style={{
                 borderColor: 'var(--border)',
                 color: 'var(--text-secondary)',
@@ -428,7 +428,7 @@ export function EmptyDiffState({
       <button
         type="button"
         onClick={onReturnToStream}
-        className="stave-press mt-3 inline-flex h-8 items-center rounded-[7px] border px-3 text-[12.5px] font-medium hover:bg-[var(--bg-hover)]"
+        className="pergel-press mt-3 inline-flex h-8 items-center rounded-[7px] border px-3 text-[12.5px] font-medium hover:bg-[var(--bg-hover)]"
         style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
       >
         Return to Stream

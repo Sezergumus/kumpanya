@@ -1,7 +1,7 @@
 import {
   OrchestrationPlanOutputSchema,
   type ProviderId,
-} from '@stave/protocol';
+} from '@pergel/protocol';
 
 export interface BuildOrchestrationPlanPromptInput {
   projectName: string;

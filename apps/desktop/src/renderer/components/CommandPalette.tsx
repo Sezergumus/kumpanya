@@ -20,9 +20,9 @@ import {
   type Orchestration,
   type Project,
   type Task,
-} from '@stave/protocol';
+} from '@pergel/protocol';
 import { formatShortcut } from '../lib/shortcuts';
-import type { StavePlatform } from '../env';
+import type { PergelPlatform } from '../env';
 
 interface PaletteItem {
   id: string;
@@ -36,7 +36,7 @@ interface PaletteItem {
 
 interface CommandPaletteProps {
   open: boolean;
-  platform: StavePlatform;
+  platform: PergelPlatform;
   theme: 'light' | 'dark';
   projects: Project[];
   tasks: Task[];

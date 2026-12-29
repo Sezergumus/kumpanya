@@ -47,7 +47,7 @@ function resolveDaemonEntry(): string {
     }
   }
   throw new Error(
-    `Could not locate built @stave/daemon entry. Checked:\n${candidates.join('\n')}`
+    `Could not locate built @pergel/daemon entry. Checked:\n${candidates.join('\n')}`
   );
 }
 
@@ -60,8 +60,8 @@ function resolvePreloadPath(): string {
 }
 
 async function startDaemon(): Promise<BootstrapInfo> {
-  const envPort = process.env.STAVE_DAEMON_PORT;
-  const envToken = process.env.STAVE_DAEMON_TOKEN;
+  const envPort = process.env.PERGEL_DAEMON_PORT;
+  const envToken = process.env.PERGEL_DAEMON_TOKEN;
   if (envPort && envToken) {
     const parsedPort = Number.parseInt(envPort, 10);
     if (Number.isFinite(parsedPort) && parsedPort > 0) {
@@ -79,11 +79,11 @@ async function startDaemon(): Promise<BootstrapInfo> {
 
     const child = utilityProcess.fork(daemonEntry, [], {
       stdio: 'pipe',
-      serviceName: 'stave-daemon',
+      serviceName: 'pergel-daemon',
       env: {
         ...process.env,
-        STAVE_PORT: '0',
-        STAVE_TOKEN: token,
+        PERGEL_PORT: '0',
+        PERGEL_TOKEN: token,
       },
     });
     daemonProcess = child;
@@ -290,21 +290,21 @@ function spawnDetached(command: string, args: string[], cwd?: string): Promise<b
 }
 
 function registerIpcHandlers(): void {
-  ipcMain.handle('stave:getBootstrap', () => {
+  ipcMain.handle('pergel:getBootstrap', () => {
     if (!bootstrap) {
       throw new Error('Daemon bootstrap is not ready yet.');
     }
     return bootstrap;
   });
 
-  ipcMain.handle('stave:setTheme', (_event, theme: unknown) => {
+  ipcMain.handle('pergel:setTheme', (_event, theme: unknown) => {
     if (theme === 'light' || theme === 'dark') {
       applyWindowTheme(theme);
     }
     return { ok: true };
   });
 
-  ipcMain.handle('stave:pickDirectory', async () => {
+  ipcMain.handle('pergel:pickDirectory', async () => {
     const targetWindow = mainWindow ?? BrowserWindow.getFocusedWindow();
     const options: Electron.OpenDialogOptions = {
       title: 'Open Git repository',
@@ -319,7 +319,7 @@ function registerIpcHandlers(): void {
     return result.filePaths[0] ?? null;
   });
 
-  ipcMain.handle('stave:openPath', async (_event, targetPath: unknown) => {
+  ipcMain.handle('pergel:openPath', async (_event, targetPath: unknown) => {
     if (typeof targetPath !== 'string' || !targetPath.trim()) {
       return 'Invalid path';
     }
@@ -327,7 +327,7 @@ function registerIpcHandlers(): void {
   });
 
   ipcMain.handle(
-    'stave:openInEditor',
+    'pergel:openInEditor',
     async (_event, targetPath: unknown, editor: unknown) => {
       if (typeof targetPath !== 'string' || !targetPath.trim()) {
         return { ok: false, error: 'Invalid path' };
@@ -350,7 +350,7 @@ function registerIpcHandlers(): void {
     }
   );
 
-  ipcMain.handle('stave:openInTerminal', async (_event, cwd: unknown) => {
+  ipcMain.handle('pergel:openInTerminal', async (_event, cwd: unknown) => {
     if (typeof cwd !== 'string' || !cwd.trim() || !fs.existsSync(cwd)) {
       return { ok: false, error: 'Directory does not exist.' };
     }
@@ -383,7 +383,7 @@ function registerIpcHandlers(): void {
     return { ok: false, error: 'No supported terminal emulator found.' };
   });
 
-  ipcMain.handle('stave:setAttention', (_event, count: unknown) => {
+  ipcMain.handle('pergel:setAttention', (_event, count: unknown) => {
     const badge = typeof count === 'number' && Number.isFinite(count) && count > 0 ? Math.floor(count) : 0;
     if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isFocused()) {
       if (process.platform === 'win32') {

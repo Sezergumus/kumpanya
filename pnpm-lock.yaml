@@ -29,7 +29,7 @@ importers:
       '@fontsource-variable/plus-jakarta-sans':
         specifier: ^6.0.1
         version: 6.0.1
-      '@stave/protocol':
+      '@pergel/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
       lucide-react:
@@ -69,7 +69,7 @@ importers:
 
   packages/daemon:
     dependencies:
-      '@stave/protocol':
+      '@pergel/protocol':
         specifier: workspace:*
         version: link:../protocol
       ws:

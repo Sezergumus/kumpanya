@@ -4,8 +4,8 @@ import type {
   RpcParams,
   RpcResponse,
   RpcResult,
-} from '@stave/protocol';
-import type { StaveBootstrap, StavePlatform } from '../env';
+} from '@pergel/protocol';
+import type { PergelBootstrap, PergelPlatform } from '../env';
 
 export class RpcError extends Error {
   readonly code: string;
@@ -16,9 +16,9 @@ export class RpcError extends Error {
   }
 }
 
-export function detectPlatform(): StavePlatform {
-  if (window.staveHost?.platform) {
-    return window.staveHost.platform;
+export function detectPlatform(): PergelPlatform {
+  if (window.pergelHost?.platform) {
+    return window.pergelHost.platform;
   }
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent.toLowerCase() : '';
   if (ua.includes('mac')) return 'darwin';
@@ -26,9 +26,9 @@ export function detectPlatform(): StavePlatform {
   return 'linux';
 }
 
-export async function getDaemonBootstrap(): Promise<StaveBootstrap> {
-  if (window.staveHost?.getBootstrap) {
-    return window.staveHost.getBootstrap();
+export async function getDaemonBootstrap(): Promise<PergelBootstrap> {
+  if (window.pergelHost?.getBootstrap) {
+    return window.pergelHost.getBootstrap();
   }
 
   const params = new URLSearchParams(window.location.search);
@@ -68,7 +68,7 @@ export class DaemonClient {
   private connectionListeners = new Set<(connected: boolean) => void>();
   private connected = false;
 
-  constructor(bootstrap: StaveBootstrap) {
+  constructor(bootstrap: PergelBootstrap) {
     this.port = bootstrap.port;
     this.token = bootstrap.token;
   }

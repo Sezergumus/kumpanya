@@ -19,7 +19,7 @@ import {
   type VerificationIssue,
   type VerificationRecord,
   type VerificationSeverity,
-} from '@stave/protocol';
+} from '@pergel/protocol';
 import { parseUnifiedPatch } from '../lib/diff';
 
 interface CommitReviewViewProps {
@@ -115,7 +115,7 @@ export function CommitReviewView({
             onClick={onRefreshCommits}
             title="Refresh commits"
             aria-label="Refresh commits"
-            className="stave-press inline-flex h-6 w-6 items-center justify-center rounded-[5px] hover:bg-[var(--bg-hover)] disabled:opacity-45"
+            className="pergel-press inline-flex h-6 w-6 items-center justify-center rounded-[5px] hover:bg-[var(--bg-hover)] disabled:opacity-45"
             style={{ color: 'var(--text-secondary)' }}
           >
             <RefreshCw size={12.5} strokeWidth={1.6} />
@@ -140,7 +140,7 @@ export function CommitReviewView({
                     key={commit.hash}
                     type="button"
                     onClick={() => onSelectCommit(commit.hash)}
-                    className="stave-press flex w-full flex-col gap-0.5 rounded-[7px] px-2.5 py-2 text-left"
+                    className="pergel-press flex w-full flex-col gap-0.5 rounded-[7px] px-2.5 py-2 text-left"
                     style={{
                       backgroundColor: selected ? 'var(--bg-active)' : 'transparent',
                     }}
@@ -239,7 +239,7 @@ export function CommitReviewView({
                 <button
                   type="button"
                   onClick={() => setDrawerOpen((v) => !v)}
-                  className="stave-press inline-flex h-7 items-center gap-1.5 rounded-[6px] border px-2.5 text-[12px] font-medium"
+                  className="pergel-press inline-flex h-7 items-center gap-1.5 rounded-[6px] border px-2.5 text-[12px] font-medium"
                   style={{
                     backgroundColor: 'var(--verify-surface)',
                     borderColor: 'var(--verify-border)',
@@ -261,7 +261,7 @@ export function CommitReviewView({
                   setDrawerOpen(true);
                   onReviewCommit();
                 }}
-                className="stave-press inline-flex h-7 items-center gap-1.5 rounded-[7px] px-3 text-[12px] font-medium text-white disabled:opacity-45"
+                className="pergel-press inline-flex h-7 items-center gap-1.5 rounded-[7px] px-3 text-[12px] font-medium text-white disabled:opacity-45"
                 style={{ backgroundColor: 'var(--verify-accent)' }}
               >
                 <ShieldCheck size={13} strokeWidth={1.7} />
@@ -383,7 +383,7 @@ export function CommitReviewView({
       {/* Slide-in findings drawer */}
       {drawerOpen && activeVerification && selectedCommit && (
         <aside
-          className="stave-drawer relative z-20 flex h-full w-[340px] shrink-0 flex-col border-l"
+          className="pergel-drawer relative z-20 flex h-full w-[340px] shrink-0 flex-col border-l"
           style={{
             backgroundColor: 'var(--bg-surface)',
             borderColor: 'var(--border)',
@@ -403,7 +403,7 @@ export function CommitReviewView({
               type="button"
               onClick={() => setDrawerOpen(false)}
               aria-label="Close findings"
-              className="stave-press inline-flex h-7 w-7 items-center justify-center rounded-[6px] hover:bg-[var(--bg-hover)]"
+              className="pergel-press inline-flex h-7 w-7 items-center justify-center rounded-[6px] hover:bg-[var(--bg-hover)]"
               style={{ color: 'var(--text-secondary)' }}
             >
               <X size={14} strokeWidth={1.6} />
@@ -457,7 +457,7 @@ export function CommitReviewView({
                       <button
                         type="button"
                         onClick={() => onCreateFixTask(selectedCommit, issue)}
-                        className="stave-press mt-2.5 inline-flex h-6 items-center rounded-[5px] border px-2 text-[11.5px] font-medium hover:bg-[var(--bg-surface)]"
+                        className="pergel-press mt-2.5 inline-flex h-6 items-center rounded-[5px] border px-2 text-[11.5px] font-medium hover:bg-[var(--bg-surface)]"
                         style={{ borderColor: 'var(--border)', color: 'var(--accent)' }}
                       >
                         Create fix task

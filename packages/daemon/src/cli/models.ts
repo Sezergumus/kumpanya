@@ -7,7 +7,7 @@ import type {
   ModelPreset,
   ModelsDiscoverySource,
   ProviderId,
-} from '@stave/protocol';
+} from '@pergel/protocol';
 import type { ResolvedCommand } from './resolve.js';
 
 const MODEL_PROBE_TIMEOUT_MS = 12_000;

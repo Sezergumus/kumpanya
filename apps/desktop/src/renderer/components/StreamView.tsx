@@ -27,7 +27,7 @@ import {
   type ProviderId,
   type RunRecord,
   type Task,
-} from '@stave/protocol';
+} from '@pergel/protocol';
 import {
   buildRunStream,
   formatDuration,
@@ -40,12 +40,12 @@ import {
 } from '../lib/stream';
 import { MarkdownProse } from '../lib/markdown';
 import { formatShortcut } from '../lib/shortcuts';
-import type { StavePlatform } from '../env';
+import type { PergelPlatform } from '../env';
 import { ModelSelector } from './ModelSelector';
 import { EffortSelector } from './EffortSelector';
 
 export interface StreamViewProps {
-  platform: StavePlatform;
+  platform: PergelPlatform;
   task: Task;
   runs: RunRecord[];
   eventsByRun: Record<string, AgentEvent[]>;
@@ -128,7 +128,7 @@ function ToolRow({ tool }: { tool: ToolCallItem }) {
         <span className="ml-auto flex shrink-0 items-center gap-1.5 text-[11.5px] tabular-nums">
           {tool.status === 'running' ? (
             <span
-              className="stave-dot-running inline-block h-[6px] w-[6px] rounded-full"
+              className="pergel-dot-running inline-block h-[6px] w-[6px] rounded-full"
               style={{ backgroundColor: 'var(--status-running)' }}
             />
           ) : tool.status === 'error' ? (
@@ -243,7 +243,7 @@ function ExplorationGroupRow({ group }: { group: ExplorationGroupItem }) {
         <span className="ml-auto shrink-0">
           {running ? (
             <span
-              className="stave-dot-running inline-block h-[6px] w-[6px] rounded-full"
+              className="pergel-dot-running inline-block h-[6px] w-[6px] rounded-full"
               style={{ backgroundColor: 'var(--status-running)' }}
             />
           ) : null}
@@ -341,7 +341,7 @@ function DeniedApprovalCard({
           <button
             type="button"
             onClick={() => onRetryAutoMode(prompt)}
-            className="stave-press inline-flex h-7 items-center rounded-[6px] px-3 text-[12px] font-medium text-white"
+            className="pergel-press inline-flex h-7 items-center rounded-[6px] px-3 text-[12px] font-medium text-white"
             style={{ backgroundColor: 'var(--accent)' }}
           >
             Re-run with auto approval
@@ -486,7 +486,7 @@ function RunBlockView({
           <span className="ml-auto inline-flex items-center gap-2" style={{ color: 'var(--text-muted)' }}>
             {run.status === 'running' && (
               <span
-                className="stave-dot-running inline-block h-[6px] w-[6px] rounded-full"
+                className="pergel-dot-running inline-block h-[6px] w-[6px] rounded-full"
                 style={{ backgroundColor: 'var(--verify-accent)' }}
               />
             )}
@@ -542,7 +542,7 @@ function RunBlockView({
             style={{ color: 'var(--text-muted)' }}
           >
             <span
-              className="stave-dot-running inline-block h-[7px] w-[7px] rounded-full"
+              className="pergel-dot-running inline-block h-[7px] w-[7px] rounded-full"
               style={{ backgroundColor: 'var(--status-running)' }}
             />
             <span>Working with {PROVIDER_SHORT_LABELS[run.provider]}…</span>
@@ -561,7 +561,7 @@ function RunBlockView({
             style={{ color: 'var(--text-muted)' }}
           >
             <span
-              className="stave-dot-running inline-block h-[6px] w-[6px] rounded-full"
+              className="pergel-dot-running inline-block h-[6px] w-[6px] rounded-full"
               style={{ backgroundColor: 'var(--status-running)' }}
             />
             <span>{PROVIDER_SHORT_LABELS[run.provider]} is running…</span>
@@ -791,7 +791,7 @@ export function StreamView({
           <button
             type="button"
             onClick={() => scrollToBottom('smooth')}
-            className="pointer-events-auto stave-press inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12px] font-medium"
+            className="pointer-events-auto pergel-press inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12px] font-medium"
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-strong)',
@@ -859,7 +859,7 @@ export function StreamView({
                 onClick={onClearQueuedNote}
                 title="Remove queued note"
                 aria-label="Remove queued note"
-                className="stave-press inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] hover:bg-[var(--bg-hover)]"
+                className="pergel-press inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] hover:bg-[var(--bg-hover)]"
                 style={{ color: 'var(--text-muted)' }}
               >
                 <X size={13} strokeWidth={1.7} />
@@ -914,7 +914,7 @@ export function StreamView({
                   type="button"
                   onClick={() => setPermOpen((v) => !v)}
                   title={PERMISSION_MODE_DESCRIPTIONS[selectedPermission]}
-                  className="stave-press inline-flex h-7 items-center gap-1 rounded-[6px] px-2 text-[12px] font-medium hover:bg-[var(--bg-hover)]"
+                  className="pergel-press inline-flex h-7 items-center gap-1 rounded-[6px] px-2 text-[12px] font-medium hover:bg-[var(--bg-hover)]"
                   style={{
                     color:
                       selectedPermission === 'turbo'
@@ -931,7 +931,7 @@ export function StreamView({
                   <>
                     <div className="fixed inset-0 z-20" onClick={() => setPermOpen(false)} />
                     <div
-                      className="stave-popover-up absolute bottom-full left-0 z-30 mb-1.5 w-60 rounded-[8px] border p-1"
+                      className="pergel-popover-up absolute bottom-full left-0 z-30 mb-1.5 w-60 rounded-[8px] border p-1"
                       style={
                         {
                           '--popover-origin': 'bottom left',
@@ -994,7 +994,7 @@ export function StreamView({
                 <button
                   type="button"
                   onClick={onStopRun}
-                  className="stave-press inline-flex h-7 items-center gap-1.5 rounded-[7px] border px-3 text-[12.5px] font-medium hover:bg-[var(--diff-del-bg)]"
+                  className="pergel-press inline-flex h-7 items-center gap-1.5 rounded-[7px] border px-3 text-[12.5px] font-medium hover:bg-[var(--diff-del-bg)]"
                   style={{
                     borderColor: 'rgba(174, 54, 46, 0.35)',
                     color: 'var(--status-error)',
@@ -1008,7 +1008,7 @@ export function StreamView({
                   type="button"
                   disabled={!canSend}
                   onClick={submit}
-                  className="stave-press inline-flex h-7 items-center gap-1 rounded-[7px] px-3 text-[12.5px] font-medium text-white disabled:opacity-40"
+                  className="pergel-press inline-flex h-7 items-center gap-1 rounded-[7px] px-3 text-[12.5px] font-medium text-white disabled:opacity-40"
                   style={{ backgroundColor: 'var(--accent)' }}
                 >
                   <span>Send</span>

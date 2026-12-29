@@ -8,7 +8,7 @@ import {
   type DetectedCli,
   type ModelPreset,
   type ProviderId,
-} from '@stave/protocol';
+} from '@pergel/protocol';
 
 interface ModelSelectorProps {
   provider: ProviderId;
@@ -223,7 +223,7 @@ export function ModelSelector({
         type="button"
         onClick={() => setOpen((v) => !v)}
         title="Select CLI provider and model"
-        className={`stave-press inline-flex items-center gap-1.5 rounded-[7px] px-2.5 hover:bg-[var(--bg-hover)] ${
+        className={`pergel-press inline-flex items-center gap-1.5 rounded-[7px] px-2.5 hover:bg-[var(--bg-hover)] ${
           compact ? 'h-7 text-[12px]' : 'h-9 border text-[13px]'
         } ${fullWidth ? 'w-full justify-between' : ''}`}
         style={{
@@ -266,7 +266,7 @@ export function ModelSelector({
             <div className="fixed inset-0 z-[70]" onClick={() => setOpen(false)} />
             <div
               className={`${
-                pos.actualPlacement === 'up' ? 'stave-popover-up' : 'stave-popover'
+                pos.actualPlacement === 'up' ? 'pergel-popover-up' : 'pergel-popover'
               } fixed z-[80] overflow-hidden rounded-[10px] border`}
               style={
                 {
@@ -303,7 +303,7 @@ export function ModelSelector({
                   onClick={onRefreshModels}
                   title="Rescan installed CLIs and models"
                   aria-label="Rescan installed CLIs and models"
-                  className="stave-press inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] hover:bg-[var(--bg-hover)]"
+                  className="pergel-press inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] hover:bg-[var(--bg-hover)]"
                   style={{ color: 'var(--text-muted)' }}
                 >
                   <RefreshCw size={12} strokeWidth={1.6} />
@@ -525,7 +525,7 @@ export function ModelSelector({
                             <button
                               type="button"
                               onClick={onRefreshModels}
-                              className="stave-press inline-flex items-center gap-1 rounded-[5px] border px-2 py-0.5 text-[11px] hover:bg-[var(--bg-hover)]"
+                              className="pergel-press inline-flex items-center gap-1 rounded-[5px] border px-2 py-0.5 text-[11px] hover:bg-[var(--bg-hover)]"
                               style={{
                                 borderColor: 'var(--border)',
                                 color: 'var(--text-secondary)',
@@ -624,7 +624,7 @@ export function ModelSelector({
                     <button
                       type="submit"
                       disabled={previewDisabled}
-                      className="stave-press h-7 rounded-[5px] px-2.5 text-[11.5px] font-medium text-white disabled:opacity-45"
+                      className="pergel-press h-7 rounded-[5px] px-2.5 text-[11.5px] font-medium text-white disabled:opacity-45"
                       style={{ backgroundColor: 'var(--accent)' }}
                     >
                       Set

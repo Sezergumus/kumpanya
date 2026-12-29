@@ -1,5 +1,5 @@
 {
-  "name": "@stave/protocol",
+  "name": "@pergel/protocol",
   "version": "0.1.0",
   "type": "module",
   "exports": {

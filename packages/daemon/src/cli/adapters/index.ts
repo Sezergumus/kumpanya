@@ -1,4 +1,4 @@
-import { PROVIDER_ORDER, type ProviderId } from '@stave/protocol';
+import { PROVIDER_ORDER, type ProviderId } from '@pergel/protocol';
 import { agyAdapter } from './agy.js';
 import { claudeAdapter } from './claude.js';
 import { codexAdapter } from './codex.js';

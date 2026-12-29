@@ -6,7 +6,7 @@ import {
   type AppSettings,
   type DetectedCli,
   type ProviderId,
-} from '@stave/protocol';
+} from '@pergel/protocol';
 
 interface SettingsModalProps {
   open: boolean;
@@ -93,7 +93,7 @@ export function SettingsModal({
             type="button"
             onClick={onClose}
             aria-label="Close settings"
-            className="stave-press inline-flex h-7 w-7 items-center justify-center rounded-[6px] hover:bg-[var(--bg-hover)]"
+            className="pergel-press inline-flex h-7 w-7 items-center justify-center rounded-[6px] hover:bg-[var(--bg-hover)]"
             style={{ color: 'var(--text-secondary)' }}
           >
             <X size={15} strokeWidth={1.6} />
@@ -206,7 +206,7 @@ export function SettingsModal({
                 type="button"
                 disabled={rescanning}
                 onClick={onRescanClis}
-                className="stave-press inline-flex h-7 items-center gap-1 rounded-[6px] border px-2 text-[12px] hover:bg-[var(--bg-hover)] disabled:opacity-50"
+                className="pergel-press inline-flex h-7 items-center gap-1 rounded-[6px] border px-2 text-[12px] hover:bg-[var(--bg-hover)] disabled:opacity-50"
                 style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
               >
                 <RefreshCw size={11.5} strokeWidth={1.6} />
@@ -266,7 +266,7 @@ export function SettingsModal({
           <button
             type="button"
             onClick={onClose}
-            className="stave-press inline-flex h-8 items-center rounded-[7px] border px-3 text-[12.5px] font-medium hover:bg-[var(--bg-hover)]"
+            className="pergel-press inline-flex h-8 items-center rounded-[7px] border px-3 text-[12.5px] font-medium hover:bg-[var(--bg-hover)]"
             style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
           >
             Cancel
@@ -275,7 +275,7 @@ export function SettingsModal({
             type="button"
             disabled={saving}
             onClick={() => void handleSave()}
-            className="stave-press inline-flex h-8 items-center rounded-[7px] px-4 text-[12.5px] font-medium text-white disabled:opacity-50"
+            className="pergel-press inline-flex h-8 items-center rounded-[7px] px-4 text-[12.5px] font-medium text-white disabled:opacity-50"
             style={{ backgroundColor: 'var(--accent)' }}
           >
             {saving ? 'Saving…' : 'Save'}

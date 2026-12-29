@@ -1,6 +1,6 @@
 import React from 'react';
 import { AlertTriangle, ChevronRight, RefreshCw, ShieldCheck } from 'lucide-react';
-import { PROVIDER_SHORT_LABELS, type VerificationRecord } from '@stave/protocol';
+import { PROVIDER_SHORT_LABELS, type VerificationRecord } from '@pergel/protocol';
 
 interface VerifyBannerProps {
   verification: VerificationRecord;
@@ -72,7 +72,7 @@ export function VerifyBanner({
         <button
           type="button"
           onClick={onInspect}
-          className="stave-press inline-flex h-7 items-center gap-1 rounded-[6px] px-2 text-[12px] font-medium hover:bg-[rgba(31,107,99,0.08)]"
+          className="pergel-press inline-flex h-7 items-center gap-1 rounded-[6px] px-2 text-[12px] font-medium hover:bg-[rgba(31,107,99,0.08)]"
           style={{ color: 'var(--verify-accent)' }}
         >
           <span>Inspect findings</span>
@@ -82,7 +82,7 @@ export function VerifyBanner({
           type="button"
           disabled={verifyRunning}
           onClick={onReverify}
-          className="stave-press inline-flex h-7 items-center gap-1 rounded-[6px] border px-2 text-[12px] font-medium hover:bg-[var(--bg-surface)] disabled:opacity-45"
+          className="pergel-press inline-flex h-7 items-center gap-1 rounded-[6px] border px-2 text-[12px] font-medium hover:bg-[var(--bg-surface)] disabled:opacity-45"
           style={{
             borderColor: 'var(--verify-border)',
             color: 'var(--text-primary)',

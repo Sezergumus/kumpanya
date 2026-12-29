@@ -90,7 +90,7 @@
 }
 
 /* Tactile button press */
-.stave-press {
+.pergel-press {
   transition:
     transform var(--dur-press) var(--ease-out),
     background-color 140ms ease,
@@ -99,12 +99,12 @@
     opacity 140ms ease;
 }
 
-.stave-press:active:not(:disabled) {
+.pergel-press:active:not(:disabled) {
   transform: scale(0.97);
 }
 
 /* Origin-aware popovers */
-.stave-popover {
+.pergel-popover {
   transform-origin: var(--popover-origin, top right);
   opacity: 1;
   transform: scale(1) translateY(0);
@@ -114,13 +114,13 @@
 }
 
 @starting-style {
-  .stave-popover {
+  .pergel-popover {
     opacity: 0;
     transform: scale(0.96) translateY(-4px);
   }
 }
 
-.stave-popover-up {
+.pergel-popover-up {
   transform-origin: var(--popover-origin, bottom left);
   opacity: 1;
   transform: scale(1) translateY(0);
@@ -130,14 +130,14 @@
 }
 
 @starting-style {
-  .stave-popover-up {
+  .pergel-popover-up {
     opacity: 0;
     transform: scale(0.96) translateY(4px);
   }
 }
 
 /* Right verify drawer */
-.stave-drawer {
+.pergel-drawer {
   transform: translateX(0);
   opacity: 1;
   transition:
@@ -146,14 +146,14 @@
 }
 
 @starting-style {
-  .stave-drawer {
+  .pergel-drawer {
     transform: translateX(24px);
     opacity: 0;
   }
 }
 
 /* Toast notification */
-.stave-toast {
+.pergel-toast {
   opacity: 1;
   transform: translateY(0);
   transition:
@@ -162,14 +162,14 @@
 }
 
 @starting-style {
-  .stave-toast {
+  .pergel-toast {
     opacity: 0;
     transform: translateY(8px);
   }
 }
 
 /* ONLY ambient motion in the entire application */
-@keyframes stave-breath {
+@keyframes pergel-breath {
   0%,
   100% {
     opacity: 1;
@@ -179,17 +179,17 @@
   }
 }
 
-.stave-dot-running {
-  animation: stave-breath 2s ease-in-out infinite;
+.pergel-dot-running {
+  animation: pergel-breath 2s ease-in-out infinite;
 }
 
 /* Hold-to-confirm destructive discard button */
-.stave-hold-btn {
+.pergel-hold-btn {
   position: relative;
   overflow: hidden;
 }
 
-.stave-hold-btn .stave-hold-fill {
+.pergel-hold-btn .pergel-hold-fill {
   position: absolute;
   inset: 0;
   background-color: var(--status-error);
@@ -199,7 +199,7 @@
   opacity: 0.16;
 }
 
-.stave-hold-btn[data-holding='true'] .stave-hold-fill {
+.pergel-hold-btn[data-holding='true'] .pergel-hold-fill {
   clip-path: inset(0 0 0 0);
   transition: clip-path 1400ms linear;
 }
@@ -226,23 +226,23 @@
 }
 
 /* Collapsible sidebar transition */
-.stave-sidebar {
+.pergel-sidebar {
   transition:
     transform var(--dur-panel) var(--ease-drawer),
     opacity 160ms var(--ease-out);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .stave-dot-running {
+  .pergel-dot-running {
     animation: none;
     opacity: 0.9;
   }
 
-  .stave-press:active:not(:disabled),
-  .stave-popover,
-  .stave-popover-up,
-  .stave-drawer,
-  .stave-toast {
+  .pergel-press:active:not(:disabled),
+  .pergel-popover,
+  .pergel-popover-up,
+  .pergel-drawer,
+  .pergel-toast {
     transform: none !important;
   }
 }

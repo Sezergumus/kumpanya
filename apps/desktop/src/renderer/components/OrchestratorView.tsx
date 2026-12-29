@@ -22,7 +22,7 @@ import {
   type Project,
   type ProviderId,
   type Task,
-} from '@stave/protocol';
+} from '@pergel/protocol';
 import { ModelSelector } from './ModelSelector';
 import { EffortSelector, getSupportedEfforts } from './EffortSelector';
 
@@ -76,7 +76,7 @@ function SubtaskDot({ status }: { status: OrchestrationSubtask['status'] }) {
   return (
     <span
       className={`inline-block h-[7px] w-[7px] shrink-0 rounded-full ${
-        status === 'running' ? 'stave-dot-running' : ''
+        status === 'running' ? 'pergel-dot-running' : ''
       }`}
       style={{ backgroundColor: color }}
     />
@@ -165,7 +165,7 @@ export function OrchestratorView({
                 type="button"
                 disabled={!goal.trim() || planningBusy}
                 onClick={() => onPlan(goal.trim(), plannerProvider, plannerModel ?? undefined)}
-                className="stave-press inline-flex h-8 items-center gap-1.5 rounded-[7px] px-3.5 text-[12.5px] font-medium text-white disabled:opacity-45"
+                className="pergel-press inline-flex h-8 items-center gap-1.5 rounded-[7px] px-3.5 text-[12.5px] font-medium text-white disabled:opacity-45"
                 style={{ backgroundColor: 'var(--accent)' }}
               >
                 <Layers size={13} strokeWidth={1.7} />
@@ -192,7 +192,7 @@ export function OrchestratorView({
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <span
-                className="stave-dot-running inline-block h-[8px] w-[8px] rounded-full"
+                className="pergel-dot-running inline-block h-[8px] w-[8px] rounded-full"
                 style={{ backgroundColor: 'var(--status-running)' }}
               />
               <h2 className="text-[14px] font-semibold" style={{ color: 'var(--text-primary)' }}>
@@ -202,7 +202,7 @@ export function OrchestratorView({
             <button
               type="button"
               onClick={() => onCancel(orchestration.id)}
-              className="stave-press inline-flex h-7 items-center gap-1 rounded-[6px] border px-2.5 text-[12px] font-medium hover:bg-[var(--diff-del-bg)]"
+              className="pergel-press inline-flex h-7 items-center gap-1 rounded-[6px] border px-2.5 text-[12px] font-medium hover:bg-[var(--diff-del-bg)]"
               style={{ borderColor: 'rgba(174, 54, 46, 0.3)', color: 'var(--status-error)' }}
             >
               <Square size={10.5} fill="currentColor" />
@@ -287,7 +287,7 @@ export function OrchestratorView({
                 <button
                   type="button"
                   onClick={() => onDelete(orchestration.id)}
-                  className="stave-press inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[12.5px] font-medium hover:bg-[var(--diff-del-bg)]"
+                  className="pergel-press inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[12.5px] font-medium hover:bg-[var(--diff-del-bg)]"
                   style={{ color: 'var(--status-error)' }}
                 >
                   <Trash2 size={13} strokeWidth={1.6} />
@@ -297,7 +297,7 @@ export function OrchestratorView({
                   type="button"
                   disabled={executingBusy || orchestration.subtasks.length === 0}
                   onClick={() => onExecute(orchestration.id)}
-                  className="stave-press inline-flex h-8 items-center gap-1.5 rounded-[7px] px-3.5 text-[12.5px] font-medium text-white disabled:opacity-45"
+                  className="pergel-press inline-flex h-8 items-center gap-1.5 rounded-[7px] px-3.5 text-[12.5px] font-medium text-white disabled:opacity-45"
                   style={{ backgroundColor: 'var(--accent)' }}
                 >
                   <Play size={12} fill="currentColor" />
@@ -315,7 +315,7 @@ export function OrchestratorView({
               <button
                 type="button"
                 onClick={() => onCancel(orchestration.id)}
-                className="stave-press inline-flex h-8 items-center gap-1.5 rounded-[7px] border px-3 text-[12.5px] font-medium hover:bg-[var(--diff-del-bg)]"
+                className="pergel-press inline-flex h-8 items-center gap-1.5 rounded-[7px] border px-3 text-[12.5px] font-medium hover:bg-[var(--diff-del-bg)]"
                 style={{ borderColor: 'rgba(174, 54, 46, 0.3)', color: 'var(--status-error)' }}
               >
                 <Square size={11} fill="currentColor" />
@@ -326,7 +326,7 @@ export function OrchestratorView({
               <button
                 type="button"
                 onClick={onNewPlan}
-                className="stave-press inline-flex h-8 items-center gap-1.5 rounded-[7px] border px-3 text-[12.5px] font-medium hover:bg-[var(--bg-hover)]"
+                className="pergel-press inline-flex h-8 items-center gap-1.5 rounded-[7px] border px-3 text-[12.5px] font-medium hover:bg-[var(--bg-hover)]"
                 style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
               >
                 <Layers size={13} strokeWidth={1.6} />
@@ -374,7 +374,7 @@ export function OrchestratorView({
                       <button
                         type="button"
                         onClick={() => onOpenTaskStream(linkedTask.id)}
-                        className="stave-press inline-flex h-7 items-center gap-1 rounded-[6px] border px-2 text-[12px] hover:bg-[var(--bg-hover)]"
+                        className="pergel-press inline-flex h-7 items-center gap-1 rounded-[6px] border px-2 text-[12px] hover:bg-[var(--bg-hover)]"
                         style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
                       >
                         <MessageSquare size={11.5} strokeWidth={1.6} />
@@ -383,7 +383,7 @@ export function OrchestratorView({
                       <button
                         type="button"
                         onClick={() => onOpenTaskDiff(linkedTask.id)}
-                        className="stave-press inline-flex h-7 items-center gap-1 rounded-[6px] border px-2 text-[12px] hover:bg-[var(--bg-hover)]"
+                        className="pergel-press inline-flex h-7 items-center gap-1 rounded-[6px] border px-2 text-[12px] hover:bg-[var(--bg-hover)]"
                         style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
                       >
                         <FileDiff size={11.5} strokeWidth={1.6} />
@@ -392,7 +392,7 @@ export function OrchestratorView({
                       <button
                         type="button"
                         onClick={() => onVerifyTask(linkedTask.id)}
-                        className="stave-press inline-flex h-7 items-center gap-1 rounded-[6px] border px-2 text-[12px] hover:bg-[var(--bg-hover)]"
+                        className="pergel-press inline-flex h-7 items-center gap-1 rounded-[6px] border px-2 text-[12px] hover:bg-[var(--bg-hover)]"
                         style={{
                           borderColor: 'var(--verify-border)',
                           color: 'var(--verify-accent)',

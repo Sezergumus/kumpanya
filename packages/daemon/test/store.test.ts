@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { AgentEvent } from '@stave/protocol';
+import type { AgentEvent } from '@pergel/protocol';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DaemonStore } from '../src/db/store.js';
 
@@ -11,7 +11,7 @@ describe('DaemonStore', () => {
   let store: DaemonStore;
 
   beforeEach(() => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), `stave-store-${crypto.randomUUID()}-`));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), `pergel-store-${crypto.randomUUID()}-`));
     store = new DaemonStore(tempDir);
   });
 
@@ -205,12 +205,12 @@ describe('DaemonStore', () => {
     const updated = store.updateSettings({
       theme: 'dark',
       defaultProvider: 'codex',
-      worktreeRoot: 'D:\\stave-wt',
+      worktreeRoot: 'D:\\pergel-wt',
       cliOverrides: { claude: 'C:\\bin\\claude.exe', codex: 'C:\\bin\\codex.exe' },
     });
     expect(updated.theme).toBe('dark');
     expect(updated.defaultProvider).toBe('codex');
-    expect(updated.worktreeRoot).toBe('D:\\stave-wt');
+    expect(updated.worktreeRoot).toBe('D:\\pergel-wt');
     expect(updated.cliOverrides.claude).toBe('C:\\bin\\claude.exe');
 
     const cleared = store.updateSettings({

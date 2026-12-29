@@ -24,7 +24,7 @@ import {
   type Project,
   type Task,
   type TaskStatus,
-} from '@stave/protocol';
+} from '@pergel/protocol';
 import { BrandMark } from './BrandMark';
 import { UsagePopover } from './UsagePopover';
 
@@ -81,7 +81,7 @@ function StatusDot({ status }: { status: TaskStatus }) {
   return (
     <span
       className={`inline-block h-[7px] w-[7px] shrink-0 rounded-full ${
-        status === 'running' ? 'stave-dot-running' : ''
+        status === 'running' ? 'pergel-dot-running' : ''
       }`}
       style={{ backgroundColor: colorMap[status] }}
     />
@@ -102,7 +102,7 @@ function TaskRow({
     <button
       type="button"
       onClick={onSelect}
-      className="stave-press relative flex h-[44px] w-full items-center gap-2 rounded-[7px] pr-2 pl-5 text-left hover:bg-[var(--bg-hover)]"
+      className="pergel-press relative flex h-[44px] w-full items-center gap-2 rounded-[7px] pr-2 pl-5 text-left hover:bg-[var(--bg-hover)]"
       style={{
         backgroundColor: selected ? 'var(--bg-active)' : 'transparent',
       }}
@@ -228,7 +228,7 @@ export function Sidebar({
 
   return (
     <aside
-      className="stave-sidebar relative z-10 flex h-full w-[252px] shrink-0 flex-col border-r"
+      className="pergel-sidebar relative z-10 flex h-full w-[252px] shrink-0 flex-col border-r"
       style={{
         backgroundColor: 'var(--bg-rail)',
         borderColor: 'var(--border)',
@@ -260,7 +260,7 @@ export function Sidebar({
             }}
             title="Open Git repository"
             aria-label="Open Git repository"
-            className="stave-press inline-flex h-5 w-5 items-center justify-center rounded-[5px] hover:bg-[var(--bg-hover)]"
+            className="pergel-press inline-flex h-5 w-5 items-center justify-center rounded-[5px] hover:bg-[var(--bg-hover)]"
             style={{ color: 'var(--text-muted)' }}
           >
             <Plus size={12.5} strokeWidth={1.8} />
@@ -422,7 +422,7 @@ export function Sidebar({
                             key={orc.id}
                             type="button"
                             onClick={() => onSelectOrchestration(orc.id)}
-                            className="stave-press flex h-[34px] w-full items-center gap-2 rounded-[7px] pr-2 pl-5 text-left hover:bg-[var(--bg-hover)]"
+                            className="pergel-press flex h-[34px] w-full items-center gap-2 rounded-[7px] pr-2 pl-5 text-left hover:bg-[var(--bg-hover)]"
                             style={{
                               backgroundColor: selected ? 'var(--bg-active)' : 'transparent',
                             }}
@@ -548,7 +548,7 @@ export function Sidebar({
             onClick={onNewChat}
             title="New no-project chat"
             aria-label="New no-project chat"
-            className="stave-press inline-flex h-5 w-5 items-center justify-center rounded-[5px] hover:bg-[var(--bg-hover)]"
+            className="pergel-press inline-flex h-5 w-5 items-center justify-center rounded-[5px] hover:bg-[var(--bg-hover)]"
             style={{ color: 'var(--text-muted)' }}
           >
             <Plus size={12.5} strokeWidth={1.8} />
@@ -573,7 +573,7 @@ export function Sidebar({
                   key={chat.id}
                   type="button"
                   onClick={() => onSelectTask(chat.id)}
-                  className="stave-press flex h-[34px] w-full items-center gap-2 rounded-[7px] px-2 text-left hover:bg-[var(--bg-hover)]"
+                  className="pergel-press flex h-[34px] w-full items-center gap-2 rounded-[7px] px-2 text-left hover:bg-[var(--bg-hover)]"
                   style={{
                     backgroundColor:
                       chat.id === activeTaskId &&
@@ -618,7 +618,7 @@ export function Sidebar({
             onClick={onNewBot}
             title="Create local bot"
             aria-label="Create local bot"
-            className="stave-press inline-flex h-5 w-5 items-center justify-center rounded-[5px] hover:bg-[var(--bg-hover)]"
+            className="pergel-press inline-flex h-5 w-5 items-center justify-center rounded-[5px] hover:bg-[var(--bg-hover)]"
             style={{ color: 'var(--text-muted)' }}
           >
             <Plus size={12.5} strokeWidth={1.8} />
@@ -655,7 +655,7 @@ export function Sidebar({
                     <button
                       type="button"
                       onClick={() => onSelectTask(bot.taskId)}
-                      className="stave-press flex h-full min-w-0 flex-1 items-center gap-2 px-2 text-left"
+                      className="pergel-press flex h-full min-w-0 flex-1 items-center gap-2 px-2 text-left"
                     >
                       <StatusDot status={botTask?.status ?? 'idle'} />
                       <div className="min-w-0 flex-1">
@@ -701,7 +701,7 @@ export function Sidebar({
           <button
             type="button"
             onClick={() => setCliPopoverOpen((v) => !v)}
-            className="stave-press inline-flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[12px] hover:bg-[var(--bg-hover)]"
+            className="pergel-press inline-flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[12px] hover:bg-[var(--bg-hover)]"
             style={{ color: 'var(--text-secondary)' }}
           >
             <span
@@ -720,7 +720,7 @@ export function Sidebar({
             <>
               <div className="fixed inset-0 z-30" onClick={() => setCliPopoverOpen(false)} />
               <div
-                className="stave-popover-up absolute bottom-full left-0 z-40 mb-1.5 w-72 rounded-[10px] border p-2"
+                className="pergel-popover-up absolute bottom-full left-0 z-40 mb-1.5 w-72 rounded-[10px] border p-2"
                 style={
                   {
                     '--popover-origin': 'bottom left',
@@ -738,7 +738,7 @@ export function Sidebar({
                     type="button"
                     disabled={rescanning}
                     onClick={onRescanClis}
-                    className="stave-press inline-flex h-6 items-center gap-1 rounded-[5px] px-1.5 text-[11.5px] hover:bg-[var(--bg-hover)] disabled:opacity-50"
+                    className="pergel-press inline-flex h-6 items-center gap-1 rounded-[5px] px-1.5 text-[11.5px] hover:bg-[var(--bg-hover)] disabled:opacity-50"
                     style={{ color: 'var(--accent)' }}
                   >
                     <RefreshCw size={11} strokeWidth={1.7} />
@@ -810,7 +810,7 @@ export function Sidebar({
             onClick={onToggleTheme}
             title={theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'}
             aria-label="Toggle theme"
-            className="stave-press inline-flex h-7 w-7 items-center justify-center rounded-[6px] hover:bg-[var(--bg-hover)]"
+            className="pergel-press inline-flex h-7 w-7 items-center justify-center rounded-[6px] hover:bg-[var(--bg-hover)]"
             style={{ color: 'var(--text-secondary)' }}
           >
             {theme === 'light' ? (
@@ -824,7 +824,7 @@ export function Sidebar({
             onClick={onOpenSettings}
             title="Settings"
             aria-label="Settings"
-            className="stave-press inline-flex h-7 w-7 items-center justify-center rounded-[6px] hover:bg-[var(--bg-hover)]"
+            className="pergel-press inline-flex h-7 w-7 items-center justify-center rounded-[6px] hover:bg-[var(--bg-hover)]"
             style={{ color: 'var(--text-secondary)' }}
           >
             <Settings size={14} strokeWidth={1.6} />

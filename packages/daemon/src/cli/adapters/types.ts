@@ -5,7 +5,7 @@ import type {
   PermissionMode,
   ProviderId,
   ToolKind,
-} from '@stave/protocol';
+} from '@pergel/protocol';
 
 export interface AdapterRunOptions {
   cwd: string;

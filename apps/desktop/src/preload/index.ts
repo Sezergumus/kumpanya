@@ -1,14 +1,14 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
-export interface StaveBootstrap {
+export interface PergelBootstrap {
   port: number;
   token: string;
   platform: NodeJS.Platform;
 }
 
-export interface StaveHostApi {
+export interface PergelHostApi {
   platform: NodeJS.Platform;
-  getBootstrap: () => Promise<StaveBootstrap>;
+  getBootstrap: () => Promise<PergelBootstrap>;
   setTheme: (theme: 'light' | 'dark') => Promise<{ ok: boolean }>;
   pickDirectory: () => Promise<string | null>;
   openPath: (targetPath: string) => Promise<string>;
@@ -20,22 +20,22 @@ export interface StaveHostApi {
   setAttention: (count: number) => Promise<{ ok: boolean }>;
 }
 
-const hostApi: StaveHostApi = {
+const hostApi: PergelHostApi = {
   platform: process.platform,
-  getBootstrap: () => ipcRenderer.invoke('stave:getBootstrap') as Promise<StaveBootstrap>,
-  setTheme: (theme) => ipcRenderer.invoke('stave:setTheme', theme) as Promise<{ ok: boolean }>,
-  pickDirectory: () => ipcRenderer.invoke('stave:pickDirectory') as Promise<string | null>,
-  openPath: (targetPath) => ipcRenderer.invoke('stave:openPath', targetPath) as Promise<string>,
+  getBootstrap: () => ipcRenderer.invoke('pergel:getBootstrap') as Promise<PergelBootstrap>,
+  setTheme: (theme) => ipcRenderer.invoke('pergel:setTheme', theme) as Promise<{ ok: boolean }>,
+  pickDirectory: () => ipcRenderer.invoke('pergel:pickDirectory') as Promise<string | null>,
+  openPath: (targetPath) => ipcRenderer.invoke('pergel:openPath', targetPath) as Promise<string>,
   openInEditor: (targetPath, editor) =>
-    ipcRenderer.invoke('stave:openInEditor', targetPath, editor) as Promise<{
+    ipcRenderer.invoke('pergel:openInEditor', targetPath, editor) as Promise<{
       ok: boolean;
       editor?: string;
       error?: string;
     }>,
   openInTerminal: (cwd) =>
-    ipcRenderer.invoke('stave:openInTerminal', cwd) as Promise<{ ok: boolean; error?: string }>,
+    ipcRenderer.invoke('pergel:openInTerminal', cwd) as Promise<{ ok: boolean; error?: string }>,
   setAttention: (count) =>
-    ipcRenderer.invoke('stave:setAttention', count) as Promise<{ ok: boolean }>,
+    ipcRenderer.invoke('pergel:setAttention', count) as Promise<{ ok: boolean }>,
 };
 
-contextBridge.exposeInMainWorld('staveHost', hostApi);
+contextBridge.exposeInMainWorld('pergelHost', hostApi);

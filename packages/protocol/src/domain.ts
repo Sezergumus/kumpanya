@@ -200,7 +200,7 @@ export interface MergeResult {
 export interface RpcMethodMap {
   health: {
     params: Record<string, never>;
-    result: { ok: true; version: string; nodeVersion: string; pid: number; staveHome: string };
+    result: { ok: true; version: string; nodeVersion: string; pid: number; pergelHome: string };
   };
   'cli.detect': {
     params: { rescan?: boolean };

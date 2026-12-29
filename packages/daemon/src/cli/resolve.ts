@@ -6,7 +6,7 @@ import {
   PROVIDER_ORDER,
   type DetectedCli,
   type ProviderId,
-} from '@stave/protocol';
+} from '@pergel/protocol';
 import { getAdapter } from './adapters/index.js';
 import { discoverFastCliModels, discoverSlowCliModels } from './models.js';
 

@@ -11,8 +11,8 @@ function parsePort(raw: string | undefined): number {
 }
 
 async function main(): Promise<void> {
-  const port = parsePort(process.env.STAVE_PORT);
-  const token = process.env.STAVE_TOKEN?.trim() || crypto.randomBytes(24).toString('hex');
+  const port = parsePort(process.env.PERGEL_PORT);
+  const token = process.env.PERGEL_TOKEN?.trim() || crypto.randomBytes(24).toString('hex');
 
   const daemon = await startDaemon({ port, token });
 

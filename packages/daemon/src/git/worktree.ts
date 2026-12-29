@@ -10,8 +10,8 @@ import type {
   DiffResult,
   MergeResult,
   MergeStrategy,
-} from '@stave/protocol';
-import { getStaveHome } from '../db/store.js';
+} from '@pergel/protocol';
+import { getPergelHome } from '../db/store.js';
 
 const EMPTY_TREE_HASH = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
 const MAX_OUTPUT_BYTES = 32 * 1024 * 1024;
@@ -138,18 +138,18 @@ export function sanitizeSlug(input: string): string {
   return cleaned || 'task';
 }
 
-export function getWorktreeRoot(customRoot?: string, staveHome: string = getStaveHome()): string {
+export function getWorktreeRoot(customRoot?: string, pergelHome: string = getPergelHome()): string {
   const trimmed = customRoot?.trim();
-  return trimmed ? path.resolve(trimmed) : path.join(path.resolve(staveHome), 'wt');
+  return trimmed ? path.resolve(trimmed) : path.join(path.resolve(pergelHome), 'wt');
 }
 
 export function buildWorktreeDir(
   repoPath: string,
   slug: string,
   customRoot?: string,
-  staveHome?: string,
+  pergelHome?: string,
 ): string {
-  return path.join(getWorktreeRoot(customRoot, staveHome), repoHash(repoPath), sanitizeSlug(slug));
+  return path.join(getWorktreeRoot(customRoot, pergelHome), repoHash(repoPath), sanitizeSlug(slug));
 }
 
 export interface InspectedRepo {
@@ -247,7 +247,7 @@ export async function createWorktree(
   slug: string,
   baseBranch: string,
   customRoot?: string,
-  staveHome?: string,
+  pergelHome?: string,
 ): Promise<CreatedWorktree> {
   const rootPath = normalizePath(repoPath);
   if (!(await hasHeadCommit(rootPath))) {
@@ -257,7 +257,7 @@ export async function createWorktree(
   }
 
   const baseSlug = sanitizeSlug(slug);
-  const wtParent = path.join(getWorktreeRoot(customRoot, staveHome), repoHash(rootPath));
+  const wtParent = path.join(getWorktreeRoot(customRoot, pergelHome), repoHash(rootPath));
   await fsp.mkdir(wtParent, { recursive: true });
 
   let chosenSlug = baseSlug;
@@ -418,7 +418,7 @@ function parsePorcelainStatusZ(output: string): Map<string, DiffFileStat['status
 
 export async function getWorktreeDiff(worktreePath: string): Promise<DiffResult> {
   const cwd = path.resolve(worktreePath);
-  const tmpIndex = path.join(os.tmpdir(), `stave-idx-${crypto.randomUUID()}`);
+  const tmpIndex = path.join(os.tmpdir(), `pergel-idx-${crypto.randomUUID()}`);
   const indexEnv = { GIT_INDEX_FILE: tmpIndex };
 
   try {

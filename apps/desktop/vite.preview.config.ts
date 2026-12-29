@@ -11,7 +11,7 @@ export default defineConfig({
   root: path.resolve(__dirname, 'src/renderer'),
   resolve: {
     alias: {
-      '@stave/protocol': protocolEntry,
+      '@pergel/protocol': protocolEntry,
     },
   },
   plugins: [react(), tailwindcss()],

@@ -7,7 +7,7 @@ import {
   type DetectedCli,
   type EffortLevel,
   type ProviderId,
-} from '@stave/protocol';
+} from '@pergel/protocol';
 
 export interface SupportedEffortsInfo {
   levels: readonly EffortLevel[];
@@ -159,7 +159,7 @@ export function EffortSelector({
             ? 'Select a model first to set OpenCode variant'
             : 'Select reasoning effort level'
         }
-        className={`stave-press inline-flex items-center gap-1 rounded-[7px] px-2 hover:bg-[var(--bg-hover)] disabled:cursor-not-allowed disabled:opacity-45 ${
+        className={`pergel-press inline-flex items-center gap-1 rounded-[7px] px-2 hover:bg-[var(--bg-hover)] disabled:cursor-not-allowed disabled:opacity-45 ${
           compact ? 'h-7 text-[12px]' : 'h-9 border text-[13px]'
         } ${fullWidth ? 'w-full justify-between' : ''}`}
         style={{
@@ -184,7 +184,7 @@ export function EffortSelector({
             <div className="fixed inset-0 z-[70]" onClick={() => setOpen(false)} />
             <div
               className={`${
-                pos.actualPlacement === 'up' ? 'stave-popover-up' : 'stave-popover'
+                pos.actualPlacement === 'up' ? 'pergel-popover-up' : 'pergel-popover'
               } fixed z-[80] overflow-hidden rounded-[9px] border p-1`}
               style={
                 {

@@ -21,10 +21,10 @@ import {
   type Task,
   type VerificationIssue,
   type VerificationRecord,
-} from '@stave/protocol';
+} from '@pergel/protocol';
 import { DaemonClient, detectPlatform, getDaemonBootstrap } from './lib/client';
 import { isPrimaryMod } from './lib/shortcuts';
-import type { StavePlatform } from './env';
+import type { PergelPlatform } from './env';
 import { BrandMark } from './components/BrandMark';
 import { TitleBar } from './components/TitleBar';
 import { Sidebar } from './components/Sidebar';
@@ -75,7 +75,7 @@ function formatIssueNote(issue: VerificationIssue): string {
 }
 
 export function App() {
-  const [platform, setPlatform] = useState<StavePlatform>(() => detectPlatform());
+  const [platform, setPlatform] = useState<PergelPlatform>(() => detectPlatform());
   const [client, setClient] = useState<DaemonClient | null>(null);
   const [booting, setBooting] = useState(true);
   const [bootError, setBootError] = useState<string | null>(null);
@@ -162,7 +162,7 @@ export function App() {
   // Apply theme to document root & native window chrome
   useEffect(() => {
     document.documentElement.dataset.theme = settings.theme;
-    void window.staveHost?.setTheme(settings.theme);
+    void window.pergelHost?.setTheme(settings.theme);
   }, [settings.theme]);
 
   const activeProject = useMemo(
@@ -219,7 +219,7 @@ export function App() {
   // Update window attention badge for waiting/error tasks
   useEffect(() => {
     const count = tasks.filter((t) => t.status === 'waiting' || t.status === 'error').length;
-    void window.staveHost?.setAttention(count);
+    void window.pergelHost?.setAttention(count);
   }, [tasks]);
 
   const loadDiff = useCallback(
@@ -587,8 +587,8 @@ export function App() {
   );
 
   const handlePickDirectory = useCallback(async () => {
-    if (!window.staveHost?.pickDirectory) return;
-    const picked = await window.staveHost.pickDirectory();
+    if (!window.pergelHost?.pickDirectory) return;
+    const picked = await window.pergelHost.pickDirectory();
     if (picked) {
       await handleOpenProjectPath(picked);
     }
@@ -1395,7 +1395,7 @@ export function App() {
           <button
             type="button"
             onClick={() => void connectAndHydrate()}
-            className="stave-press mt-5 inline-flex h-9 items-center gap-2 rounded-[8px] px-4 text-[13px] font-medium text-white"
+            className="pergel-press mt-5 inline-flex h-9 items-center gap-2 rounded-[8px] px-4 text-[13px] font-medium text-white"
             style={{ backgroundColor: 'var(--accent)' }}
           >
             <RefreshCw size={14} strokeWidth={1.7} />
@@ -1406,7 +1406,7 @@ export function App() {
     );
   }
 
-  const canPickDirectory = Boolean(window.staveHost?.pickDirectory);
+  const canPickDirectory = Boolean(window.pergelHost?.pickDirectory);
   const activeVerifyRunning = Boolean(activeTask && verifyRunningByTask[activeTask.id]);
 
   return (
@@ -1489,27 +1489,27 @@ export function App() {
           onRunVerify={(verifier, includeTests) => void handleRunVerify(verifier, includeTests)}
           onToggleVerifyDrawer={() => setVerifyDrawerOpen((v) => !v)}
           onOpenInEditor={
-            window.staveHost?.openInEditor
+            window.pergelHost?.openInEditor
               ? (targetPath) => {
-                  void window.staveHost?.openInEditor(targetPath, 'code').then((res) => {
+                  void window.pergelHost?.openInEditor(targetPath, 'code').then((res) => {
                     if (!res.ok) notify(res.error ?? 'Could not open editor');
                   });
                 }
               : undefined
           }
           onOpenInTerminal={
-            window.staveHost?.openInTerminal
+            window.pergelHost?.openInTerminal
               ? (cwd) => {
-                  void window.staveHost?.openInTerminal(cwd).then((res) => {
+                  void window.pergelHost?.openInTerminal(cwd).then((res) => {
                     if (!res.ok) notify(res.error ?? 'Could not open terminal');
                   });
                 }
               : undefined
           }
           onRevealFolder={
-            window.staveHost?.openPath
+            window.pergelHost?.openPath
               ? (targetPath) => {
-                  void window.staveHost?.openPath(targetPath);
+                  void window.pergelHost?.openPath(targetPath);
                 }
               : undefined
           }
@@ -1765,7 +1765,7 @@ export function App() {
           {toasts.map((toast) => (
             <div
               key={toast.id}
-              className="stave-toast pointer-events-auto flex items-center gap-2 rounded-[8px] border px-3.5 py-2 text-[12.5px] font-medium"
+              className="pergel-toast pointer-events-auto flex items-center gap-2 rounded-[8px] border px-3.5 py-2 text-[12.5px] font-medium"
               style={{
                 backgroundColor: 'var(--bg-surface)',
                 borderColor: 'var(--border-strong)',

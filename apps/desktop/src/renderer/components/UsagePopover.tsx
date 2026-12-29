@@ -7,7 +7,7 @@ import {
   type CliQuotaWindow,
   type CliUsageMetrics,
   type CliUsageSummary,
-} from '@stave/protocol';
+} from '@pergel/protocol';
 
 interface UsagePopoverProps {
   usage: CliUsageSummary[];
@@ -213,7 +213,7 @@ export function UsagePopover({ usage, loading, onRefresh }: UsagePopoverProps) {
         onClick={() => setOpen((v) => !v)}
         title="CLI usage & quotas"
         aria-label="CLI usage & quotas"
-        className="stave-press relative inline-flex h-7 w-7 items-center justify-center rounded-[6px] hover:bg-[var(--bg-hover)]"
+        className="pergel-press relative inline-flex h-7 w-7 items-center justify-center rounded-[6px] hover:bg-[var(--bg-hover)]"
         style={{ color: open ? 'var(--text-primary)' : 'var(--text-secondary)' }}
       >
         <Gauge size={14} strokeWidth={1.6} />
@@ -234,7 +234,7 @@ export function UsagePopover({ usage, loading, onRefresh }: UsagePopoverProps) {
           <>
             <div className="fixed inset-0 z-[70]" onClick={() => setOpen(false)} />
             <div
-              className="stave-popover-up fixed z-[80] overflow-hidden rounded-[10px] border"
+              className="pergel-popover-up fixed z-[80] overflow-hidden rounded-[10px] border"
               style={
                 {
                   left: `${pos.left}px`,
@@ -262,7 +262,7 @@ export function UsagePopover({ usage, loading, onRefresh }: UsagePopoverProps) {
                     type="button"
                     disabled={loading}
                     onClick={onRefresh}
-                    className="stave-press inline-flex h-6 items-center gap-1 rounded-[5px] border px-2 text-[11px] hover:bg-[var(--bg-hover)] disabled:opacity-50"
+                    className="pergel-press inline-flex h-6 items-center gap-1 rounded-[5px] border px-2 text-[11px] hover:bg-[var(--bg-hover)] disabled:opacity-50"
                     style={{
                       borderColor: 'var(--border)',
                       color: 'var(--text-secondary)',
@@ -279,7 +279,7 @@ export function UsagePopover({ usage, loading, onRefresh }: UsagePopoverProps) {
                     type="button"
                     onClick={() => setOpen(false)}
                     aria-label="Close usage panel"
-                    className="stave-press inline-flex h-6 w-6 items-center justify-center rounded-[5px] hover:bg-[var(--bg-hover)]"
+                    className="pergel-press inline-flex h-6 w-6 items-center justify-center rounded-[5px] hover:bg-[var(--bg-hover)]"
                     style={{ color: 'var(--text-muted)' }}
                   >
                     <X size={12.5} strokeWidth={1.6} />

@@ -11,7 +11,7 @@ import {
   RefreshCw,
   Trash2,
 } from 'lucide-react';
-import type { DiffFileStat, DiffResult, MergeStrategy, Task } from '@stave/protocol';
+import type { DiffFileStat, DiffResult, MergeStrategy, Task } from '@pergel/protocol';
 import { copyToClipboard } from '../lib/client';
 import {
   buildSplitRows,
@@ -131,7 +131,7 @@ function InlineCommentBox({
         <button
           type="button"
           onClick={onCancel}
-          className="stave-press h-7 rounded-[6px] px-2.5 text-[12px] hover:bg-[var(--bg-hover)]"
+          className="pergel-press h-7 rounded-[6px] px-2.5 text-[12px] hover:bg-[var(--bg-hover)]"
           style={{ color: 'var(--text-secondary)' }}
         >
           Cancel
@@ -140,7 +140,7 @@ function InlineCommentBox({
           type="button"
           disabled={!text.trim()}
           onClick={handleSave}
-          className="stave-press h-7 rounded-[6px] px-3 text-[12px] font-medium text-white disabled:opacity-40"
+          className="pergel-press h-7 rounded-[6px] px-3 text-[12px] font-medium text-white disabled:opacity-40"
           style={{ backgroundColor: 'var(--accent)' }}
         >
           Queue note
@@ -230,10 +230,10 @@ function DiscardHoldButton({
           }
         }}
         title="Hold for 1.4s to discard worktree, or press Enter to confirm"
-        className="stave-hold-btn stave-press inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[12.5px] font-medium hover:bg-[var(--diff-del-bg)] disabled:opacity-40"
+        className="pergel-hold-btn pergel-press inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[12.5px] font-medium hover:bg-[var(--diff-del-bg)] disabled:opacity-40"
         style={{ color: 'var(--status-error)' }}
       >
-        <span className="stave-hold-fill" aria-hidden="true" />
+        <span className="pergel-hold-fill" aria-hidden="true" />
         <Trash2 size={13} strokeWidth={1.6} className="relative" />
         <span className="relative">
           {holding ? 'Keep holding…' : 'Discard worktree'}
@@ -244,7 +244,7 @@ function DiscardHoldButton({
         <>
           <div className="fixed inset-0 z-30" onClick={() => setConfirmOpen(false)} />
           <div
-            className="stave-popover-up absolute right-0 bottom-full z-40 mb-2 w-60 rounded-[9px] border p-3"
+            className="pergel-popover-up absolute right-0 bottom-full z-40 mb-2 w-60 rounded-[9px] border p-3"
             style={
               {
                 '--popover-origin': 'bottom right',
@@ -275,7 +275,7 @@ function DiscardHoldButton({
                   setConfirmOpen(false);
                   onDiscard();
                 }}
-                className="stave-press h-7 rounded-[6px] px-2.5 text-[12px] font-medium text-white"
+                className="pergel-press h-7 rounded-[6px] px-2.5 text-[12px] font-medium text-white"
                 style={{ backgroundColor: 'var(--status-error)' }}
               >
                 Discard
@@ -466,7 +466,7 @@ export function DiffView({
           <button
             type="button"
             onClick={onRefresh}
-            className="stave-press inline-flex h-8 items-center gap-1.5 rounded-[7px] border px-3 text-[12.5px] font-medium hover:bg-[var(--bg-hover)]"
+            className="pergel-press inline-flex h-8 items-center gap-1.5 rounded-[7px] border px-3 text-[12.5px] font-medium hover:bg-[var(--bg-hover)]"
             style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
           >
             <RefreshCw size={12.5} strokeWidth={1.6} />
@@ -551,7 +551,7 @@ export function DiffView({
                   onClick={onRefresh}
                   title="Refresh diff"
                   aria-label="Refresh diff"
-                  className="stave-press ml-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] hover:bg-[var(--bg-hover)]"
+                  className="pergel-press ml-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] hover:bg-[var(--bg-hover)]"
                   style={{ color: 'var(--text-muted)' }}
                 >
                   <RefreshCw size={11.5} strokeWidth={1.6} />
@@ -961,7 +961,7 @@ export function DiffView({
                   type="button"
                   disabled={isSettled || busyAction !== null || !commitMsg.trim()}
                   onClick={() => void runMerge('squash')}
-                  className="stave-press inline-flex h-8 items-center gap-1.5 rounded-l-[7px] px-3.5 text-[12.5px] font-medium text-white disabled:opacity-45"
+                  className="pergel-press inline-flex h-8 items-center gap-1.5 rounded-l-[7px] px-3.5 text-[12.5px] font-medium text-white disabled:opacity-45"
                   style={{ backgroundColor: 'var(--accent)' }}
                 >
                   <GitMerge size={13} strokeWidth={1.7} />
@@ -978,7 +978,7 @@ export function DiffView({
                   disabled={isSettled || busyAction !== null}
                   onClick={() => setMergeMenuOpen((v) => !v)}
                   aria-label="More commit and merge actions"
-                  className="stave-press inline-flex h-8 w-7 items-center justify-center rounded-r-[7px] border-l border-white/25 text-white disabled:opacity-45"
+                  className="pergel-press inline-flex h-8 w-7 items-center justify-center rounded-r-[7px] border-l border-white/25 text-white disabled:opacity-45"
                   style={{ backgroundColor: 'var(--accent)' }}
                 >
                   <ChevronDown size={13} strokeWidth={1.8} />
@@ -991,7 +991,7 @@ export function DiffView({
                       onClick={() => setMergeMenuOpen(false)}
                     />
                     <div
-                      className="stave-popover-up absolute right-0 bottom-full z-40 mb-1.5 w-60 rounded-[9px] border p-1"
+                      className="pergel-popover-up absolute right-0 bottom-full z-40 mb-1.5 w-60 rounded-[9px] border p-1"
                       style={
                         {
                           '--popover-origin': 'bottom right',
