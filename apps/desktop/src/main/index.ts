@@ -434,7 +434,25 @@ app.on('activate', () => {
   }
 });
 
+// A second instance would start another daemon on the same data folder and mark
+// the first one's live runs as cancelled, so hand over to the open window instead.
+const hasInstanceLock = app.requestSingleInstanceLock();
+if (!hasInstanceLock) {
+  app.quit();
+}
+
+app.on('second-instance', () => {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    if (bootstrap) createWindow();
+    return;
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+});
+
 void app.whenReady().then(async () => {
+  if (!hasInstanceLock) return;
   registerIpcHandlers();
   try {
     bootstrap = await startDaemon();
