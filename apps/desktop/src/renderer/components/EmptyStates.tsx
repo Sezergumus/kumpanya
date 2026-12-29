@@ -450,7 +450,7 @@ export function NewTaskEmptyState({
               key={label}
               type="button"
               onClick={() => setPrompt(`${label}: `)}
-              className="pergel-press rounded-[7px] border px-3 py-1.5 text-[12.5px] hover:bg-[var(--bg-hover)]"
+              className="pergel-press rounded-[7px] border px-3 py-1.5 text-[12.5px] transition-colors hover:bg-[var(--hv)] hover:text-[var(--ink)]"
               style={{
                 borderColor: 'var(--border)',
                 color: 'var(--text-secondary)',

@@ -146,7 +146,7 @@ export function SettingsModal({
                 aria-selected={selected}
                 aria-controls={`settings-panel-${tab.id}`}
                 onClick={() => setActiveTab(tab.id)}
-                className="relative inline-flex h-[36px] items-center gap-1.5 px-2.5 text-[13px] transition-colors hover:text-[var(--ink)]"
+                className="relative inline-flex h-[36px] items-center gap-1.5 rounded-t-[6px] px-2.5 text-[13px] transition-colors hover:bg-[var(--hv)] hover:text-[var(--ink)]"
                 style={{
                   color: selected ? 'var(--ink)' : 'var(--mu)',
                   fontWeight: selected ? 550 : 450,
@@ -210,9 +210,10 @@ export function SettingsModal({
                         type="button"
                         aria-pressed={active}
                         onClick={() => setTheme(t)}
-                        className="inline-flex h-full items-center gap-1.5 rounded-[5px] px-2.5 text-[12.5px] transition-colors"
+                        className={`inline-flex h-full items-center gap-1.5 rounded-[5px] px-2.5 text-[12.5px] transition-colors ${
+                          active ? 'bg-[var(--bb)]' : 'hover:bg-[var(--hv)] hover:text-[var(--ink)]'
+                        }`}
                         style={{
-                          backgroundColor: active ? 'var(--bb)' : 'transparent',
                           color: active ? 'var(--ink)' : 'var(--mu)',
                           fontWeight: active ? 550 : 450,
                           boxShadow: active ? '0 1px 2px rgba(0, 0, 0, 0.14)' : 'none',
@@ -278,7 +279,7 @@ export function SettingsModal({
                     <button
                       type="button"
                       onClick={() => setWorktreeRoot('')}
-                      className="text-[12px] font-medium hover:underline"
+                      className="rounded-[5px] px-1.5 py-0.5 text-[12px] font-medium transition-colors hover:bg-[var(--hv)] hover:underline"
                       style={{ color: 'var(--ac-fg)' }}
                     >
                       Reset

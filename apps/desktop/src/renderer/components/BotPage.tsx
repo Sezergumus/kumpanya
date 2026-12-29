@@ -204,9 +204,10 @@ export function BotPage({
                     aria-label={`${group.label}: ${opt}`}
                     aria-pressed={selected}
                     onClick={() => setPart(group.key, opt)}
-                    className="grid h-[44px] w-[44px] place-items-center rounded-[9px] transition-colors hover:bg-[var(--hv)]"
+                    className={`grid h-[44px] w-[44px] place-items-center rounded-[9px] transition-colors ${
+                      selected ? 'bg-[var(--sl)]' : 'hover:bg-[var(--hv)]'
+                    }`}
                     style={{
-                      backgroundColor: selected ? 'var(--sl)' : 'transparent',
                       boxShadow: selected ? 'inset 0 0 0 1.5px var(--ac)' : 'none',
                     }}
                   >
@@ -240,7 +241,7 @@ export function BotPage({
                       avatar: { ...draft.avatar, color },
                     })
                   }
-                  className="h-[22px] w-[22px] rounded-full transition-shadow"
+                  className="h-[22px] w-[22px] rounded-full transition-[box-shadow,transform] hover:scale-110"
                   style={{
                     backgroundColor: color,
                     outline: selected ? '2px solid var(--ac)' : 'none',

@@ -197,11 +197,10 @@ export function Select<T extends string>({
         onClick={() => {
           if (!disabled) setOpen((v) => !v);
         }}
-        className={`pergel-press inline-flex items-center justify-between gap-2 rounded-[7px] border transition-colors hover:bg-[var(--hv)] focus-visible:outline-2 focus-visible:outline-[var(--ac)] focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45 ${sizeClass} ${
+        className={`pergel-press inline-flex items-center justify-between gap-2 rounded-[7px] border bg-[var(--in)] transition-colors hover:bg-[var(--hv)] focus-visible:outline-2 focus-visible:outline-[var(--ac)] focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45 ${sizeClass} ${
           fullWidth ? 'w-full' : ''
         }`}
         style={{
-          backgroundColor: 'var(--in)',
           borderColor: open ? 'var(--ac)' : 'var(--l2)',
           color: selectedOption ? 'var(--ink)' : 'var(--fa)',
         }}
@@ -269,9 +268,10 @@ export function Select<T extends string>({
                       setOpen(false);
                       triggerRef.current?.focus();
                     }}
-                    className="flex w-full items-center justify-between gap-2 rounded-[7px] px-2.5 py-1.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45"
+                    className={`flex w-full items-center justify-between gap-2 rounded-[7px] px-2.5 py-1.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+                      highlighted ? 'bg-[var(--hv)]' : 'hover:bg-[var(--hv)]'
+                    }`}
                     style={{
-                      backgroundColor: highlighted ? 'var(--hv)' : 'transparent',
                       color: selected ? 'var(--ac-fg)' : 'var(--ink)',
                     }}
                   >

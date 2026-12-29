@@ -515,9 +515,10 @@ export function DiffView({
                   type="button"
                   aria-pressed={active}
                   onClick={() => setMode(m)}
-                  className="h-full rounded-[4px] px-2 text-[12px] capitalize transition-colors"
+                  className={`h-full rounded-[4px] px-2 text-[12px] capitalize transition-colors ${
+                    active ? 'bg-[var(--bb)]' : 'hover:bg-[var(--hv)] hover:text-[var(--ink)]'
+                  }`}
                   style={{
-                    backgroundColor: active ? 'var(--bb)' : 'transparent',
                     color: active ? 'var(--ink)' : 'var(--mu)',
                     fontWeight: active ? 500 : 400,
                   }}
@@ -608,9 +609,8 @@ export function DiffView({
                       [stat.path]: !collapsed,
                     }))
                   }
-                  className="sticky top-0 z-10 flex h-[38px] w-full items-center gap-2 border-b pr-3 pl-3 text-left transition-colors"
+                  className="sticky top-0 z-10 flex h-[38px] w-full items-center gap-2 border-b bg-[var(--pn)] pr-3 pl-3 text-left transition-colors hover:bg-[color-mix(in_srgb,var(--pn),var(--ink)_5%)]"
                   style={{
-                    backgroundColor: 'var(--pn)',
                     borderColor: 'var(--ln)',
                   }}
                 >

@@ -161,13 +161,12 @@ export function EffortSelector({
             ? 'Select a model first to set OpenCode variant'
             : 'Select reasoning effort level'
         }
-        className={`pergel-press inline-flex items-center gap-1 rounded-[7px] px-2 hover:bg-[var(--bg-hover)] disabled:cursor-not-allowed disabled:opacity-45 ${
-          compact ? 'h-7 text-[12px]' : 'h-9 border text-[13px]'
+        className={`pergel-press inline-flex items-center gap-1 rounded-[7px] px-2 transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+          compact ? 'h-7 text-[12px] hover:bg-[var(--hv)]' : 'h-9 border bg-[var(--in)] text-[13px] hover:bg-[var(--hv)]'
         } ${fullWidth ? 'w-full justify-between' : ''}`}
         style={{
           color: value ? 'var(--text-primary)' : 'var(--text-muted)',
           borderColor: compact ? 'transparent' : 'var(--border)',
-          backgroundColor: compact ? 'transparent' : 'var(--bg-canvas)',
         }}
       >
         <span className="inline-flex items-center gap-1.5">

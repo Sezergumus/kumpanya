@@ -2083,7 +2083,7 @@ export function App() {
                 type="button"
                 onClick={() => setToasts((prev) => prev.filter((t) => t.id !== toast.id))}
                 aria-label="Dismiss notification"
-                className="inline-flex h-4 w-4 items-center justify-center rounded opacity-60 hover:opacity-100"
+                className="inline-flex h-4 w-4 items-center justify-center rounded opacity-60 transition-colors hover:bg-[var(--hv)] hover:opacity-100"
               >
                 <X size={11.5} strokeWidth={2} />
               </button>

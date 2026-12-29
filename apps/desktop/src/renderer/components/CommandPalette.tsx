@@ -367,9 +367,10 @@ export function CommandPalette({
                       onClose();
                       item.onSelect();
                     }}
-                    className="flex w-full items-center justify-between gap-3 rounded-[7px] px-2.5 py-2 text-left text-[13px]"
+                    className={`flex w-full items-center justify-between gap-3 rounded-[7px] px-2.5 py-2 text-left text-[13px] transition-colors ${
+                      active ? 'bg-[var(--sl)]' : 'hover:bg-[var(--hv)]'
+                    }`}
                     style={{
-                      backgroundColor: active ? 'var(--bg-active)' : 'transparent',
                       color: 'var(--text-primary)',
                     }}
                   >

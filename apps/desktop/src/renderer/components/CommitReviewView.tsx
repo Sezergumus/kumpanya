@@ -147,10 +147,9 @@ export function CommitReviewView({
                     key={commit.hash}
                     type="button"
                     onClick={() => onSelectCommit(commit.hash)}
-                    className="pergel-press flex w-full flex-col gap-0.5 rounded-[7px] px-2.5 py-2 text-left"
-                    style={{
-                      backgroundColor: selected ? 'var(--bg-active)' : 'transparent',
-                    }}
+                    className={`pergel-press flex w-full flex-col gap-0.5 rounded-[7px] px-2.5 py-2 text-left transition-colors ${
+                      selected ? 'bg-[var(--sl)]' : 'hover:bg-[var(--hv)]'
+                    }`}
                   >
                     <div
                       className="truncate text-[12.5px] font-medium leading-[1.3]"
@@ -242,7 +241,7 @@ export function CommitReviewView({
                 <button
                   type="button"
                   onClick={() => setDrawerOpen((v) => !v)}
-                  className="pergel-press inline-flex h-7 items-center gap-1.5 rounded-[6px] border px-2.5 text-[12px] font-medium"
+                  className="pergel-press inline-flex h-7 items-center gap-1.5 rounded-[6px] border px-2.5 text-[12px] font-medium transition-opacity hover:opacity-90"
                   style={{
                     backgroundColor:
                       activeVerification.verdict === 'fail'

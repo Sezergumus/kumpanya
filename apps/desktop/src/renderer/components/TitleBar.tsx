@@ -344,7 +344,7 @@ export function TitleBar({
                 type="button"
                 onClick={startRename}
                 title="Click to rename"
-                className="app-no-drag min-w-0 truncate rounded-[5px] py-0.5 text-left text-[13.5px] font-[550] hover:bg-[var(--hv)]"
+                className="app-no-drag -mx-1.5 min-w-0 truncate rounded-[5px] px-1.5 py-0.5 text-left text-[13.5px] font-[550] transition-colors hover:bg-[var(--hv)]"
                 style={{ color: 'var(--ink)' }}
               >
                 {task.title}

@@ -193,9 +193,10 @@ export function UsageBar({ usage, loading, onRefresh }: UsageBarProps) {
               aria-label={label}
               title={label}
               onClick={() => setOpen((v) => !v)}
-              className="tabular-nums inline-flex h-[24px] items-center gap-[7px] rounded-[6px] px-[7px] transition-colors hover:bg-[var(--hv)] hover:text-[var(--ink)]"
+              className={`tabular-nums inline-flex h-[24px] items-center gap-[7px] rounded-[6px] px-[7px] transition-colors hover:text-[var(--ink)] ${
+                open ? 'bg-[var(--hv)]' : 'hover:bg-[var(--hv)]'
+              }`}
               style={{
-                backgroundColor: open ? 'var(--hv)' : 'transparent',
                 color: open ? 'var(--ink)' : 'var(--mu)',
               }}
             >

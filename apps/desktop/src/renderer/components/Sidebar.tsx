@@ -308,8 +308,9 @@ export function Sidebar({
         key={task.id}
         type="button"
         onClick={() => onSelectTask(task.id)}
-        className="grid w-full grid-cols-[18px_1fr_auto] items-center gap-x-[9px] gap-y-[1px] rounded-[7px] p-2 text-left transition-colors hover:bg-[var(--hv)]"
-        style={{ backgroundColor: selected ? 'var(--sl)' : 'transparent' }}
+        className={`grid w-full grid-cols-[18px_1fr_auto] items-center gap-x-[9px] gap-y-[1px] rounded-[7px] p-2 text-left transition-colors ${
+          selected ? 'bg-[var(--sl)]' : 'hover:bg-[var(--hv)]'
+        }`}
       >
         <span className="grid place-items-center">
           <ProviderIcon provider={task.provider} size={15} />
@@ -363,8 +364,9 @@ export function Sidebar({
         key={task.id}
         type="button"
         onClick={() => onSelectTask(task.id)}
-        className="grid w-full grid-cols-[18px_1fr_auto] items-center gap-x-[9px] gap-y-[1px] rounded-[7px] p-2 text-left transition-colors hover:bg-[var(--hv)]"
-        style={{ backgroundColor: selected ? 'var(--sl)' : 'transparent' }}
+        className={`grid w-full grid-cols-[18px_1fr_auto] items-center gap-x-[9px] gap-y-[1px] rounded-[7px] p-2 text-left transition-colors ${
+          selected ? 'bg-[var(--sl)]' : 'hover:bg-[var(--hv)]'
+        }`}
       >
         <span className="grid place-items-center">
           <BucketIcon bucket={bucket} size={15} />
@@ -476,7 +478,7 @@ export function Sidebar({
           <button
             type="button"
             onClick={onNewBot}
-            className="flex h-[32px] w-full items-center gap-2 rounded-[7px] px-2 text-left text-[12.5px] hover:bg-[var(--hv)]"
+            className="flex h-[32px] w-full items-center gap-2 rounded-[7px] px-2 text-left text-[12.5px] transition-colors hover:bg-[var(--hv)]"
             style={{ color: 'var(--fa)' }}
           >
             <Plus size={13.5} strokeWidth={1.6} />
@@ -502,8 +504,9 @@ export function Sidebar({
                   key={bot.id}
                   type="button"
                   onClick={() => onEditBot(bot)}
-                  className="grid w-full min-w-0 grid-cols-[34px_minmax(0,1fr)_auto] items-center gap-x-[10px] overflow-hidden rounded-[7px] px-2 py-[6px] text-left leading-[1.35] transition-colors hover:bg-[var(--hv)]"
-                  style={{ backgroundColor: selected ? 'var(--sl)' : 'transparent' }}
+                  className={`grid w-full min-w-0 grid-cols-[34px_minmax(0,1fr)_auto] items-center gap-x-[10px] overflow-hidden rounded-[7px] px-2 py-[6px] text-left leading-[1.35] transition-colors ${
+                    selected ? 'bg-[var(--sl)]' : 'hover:bg-[var(--hv)]'
+                  }`}
                 >
                   <span className="row-span-2">
                     <BotAvatar avatar={bot.avatar} size={34} mood={mood} />
@@ -563,7 +566,7 @@ export function Sidebar({
               <button
                 type="button"
                 onClick={() => setShowAllBots((v) => !v)}
-                className="w-full rounded-[7px] py-[5px] pr-2 pl-[52px] text-left text-[12.5px] hover:bg-[var(--hv)]"
+                className="w-full rounded-[7px] py-[5px] pr-2 pl-[52px] text-left text-[12.5px] transition-colors hover:bg-[var(--hv)]"
                 style={{ color: 'var(--fa)' }}
               >
                 {showAllBots ? 'Show less' : `Show ${hiddenBotsCount} more`}
@@ -588,9 +591,10 @@ export function Sidebar({
               type="button"
               aria-pressed={active}
               onClick={() => setGroupBy(mode)}
-              className="h-[24px] flex-1 rounded-[5px] text-center text-[13px] transition-colors"
+              className={`h-[24px] flex-1 rounded-[5px] text-center text-[13px] transition-colors ${
+                active ? 'bg-[var(--bb)]' : 'hover:bg-[var(--hv)] hover:text-[var(--ink)]'
+              }`}
               style={{
-                backgroundColor: active ? 'var(--bb)' : 'transparent',
                 color: active ? 'var(--ink)' : 'var(--mu)',
                 fontWeight: active ? 500 : 400,
                 boxShadow: active ? '0 1px 2px rgba(0, 0, 0, 0.16)' : 'none',
@@ -647,7 +651,7 @@ export function Sidebar({
                     <button
                       type="button"
                       onClick={() => onSelectProject(project.id)}
-                      className="min-w-0 flex-1 truncate text-left text-[13px] font-[550]"
+                      className="-ml-1.5 min-w-0 flex-1 truncate rounded-[6px] px-1.5 py-0.5 text-left text-[13px] font-[550] transition-colors hover:bg-[var(--hv)] hover:text-[var(--ink)]"
                       style={{ color: isCurrentProject ? 'var(--ink)' : 'var(--mu)' }}
                     >
                       {project.name}
@@ -701,8 +705,9 @@ export function Sidebar({
                         key={orc.id}
                         type="button"
                         onClick={() => onSelectOrchestration(orc.id)}
-                        className="flex h-[34px] w-full items-center gap-2 rounded-[7px] px-2 text-left transition-colors hover:bg-[var(--hv)]"
-                        style={{ backgroundColor: selected ? 'var(--sl)' : 'transparent' }}
+                        className={`flex h-[34px] w-full items-center gap-2 rounded-[7px] px-2 text-left transition-colors ${
+                          selected ? 'bg-[var(--sl)]' : 'hover:bg-[var(--hv)]'
+                        }`}
                       >
                         <Layers
                           size={14}
@@ -762,7 +767,7 @@ export function Sidebar({
                 <button
                   type="button"
                   onClick={onNewChat}
-                  className="flex h-[32px] w-full items-center gap-2 rounded-[7px] px-2 text-left text-[12.5px] hover:bg-[var(--hv)]"
+                  className="flex h-[32px] w-full items-center gap-2 rounded-[7px] px-2 text-left text-[12.5px] transition-colors hover:bg-[var(--hv)]"
                   style={{ color: 'var(--fa)' }}
                 >
                   <span>Start a chat</span>
@@ -781,7 +786,7 @@ export function Sidebar({
                     if (canPickDirectory) onPickDirectory();
                     else setShowManualAdd((v) => !v);
                   }}
-                  className="flex h-[32px] min-w-0 flex-1 items-center gap-2 rounded-[7px] px-2 text-left text-[12.5px] hover:bg-[var(--hv)]"
+                  className="flex h-[32px] min-w-0 flex-1 items-center gap-2 rounded-[7px] px-2 text-left text-[12.5px] transition-colors hover:bg-[var(--hv)]"
                   style={{ color: 'var(--mu)' }}
                 >
                   <FolderOpen size={14} strokeWidth={1.6} />
@@ -791,7 +796,7 @@ export function Sidebar({
                   <button
                     type="button"
                     onClick={() => setShowManualAdd((v) => !v)}
-                    className="h-[32px] shrink-0 rounded-[7px] px-2 text-[12px] hover:bg-[var(--hv)]"
+                    className="h-[32px] shrink-0 rounded-[7px] px-2 text-[12px] transition-colors hover:bg-[var(--hv)]"
                     style={{ color: 'var(--fa)' }}
                   >
                     Path
@@ -860,8 +865,10 @@ export function Sidebar({
             onClick={() => setCliPopoverOpen((v) => !v)}
             title={`${readyCount} ${readyCount === 1 ? 'CLI' : 'CLIs'} ready`}
             aria-label={`${readyCount} ${readyCount === 1 ? 'CLI' : 'CLIs'} ready`}
-            className="inline-flex h-[28px] items-center gap-1.5 rounded-[7px] px-1.5 text-[12px] transition-colors hover:bg-[var(--hv)]"
-            style={{ color: cliPopoverOpen ? 'var(--ink)' : 'var(--mu)', backgroundColor: cliPopoverOpen ? 'var(--hv)' : 'transparent' }}
+            className={`inline-flex h-[28px] items-center gap-1.5 rounded-[7px] px-1.5 text-[12px] transition-colors ${
+              cliPopoverOpen ? 'bg-[var(--hv)]' : 'hover:bg-[var(--hv)]'
+            }`}
+            style={{ color: cliPopoverOpen ? 'var(--ink)' : 'var(--mu)' }}
           >
             <span
               className="inline-block h-[6px] w-[6px] rounded-full"

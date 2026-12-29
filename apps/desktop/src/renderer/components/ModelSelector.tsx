@@ -226,13 +226,12 @@ export function ModelSelector({
         type="button"
         onClick={() => setOpen((v) => !v)}
         title="Select CLI provider and model"
-        className={`pergel-press inline-flex items-center gap-1.5 rounded-[7px] px-2.5 hover:bg-[var(--bg-hover)] ${
-          compact ? 'h-7 min-w-0 max-w-[200px] text-[12px]' : 'h-9 border text-[13px]'
+        className={`pergel-press inline-flex items-center gap-1.5 rounded-[7px] px-2.5 transition-colors ${
+          compact ? 'h-7 min-w-0 max-w-[200px] text-[12px] hover:bg-[var(--hv)]' : 'h-9 border bg-[var(--in)] text-[13px] hover:bg-[var(--hv)]'
         } ${fullWidth ? 'w-full justify-between' : ''}`}
         style={{
           color: 'var(--text-primary)',
           borderColor: compact ? 'transparent' : 'var(--border)',
-          backgroundColor: compact ? 'transparent' : 'var(--bg-canvas)',
         }}
       >
         <span className="flex min-w-0 items-center gap-1.5">
@@ -439,9 +438,10 @@ export function ModelSelector({
                           type="button"
                           onMouseEnter={() => setPreviewProvider(id)}
                           onClick={() => setPreviewProvider(id)}
-                          className="flex w-full items-center justify-between gap-1.5 rounded-[6px] px-2 py-2 text-left"
+                          className={`flex w-full items-center justify-between gap-1.5 rounded-[6px] px-2 py-2 text-left transition-colors ${
+                            isPreview ? 'bg-[var(--sl)]' : 'hover:bg-[var(--hv)]'
+                          }`}
                           style={{
-                            backgroundColor: isPreview ? 'var(--bg-active)' : 'transparent',
                             color: isPreview
                               ? 'var(--text-primary)'
                               : installed

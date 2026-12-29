@@ -133,8 +133,8 @@ function ToolStepRow({ tool }: { tool: ToolCallItem }) {
       <button
         type="button"
         onClick={() => hasDetails && setExpanded((v) => !v)}
-        className={`flex h-[28px] w-full items-center gap-[9px] text-left text-[13px] transition-colors hover:text-[var(--ink)] ${
-          hasDetails ? 'cursor-pointer' : 'cursor-default'
+        className={`-mx-1.5 flex h-[28px] w-full items-center gap-[9px] rounded-[6px] px-1.5 text-left text-[13px] transition-colors ${
+          hasDetails ? 'cursor-pointer hover:bg-[var(--hv)] hover:text-[var(--ink)]' : 'cursor-default'
         }`}
         style={{ color: 'var(--mu)' }}
       >
@@ -202,7 +202,7 @@ function ThinkingRow({ text, completed }: { text: string; completed: boolean }) 
       <button
         type="button"
         onClick={() => setExpanded((v) => !v)}
-        className="flex h-[26px] items-center gap-1.5 text-[12.5px] hover:text-[var(--ink)]"
+        className="-ml-1.5 flex h-[26px] items-center gap-1.5 rounded-[6px] px-1.5 text-[12.5px] transition-colors hover:bg-[var(--hv)] hover:text-[var(--ink)]"
         style={{ color: 'var(--fa)' }}
       >
         {expanded ? <ChevronDown size={12} strokeWidth={1.8} /> : <ChevronRight size={12} strokeWidth={1.8} />}
@@ -484,7 +484,7 @@ function RunBlockView({
             type="button"
             aria-expanded={stepsOpen}
             onClick={() => setStepsOpen((v) => !v)}
-            className="flex h-[30px] items-center gap-1.5 text-[13.5px] transition-colors hover:text-[var(--ink)]"
+            className="-ml-1.5 flex h-[30px] items-center gap-1.5 rounded-[6px] px-1.5 text-[13.5px] transition-colors hover:bg-[var(--hv)] hover:text-[var(--ink)]"
             style={{ color: 'var(--mu)' }}
           >
             {run.status === 'running' && (
