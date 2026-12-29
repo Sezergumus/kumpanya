@@ -178,7 +178,7 @@ export function SettingsModal({
               type="text"
               value={worktreeRoot}
               onChange={(e) => setWorktreeRoot(e.target.value)}
-              placeholder="~/.stave/worktrees"
+              placeholder="~/.pergel/worktrees"
               className="no-ligatures mt-2 h-8 w-full rounded-[7px] border px-2.5 font-mono text-[12px] outline-none"
               style={{
                 backgroundColor: 'var(--bg-canvas)',

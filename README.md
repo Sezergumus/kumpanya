@@ -24,12 +24,12 @@ pergel/
 
 ### Core Design Principles
 - **Daemon decoupled from Electron:** `packages/daemon` never imports `electron`, runs cleanly under Node 24, and communicates exclusively over authenticated loopback RPC + WebSocket.
-- **Zero `node-gyp` on Windows:** Persistence uses Node 24's built-in `node:sqlite` (`DatabaseSync`) alongside append-only JSONL event logs (`~/.stave/runs/<runId>.jsonl`).
+- **Zero `node-gyp` on Windows:** Persistence uses Node 24's built-in `node:sqlite` (`DatabaseSync`) alongside append-only JSONL event logs (`~/.pergel/runs/<runId>.jsonl`).
 - **Safe Windows spawning:** Resolves `.exe` binaries and statically unwraps npm/nvm4w `.cmd` shims (`claude.cmd`, `gemini.cmd`, `opencode.cmd`, `copilot.cmd`) directly to native `.exe` or system `node.exe` + `.js` entrypoints — never `shell: true`, never `.ps1`, never `ELECTRON_RUN_AS_NODE`.
-- **Non-invasive Git worktree diffs:** Worktrees live under `~/.stave/wt/<repoHash>/<slug>` with `-c core.longpaths=true`. Diffs stage tracked + untracked changes into a temporary `GIT_INDEX_FILE` so the worktree's real `.git/index` is never mutated.
+- **Non-invasive Git worktree diffs:** Worktrees live under `~/.pergel/wt/<repoHash>/<slug>` with `-c core.longpaths=true`. Diffs stage tracked + untracked changes into a temporary `GIT_INDEX_FILE` so the worktree's real `.git/index` is never mutated.
 - **Cross-Agent Verification:** Run a second CLI in strict read-only mode (`plan` / `read-only` sandbox) against the worktree's diff, validate post-run integrity via status/diff fingerprinting, inspect findings in a slide-in drawer, jump directly to `file:line`, and send findings back to the author agent.
 - **No-Project Chat:** Start standalone conversations with any detected local CLI without opening a Git repository (clean single-column view with no worktree/diff chrome).
-- **Local Bots (`~/.stave/bots/<slug>/BOT.md`):** Persistent, persona-driven assistants with custom instructions, default CLI, permission mode, and optional repository binding.
+- **Local Bots (`~/.pergel/bots/<slug>/BOT.md`):** Persistent, persona-driven assistants with custom instructions, default CLI, permission mode, and optional repository binding.
 - **Commit Reviewer:** Browse recent commits (`git log`), inspect their diffs, run read-only reviews with any installed CLI, and spawn an isolated fix task straight from any finding.
 - **3-Level Permission Modes:** Switch cleanly between `Plan` (read-only), `Auto-edit` (file edits), and `Turbo` (full access including shell commands and tests) directly in the composer and bot editor.
 - **Model Selection:** Choose per-task, per-bot, and per-worker models (`Default (CLI)`, provider presets, or any custom model ID) across all 5 CLIs (`--model` / `-m`).

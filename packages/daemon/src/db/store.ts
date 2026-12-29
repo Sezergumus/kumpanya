@@ -25,7 +25,7 @@ import type {
 
 export function getPergelHome(): string {
   const configured = process.env.PERGEL_HOME?.trim();
-  return configured ? path.resolve(configured) : path.join(os.homedir(), '.stave');
+  return configured ? path.resolve(configured) : path.join(os.homedir(), '.pergel');
 }
 
 const DEFAULT_SETTINGS: AppSettings = {

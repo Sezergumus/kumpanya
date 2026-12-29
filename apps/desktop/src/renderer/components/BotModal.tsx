@@ -425,7 +425,7 @@ export function BotModal({
                 Instructions
               </label>
               <span className="no-ligatures font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                ~/.stave/bots/{editingBot ? editingBot.slug : '<slug>'}/BOT.md
+                ~/.pergel/bots/{editingBot ? editingBot.slug : '<slug>'}/BOT.md
               </span>
             </div>
             <textarea
