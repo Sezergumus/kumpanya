@@ -7,6 +7,7 @@ import {
   type DetectedCli,
   type ProviderId,
 } from '@pergel/protocol';
+import { Button, IconButton } from './Button';
 
 interface SettingsModalProps {
   open: boolean;
@@ -89,15 +90,9 @@ export function SettingsModal({
           <h2 className="text-[14px] font-semibold" style={{ color: 'var(--text-primary)' }}>
             Settings
           </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close settings"
-            className="pergel-press inline-flex h-7 w-7 items-center justify-center rounded-[6px] hover:bg-[var(--bg-hover)]"
-            style={{ color: 'var(--text-secondary)' }}
-          >
+          <IconButton onClick={onClose} aria-label="Close settings">
             <X size={15} strokeWidth={1.6} />
-          </button>
+          </IconButton>
         </div>
 
         <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
@@ -263,23 +258,12 @@ export function SettingsModal({
           className="flex h-[54px] shrink-0 items-center justify-end gap-2 border-t px-5"
           style={{ borderColor: 'var(--border-subtle)' }}
         >
-          <button
-            type="button"
-            onClick={onClose}
-            className="pergel-press inline-flex h-8 items-center rounded-[7px] border px-3 text-[12.5px] font-medium hover:bg-[var(--bg-hover)]"
-            style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
-          >
+          <Button variant="secondary" onClick={onClose}>
             Cancel
-          </button>
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => void handleSave()}
-            className="pergel-press inline-flex h-8 items-center rounded-[7px] px-4 text-[12.5px] font-medium text-white disabled:opacity-50"
-            style={{ backgroundColor: 'var(--accent)' }}
-          >
+          </Button>
+          <Button variant="primary" disabled={saving} onClick={() => void handleSave()}>
             {saving ? 'Saving…' : 'Save'}
-          </button>
+          </Button>
         </div>
       </div>
     </div>

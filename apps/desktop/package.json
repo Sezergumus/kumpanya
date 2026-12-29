@@ -10,8 +10,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^5.2.8",
     "@fontsource-variable/jetbrains-mono": "^6.0.1",
-    "@fontsource-variable/plus-jakarta-sans": "^6.0.1",
     "@pergel/protocol": "workspace:*",
     "lucide-react": "^1.96.0",
     "react": "^19.3.1",

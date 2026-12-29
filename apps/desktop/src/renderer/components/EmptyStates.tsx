@@ -20,6 +20,7 @@ import {
   type ProviderId,
 } from '@pergel/protocol';
 import { BrandMark } from './BrandMark';
+import { Button } from './Button';
 import { formatShortcut } from '../lib/shortcuts';
 import type { PergelPlatform } from '../env';
 
@@ -73,8 +74,8 @@ export function NoProjectEmptyState({
         </p>
 
         <div className="mt-6 flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
+          <Button
+            variant="primary"
             disabled={loading}
             onClick={() => {
               if (canPickDirectory) {
@@ -83,36 +84,20 @@ export function NoProjectEmptyState({
                 setShowPathInput(true);
               }
             }}
-            className="pergel-press inline-flex h-9 items-center gap-2 rounded-[8px] px-4 text-[13px] font-medium text-white disabled:opacity-60"
-            style={{ backgroundColor: 'var(--accent)' }}
           >
             <FolderOpen size={15} strokeWidth={1.6} />
             <span>Open repository…</span>
-          </button>
+          </Button>
 
-          <button
-            type="button"
-            onClick={onStartChat}
-            className="pergel-press inline-flex h-9 items-center gap-2 rounded-[8px] border px-3.5 text-[13px] font-medium hover:bg-[var(--bg-hover)]"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border)',
-              color: 'var(--text-primary)',
-            }}
-          >
+          <Button variant="secondary" onClick={onStartChat}>
             <MessageSquare size={14} strokeWidth={1.6} />
             <span>Start a chat</span>
-          </button>
+          </Button>
 
           {canPickDirectory && (
-            <button
-              type="button"
-              onClick={() => setShowPathInput((v) => !v)}
-              className="pergel-press inline-flex h-9 items-center rounded-[8px] border px-3 text-[13px] font-medium hover:bg-[var(--bg-hover)]"
-              style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
-            >
+            <Button variant="secondary" onClick={() => setShowPathInput((v) => !v)}>
               Enter path
-            </button>
+            </Button>
           )}
         </div>
 
@@ -374,16 +359,15 @@ export function NewTaskEmptyState({
               <span className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
                 {formatShortcut(platform, 'Mod+Enter')}
               </span>
-              <button
-                type="button"
+              <Button
+                variant="primary"
+                size="sm"
                 disabled={!prompt.trim() || busy}
                 onClick={submit}
-                className="pergel-press inline-flex h-7 items-center gap-1 rounded-[6px] px-3 text-[12.5px] font-medium text-white disabled:opacity-40"
-                style={{ backgroundColor: 'var(--accent)' }}
               >
                 <span>Start</span>
                 <CornerDownLeft size={12} strokeWidth={1.8} />
-              </button>
+              </Button>
             </div>
           </div>
         </div>

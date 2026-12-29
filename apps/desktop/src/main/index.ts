@@ -23,8 +23,8 @@ interface BootstrapInfo {
 const mainDir = path.dirname(fileURLToPath(import.meta.url));
 
 const THEME_COLORS = {
-  light: { bg: '#F7F5F0', overlay: '#F7F5F0', symbol: '#57524B' },
-  dark: { bg: '#121315', overlay: '#121315', symbol: '#A6A29A' },
+  light: { bg: '#ffffff', overlay: '#ffffff', symbol: '#62656c' },
+  dark: { bg: '#141517', overlay: '#141517', symbol: '#a2a5ac' },
 } as const;
 
 let mainWindow: BrowserWindow | null = null;

@@ -26,6 +26,7 @@ import { DaemonClient, detectPlatform, getDaemonBootstrap } from './lib/client';
 import { isPrimaryMod } from './lib/shortcuts';
 import type { PergelPlatform } from './env';
 import { BrandMark } from './components/BrandMark';
+import { Button } from './components/Button';
 import { TitleBar } from './components/TitleBar';
 import { Sidebar } from './components/Sidebar';
 import { VerifyBanner } from './components/VerifyBanner';
@@ -1392,15 +1393,14 @@ export function App() {
           >
             {bootError ?? 'The daemon connection was not initialized.'}
           </p>
-          <button
-            type="button"
+          <Button
+            variant="primary"
             onClick={() => void connectAndHydrate()}
-            className="pergel-press mt-5 inline-flex h-9 items-center gap-2 rounded-[8px] px-4 text-[13px] font-medium text-white"
-            style={{ backgroundColor: 'var(--accent)' }}
+            className="mt-5"
           >
             <RefreshCw size={14} strokeWidth={1.7} />
             <span>Retry connection</span>
-          </button>
+          </Button>
         </div>
       </div>
     );

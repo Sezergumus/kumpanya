@@ -2,54 +2,90 @@
 [data-theme='light'] {
   color-scheme: light;
 
-  --bg-canvas: #f7f5f0;
-  --bg-rail: #f0ede6;
-  --bg-surface: #ffffff;
-  --bg-subtle: #eae5dc;
-  --bg-hover: rgba(28, 26, 23, 0.045);
-  --bg-active: rgba(28, 26, 23, 0.075);
+  /* Draft base palette (effective values from tpl10.html) */
+  --sd: #f3f3f4;
+  --bg: #ffffff;
+  --pn: #fafafa;
+  --in: #ffffff;
+  --me: #f1f1f3;
+  --cd: #f0f2f6;
+  --cc: #3b5b96;
+  --ink: #1b1c1f;
+  --mu: #62656c;
+  --fa: #8b8e96;
+  --ln: #e8e8ea;
+  --l2: #d9dadd;
+  --hv: #0000000a;
+  --sl: #0000000f;
+  --sel: #ffffff;
+  --bb: #ffffff;
+  --ac: #2a62e4;
+  --ac-fg: #2a62e4;
+  --gr: #1a7f45;
+  --rd: #c4314b;
+  --am: #a86108;
+  --ga: #e9f7ee;
+  --ra: #fdecef;
 
-  --border: rgba(28, 26, 23, 0.1);
-  --border-subtle: rgba(28, 26, 23, 0.07);
-  --border-strong: rgba(28, 26, 23, 0.2);
+  /* Syntax highlight palette */
+  --syn-kw: #a1309b;
+  --syn-str: #1a7f45;
+  --syn-ty: #2a62c9;
+  --syn-fn: #7a4d00;
+  --syn-nu: #a86108;
 
-  --text-primary: #1c1a17;
-  --text-secondary: #57524b;
-  --text-muted: #706a61;
+  /* Semantic aliases */
+  --bg-canvas: var(--bg);
+  --bg-rail: var(--sd);
+  --bg-surface: var(--in);
+  --bg-subtle: var(--me);
+  --bg-hover: var(--hv);
+  --bg-active: var(--sl);
 
-  --brand-ink: #241a14;
-  --brand-arc: #bf3a20;
+  --border: var(--ln);
+  --border-subtle: var(--ln);
+  --border-strong: var(--l2);
 
-  --accent: #1f5685;
-  --accent-hover: #18456b;
-  --accent-soft: rgba(31, 86, 133, 0.1);
+  --text-primary: var(--ink);
+  --text-secondary: var(--mu);
+  --text-muted: var(--fa);
 
-  --verify-accent: #1f6b63;
-  --verify-surface: #eff5f4;
-  --verify-border: rgba(31, 107, 99, 0.22);
+  --brand-ink: var(--ink);
+  --brand-arc: var(--ac);
 
-  --status-running: #1f5685;
-  --status-waiting: #9e5e10;
-  --status-verified: #1d6b4a;
-  --status-error: #ae362e;
-  --status-idle: #8c857b;
+  --accent: var(--ac-fg);
+  --accent-hover: #2255ca;
+  --accent-soft: color-mix(in srgb, var(--ac), transparent 88%);
+  --accent-subtle: color-mix(in srgb, var(--ac), transparent 88%);
 
-  --diff-add-bg: #ebf5ee;
-  --diff-add-fg: #18583b;
-  --diff-add-gutter: #dfefe4;
-  --diff-del-bg: #faedec;
-  --diff-del-fg: #992c25;
-  --diff-del-gutter: #f4dfdd;
-  --diff-hunk-bg: #f3f0ea;
-  --diff-highlight: rgba(31, 107, 99, 0.16);
+  --verify-accent: var(--ac-fg);
+  --verify-surface: var(--pn);
+  --verify-border: var(--ln);
 
-  --shadow-composer: 0 1px 2px rgba(28, 26, 23, 0.04), 0 8px 24px -10px rgba(28, 26, 23, 0.09);
-  --shadow-popover: 0 1px 2px rgba(28, 26, 23, 0.06), 0 12px 32px -8px rgba(28, 26, 23, 0.14);
-  --shadow-drawer: -1px 0 0 rgba(28, 26, 23, 0.08), -12px 0 36px -12px rgba(28, 26, 23, 0.12);
+  --status-running: var(--ac-fg);
+  --status-waiting: var(--am);
+  --status-verified: var(--gr);
+  --status-error: var(--rd);
+  --status-idle: var(--fa);
 
-  --backdrop: rgba(28, 26, 23, 0.24);
-  --scrollbar-thumb: rgba(28, 26, 23, 0.16);
-  --scrollbar-thumb-hover: rgba(28, 26, 23, 0.28);
+  --diff-add-bg: var(--ga);
+  --diff-add-fg: var(--gr);
+  --diff-add-gutter: var(--ga);
+  --diff-del-bg: var(--ra);
+  --diff-del-fg: var(--rd);
+  --diff-del-gutter: var(--ra);
+  --diff-hunk-bg: var(--pn);
+  --diff-highlight: color-mix(in srgb, var(--ac), transparent 84%);
+
+  --shadow-btn: 0 0 0 1px var(--l2), 0 1px 2px #0000000f;
+  --shadow-btn-primary: inset 0 1px 0 #ffffff47, 0 0 0 1px #2255ca, 0 1px 2px #0003;
+  --shadow-composer: none;
+  --shadow-popover: 0 18px 44px -14px rgba(0, 0, 0, 0.24), 0 0 0 1px var(--l2);
+  --shadow-drawer: -1px 0 0 var(--ln);
+
+  --backdrop: rgba(15, 16, 18, 0.28);
+  --scrollbar-thumb: var(--l2);
+  --scrollbar-thumb-hover: var(--fa);
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
@@ -57,59 +93,50 @@
   --dur-popover: 160ms;
   --dur-panel: 200ms;
 
-  --font-sans: 'Plus Jakarta Sans Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-sans: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono Variable', ui-monospace, 'Cascadia Mono', Consolas, monospace;
 }
 
 [data-theme='dark'] {
   color-scheme: dark;
 
-  --bg-canvas: #121315;
-  --bg-rail: #0e0f11;
-  --bg-surface: #181a1d;
-  --bg-subtle: #212428;
-  --bg-hover: rgba(236, 234, 228, 0.055);
-  --bg-active: rgba(236, 234, 228, 0.09);
+  /* Draft base palette (effective dark overrides from tpl10.html) */
+  --sd: #0e0f10;
+  --bg: #141517;
+  --pn: #191a1c;
+  --in: #1b1c1f;
+  --me: #222327;
+  --cd: #202329;
+  --cc: #9ab2dd;
+  --ink: #e9eaec;
+  --mu: #a2a5ac;
+  --fa: #71747c;
+  --ln: #242529;
+  --l2: #34353a;
+  --hv: #ffffff0b;
+  --sl: #ffffff12;
+  --sel: #222429;
+  --bb: #222327;
+  --ac: #2a62e4;
+  --ac-fg: #7ea4f8;
+  --gr: #4cc07c;
+  --rd: #f0728a;
+  --am: #e2a24a;
+  --ga: #4cc07c1a;
+  --ra: #f0728a1c;
 
-  --border: rgba(236, 234, 228, 0.1);
-  --border-subtle: rgba(236, 234, 228, 0.065);
-  --border-strong: rgba(236, 234, 228, 0.2);
+  /* Syntax highlight palette */
+  --syn-kw: #d99be0;
+  --syn-str: #8fd19e;
+  --syn-ty: #86b3f7;
+  --syn-fn: #e8c37d;
+  --syn-nu: #e2a24a;
 
-  --text-primary: #eceae4;
-  --text-secondary: #a6a29a;
-  --text-muted: #848078;
+  --accent-hover: #6d96f6;
+  --shadow-popover: 0 18px 44px -14px rgba(0, 0, 0, 0.65), 0 0 0 1px var(--l2);
+  --shadow-drawer: -1px 0 0 var(--ln);
 
-  --brand-ink: #fff8ea;
-  --brand-arc: #f2b84b;
-
-  --accent: #6ea4d8;
-  --accent-hover: #85b4e0;
-  --accent-soft: rgba(110, 164, 216, 0.14);
-
-  --verify-accent: #5cb8ae;
-  --verify-surface: #151e1e;
-  --verify-border: rgba(92, 184, 174, 0.26);
-
-  --status-running: #6ea4d8;
-  --status-waiting: #d89b49;
-  --status-verified: #5cb88a;
-  --status-error: #e06c64;
-  --status-idle: #6f6c66;
-
-  --diff-add-bg: #14261c;
-  --diff-add-fg: #8fd4ab;
-  --diff-add-gutter: #193023;
-  --diff-del-bg: #2c1718;
-  --diff-del-fg: #f0a19b;
-  --diff-del-gutter: #361d1e;
-  --diff-hunk-bg: #1d1f23;
-  --diff-highlight: rgba(92, 184, 174, 0.22);
-
-  --shadow-composer: 0 1px 0 rgba(255, 255, 255, 0.03), 0 10px 28px -10px rgba(0, 0, 0, 0.55);
-  --shadow-popover: 0 0 0 1px rgba(255, 255, 255, 0.05), 0 14px 36px -8px rgba(0, 0, 0, 0.65);
-  --shadow-drawer: -1px 0 0 rgba(255, 255, 255, 0.06), -14px 0 38px -10px rgba(0, 0, 0, 0.6);
-
-  --backdrop: rgba(0, 0, 0, 0.5);
-  --scrollbar-thumb: rgba(236, 234, 228, 0.16);
-  --scrollbar-thumb-hover: rgba(236, 234, 228, 0.28);
+  --backdrop: rgba(0, 0, 0, 0.55);
+  --scrollbar-thumb: var(--l2);
+  --scrollbar-thumb-hover: var(--fa);
 }

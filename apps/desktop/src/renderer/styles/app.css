@@ -1,5 +1,5 @@
 @import "tailwindcss";
-@import "@fontsource-variable/plus-jakarta-sans";
+@import "@fontsource-variable/inter";
 @import "@fontsource-variable/jetbrains-mono";
 @import "./tokens.css";
 
@@ -12,19 +12,19 @@
     margin: 0;
     padding: 0;
     overflow: hidden;
-    background-color: var(--bg-canvas);
-    color: var(--text-primary);
+    background-color: var(--bg);
+    color: var(--ink);
     font-family: var(--font-sans);
-    font-size: 14px;
+    font-size: 13.5px;
     font-weight: 400;
-    line-height: 1.5;
+    line-height: 1.45;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
 
   * {
     box-sizing: border-box;
-    border-color: var(--border);
+    border-color: var(--ln);
   }
 
   button,
@@ -43,7 +43,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--ac);
     outline-offset: 2px;
   }
 }
@@ -89,7 +89,129 @@
   background-color: var(--scrollbar-thumb-hover);
 }
 
-/* Tactile button press */
+/* Shared button system: 1px ring, soft shadow, top-lit gradient on primary */
+.pergel-btn {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  font-size: 13.5px;
+  font-weight: 500;
+  flex-shrink: 0;
+  border: 0;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    box-shadow 140ms ease,
+    color 140ms ease,
+    opacity 140ms ease,
+    transform var(--dur-press) var(--ease-out);
+}
+
+.pergel-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.pergel-btn-sm {
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 7px;
+  font-size: 13px;
+}
+
+.pergel-btn-secondary {
+  background: var(--bb);
+  color: var(--ink);
+  box-shadow: 0 0 0 1px var(--l2), 0 1px 2px #0000000f;
+}
+
+.pergel-btn-secondary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--bb), var(--ink) 5%);
+}
+
+.pergel-btn-danger {
+  background: var(--bb);
+  color: var(--rd);
+  box-shadow: 0 0 0 1px var(--l2), 0 1px 2px #0000000f;
+}
+
+.pergel-btn-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--bb), var(--ink) 5%);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--rd), transparent 60%), 0 1px 2px #0000000f;
+}
+
+.pergel-btn-primary {
+  color: #fff;
+  background: linear-gradient(#4d7ff0, #2a62e4);
+  box-shadow: inset 0 1px 0 #ffffff47, 0 0 0 1px #2255ca, 0 1px 2px #0003;
+  text-shadow: 0 1px 1px #0002;
+}
+
+.pergel-btn-primary:hover:not(:disabled) {
+  background: #2a62e4;
+}
+
+.pergel-btn-ghost {
+  background: transparent;
+  color: var(--mu);
+}
+
+.pergel-btn-ghost:hover:not(:disabled),
+.pergel-btn-ghost[data-active='true'] {
+  background: var(--hv);
+  color: var(--ink);
+}
+
+.pergel-btn-primary:active:not(:disabled),
+.pergel-btn-secondary:active:not(:disabled),
+.pergel-btn-danger:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+
+.pergel-icon-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  display: inline-grid;
+  place-items: center;
+  color: var(--mu);
+  background: transparent;
+  border: 0;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    opacity 140ms ease;
+}
+
+.pergel-icon-btn-sm {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+}
+
+.pergel-icon-btn:hover:not(:disabled) {
+  background: var(--hv);
+  color: var(--ink);
+}
+
+.pergel-icon-btn[data-active='true'] {
+  background: var(--hv);
+  color: var(--ink);
+}
+
+.pergel-icon-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* Tactile button press (legacy utility kept for non-Button controls) */
 .pergel-press {
   transition:
     transform var(--dur-press) var(--ease-out),
@@ -100,7 +222,7 @@
 }
 
 .pergel-press:active:not(:disabled) {
-  transform: scale(0.97);
+  transform: translateY(0.5px);
 }
 
 /* Origin-aware popovers */
@@ -168,7 +290,17 @@
   }
 }
 
-/* ONLY ambient motion in the entire application */
+/* Running indicators */
+@keyframes pergel-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.pergel-spin {
+  animation: pergel-spin 1s linear infinite;
+}
+
 @keyframes pergel-breath {
   0%,
   100% {
@@ -192,7 +324,7 @@
 .pergel-hold-btn .pergel-hold-fill {
   position: absolute;
   inset: 0;
-  background-color: var(--status-error);
+  background-color: var(--rd);
   clip-path: inset(0 100% 0 0);
   transition: clip-path 180ms var(--ease-out);
   pointer-events: none;
@@ -233,12 +365,19 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pergel-dot-running {
+  .pergel-dot-running,
+  .pergel-spin {
     animation: none;
+  }
+
+  .pergel-dot-running {
     opacity: 0.9;
   }
 
   .pergel-press:active:not(:disabled),
+  .pergel-btn-primary:active:not(:disabled),
+  .pergel-btn-secondary:active:not(:disabled),
+  .pergel-btn-danger:active:not(:disabled),
   .pergel-popover,
   .pergel-popover-up,
   .pergel-drawer,
