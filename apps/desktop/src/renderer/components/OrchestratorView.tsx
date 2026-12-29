@@ -10,6 +10,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
+  PERMISSION_MODE_DESCRIPTIONS,
   PERMISSION_MODE_LABELS,
   PERMISSION_MODE_ORDER,
   PROVIDER_LABELS,
@@ -27,6 +28,7 @@ import { ModelSelector } from './ModelSelector';
 import { EffortSelector, getSupportedEfforts } from './EffortSelector';
 import { Button } from './Button';
 import { ProviderIcon } from './ProviderIcon';
+import { Select } from './Select';
 
 interface OrchestratorViewProps {
   project: Project;
@@ -460,27 +462,22 @@ export function OrchestratorView({
                         placement="down"
                       />
 
-                      <select
-                        aria-label={`Permission for ${sub.title}`}
+                      <Select
+                        ariaLabel={`Permission for ${sub.title}`}
+                        size="sm"
+                        minMenuWidth={220}
                         value={sub.permissionMode}
-                        onChange={(e) =>
+                        onChange={(mode) =>
                           onUpdateSubtask(orchestration.id, sub.id, {
-                            permissionMode: e.target.value as PermissionMode,
+                            permissionMode: mode,
                           })
                         }
-                        className="h-7 rounded-[6px] border px-2 text-[12px] outline-none focus:border-[var(--accent)]"
-                        style={{
-                          backgroundColor: 'var(--bg-canvas)',
-                          borderColor: 'var(--border)',
-                          color: 'var(--text-secondary)',
-                        }}
-                      >
-                        {PERMISSION_MODE_ORDER.map((mode) => (
-                          <option key={mode} value={mode}>
-                            {PERMISSION_MODE_LABELS[mode]}
-                          </option>
-                        ))}
-                      </select>
+                        options={PERMISSION_MODE_ORDER.map((mode) => ({
+                          value: mode,
+                          label: PERMISSION_MODE_LABELS[mode],
+                          description: PERMISSION_MODE_DESCRIPTIONS[mode],
+                        }))}
+                      />
 
                       <span
                         className="ml-auto inline-flex items-center gap-1 text-[11.5px]"

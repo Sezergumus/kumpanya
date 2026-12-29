@@ -21,6 +21,7 @@ import { BotAvatar, type BotAvatarMood } from './BotAvatar';
 import { Button } from './Button';
 import { EffortSelector, getSupportedEfforts } from './EffortSelector';
 import { ModelSelector } from './ModelSelector';
+import { Select } from './Select';
 
 export interface BotFormValues {
   name: string;
@@ -315,26 +316,21 @@ export function BotPage({
               <Folder size={13} strokeWidth={1.6} />
               <span>Project</span>
             </label>
-            <select
+            <Select
               id="bot-page-project"
+              ariaLabel="Project"
+              size="md"
+              fullWidth
               value={draft.projectId ?? ''}
-              onChange={(e) =>
-                onChangeDraft({ ...draft, projectId: e.target.value || null })
-              }
-              className="h-9 w-full rounded-[7px] border px-2.5 text-[13px] outline-none focus:border-[var(--ac)]"
-              style={{
-                backgroundColor: 'var(--in)',
-                borderColor: 'var(--l2)',
-                color: 'var(--ink)',
-              }}
-            >
-              <option value="">No project</option>
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
+              onChange={(next) => onChangeDraft({ ...draft, projectId: next || null })}
+              options={[
+                { value: '', label: 'No project' },
+                ...projects.map((p) => ({
+                  value: p.id,
+                  label: p.name,
+                })),
+              ]}
+            />
           </div>
 
           <div className="space-y-1">
@@ -346,29 +342,24 @@ export function BotPage({
               <PermIcon size={13} strokeWidth={1.6} />
               <span>Permission</span>
             </label>
-            <select
+            <Select
               id="bot-page-permission"
+              ariaLabel="Permission"
+              size="md"
+              fullWidth
               value={draft.permissionMode}
-              onChange={(e) =>
-                onChangeDraft({
-                  ...draft,
-                  permissionMode: e.target.value as PermissionMode,
-                })
-              }
+              onChange={(next) => onChangeDraft({ ...draft, permissionMode: next })}
               title={PERMISSION_MODE_DESCRIPTIONS[draft.permissionMode]}
-              className="h-9 w-full rounded-[7px] border px-2.5 text-[13px] outline-none focus:border-[var(--ac)]"
-              style={{
-                backgroundColor: 'var(--in)',
-                borderColor: 'var(--l2)',
-                color: 'var(--ink)',
-              }}
-            >
-              {PERMISSION_MODE_ORDER.map((mode) => (
-                <option key={mode} value={mode}>
-                  {PERMISSION_MODE_LABELS[mode]}
-                </option>
-              ))}
-            </select>
+              options={PERMISSION_MODE_ORDER.map((mode) => {
+                const ModeIcon = mode === 'plan' ? Eye : mode === 'auto' ? FilePen : Zap;
+                return {
+                  value: mode,
+                  label: PERMISSION_MODE_LABELS[mode],
+                  description: PERMISSION_MODE_DESCRIPTIONS[mode],
+                  icon: <ModeIcon size={13.5} strokeWidth={1.6} style={{ color: 'var(--mu)' }} />,
+                };
+              })}
+            />
           </div>
         </div>
 

@@ -29,6 +29,7 @@ import {
 } from '../lib/verification';
 import { Button, IconButton } from './Button';
 import { ProviderIcon } from './ProviderIcon';
+import { Select } from './Select';
 
 interface CommitReviewViewProps {
   project: Project;
@@ -219,27 +220,23 @@ export function CommitReviewView({
 
           {selectedCommit && (
             <div className="flex items-center gap-2">
-              <select
+              <Select
+                ariaLabel="Reviewer CLI"
+                size="sm"
+                minMenuWidth={220}
                 value={reviewerProvider}
-                onChange={(e) => onReviewerChange(e.target.value as ProviderId)}
-                aria-label="Reviewer CLI"
-                className="h-7 rounded-[6px] border px-2 text-[12px] outline-none focus:border-[var(--accent)]"
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  borderColor: 'var(--border)',
-                  color: 'var(--text-primary)',
-                }}
-              >
-                {PROVIDER_ORDER.map((id) => {
+                onChange={(next) => onReviewerChange(next)}
+                options={PROVIDER_ORDER.map((id) => {
                   const installed = clis.some((c) => c.id === id && c.installed);
-                  return (
-                    <option key={id} value={id} disabled={!installed}>
-                      {PROVIDER_LABELS[id]}
-                      {installed ? ' (read-only)' : ' (missing)'}
-                    </option>
-                  );
+                  return {
+                    value: id,
+                    label: PROVIDER_LABELS[id],
+                    badge: installed ? 'Read-only' : 'Missing',
+                    icon: <ProviderIcon provider={id} size={13.5} decorative />,
+                    disabled: !installed,
+                  };
                 })}
-              </select>
+              />
 
               {activeVerification && (
                 <button

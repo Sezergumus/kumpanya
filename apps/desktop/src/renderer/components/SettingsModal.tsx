@@ -8,6 +8,8 @@ import {
   type ProviderId,
 } from '@pergel/protocol';
 import { Button, IconButton } from './Button';
+import { ProviderIcon } from './ProviderIcon';
+import { Select } from './Select';
 
 interface SettingsModalProps {
   open: boolean;
@@ -140,22 +142,18 @@ export function SettingsModal({
                 Pre-selected when creating a new task
               </div>
             </div>
-            <select
+            <Select
+              ariaLabel="Default CLI"
+              size="md"
+              minMenuWidth={200}
               value={defaultProvider}
-              onChange={(e) => setDefaultProvider(e.target.value as ProviderId)}
-              className="h-8 rounded-[7px] border px-2.5 text-[12.5px] outline-none"
-              style={{
-                backgroundColor: 'var(--bg-canvas)',
-                borderColor: 'var(--border)',
-                color: 'var(--text-primary)',
-              }}
-            >
-              {PROVIDER_ORDER.map((id) => (
-                <option key={id} value={id}>
-                  {PROVIDER_LABELS[id]}
-                </option>
-              ))}
-            </select>
+              onChange={(next) => setDefaultProvider(next)}
+              options={PROVIDER_ORDER.map((id) => ({
+                value: id,
+                label: PROVIDER_LABELS[id],
+                icon: <ProviderIcon provider={id} size={14} decorative />,
+              }))}
+            />
           </div>
 
           {/* Worktree root */}
