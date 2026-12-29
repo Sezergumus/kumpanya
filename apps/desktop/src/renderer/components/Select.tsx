@@ -87,6 +87,7 @@ export function Select<T extends string>({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
+        e.stopImmediatePropagation();
         e.preventDefault();
         setOpen(false);
         triggerRef.current?.focus();

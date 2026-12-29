@@ -84,6 +84,8 @@ export function EffortSelector({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
+        e.stopImmediatePropagation();
+        e.preventDefault();
         setOpen(false);
       }
     };
