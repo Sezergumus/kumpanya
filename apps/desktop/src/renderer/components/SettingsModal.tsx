@@ -229,7 +229,13 @@ export function SettingsModal({
                           color: cli?.installed ? 'var(--status-verified)' : 'var(--text-muted)',
                         }}
                       >
-                        {cli?.installed ? cli.version ?? 'Detected' : 'Not detected'}
+                        {cli?.installed
+                          ? `${cli.version ?? 'Detected'} · ${
+                              cli.modelsLoading
+                                ? 'loading models…'
+                                : `${cli.models.length} ${cli.models.length === 1 ? 'model' : 'models'}`
+                            }`
+                          : 'Not detected'}
                       </span>
                     </div>
                     <input

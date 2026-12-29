@@ -341,6 +341,7 @@ export function BotModal({
               </div>
               <ModelSelector
                 provider={provider}
+                clis={clis}
                 value={model ?? undefined}
                 onChange={setModel}
                 placement="down"

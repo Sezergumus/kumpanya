@@ -8,6 +8,7 @@ import {
   type ProviderId,
 } from '@stave/protocol';
 import { getAdapter } from './adapters/index.js';
+import { discoverFastCliModels, discoverSlowCliModels } from './models.js';
 
 export interface ResolvedCommand {
   command: string;
@@ -411,9 +412,14 @@ function probeVersion(
   });
 }
 
+export interface DetectClisOptions {
+  includeSlowModels?: boolean;
+}
+
 async function detectOneCli(
   id: ProviderId,
   overridePath?: string,
+  options: DetectClisOptions = {},
 ): Promise<DetectedCli> {
   const adapter = getAdapter(id);
   const label = adapter.label || PROVIDER_LABELS[id];
@@ -428,6 +434,9 @@ async function detectOneCli(
       overridePath: cleanOverride,
       supportsResume: adapter.supportsResume,
       supportsVerify: adapter.supportsVerify,
+      models: [],
+      modelsSource: 'none',
+      modelsLoading: false,
       error: cleanOverride
         ? `Executable not found or invalid: ${cleanOverride}`
         : 'Not found on PATH',
@@ -435,23 +444,110 @@ async function detectOneCli(
   }
 
   const probe = await probeVersion(resolved);
+  if (!probe.ok) {
+    return {
+      id,
+      label,
+      installed: false,
+      version: probe.version,
+      resolvedPath: resolved.originalPath,
+      overridePath: cleanOverride,
+      supportsResume: adapter.supportsResume,
+      supportsVerify: adapter.supportsVerify,
+      models: [],
+      modelsSource: 'none',
+      modelsLoading: false,
+      error: probe.error,
+    };
+  }
+
+  const fast = discoverFastCliModels(id);
+  if (fast) {
+    return {
+      id,
+      label,
+      installed: true,
+      version: probe.version,
+      resolvedPath: resolved.originalPath,
+      overridePath: cleanOverride,
+      supportsResume: adapter.supportsResume,
+      supportsVerify: adapter.supportsVerify,
+      models: fast.models,
+      modelsSource: fast.source,
+      modelsLoading: false,
+    };
+  }
+
+  if (options.includeSlowModels) {
+    const slow = await discoverSlowCliModels(id, resolved);
+    return {
+      id,
+      label,
+      installed: true,
+      version: probe.version,
+      resolvedPath: resolved.originalPath,
+      overridePath: cleanOverride,
+      supportsResume: adapter.supportsResume,
+      supportsVerify: adapter.supportsVerify,
+      models: slow.models,
+      modelsSource: slow.source,
+      modelsLoading: false,
+    };
+  }
+
   return {
     id,
     label,
-    installed: probe.ok,
+    installed: true,
     version: probe.version,
     resolvedPath: resolved.originalPath,
     overridePath: cleanOverride,
     supportsResume: adapter.supportsResume,
     supportsVerify: adapter.supportsVerify,
-    error: probe.ok ? undefined : probe.error,
+    models: [],
+    modelsSource: 'none',
+    modelsLoading: id !== 'codex',
   };
 }
 
 export async function detectInstalledClis(
   overrides?: Partial<Record<ProviderId, string>>,
+  options?: DetectClisOptions,
 ): Promise<DetectedCli[]> {
   return Promise.all(
-    PROVIDER_ORDER.map((id) => detectOneCli(id, overrides?.[id])),
+    PROVIDER_ORDER.map((id) => detectOneCli(id, overrides?.[id], options)),
   );
+}
+
+export async function enrichCliModels(
+  clis: DetectedCli[],
+  overrides?: Partial<Record<ProviderId, string>>,
+  onUpdate?: (updated: DetectedCli[]) => void,
+): Promise<DetectedCli[]> {
+  let current = [...clis];
+  const pending = clis.filter((cli) => cli.installed && cli.modelsLoading);
+
+  await Promise.all(
+    pending.map(async (cli) => {
+      const cleanOverride = overrides?.[cli.id]?.trim() || cli.overridePath || undefined;
+      const resolved = resolveExecutable(cli.id, cleanOverride);
+      const discovered = resolved
+        ? await discoverSlowCliModels(cli.id, resolved)
+        : { models: [], source: 'none' as const };
+
+      current = current.map((item) =>
+        item.id === cli.id
+          ? {
+              ...item,
+              models: discovered.models,
+              modelsSource: discovered.source,
+              modelsLoading: false,
+            }
+          : item,
+      );
+      onUpdate?.(current);
+    }),
+  );
+
+  return current;
 }

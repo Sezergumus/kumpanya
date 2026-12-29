@@ -11,6 +11,15 @@ import {
 } from '../src/cli/adapters/index.js';
 import type { AdapterParserContext } from '../src/cli/adapters/types.js';
 import { RunProcessManager } from '../src/cli/process.js';
+import {
+  parseClaudeCatalogJson,
+  parseClaudeHelpAliases,
+  parseCodexModelsCacheJson,
+  parseCopilotHelpConfig,
+  parseGeminiModelsJson,
+  parseGeminiModelsText,
+  parseOpencodeModelsOutput,
+} from '../src/cli/models.js';
 import { resolveExecutable, unwrapWindowsCmd } from '../src/cli/resolve.js';
 
 function createCtx(provider: AdapterParserContext['provider']): AdapterParserContext {
@@ -895,5 +904,172 @@ describe('model selection flags and orchestration prompt helpers', () => {
     expect(fallback.subtasks).toHaveLength(1);
     expect(fallback.subtasks[0]?.prompt).toBe('Fallback goal');
     expect(fallback.subtasks[0]?.suggestedProvider).toBe('codex');
+  });
+});
+
+describe('CLI model discovery parsers', () => {
+  it('parses Claude model catalog with main before overflow and excludes deprecated/hidden', () => {
+    const raw = JSON.stringify({
+      version: 2,
+      fetchedAt: 1798534903542,
+      catalog: {
+        surface: 'cc',
+        config: {
+          id: 'cc',
+          models: [
+            {
+              id: 'claude-opus-5-5',
+              name: 'Opus 5.5',
+              short_name: 'Opus',
+              section: 'overflow',
+            },
+            {
+              id: 'claude-opus-5-6',
+              name: 'Opus 5.6',
+              short_name: 'Opus',
+              section: 'main',
+              description: 'For complex work',
+            },
+            {
+              id: 'claude-sonnet-4-6',
+              name: 'Sonnet 4.6',
+              section: 'deprecated',
+            },
+            {
+              id: 'claude-hidden',
+              name: 'Hidden',
+              section: 'main',
+              hidden: true,
+            },
+          ],
+        },
+      },
+    });
+
+    expect(parseClaudeCatalogJson(raw)).toEqual([
+      {
+        id: 'claude-opus-5-6',
+        label: 'Opus 5.6',
+        group: 'Recommended',
+        description: 'For complex work',
+      },
+      {
+        id: 'claude-opus-5-5',
+        label: 'Opus 5.5',
+        group: 'More',
+      },
+    ]);
+    expect(parseClaudeCatalogJson('{not-json')).toEqual([]);
+  });
+
+  it('parses Claude --help --model quoted aliases', () => {
+    const help = [
+      'Options:',
+      '  --model <model>                       Model for the current session. Use an',
+      "                                        alias for the latest model (e.g.",
+      "                                        'fable', 'opus', or 'sonnet') or a",
+      "                                        model's full name.",
+      '  -p, --print                           Print response',
+    ].join('\n');
+
+    expect(parseClaudeHelpAliases(help)).toEqual([
+      { id: 'fable', label: 'Fable', group: 'Aliases' },
+      { id: 'opus', label: 'Opus', group: 'Aliases' },
+      { id: 'sonnet', label: 'Sonnet', group: 'Aliases' },
+    ]);
+  });
+
+  it('parses Codex models_cache.json filtering hidden entries and sorting by priority', () => {
+    const raw = JSON.stringify({
+      models: [
+        { slug: 'gpt-6-luna', display_name: 'GPT-6-Luna', visibility: 'list', priority: 9 },
+        { slug: 'gpt-reserve', display_name: 'GPT-Reserve', visibility: 'hide', priority: 1 },
+        { slug: 'gpt-6.3-astra', display_name: 'GPT-6.3-Astra', visibility: 'list', priority: 2 },
+        { slug: 'gpt-no-priority', display_name: 'No Priority', visibility: 'list' },
+      ],
+    });
+
+    expect(parseCodexModelsCacheJson(raw)).toEqual([
+      { id: 'gpt-6.3-astra', label: 'GPT-6.3-Astra' },
+      { id: 'gpt-6-luna', label: 'GPT-6-Luna' },
+      { id: 'gpt-no-priority', label: 'No Priority' },
+    ]);
+  });
+
+  it('parses Gemini models JSON including noisy preamble before array', () => {
+    const raw = [
+      'Loading local cache...',
+      JSON.stringify([
+        { modelId: 'auto', displayName: 'Auto', description: 'Best model' },
+        { id: 'gemini-3.5-flash', name: 'gemini-3.5-flash' },
+      ]),
+    ].join('\n');
+
+    expect(parseGeminiModelsJson(raw)).toEqual([
+      { id: 'auto', label: 'Auto', description: 'Best model' },
+      { id: 'gemini-3.5-flash', label: 'gemini-3.5-flash' },
+    ]);
+  });
+
+  it('parses Gemini --list-models text output', () => {
+    const raw = [
+      'Available Gemini Models:',
+      '',
+      'auto (Auto)',
+      '  Description: Let Gemini CLI decide',
+      'gemini-2.5-pro (gemini-2.5-pro)',
+      '  Context limit: 1,048,576 input tokens',
+      'gemini-3.5-flash (Gemini 3.5 Flash)',
+    ].join('\n');
+
+    expect(parseGeminiModelsText(raw)).toEqual([
+      { id: 'auto', label: 'Auto' },
+      { id: 'gemini-2.5-pro', label: 'gemini-2.5-pro' },
+      { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash' },
+    ]);
+  });
+
+  it('parses OpenCode models output stripping ANSI codes and grouping by provider', () => {
+    const raw = [
+      '',
+      '\u001b[32mllamacpp/qwen3.6-35b\u001b[0m',
+      'opencode/deepseek-v4.1-flash-free',
+      'some warning message with spaces',
+      '   ',
+    ].join('\n');
+
+    expect(parseOpencodeModelsOutput(raw)).toEqual([
+      { id: 'llamacpp/qwen3.6-35b', label: 'qwen3.6-35b', group: 'llamacpp' },
+      { id: 'opencode/deepseek-v4.1-flash-free', label: 'deepseek-v4.1-flash-free', group: 'opencode' },
+    ]);
+  });
+
+  it('parses Copilot help config strictly under the model section and prepends auto', () => {
+    const raw = [
+      '  `stayInAutopilot`: whether to stay in autopilot mode.',
+      '  `model`: AI model to use for Copilot CLI; can be changed with /model.',
+      '    - "claude-sonnet-5.5"',
+      '    - "gpt-6.1-sol"',
+      '    - "gemini-4-argon"',
+      '    - "grok-4.7"',
+      '    - "kimi-k3"',
+      '',
+      '  `contextTier`: context window tier.',
+      '    - "should-not-match"',
+    ].join('\n');
+
+    expect(parseCopilotHelpConfig(raw)).toEqual([
+      {
+        id: 'auto',
+        label: 'Auto',
+        group: 'Default',
+        description: 'Let Copilot pick automatically',
+      },
+      { id: 'claude-sonnet-5.5', label: 'claude-sonnet-5.5', group: 'Claude' },
+      { id: 'gpt-6.1-sol', label: 'gpt-6.1-sol', group: 'OpenAI' },
+      { id: 'gemini-4-argon', label: 'gemini-4-argon', group: 'Gemini' },
+      { id: 'grok-4.7', label: 'grok-4.7', group: 'xAI' },
+      { id: 'kimi-k3', label: 'kimi-k3', group: 'Other' },
+    ]);
   });
 });

@@ -50,6 +50,7 @@ export interface StreamViewProps {
   runs: RunRecord[];
   eventsByRun: Record<string, AgentEvent[]>;
   clis: DetectedCli[];
+  onRefreshClis?: () => void;
   selectedProvider: ProviderId;
   onProviderChange: (provider: ProviderId) => void;
   selectedModel?: string;
@@ -612,6 +613,7 @@ export function StreamView({
   runs,
   eventsByRun,
   clis,
+  onRefreshClis,
   selectedProvider,
   onProviderChange,
   selectedModel,
@@ -950,8 +952,10 @@ export function StreamView({
               {/* Model selector */}
               <ModelSelector
                 provider={selectedProvider}
+                clis={clis}
                 value={selectedModel}
                 onChange={onModelChange}
+                onRefreshModels={onRefreshClis}
                 placement="up"
               />
 

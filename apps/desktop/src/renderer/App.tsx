@@ -1526,6 +1526,7 @@ export function App() {
                 runs={activeRuns}
                 eventsByRun={eventsByRun}
                 clis={clis}
+                onRefreshClis={() => void handleRescanClis()}
                 selectedProvider={taskComposerProvider}
                 onProviderChange={(next) => {
                   setTaskComposerProvider(next);
@@ -1588,6 +1589,7 @@ export function App() {
                 permissionMode={newTaskPermission}
                 useWorktree={newTaskUseWorktree}
                 clis={clis}
+                onRefreshClis={() => void handleRescanClis()}
                 onProviderChange={(next) => {
                   setNewTaskProvider(next);
                   setNewTaskModel(null);

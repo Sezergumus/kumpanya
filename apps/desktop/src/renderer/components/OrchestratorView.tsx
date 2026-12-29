@@ -169,6 +169,7 @@ export function OrchestratorView({
 
                 <ModelSelector
                   provider={plannerProvider}
+                  clis={clis}
                   value={plannerModel ?? undefined}
                   onChange={setPlannerModel}
                   placement="up"
@@ -486,6 +487,7 @@ export function OrchestratorView({
 
                       <ModelSelector
                         provider={sub.provider}
+                        clis={clis}
                         value={sub.model}
                         onChange={(m) =>
                           onUpdateSubtask(orchestration.id, sub.id, { model: m })

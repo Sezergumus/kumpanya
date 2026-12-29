@@ -189,6 +189,7 @@ interface NewTaskEmptyStateProps {
   permissionMode: PermissionMode;
   useWorktree: boolean;
   clis: DetectedCli[];
+  onRefreshClis?: () => void;
   onProviderChange: (p: ProviderId) => void;
   onModelChange: (model: string | null) => void;
   onPermissionChange: (mode: PermissionMode) => void;
@@ -211,6 +212,7 @@ export function NewTaskEmptyState({
   permissionMode,
   useWorktree,
   clis,
+  onRefreshClis,
   onProviderChange,
   onModelChange,
   onPermissionChange,
@@ -320,8 +322,10 @@ export function NewTaskEmptyState({
               {/* Model selector */}
               <ModelSelector
                 provider={provider}
+                clis={clis}
                 value={model}
                 onChange={onModelChange}
+                onRefreshModels={onRefreshClis}
                 placement="up"
               />
 

@@ -29,7 +29,7 @@ import {
   VERIFICATION_JSON_SCHEMA,
 } from '../cli/adapters/index.js';
 import { RunProcessManager } from '../cli/process.js';
-import { detectInstalledClis, resolveExecutable } from '../cli/resolve.js';
+import { detectInstalledClis, enrichCliModels, resolveExecutable } from '../cli/resolve.js';
 import { DaemonStore } from '../db/store.js';
 import {
   commitWorktree,
@@ -182,6 +182,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
 
   let cachedClis: DetectedCli[] | null = null;
   let pendingCliScan: Promise<DetectedCli[]> | null = null;
+  let cliScanGen = 0;
   let closePromise: Promise<void> | null = null;
 
   function broadcast(message: DaemonWsMessage): void {
@@ -305,20 +306,52 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     if (!rescan && cachedClis) {
       return cachedClis;
     }
-    if (pendingCliScan) {
+    if (!rescan && pendingCliScan) {
       return pendingCliScan;
     }
     const overrides = store.getSettings().cliOverrides;
-    pendingCliScan = detectInstalledClis(overrides)
+    const gen = ++cliScanGen;
+
+    if (rescan) {
+      const scanPromise = detectInstalledClis(overrides, { includeSlowModels: true })
+        .then((clis) => {
+          if (cliScanGen === gen) {
+            cachedClis = clis;
+            broadcast({ type: 'cli.detected', clis });
+          }
+          return clis;
+        })
+        .finally(() => {
+          if (pendingCliScan === scanPromise) {
+            pendingCliScan = null;
+          }
+        });
+      pendingCliScan = scanPromise;
+      return scanPromise;
+    }
+
+    const fastScanPromise = detectInstalledClis(overrides, { includeSlowModels: false })
       .then((clis) => {
-        cachedClis = clis;
-        broadcast({ type: 'cli.detected', clis });
+        if (cliScanGen === gen) {
+          cachedClis = clis;
+          broadcast({ type: 'cli.detected', clis });
+          if (clis.some((c) => c.installed && c.modelsLoading)) {
+            void enrichCliModels(clis, overrides, (updated) => {
+              if (cliScanGen !== gen) return;
+              cachedClis = updated;
+              broadcast({ type: 'cli.detected', clis: updated });
+            });
+          }
+        }
         return clis;
       })
       .finally(() => {
-        pendingCliScan = null;
+        if (pendingCliScan === fastScanPromise) {
+          pendingCliScan = null;
+        }
       });
-    return pendingCliScan;
+    pendingCliScan = fastScanPromise;
+    return fastScanPromise;
   }
 
   function startAuthorRun(params: RpcMethodMap['task.run']['params']): RunRecord {
