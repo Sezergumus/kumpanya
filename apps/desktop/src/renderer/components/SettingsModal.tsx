@@ -103,7 +103,7 @@ export function SettingsModal({
                 Appearance
               </div>
               <div className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                Chiaro light or Scuro dark
+                Light or dark theme
               </div>
             </div>
             <div
@@ -124,7 +124,7 @@ export function SettingsModal({
                     color: theme === t ? 'var(--text-primary)' : 'var(--text-secondary)',
                   }}
                 >
-                  {t === 'light' ? 'Chiaro' : 'Scuro'}
+                  {t === 'light' ? 'Light' : 'Dark'}
                 </button>
               ))}
             </div>
