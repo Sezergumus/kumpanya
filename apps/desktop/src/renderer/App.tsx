@@ -22,7 +22,12 @@ import {
   type VerificationIssue,
   type VerificationRecord,
 } from '@pergel/protocol';
-import { DaemonClient, detectPlatform, getDaemonBootstrap } from './lib/client';
+import {
+  DaemonClient,
+  detectPlatform,
+  getDaemonBootstrap,
+  type ConnectionStatus,
+} from './lib/client';
 import { isPrimaryMod } from './lib/shortcuts';
 import type { PergelPlatform } from './env';
 import { BrandMark } from './components/BrandMark';
@@ -85,8 +90,7 @@ export function App() {
   const [client, setClient] = useState<DaemonClient | null>(null);
   const [booting, setBooting] = useState(true);
   const [bootError, setBootError] = useState<string | null>(null);
-  const [wsConnected, setWsConnected] = useState(true);
-  const [hasConnectedOnce, setHasConnectedOnce] = useState(false);
+  const [wsStatus, setWsStatus] = useState<ConnectionStatus>('connecting');
 
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [clis, setClis] = useState<DetectedCli[]>([]);
@@ -427,11 +431,8 @@ export function App() {
   useEffect(() => {
     if (!client) return;
 
-    const unsubConn = client.onConnectionChange((connected) => {
-      setWsConnected(connected);
-      if (connected) {
-        setHasConnectedOnce(true);
-      }
+    const unsubConn = client.onConnectionStatus((status) => {
+      setWsStatus(status);
     });
 
     const unsubMsg = client.onMessage((msg: DaemonWsMessage) => {
@@ -1688,7 +1689,7 @@ export function App() {
           onOpenMerge={() => handleViewChange('diff')}
         />
 
-        {hasConnectedOnce && !wsConnected && (
+        {wsStatus === 'disconnected' && (
           <div
             className="flex h-8 shrink-0 items-center justify-center gap-2 border-b px-4 text-[12px]"
             style={{

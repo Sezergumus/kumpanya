@@ -91,6 +91,7 @@ function extractBearerToken(headerValue: string | string[] | undefined): string 
 
 function isAllowedOrigin(origin: string | undefined): boolean {
   if (!origin) return true;
+  if (origin === 'file://') return true;
   try {
     const parsed = new URL(origin);
     return (

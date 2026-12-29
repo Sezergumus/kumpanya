@@ -57,6 +57,8 @@ export async function getDaemonBootstrap(): Promise<PergelBootstrap> {
 
 let requestCounter = 0;
 
+export type ConnectionStatus = 'connecting' | 'connected' | 'disconnected';
+
 export class DaemonClient {
   readonly port: number;
   readonly token: string;
@@ -65,8 +67,8 @@ export class DaemonClient {
   private reconnectTimer: number | null = null;
   private reconnectAttempt = 0;
   private messageListeners = new Set<(msg: DaemonWsMessage) => void>();
-  private connectionListeners = new Set<(connected: boolean) => void>();
-  private connected = false;
+  private statusListeners = new Set<(status: ConnectionStatus) => void>();
+  private status: ConnectionStatus = 'connecting';
 
   constructor(bootstrap: PergelBootstrap) {
     this.port = bootstrap.port;
@@ -78,7 +80,11 @@ export class DaemonClient {
   }
 
   get isConnected(): boolean {
-    return this.connected;
+    return this.status === 'connected';
+  }
+
+  get connectionStatus(): ConnectionStatus {
+    return this.status;
   }
 
   async rpc<M extends RpcMethod>(method: M, params: RpcParams<M>): Promise<RpcResult<M>> {
@@ -120,16 +126,17 @@ export class DaemonClient {
     };
   }
 
-  onConnectionChange(listener: (connected: boolean) => void): () => void {
-    this.connectionListeners.add(listener);
-    listener(this.connected);
+  onConnectionStatus(listener: (status: ConnectionStatus) => void): () => void {
+    this.statusListeners.add(listener);
+    listener(this.status);
     return () => {
-      this.connectionListeners.delete(listener);
+      this.statusListeners.delete(listener);
     };
   }
 
   connect(): void {
     this.closed = false;
+    this.setStatus('connecting');
     this.openSocket();
   }
 
@@ -147,13 +154,13 @@ export class DaemonClient {
       }
       this.ws = null;
     }
-    this.setConnected(false);
+    this.setStatus('disconnected');
   }
 
-  private setConnected(value: boolean): void {
-    if (this.connected === value) return;
-    this.connected = value;
-    for (const listener of this.connectionListeners) {
+  private setStatus(value: ConnectionStatus): void {
+    if (this.status === value) return;
+    this.status = value;
+    for (const listener of this.statusListeners) {
       listener(value);
     }
   }
@@ -165,6 +172,7 @@ export class DaemonClient {
     try {
       socket = new WebSocket(url);
     } catch {
+      this.setStatus('disconnected');
       this.scheduleReconnect();
       return;
     }
@@ -172,7 +180,7 @@ export class DaemonClient {
 
     socket.addEventListener('open', () => {
       this.reconnectAttempt = 0;
-      this.setConnected(true);
+      this.setStatus('connected');
     });
 
     socket.addEventListener('message', (event) => {
@@ -190,8 +198,10 @@ export class DaemonClient {
       if (this.ws === socket) {
         this.ws = null;
       }
-      this.setConnected(false);
-      this.scheduleReconnect();
+      if (!this.closed) {
+        this.setStatus('disconnected');
+        this.scheduleReconnect();
+      }
     });
 
     socket.addEventListener('error', () => {

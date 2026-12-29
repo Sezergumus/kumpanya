@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { RpcMethod, RpcParams, RpcResult } from '@pergel/protocol';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { WebSocket } from 'ws';
 import { DaemonStore } from '../src/db/store.js';
 import { startDaemon, type RunningDaemon } from '../src/server/daemon.js';
 
@@ -148,5 +149,53 @@ describe('daemon server', () => {
     const linked = (await rpc('orchestration.list', {}))[0]!;
     expect(linked.status).toBe('running');
     expect(linked.subtasks.every((s) => tasks.some((t) => t.id === s.taskId))).toBe(true);
+  });
+
+  it('accepts file:// origin with a valid token and rejects wrong tokens or other origins', async () => {
+    daemon = await startDaemon({ pergelHome: home });
+    const baseWs = `ws://127.0.0.1:${daemon.port}/ws`;
+
+    const attemptConnect = (url: string, origin: string) =>
+      new Promise<{ opened: boolean; statusCode?: number }>((resolve) => {
+        const ws = new WebSocket(url, { headers: { Origin: origin } });
+        let settled = false;
+        const done = (result: { opened: boolean; statusCode?: number }) => {
+          if (settled) return;
+          settled = true;
+          try {
+            ws.close();
+          } catch {
+            // ignore
+          }
+          resolve(result);
+        };
+        ws.once('open', () => done({ opened: true }));
+        ws.once('unexpected-response', (_req, res) => {
+          res.resume();
+          done({ opened: false, statusCode: res.statusCode });
+        });
+        ws.once('error', () => done({ opened: false }));
+      });
+
+    const valid = await attemptConnect(`${baseWs}?token=${encodeURIComponent(daemon.token)}`, 'file://');
+    expect(valid.opened).toBe(true);
+
+    const wrongToken = await attemptConnect(`${baseWs}?token=wrong-token`, 'file://');
+    expect(wrongToken.opened).toBe(false);
+    expect(wrongToken.statusCode).toBe(401);
+
+    const remoteOrigin = await attemptConnect(
+      `${baseWs}?token=${encodeURIComponent(daemon.token)}`,
+      'https://example.com',
+    );
+    expect(remoteOrigin.opened).toBe(false);
+    expect(remoteOrigin.statusCode).toBe(403);
+
+    const filePathOrigin = await attemptConnect(
+      `${baseWs}?token=${encodeURIComponent(daemon.token)}`,
+      'file:///C:/app/index.html',
+    );
+    expect(filePathOrigin.opened).toBe(false);
+    expect(filePathOrigin.statusCode).toBe(403);
   });
 });
