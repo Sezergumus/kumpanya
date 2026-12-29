@@ -76,10 +76,10 @@ export function SettingsModal({
       }}
     >
       <div
-        className="flex max-h-[85vh] w-full max-w-[540px] flex-col overflow-hidden rounded-[12px] border"
+        className="flex max-h-[85vh] w-full max-w-[540px] flex-col overflow-hidden rounded-[11px] border"
         style={{
-          backgroundColor: 'var(--bg-surface)',
-          borderColor: 'var(--border)',
+          backgroundColor: 'var(--in)',
+          borderColor: 'var(--l2)',
           boxShadow: 'var(--shadow-popover)',
         }}
       >
@@ -197,16 +197,15 @@ export function SettingsModal({
                   Override auto-detected executable locations if needed
                 </div>
               </div>
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="sm"
                 disabled={rescanning}
                 onClick={onRescanClis}
-                className="pergel-press inline-flex h-7 items-center gap-1 rounded-[6px] border px-2 text-[12px] hover:bg-[var(--bg-hover)] disabled:opacity-50"
-                style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
               >
-                <RefreshCw size={11.5} strokeWidth={1.6} />
+                <RefreshCw size={12} strokeWidth={1.6} className={rescanning ? 'pergel-spin' : ''} />
                 <span>{rescanning ? 'Scanning…' : 'Rescan'}</span>
-              </button>
+              </Button>
             </div>
 
             <div className="space-y-3">

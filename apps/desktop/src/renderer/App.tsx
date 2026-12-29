@@ -133,7 +133,16 @@ export function App() {
   const [activeView, setActiveView] = useState<MainView>('stream');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [rightPanelOpen, setRightPanelOpen] = useState(true);
+  const [isWideForSplit, setIsWideForSplit] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1180 : true,
+  );
   const [paletteOpen, setPaletteOpen] = useState(false);
+
+  useEffect(() => {
+    const onResize = () => setIsWideForSplit(window.innerWidth >= 1180);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const [newTaskProvider, setNewTaskProvider] = useState<ProviderId>('claude');
@@ -1853,20 +1862,81 @@ export function App() {
                 )}
               </div>
             ) : activeTask && activeView === 'diff' && activeTask.kind === 'workspace' ? (
-              <DiffView
-                task={activeTask}
-                diff={diffByTask[activeTask.id] ?? null}
-                loading={diffLoading}
-                error={diffError}
-                jumpTarget={jumpTarget}
-                onRefresh={() => void loadDiff(client, activeTask.id)}
-                onReturnToStream={() => handleViewChange('stream')}
-                onQueueLineComment={(note) => handleQueueNote(note, false)}
-                onCommitAndMerge={handleCommitAndMerge}
-                onCommitOnly={handleCommitOnly}
-                onDiscardWorktree={handleDiscardWorktree}
-                onNotify={notify}
-              />
+              <div className="flex min-h-0 flex-1 overflow-hidden">
+                {isWideForSplit && (
+                  <StreamView
+                    platform={platform}
+                    task={activeTask}
+                    activeBot={activeBot}
+                    activeBotMood={
+                      activeBot
+                        ? getBotAvatarMood(activeTask, recentlyFinishedTaskIds.has(activeBot.taskId))
+                        : 'open'
+                    }
+                    runs={activeRuns}
+                    eventsByRun={eventsByRun}
+                    latestVerification={latestVerification}
+                    verifyRunning={activeVerifyRunning}
+                    rightPanelOpen={false}
+                    inReviewSplit
+                    clis={clis}
+                    onRefreshClis={() => void handleRescanClis()}
+                    selectedProvider={taskComposerProvider}
+                    selectedModel={taskComposerModel ?? undefined}
+                    selectedEffort={taskComposerEffort ?? undefined}
+                    onProviderModelChange={(p, m) => void handleProviderModelChange(p, m)}
+                    onEffortChange={(effort) => void handleEffortChange(effort)}
+                    selectedPermission={taskComposerPermission}
+                    onPermissionChange={(mode) => void handlePermissionChange(mode)}
+                    queuedNote={queuedNotesByTask[activeTask.id] ?? null}
+                    onClearQueuedNote={() =>
+                      setQueuedNotesByTask((prev) => {
+                        const next = { ...prev };
+                        delete next[activeTask.id];
+                        return next;
+                      })
+                    }
+                    onSendMessage={(prompt, provider) => void handleSendMessage(prompt, provider)}
+                    onStopRun={() => void handleStopRun()}
+                    onOpenDiff={(file, line) => {
+                      if (file) {
+                        handleJumpToLocation(file, line);
+                      } else {
+                        handleViewChange('diff');
+                      }
+                    }}
+                    onQuickVerify={handleQuickVerify}
+                    onSendIssueToAuthor={(issue) => handleQueueNote(formatIssueNote(issue), true)}
+                    onSendAllIssuesToAuthor={() => {
+                      if (!latestVerification || latestVerification.issues.length === 0) return;
+                      const combined = latestVerification.issues.map(formatIssueNote).join('\n\n---\n\n');
+                      handleQueueNote(combined, true);
+                    }}
+                    onRetryAutoMode={(prompt) =>
+                      void handleSendMessage(prompt, taskComposerProvider, 'turbo')
+                    }
+                    composerRef={composerRef}
+                    onNotify={notify}
+                  />
+                )}
+                <DiffView
+                  task={activeTask}
+                  diff={diffByTask[activeTask.id] ?? null}
+                  loading={diffLoading}
+                  error={diffError}
+                  jumpTarget={jumpTarget}
+                  latestVerification={latestVerification}
+                  asSidePanel={isWideForSplit}
+                  onRefresh={() => void loadDiff(client, activeTask.id)}
+                  onReturnToStream={() => handleViewChange('stream')}
+                  onQueueLineComment={(note) => handleQueueNote(note, false)}
+                  onSendIssueToAuthor={(issue) => handleQueueNote(formatIssueNote(issue), true)}
+                  onCommitAndMerge={handleCommitAndMerge}
+                  onCommitOnly={handleCommitOnly}
+                  onDiscardWorktree={handleDiscardWorktree}
+                  onNotify={notify}
+                />
+              </div>
             ) : !activeProject ? (
               <NoProjectEmptyState
                 clis={clis}

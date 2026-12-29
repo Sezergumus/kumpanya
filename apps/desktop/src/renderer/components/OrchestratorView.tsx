@@ -25,6 +25,8 @@ import {
 } from '@pergel/protocol';
 import { ModelSelector } from './ModelSelector';
 import { EffortSelector, getSupportedEfforts } from './EffortSelector';
+import { Button } from './Button';
+import { ProviderIcon } from './ProviderIcon';
 
 interface OrchestratorViewProps {
   project: Project;
@@ -161,16 +163,14 @@ export function OrchestratorView({
                 </span>
               </div>
 
-              <button
-                type="button"
+              <Button
+                variant="primary"
                 disabled={!goal.trim() || planningBusy}
                 onClick={() => onPlan(goal.trim(), plannerProvider, plannerModel ?? undefined)}
-                className="pergel-press inline-flex h-8 items-center gap-1.5 rounded-[7px] px-3.5 text-[12.5px] font-medium text-white disabled:opacity-45"
-                style={{ backgroundColor: 'var(--accent)' }}
               >
-                <Layers size={13} strokeWidth={1.7} />
+                <Layers size={13.5} strokeWidth={1.7} />
                 <span>{planningBusy ? 'Starting planner…' : 'Generate plan'}</span>
-              </button>
+              </Button>
             </div>
           </div>
         </div>
@@ -284,21 +284,17 @@ export function OrchestratorView({
           <div className="flex shrink-0 items-center gap-2">
             {isApproval && (
               <>
-                <button
-                  type="button"
+                <Button
+                  variant="danger"
                   onClick={() => onDelete(orchestration.id)}
-                  className="pergel-press inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[12.5px] font-medium hover:bg-[var(--diff-del-bg)]"
-                  style={{ color: 'var(--status-error)' }}
                 >
-                  <Trash2 size={13} strokeWidth={1.6} />
+                  <Trash2 size={13.5} strokeWidth={1.6} />
                   <span>Discard plan</span>
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  variant="primary"
                   disabled={executingBusy || orchestration.subtasks.length === 0}
                   onClick={() => onExecute(orchestration.id)}
-                  className="pergel-press inline-flex h-8 items-center gap-1.5 rounded-[7px] px-3.5 text-[12.5px] font-medium text-white disabled:opacity-45"
-                  style={{ backgroundColor: 'var(--accent)' }}
                 >
                   <Play size={12} fill="currentColor" />
                   <span>
@@ -308,30 +304,20 @@ export function OrchestratorView({
                           orchestration.subtasks.length === 1 ? 'worker' : 'workers'
                         }`}
                   </span>
-                </button>
+                </Button>
               </>
             )}
             {isRunning && (
-              <button
-                type="button"
-                onClick={() => onCancel(orchestration.id)}
-                className="pergel-press inline-flex h-8 items-center gap-1.5 rounded-[7px] border px-3 text-[12.5px] font-medium hover:bg-[var(--diff-del-bg)]"
-                style={{ borderColor: 'rgba(174, 54, 46, 0.3)', color: 'var(--status-error)' }}
-              >
+              <Button variant="danger" onClick={() => onCancel(orchestration.id)}>
                 <Square size={11} fill="currentColor" />
                 <span>Stop all</span>
-              </button>
+              </Button>
             )}
             {!isApproval && !isRunning && (
-              <button
-                type="button"
-                onClick={onNewPlan}
-                className="pergel-press inline-flex h-8 items-center gap-1.5 rounded-[7px] border px-3 text-[12.5px] font-medium hover:bg-[var(--bg-hover)]"
-                style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
-              >
+              <Button variant="secondary" onClick={onNewPlan}>
                 <Layers size={13} strokeWidth={1.6} />
                 <span>New plan</span>
-              </button>
+              </Button>
             )}
           </div>
         </div>
@@ -510,6 +496,7 @@ export function OrchestratorView({
                     className="mt-2 flex flex-wrap items-center gap-x-2 text-[12px]"
                     style={{ color: 'var(--text-muted)' }}
                   >
+                    <ProviderIcon provider={sub.provider} size={13} decorative />
                     <span>{PROVIDER_SHORT_LABELS[sub.provider]}</span>
                     {sub.model && (
                       <>

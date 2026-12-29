@@ -1100,7 +1100,8 @@ export function StreamView({
                 onClick={onStopRun}
                 aria-label="Stop"
                 title="Stop run"
-                className="ml-1 h-[30px] w-[30px] rounded-[8px] p-0"
+                style={{ padding: 0 }}
+                className="ml-1 h-[30px] w-[30px] rounded-[8px]"
               >
                 <Square size={12} fill="currentColor" strokeWidth={0} />
               </Button>
@@ -1111,7 +1112,8 @@ export function StreamView({
                 onClick={submit}
                 aria-label="Send"
                 title="Send (Ctrl+Enter)"
-                className="ml-1 h-[30px] w-[30px] rounded-[8px] p-0"
+                style={{ padding: 0 }}
+                className="ml-1 h-[30px] w-[30px] rounded-[8px]"
               >
                 <ArrowUp size={16} strokeWidth={2} />
               </Button>

@@ -21,6 +21,9 @@ import {
   type VerificationSeverity,
 } from '@pergel/protocol';
 import { parseUnifiedPatch } from '../lib/diff';
+import { highlightCodeLine } from '../lib/highlight';
+import { Button, IconButton } from './Button';
+import { ProviderIcon } from './ProviderIcon';
 
 interface CommitReviewViewProps {
   project: Project;
@@ -109,17 +112,15 @@ export function CommitReviewView({
           >
             Commits · {project.baseBranch}
           </span>
-          <button
-            type="button"
+          <IconButton
+            size="sm"
             disabled={commitsLoading}
             onClick={onRefreshCommits}
             title="Refresh commits"
             aria-label="Refresh commits"
-            className="pergel-press inline-flex h-6 w-6 items-center justify-center rounded-[5px] hover:bg-[var(--bg-hover)] disabled:opacity-45"
-            style={{ color: 'var(--text-secondary)' }}
           >
-            <RefreshCw size={12.5} strokeWidth={1.6} />
-          </button>
+            <RefreshCw size={12.5} strokeWidth={1.6} className={commitsLoading ? 'pergel-spin' : ''} />
+          </IconButton>
         </div>
 
         <div className="flex-1 overflow-y-auto p-1.5">
@@ -254,19 +255,18 @@ export function CommitReviewView({
                 </button>
               )}
 
-              <button
-                type="button"
+              <Button
+                variant="primary"
+                size="sm"
                 disabled={reviewRunning || !clis.some((c) => c.id === reviewerProvider && c.installed)}
                 onClick={() => {
                   setDrawerOpen(true);
                   onReviewCommit();
                 }}
-                className="pergel-press inline-flex h-7 items-center gap-1.5 rounded-[7px] px-3 text-[12px] font-medium text-white disabled:opacity-45"
-                style={{ backgroundColor: 'var(--verify-accent)' }}
               >
                 <ShieldCheck size={13} strokeWidth={1.7} />
                 <span>{reviewRunning ? 'Reviewing…' : 'Review commit'}</span>
-              </button>
+              </Button>
             </div>
           )}
         </div>
@@ -367,7 +367,7 @@ export function CommitReviewView({
                             >
                               {line.newNum ?? ''}
                             </span>
-                            <span className="whitespace-pre px-3">{line.content}</span>
+                            <span className="whitespace-pre px-3">{highlightCodeLine(line.content)}</span>
                           </div>
                         ))}
                       </div>
@@ -396,8 +396,9 @@ export function CommitReviewView({
             className="flex h-[48px] shrink-0 items-center justify-between border-b px-4"
             style={{ borderColor: 'var(--border-subtle)' }}
           >
-            <span className="text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-              Commit review · {PROVIDER_SHORT_LABELS[activeVerification.verifierProvider]}
+            <span className="inline-flex items-center gap-2 text-[13px] font-semibold" style={{ color: 'var(--ink)' }}>
+              <ProviderIcon provider={activeVerification.verifierProvider} size={14} decorative />
+              <span>Commit review · {PROVIDER_SHORT_LABELS[activeVerification.verifierProvider]}</span>
             </span>
             <button
               type="button"

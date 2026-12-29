@@ -409,14 +409,9 @@ export function EmptyDiffState({
         </span>{' '}
         yet.
       </p>
-      <button
-        type="button"
-        onClick={onReturnToStream}
-        className="pergel-press mt-3 inline-flex h-8 items-center rounded-[7px] border px-3 text-[12.5px] font-medium hover:bg-[var(--bg-hover)]"
-        style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
-      >
-        Return to Stream
-      </button>
+      <Button variant="secondary" onClick={onReturnToStream} className="mt-3">
+        Return to Chat
+      </Button>
     </div>
   );
 }

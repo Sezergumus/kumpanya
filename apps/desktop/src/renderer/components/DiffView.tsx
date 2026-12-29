@@ -1,26 +1,35 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  ArrowRight,
   ChevronDown,
+  ChevronRight,
   Copy,
-  GitBranch,
+  FileDiff,
   GitCommitHorizontal,
   GitMerge,
   Plus,
   RefreshCw,
-  Trash2,
+  X,
 } from 'lucide-react';
-import type { DiffFileStat, DiffResult, MergeStrategy, Task } from '@pergel/protocol';
+import {
+  PROVIDER_SHORT_LABELS,
+  type DiffResult,
+  type MergeStrategy,
+  type Task,
+  type VerificationIssue,
+  type VerificationRecord,
+} from '@pergel/protocol';
 import { copyToClipboard } from '../lib/client';
 import {
   buildSplitRows,
   parseUnifiedPatch,
-  splitFilePath,
   type ParsedDiffFile,
   type ParsedDiffLine,
 } from '../lib/diff';
+import { highlightCodeLine } from '../lib/highlight';
+import { Button, IconButton } from './Button';
 import { EmptyDiffState } from './EmptyStates';
+import { ProviderIcon } from './ProviderIcon';
 
 export interface JumpTarget {
   file: string;
@@ -34,22 +43,17 @@ export interface DiffViewProps {
   loading: boolean;
   error: string | null;
   jumpTarget: JumpTarget | null;
+  latestVerification: VerificationRecord | null;
+  asSidePanel?: boolean;
   onRefresh: () => void;
   onReturnToStream: () => void;
   onQueueLineComment: (comment: string) => void;
+  onSendIssueToAuthor?: (issue: VerificationIssue) => void;
   onCommitAndMerge: (message: string, strategy: MergeStrategy) => Promise<void>;
   onCommitOnly: (message: string) => Promise<void>;
   onDiscardWorktree: () => Promise<void>;
   onNotify: (msg: string) => void;
 }
-
-const STATUS_COLOR: Record<DiffFileStat['status'], string> = {
-  M: 'var(--status-waiting)',
-  A: 'var(--status-verified)',
-  D: 'var(--status-error)',
-  R: 'var(--accent)',
-  U: 'var(--text-muted)',
-};
 
 function pathsMatch(a: string, b: string): boolean {
   const normA = a.replace(/\\/g, '/').replace(/^\.\//, '');
@@ -93,17 +97,17 @@ function InlineCommentBox({
 
   return (
     <div
-      className="border-y px-4 py-3"
+      className="mx-3.5 my-2 max-w-[520px] rounded-[9px] border p-3"
       style={{
-        backgroundColor: 'var(--bg-canvas)',
-        borderColor: 'var(--border)',
+        backgroundColor: 'var(--in)',
+        borderColor: 'var(--l2)',
       }}
     >
-      <div className="mb-1.5 flex items-center justify-between text-[11.5px]">
-        <span className="no-ligatures font-mono" style={{ color: 'var(--text-secondary)' }}>
+      <div className="mb-1.5 flex items-center justify-between text-[12px]">
+        <span className="no-ligatures font-mono" style={{ color: 'var(--mu)' }}>
           {filePath}:{lineNum}
         </span>
-        <span style={{ color: 'var(--text-muted)' }}>Queued to author composer</span>
+        <span style={{ color: 'var(--fa)' }}>Queued to composer</span>
       </div>
       <textarea
         ref={inputRef}
@@ -120,172 +124,90 @@ function InlineCommentBox({
           }
         }}
         placeholder="Describe what to change on this line…"
-        className="w-full resize-none rounded-[7px] border px-2.5 py-2 text-[13px] outline-none placeholder:text-[var(--text-muted)]"
+        className="w-full resize-none rounded-[7px] border px-2.5 py-2 text-[13px] outline-none placeholder:text-[var(--fa)] focus:border-[var(--ac)]"
         style={{
-          backgroundColor: 'var(--bg-surface)',
-          borderColor: 'var(--border-strong)',
-          color: 'var(--text-primary)',
+          backgroundColor: 'var(--bg)',
+          borderColor: 'var(--l2)',
+          color: 'var(--ink)',
         }}
       />
       <div className="mt-2 flex items-center justify-end gap-2">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="pergel-press h-7 rounded-[6px] px-2.5 text-[12px] hover:bg-[var(--bg-hover)]"
-          style={{ color: 'var(--text-secondary)' }}
-        >
+        <Button variant="ghost" size="sm" onClick={onCancel}>
           Cancel
-        </button>
-        <button
-          type="button"
-          disabled={!text.trim()}
-          onClick={handleSave}
-          className="pergel-press h-7 rounded-[6px] px-3 text-[12px] font-medium text-white disabled:opacity-40"
-          style={{ backgroundColor: 'var(--accent)' }}
-        >
+        </Button>
+        <Button variant="primary" size="sm" disabled={!text.trim()} onClick={handleSave}>
           Queue note
-        </button>
+        </Button>
       </div>
     </div>
   );
 }
 
-function lineBg(kind: ParsedDiffLine['kind']): string {
-  if (kind === 'add') return 'var(--diff-add-bg)';
-  if (kind === 'del') return 'var(--diff-del-bg)';
-  if (kind === 'meta') return 'var(--diff-hunk-bg)';
-  return 'transparent';
-}
-
-function gutterBg(kind: ParsedDiffLine['kind']): string {
-  if (kind === 'add') return 'var(--diff-add-gutter)';
-  if (kind === 'del') return 'var(--diff-del-gutter)';
-  return 'transparent';
-}
-
-function gutterFg(kind: ParsedDiffLine['kind']): string {
-  if (kind === 'add') return 'var(--diff-add-fg)';
-  if (kind === 'del') return 'var(--diff-del-fg)';
-  return 'var(--text-muted)';
-}
-
-function DiscardHoldButton({
-  disabled,
-  onDiscard,
+function InlineFindingCard({
+  issue,
+  verifierProvider,
+  authorLabel,
+  onDismiss,
+  onSendToAuthor,
 }: {
-  disabled: boolean;
-  onDiscard: () => void;
+  issue: VerificationIssue;
+  verifierProvider: VerificationRecord['verifierProvider'];
+  authorLabel: string;
+  onDismiss: () => void;
+  onSendToAuthor?: (issue: VerificationIssue) => void;
 }) {
-  const [holding, setHolding] = useState(false);
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const timerRef = useRef<number | null>(null);
-  const completedRef = useRef(false);
-
-  const clearTimer = () => {
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-  };
-
-  useEffect(() => clearTimer, []);
-
-  const startHold = () => {
-    if (disabled) return;
-    completedRef.current = false;
-    setHolding(true);
-    clearTimer();
-    timerRef.current = window.setTimeout(() => {
-      completedRef.current = true;
-      setHolding(false);
-      setConfirmOpen(false);
-      onDiscard();
-    }, 1400);
-  };
-
-  const endHold = (openFallbackOnShortTap: boolean) => {
-    clearTimer();
-    if (holding) {
-      setHolding(false);
-      if (openFallbackOnShortTap && !completedRef.current) {
-        setConfirmOpen(true);
-      }
-    }
-  };
-
   return (
-    <div className="relative">
-      <button
-        type="button"
-        disabled={disabled}
-        data-holding={holding ? 'true' : 'false'}
-        onPointerDown={() => startHold()}
-        onPointerUp={() => endHold(false)}
-        onPointerLeave={() => endHold(false)}
-        onPointerCancel={() => endHold(false)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            setConfirmOpen(true);
-          }
-        }}
-        title="Hold for 1.4s to discard worktree, or press Enter to confirm"
-        className="pergel-hold-btn pergel-press inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[12.5px] font-medium hover:bg-[var(--diff-del-bg)] disabled:opacity-40"
-        style={{ color: 'var(--status-error)' }}
-      >
-        <span className="pergel-hold-fill" aria-hidden="true" />
-        <Trash2 size={13} strokeWidth={1.6} className="relative" />
-        <span className="relative">
-          {holding ? 'Keep holding…' : 'Discard worktree'}
-        </span>
-      </button>
-
-      {confirmOpen && (
-        <>
-          <div className="fixed inset-0 z-30" onClick={() => setConfirmOpen(false)} />
-          <div
-            className="pergel-popover-up absolute right-0 bottom-full z-40 mb-2 w-60 rounded-[9px] border p-3"
-            style={
-              {
-                '--popover-origin': 'bottom right',
-                backgroundColor: 'var(--bg-surface)',
-                borderColor: 'var(--border)',
-                boxShadow: 'var(--shadow-popover)',
-              } as React.CSSProperties
-            }
-          >
-            <div className="text-[12.5px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-              Discard this worktree?
-            </div>
-            <p className="mt-1 text-[12px] leading-[1.45]" style={{ color: 'var(--text-secondary)' }}>
-              Uncommitted changes on this branch will be permanently deleted.
-            </p>
-            <div className="mt-2.5 flex items-center justify-end gap-1.5">
-              <button
-                type="button"
-                onClick={() => setConfirmOpen(false)}
-                className="h-7 rounded-[6px] px-2.5 text-[12px] hover:bg-[var(--bg-hover)]"
-                style={{ color: 'var(--text-secondary)' }}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setConfirmOpen(false);
-                  onDiscard();
-                }}
-                className="pergel-press h-7 rounded-[6px] px-2.5 text-[12px] font-medium text-white"
-                style={{ backgroundColor: 'var(--status-error)' }}
-              >
-                Discard
-              </button>
-            </div>
-          </div>
-        </>
+    <div
+      className="my-2 mr-3.5 ml-[60px] max-w-[520px] rounded-[9px] border font-sans text-[13.5px] leading-[1.5] whitespace-normal"
+      style={{
+        backgroundColor: 'var(--in)',
+        borderColor: 'var(--l2)',
+      }}
+    >
+      <div className="flex items-center gap-2 py-2 pr-2 pl-3.5">
+        <ProviderIcon provider={verifierProvider} size={15} decorative />
+        <b className="min-w-0 flex-1 truncate font-[550]" style={{ color: 'var(--ink)' }}>
+          {issue.title}
+        </b>
+        <IconButton size="sm" onClick={onDismiss} aria-label="Dismiss finding" title="Dismiss">
+          <X size={14} strokeWidth={1.7} />
+        </IconButton>
+      </div>
+      <p className="m-0 px-3.5 pb-2.5" style={{ color: 'var(--mu)' }}>
+        {issue.detail}
+      </p>
+      {issue.suggestedFix && (
+        <p className="m-0 px-3.5 pb-2.5 text-[13px]" style={{ color: 'var(--ink)' }}>
+          {issue.suggestedFix}
+        </p>
+      )}
+      {onSendToAuthor && (
+        <div className="px-3 pb-3">
+          <Button variant="secondary" size="sm" onClick={() => onSendToAuthor(issue)}>
+            Send to {authorLabel}
+          </Button>
+        </div>
       )}
     </div>
   );
+}
+
+function lineBg(kind: ParsedDiffLine['kind']): string {
+  if (kind === 'add') return 'var(--ga)';
+  if (kind === 'del') return 'var(--ra)';
+  return 'transparent';
+}
+
+function signChar(kind: ParsedDiffLine['kind']): string {
+  if (kind === 'add') return '+';
+  if (kind === 'del') return '\u2212';
+  return ' ';
+}
+
+function signColor(kind: ParsedDiffLine['kind']): string {
+  if (kind === 'add') return 'var(--gr)';
+  if (kind === 'del') return 'var(--rd)';
+  return 'var(--fa)';
 }
 
 export function DiffView({
@@ -294,20 +216,25 @@ export function DiffView({
   loading,
   error,
   jumpTarget,
+  latestVerification,
+  asSidePanel = false,
   onRefresh,
   onReturnToStream,
   onQueueLineComment,
+  onSendIssueToAuthor,
   onCommitAndMerge,
   onCommitOnly,
   onDiscardWorktree,
   onNotify,
 }: DiffViewProps) {
   const [mode, setMode] = useState<'unified' | 'split'>('unified');
-  const [activeFile, setActiveFile] = useState<string | null>(null);
+  const [collapsedFiles, setCollapsedFiles] = useState<Record<string, boolean>>({});
+  const [dismissedKeys, setDismissedKeys] = useState<Set<string>>(() => new Set());
   const [commentTarget, setCommentTarget] = useState<InlineCommentState | null>(null);
   const [highlightedLineId, setHighlightedLineId] = useState<string | null>(null);
   const [commitMsg, setCommitMsg] = useState(task.title);
   const [mergeMenuOpen, setMergeMenuOpen] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -318,36 +245,83 @@ export function DiffView({
     setCommitMsg(task.title);
     setActionError(null);
     setCommentTarget(null);
+    setConfirmDiscard(false);
+    setDismissedKeys(new Set());
   }, [task.id, task.title]);
 
   const parsedFiles = useMemo<ParsedDiffFile[]>(
     () => (diff?.patch ? parseUnifiedPatch(diff.patch) : []),
-    [diff?.patch]
+    [diff?.patch],
   );
 
   const parsedByPath = useMemo(() => {
     const map = new Map<string, ParsedDiffFile>();
-    for (const pf of parsedFiles) {
-      map.set(pf.path, pf);
-    }
+    for (const pf of parsedFiles) map.set(pf.path, pf);
     return map;
   }, [parsedFiles]);
 
   const files = diff?.files ?? [];
 
-  useEffect(() => {
-    if (files.length > 0 && (!activeFile || !files.some((f) => f.path === activeFile))) {
-      setActiveFile(files[0]?.path ?? null);
-    }
-  }, [files, activeFile]);
+  // Map verification findings to specific lines, file headers, or unmatched top list.
+  const findingsPlacement = useMemo(() => {
+    const byLineId = new Map<string, Array<{ key: string; issue: VerificationIssue }>>();
+    const byFilePath = new Map<string, Array<{ key: string; issue: VerificationIssue }>>();
+    const unmatched: Array<{ key: string; issue: VerificationIssue }> = [];
 
-  // Handle jump-to-file:line from VerifyDrawer
+    const issues = latestVerification?.issues ?? [];
+    for (let idx = 0; idx < issues.length; idx += 1) {
+      const issue = issues[idx]!;
+      const key = `${latestVerification?.id ?? 'ver'}:${idx}:${issue.title}`;
+      if (dismissedKeys.has(key)) continue;
+
+      if (issue.file) {
+        const matchedFile = files.find((f) => pathsMatch(f.path, issue.file!));
+        const parsed =
+          (matchedFile ? parsedByPath.get(matchedFile.path) : undefined) ??
+          parsedFiles.find((pf) => pathsMatch(pf.path, issue.file!));
+        if (parsed && issue.line) {
+          let foundLineId: string | null = null;
+          for (const hunk of parsed.hunks) {
+            const match = hunk.lines.find(
+              (l) => l.newNum === issue.line || l.oldNum === issue.line,
+            );
+            if (match) {
+              foundLineId = match.id;
+              break;
+            }
+          }
+          if (foundLineId) {
+            const list = byLineId.get(foundLineId) ?? [];
+            list.push({ key, issue });
+            byLineId.set(foundLineId, list);
+            continue;
+          }
+        }
+        if (matchedFile) {
+          const list = byFilePath.get(matchedFile.path) ?? [];
+          list.push({ key, issue });
+          byFilePath.set(matchedFile.path, list);
+          continue;
+        }
+      }
+      unmatched.push({ key, issue });
+    }
+
+    const totalOpen = issues.filter((issue, idx) => {
+      const key = `${latestVerification?.id ?? 'ver'}:${idx}:${issue.title}`;
+      return !dismissedKeys.has(key);
+    }).length;
+
+    return { byLineId, byFilePath, unmatched, totalOpen };
+  }, [latestVerification, dismissedKeys, files, parsedByPath, parsedFiles]);
+
+  // Handle jump-to-file:line from StreamView / TaskInspector
   useEffect(() => {
     if (!jumpTarget || files.length === 0) return;
 
     const matchedStat = files.find((f) => pathsMatch(f.path, jumpTarget.file));
     const targetPath = matchedStat?.path ?? jumpTarget.file;
-    setActiveFile(targetPath);
+    setCollapsedFiles((prev) => ({ ...prev, [targetPath]: false }));
 
     let matchedLineId: string | null = null;
     if (jumpTarget.line) {
@@ -357,7 +331,7 @@ export function DiffView({
       if (parsed) {
         for (const hunk of parsed.hunks) {
           const exact = hunk.lines.find(
-            (l) => l.newNum === jumpTarget.line || l.oldNum === jumpTarget.line
+            (l) => l.newNum === jumpTarget.line || l.oldNum === jumpTarget.line,
           );
           if (exact) {
             matchedLineId = exact.id;
@@ -394,12 +368,12 @@ export function DiffView({
     };
   }, [jumpTarget, files, parsedByPath, parsedFiles]);
 
-  const handleSelectFile = (filePath: string) => {
-    setActiveFile(filePath);
-    const el = fileCardRefs.current[filePath];
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+  const dismissFinding = (key: string) => {
+    setDismissedKeys((prev) => {
+      const next = new Set(prev);
+      next.add(key);
+      return next;
+    });
   };
 
   const runMerge = async (strategy: MergeStrategy) => {
@@ -429,10 +403,15 @@ export function DiffView({
   };
 
   const runDiscard = async () => {
+    if (!confirmDiscard) {
+      setConfirmDiscard(true);
+      return;
+    }
     setActionError(null);
     setBusyAction('discard');
     try {
       await onDiscardWorktree();
+      setConfirmDiscard(false);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -448,635 +427,603 @@ export function DiffView({
 
   const hasChanges = files.length > 0;
   const isSettled = task.status === 'settled';
+  const authorLabel = PROVIDER_SHORT_LABELS[task.provider];
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+    <aside
+      className={`flex min-h-0 flex-col overflow-hidden ${
+        asSidePanel ? 'w-[54%] shrink-0 border-l' : 'flex-1'
+      }`}
+      style={{
+        backgroundColor: 'var(--bg)',
+        borderColor: 'var(--ln)',
+      }}
+    >
+      {/* Panel header (Review tab only) */}
+      <div
+        className="flex h-[44px] shrink-0 items-center gap-1 border-b px-2"
+        style={{ borderColor: 'var(--ln)' }}
+      >
+        <div
+          className="relative flex h-[44px] items-center gap-[7px] px-2.5 text-[13.5px] font-medium"
+          style={{ color: 'var(--ink)' }}
+        >
+          <FileDiff size={14} strokeWidth={1.7} />
+          <span>Review</span>
+          <span
+            aria-hidden="true"
+            className="absolute right-2.5 -bottom-[1px] left-2.5 h-[2px]"
+            style={{ backgroundColor: 'var(--ink)' }}
+          />
+        </div>
+
+        <span className="flex-1" />
+
+        {hasChanges && (
+          <div
+            className="mr-1 inline-flex h-[26px] items-center rounded-[6px] p-[2px]"
+            style={{ backgroundColor: 'var(--sl)' }}
+          >
+            {(['unified', 'split'] as const).map((m) => {
+              const active = mode === m;
+              return (
+                <button
+                  key={m}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setMode(m)}
+                  className="h-full rounded-[4px] px-2 text-[12px] capitalize transition-colors"
+                  style={{
+                    backgroundColor: active ? 'var(--bb)' : 'transparent',
+                    color: active ? 'var(--ink)' : 'var(--mu)',
+                    fontWeight: active ? 500 : 400,
+                  }}
+                >
+                  {m}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        <IconButton
+          onClick={onRefresh}
+          title="Refresh diff"
+          aria-label="Refresh diff"
+        >
+          <RefreshCw size={14} strokeWidth={1.7} className={loading ? 'pergel-spin' : ''} />
+        </IconButton>
+
+        <IconButton
+          onClick={onReturnToStream}
+          title="Close panel"
+          aria-label="Close panel"
+        >
+          <X size={15} strokeWidth={1.7} />
+        </IconButton>
+      </div>
+
+      {/* Body */}
       {loading && !diff ? (
         <div
           className="flex flex-1 items-center justify-center text-[13px]"
-          style={{ color: 'var(--text-muted)' }}
+          style={{ color: 'var(--fa)' }}
         >
           Loading diff…
         </div>
       ) : error ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
-          <div className="text-[13.5px]" style={{ color: 'var(--status-error)' }}>
+          <div className="text-[13.5px]" style={{ color: 'var(--rd)' }}>
             {error}
           </div>
-          <button
-            type="button"
-            onClick={onRefresh}
-            className="pergel-press inline-flex h-8 items-center gap-1.5 rounded-[7px] border px-3 text-[12.5px] font-medium hover:bg-[var(--bg-hover)]"
-            style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
-          >
-            <RefreshCw size={12.5} strokeWidth={1.6} />
+          <Button variant="secondary" onClick={onRefresh}>
+            <RefreshCw size={13} strokeWidth={1.6} />
             <span>Retry</span>
-          </button>
+          </Button>
         </div>
       ) : !hasChanges ? (
-        <div className="flex min-h-0 flex-1 flex-col">
-          <EmptyDiffState branchName={task.branchName} onReturnToStream={onReturnToStream} />
-          {!isSettled && task.useWorktree && (
-            <div
-              className="flex h-[52px] shrink-0 items-center justify-between border-t px-4"
-              style={{
-                backgroundColor: 'var(--bg-surface)',
-                borderColor: 'var(--border)',
-              }}
-            >
-              <div
-                className="no-ligatures inline-flex items-center gap-1.5 font-mono text-[12px]"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                <GitBranch size={12} strokeWidth={1.6} />
-                <span>{task.branchName}</span>
-                <ArrowRight size={11.5} strokeWidth={1.6} />
-                <span>{task.baseBranch}</span>
-              </div>
-              <DiscardHoldButton disabled={busyAction !== null} onDiscard={() => void runDiscard()} />
+        <EmptyDiffState branchName={task.branchName} onReturnToStream={onReturnToStream} />
+      ) : (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {/* Unmatched verification findings */}
+          {latestVerification && findingsPlacement.unmatched.length > 0 && (
+            <div className="border-b py-2" style={{ borderColor: 'var(--ln)' }}>
+              {findingsPlacement.unmatched.map(({ key, issue }) => (
+                <InlineFindingCard
+                  key={key}
+                  issue={issue}
+                  verifierProvider={latestVerification.verifierProvider}
+                  authorLabel={authorLabel}
+                  onDismiss={() => dismissFinding(key)}
+                  onSendToAuthor={onSendIssueToAuthor}
+                />
+              ))}
             </div>
           )}
-        </div>
-      ) : (
-        <>
-          {/* 2-pane review stage */}
-          <div className="flex min-h-0 flex-1 overflow-hidden">
-            {/* Left 220px flat file list */}
-            <aside
-              className="flex w-[220px] shrink-0 flex-col border-r"
-              style={{
-                backgroundColor: 'var(--bg-canvas)',
-                borderColor: 'var(--border)',
-              }}
-            >
-              <div
-                className="flex h-[36px] shrink-0 items-center justify-between gap-2 border-b px-3 text-[11.5px]"
-                style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
-              >
-                <span className="tabular-nums truncate">
-                  {files.length} {files.length === 1 ? 'file' : 'files'} ·{' '}
-                  <span style={{ color: 'var(--diff-add-fg)' }}>+{diff?.totalAdded ?? 0}</span>{' '}
-                  <span style={{ color: 'var(--diff-del-fg)' }}>−{diff?.totalRemoved ?? 0}</span>
-                </span>
-              </div>
 
+          {files.map((stat) => {
+            const parsed =
+              parsedByPath.get(stat.path) ??
+              parsedFiles.find((pf) => pathsMatch(pf.path, stat.path));
+            const collapsed = Boolean(collapsedFiles[stat.path]);
+            const fileIssues = findingsPlacement.byFilePath.get(stat.path) ?? [];
+
+            return (
               <div
-                className="flex shrink-0 items-center justify-between border-b px-2 py-1.5"
-                style={{ borderColor: 'var(--border-subtle)' }}
+                key={stat.path}
+                ref={(el) => {
+                  fileCardRefs.current[stat.path] = el;
+                }}
               >
-                <div
-                  className="inline-flex h-6 flex-1 items-center rounded-[6px] border p-[2px]"
-                  style={{
-                    backgroundColor: 'var(--bg-subtle)',
-                    borderColor: 'var(--border-subtle)',
-                  }}
-                >
-                  {(['unified', 'split'] as const).map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => setMode(m)}
-                      className="h-full flex-1 rounded-[4px] text-[11.5px] font-medium capitalize"
-                      style={{
-                        backgroundColor: mode === m ? 'var(--bg-surface)' : 'transparent',
-                        color: mode === m ? 'var(--text-primary)' : 'var(--text-secondary)',
-                      }}
-                    >
-                      {m}
-                    </button>
-                  ))}
-                </div>
+                {/* Sticky file header */}
                 <button
                   type="button"
-                  onClick={onRefresh}
-                  title="Refresh diff"
-                  aria-label="Refresh diff"
-                  className="pergel-press ml-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] hover:bg-[var(--bg-hover)]"
-                  style={{ color: 'var(--text-muted)' }}
+                  aria-expanded={!collapsed}
+                  onClick={() =>
+                    setCollapsedFiles((prev) => ({
+                      ...prev,
+                      [stat.path]: !collapsed,
+                    }))
+                  }
+                  className="sticky top-0 z-10 flex h-[38px] w-full items-center gap-2 border-b pr-3 pl-3 text-left transition-colors"
+                  style={{
+                    backgroundColor: 'var(--pn)',
+                    borderColor: 'var(--ln)',
+                  }}
                 >
-                  <RefreshCw size={11.5} strokeWidth={1.6} />
+                  {collapsed ? (
+                    <ChevronRight size={14} strokeWidth={1.7} style={{ color: 'var(--fa)' }} />
+                  ) : (
+                    <ChevronDown size={14} strokeWidth={1.7} style={{ color: 'var(--fa)' }} />
+                  )}
+                  <span
+                    className="no-ligatures min-w-0 truncate font-mono text-[13px]"
+                    style={{ color: 'var(--ink)' }}
+                  >
+                    {stat.oldPath ? `${stat.oldPath} → ${stat.path}` : stat.path}
+                  </span>
+                  <span className="tabular-nums shrink-0 font-mono text-[12px]">
+                    {stat.added > 0 && (
+                      <span style={{ color: 'var(--gr)' }}>+{stat.added}</span>
+                    )}
+                    {stat.removed > 0 && (
+                      <span className="ml-1" style={{ color: 'var(--rd)' }}>
+                        {'\u2212'}
+                        {stat.removed}
+                      </span>
+                    )}
+                  </span>
                 </button>
-              </div>
 
-              <div className="flex-1 overflow-y-auto py-1">
-                {files.map((file) => {
-                  const { dir, name } = splitFilePath(file.path);
-                  const selected = file.path === activeFile;
-                  return (
-                    <button
-                      key={file.path}
-                      type="button"
-                      onClick={() => handleSelectFile(file.path)}
-                      title={file.path}
-                      className="flex h-[32px] w-full items-center gap-2 px-3 text-left text-[12px] hover:bg-[var(--bg-hover)]"
-                      style={{
-                        backgroundColor: selected ? 'var(--bg-active)' : 'transparent',
-                      }}
-                    >
-                      <span
-                        className="w-3 shrink-0 font-mono text-[11px] font-semibold"
-                        style={{ color: STATUS_COLOR[file.status] }}
-                      >
-                        {file.status}
-                      </span>
-                      <span className="no-ligatures min-w-0 flex-1 truncate font-mono">
-                        <span style={{ color: 'var(--text-primary)' }}>{name}</span>
-                        {dir && (
-                          <span className="ml-1.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                            {dir}
-                          </span>
-                        )}
-                      </span>
-                      <span
-                        className="tabular-nums shrink-0 text-[11px]"
-                        style={{ color: 'var(--text-muted)' }}
-                      >
-                        {file.added > 0 && (
-                          <span style={{ color: 'var(--diff-add-fg)' }}>+{file.added}</span>
-                        )}
-                        {file.removed > 0 && (
-                          <span className="ml-1" style={{ color: 'var(--diff-del-fg)' }}>
-                            −{file.removed}
-                          </span>
-                        )}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </aside>
-
-            {/* Right diff cards scroll area */}
-            <div className="min-w-0 flex-1 overflow-auto p-5">
-              <div className="space-y-4">
-                {files.map((stat) => {
-                  const parsed =
-                    parsedByPath.get(stat.path) ??
-                    parsedFiles.find((pf) => pathsMatch(pf.path, stat.path));
-                  return (
-                    <div
-                      key={stat.path}
-                      ref={(el) => {
-                        fileCardRefs.current[stat.path] = el;
-                      }}
-                      className="overflow-hidden rounded-[10px] border"
-                      style={{
-                        backgroundColor: 'var(--bg-surface)',
-                        borderColor: 'var(--border)',
-                      }}
-                    >
-                      {/* Sticky file header */}
-                      <div
-                        className="sticky top-0 z-10 flex h-[36px] items-center justify-between gap-3 border-b px-3.5 text-[12px]"
-                        style={{
-                          backgroundColor: 'var(--bg-surface)',
-                          borderColor: 'var(--border-subtle)',
-                        }}
-                      >
-                        <div className="flex min-w-0 items-center gap-2">
-                          <span
-                            className="font-mono text-[11px] font-semibold"
-                            style={{ color: STATUS_COLOR[stat.status] }}
-                          >
-                            {stat.status}
-                          </span>
-                          <span
-                            className="no-ligatures truncate font-mono"
-                            style={{ color: 'var(--text-primary)' }}
-                          >
-                            {stat.oldPath ? `${stat.oldPath} → ${stat.path}` : stat.path}
-                          </span>
-                        </div>
-                        <span
-                          className="tabular-nums shrink-0 font-mono text-[11.5px]"
-                          style={{ color: 'var(--text-muted)' }}
-                        >
-                          <span style={{ color: 'var(--diff-add-fg)' }}>+{stat.added}</span>
-                          <span className="ml-1.5" style={{ color: 'var(--diff-del-fg)' }}>
-                            −{stat.removed}
-                          </span>
-                        </span>
+                {!collapsed && (
+                  <>
+                    {latestVerification && fileIssues.length > 0 && (
+                      <div className="py-1">
+                        {fileIssues.map(({ key, issue }) => (
+                          <InlineFindingCard
+                            key={key}
+                            issue={issue}
+                            verifierProvider={latestVerification.verifierProvider}
+                            authorLabel={authorLabel}
+                            onDismiss={() => dismissFinding(key)}
+                            onSendToAuthor={onSendIssueToAuthor}
+                          />
+                        ))}
                       </div>
+                    )}
 
-                      {stat.binary || parsed?.binary ? (
-                        <div
-                          className="px-4 py-5 text-[12.5px]"
-                          style={{ color: 'var(--text-muted)' }}
-                        >
-                          Binary file changed
-                        </div>
-                      ) : !parsed || parsed.hunks.length === 0 ? (
-                        <div
-                          className="px-4 py-4 text-[12.5px]"
-                          style={{ color: 'var(--text-muted)' }}
-                        >
-                          No textual hunks available for this file.
-                        </div>
-                      ) : (
-                        <div className="overflow-x-auto">
-                          {parsed.hunks.map((hunk, hunkIdx) => (
-                            <div key={`${stat.path}_h_${hunkIdx}`}>
+                    {stat.binary || parsed?.binary ? (
+                      <div
+                        className="px-4 py-4 text-[13px]"
+                        style={{ color: 'var(--fa)' }}
+                      >
+                        Binary file changed
+                      </div>
+                    ) : !parsed || parsed.hunks.length === 0 ? (
+                      <div
+                        className="px-4 py-4 text-[13px]"
+                        style={{ color: 'var(--fa)' }}
+                      >
+                        No textual hunks available for this file.
+                      </div>
+                    ) : (
+                      <div className="overflow-x-auto pt-1 pb-3.5 font-mono text-[12.5px] leading-[20px] no-ligatures tabular-nums">
+                        {parsed.hunks.map((hunk, hunkIdx) => (
+                          <div key={`${stat.path}_h_${hunkIdx}`}>
+                            {parsed.hunks.length > 1 && (
                               <div
-                                className="no-ligatures px-3.5 py-1 font-mono text-[11.5px]"
+                                className="px-3.5 py-0.5 text-[11.5px]"
                                 style={{
-                                  backgroundColor: 'var(--diff-hunk-bg)',
-                                  color: 'var(--text-muted)',
+                                  backgroundColor: 'var(--pn)',
+                                  color: 'var(--fa)',
                                 }}
                               >
                                 {hunk.header}
                               </div>
+                            )}
 
-                              {mode === 'unified' ? (
-                                <div>
-                                  {hunk.lines.map((line) => {
-                                    const targetLineNum = line.newNum ?? line.oldNum ?? 0;
-                                    const isCommentOpen = commentTarget?.lineKey === line.id;
-                                    const isHighlighted = highlightedLineId === line.id;
-                                    return (
-                                      <React.Fragment key={line.id}>
-                                        <div
-                                          ref={(el) => {
-                                            lineRefs.current[line.id] = el;
-                                          }}
-                                          className={`diff-line-row group relative grid min-w-max grid-cols-[44px_44px_minmax(0,1fr)] font-mono text-[12.5px] leading-[20px] no-ligatures tabular-nums ${
-                                            isHighlighted ? 'diff-line-jump' : ''
-                                          }`}
-                                          style={{ backgroundColor: lineBg(line.kind) }}
+                            {mode === 'unified'
+                              ? hunk.lines.map((line) => {
+                                  const displayNum = line.newNum ?? line.oldNum ?? '';
+                                  const targetLineNum = line.newNum ?? line.oldNum ?? 0;
+                                  const isCommentOpen = commentTarget?.lineKey === line.id;
+                                  const isHighlighted = highlightedLineId === line.id;
+                                  const lineIssues =
+                                    findingsPlacement.byLineId.get(line.id) ?? [];
+
+                                  return (
+                                    <React.Fragment key={line.id}>
+                                      <div
+                                        ref={(el) => {
+                                          lineRefs.current[line.id] = el;
+                                        }}
+                                        className={`diff-line-row group relative grid min-w-max grid-cols-[38px_22px_1fr] whitespace-pre ${
+                                          isHighlighted ? 'diff-line-jump' : ''
+                                        }`}
+                                        style={{ backgroundColor: lineBg(line.kind) }}
+                                      >
+                                        {line.kind !== 'meta' && targetLineNum > 0 && (
+                                          <button
+                                            type="button"
+                                            aria-label={`Add note on line ${targetLineNum}`}
+                                            onClick={() =>
+                                              setCommentTarget({
+                                                filePath: stat.path,
+                                                lineKey: line.id,
+                                                lineNum: targetLineNum,
+                                                lineContent: line.content,
+                                              })
+                                            }
+                                            className="diff-add-comment-btn absolute top-[1px] left-[2px] z-10 inline-flex h-[18px] w-[18px] items-center justify-center rounded-[4px] text-white"
+                                            style={{ backgroundColor: 'var(--ac)' }}
+                                          >
+                                            <Plus size={11} strokeWidth={2.5} />
+                                          </button>
+                                        )}
+                                        <span
+                                          className="select-none pr-1 text-right"
+                                          style={{ color: 'var(--fa)' }}
                                         >
-                                          {line.kind !== 'meta' && targetLineNum > 0 && (
-                                            <button
-                                              type="button"
-                                              aria-label={`Add note on line ${targetLineNum}`}
-                                              onClick={() =>
-                                                setCommentTarget({
-                                                  filePath: stat.path,
-                                                  lineKey: line.id,
-                                                  lineNum: targetLineNum,
-                                                  lineContent: line.content,
-                                                })
-                                              }
-                                              className="diff-add-comment-btn absolute top-[1px] left-[4px] z-10 inline-flex h-[18px] w-[18px] items-center justify-center rounded-[4px] text-white"
-                                              style={{ backgroundColor: 'var(--accent)' }}
-                                            >
-                                              <Plus size={11} strokeWidth={2.5} />
-                                            </button>
-                                          )}
+                                          {displayNum}
+                                        </span>
+                                        <span
+                                          className="select-none text-center"
+                                          style={{ color: signColor(line.kind) }}
+                                        >
+                                          {signChar(line.kind)}
+                                        </span>
+                                        <span className="pr-4">
+                                          {highlightCodeLine(line.content)}
+                                        </span>
+                                      </div>
 
+                                      {latestVerification &&
+                                        lineIssues.map(({ key, issue }) => (
+                                          <InlineFindingCard
+                                            key={key}
+                                            issue={issue}
+                                            verifierProvider={latestVerification.verifierProvider}
+                                            authorLabel={authorLabel}
+                                            onDismiss={() => dismissFinding(key)}
+                                            onSendToAuthor={onSendIssueToAuthor}
+                                          />
+                                        ))}
+
+                                      {isCommentOpen && (
+                                        <InlineCommentBox
+                                          filePath={stat.path}
+                                          lineNum={targetLineNum}
+                                          lineContent={line.content}
+                                          onCancel={() => setCommentTarget(null)}
+                                          onSubmit={(formatted) => {
+                                            onQueueLineComment(formatted);
+                                            setCommentTarget(null);
+                                          }}
+                                        />
+                                      )}
+                                    </React.Fragment>
+                                  );
+                                })
+                              : buildSplitRows(hunk.lines).map((row) => {
+                                  const primaryLine = row.right ?? row.left;
+                                  const rowId = primaryLine?.id ?? row.id;
+                                  const targetLineNum =
+                                    row.right?.newNum ?? row.left?.oldNum ?? 0;
+                                  const isCommentOpen = commentTarget?.lineKey === rowId;
+                                  const isHighlighted =
+                                    (row.right && highlightedLineId === row.right.id) ||
+                                    (row.left && highlightedLineId === row.left.id);
+                                  const lineIssues = [
+                                    ...(row.right
+                                      ? findingsPlacement.byLineId.get(row.right.id) ?? []
+                                      : []),
+                                    ...(row.left && row.left.id !== row.right?.id
+                                      ? findingsPlacement.byLineId.get(row.left.id) ?? []
+                                      : []),
+                                  ];
+
+                                  return (
+                                    <React.Fragment key={row.id}>
+                                      <div
+                                        ref={(el) => {
+                                          if (row.right) lineRefs.current[row.right.id] = el;
+                                          if (row.left) lineRefs.current[row.left.id] = el;
+                                        }}
+                                        className={`diff-line-row group relative grid grid-cols-2 ${
+                                          isHighlighted ? 'diff-line-jump' : ''
+                                        }`}
+                                      >
+                                        <div
+                                          className="grid min-w-0 grid-cols-[36px_minmax(0,1fr)] border-r"
+                                          style={{
+                                            borderColor: 'var(--ln)',
+                                            backgroundColor: row.left
+                                              ? lineBg(row.left.kind)
+                                              : 'var(--pn)',
+                                          }}
+                                        >
                                           <span
-                                            className="select-none pr-2 text-right"
-                                            style={{
-                                              backgroundColor: gutterBg(line.kind),
-                                              color: gutterFg(line.kind),
-                                            }}
+                                            className="select-none pr-1.5 text-right"
+                                            style={{ color: 'var(--fa)' }}
                                           >
-                                            {line.oldNum ?? ''}
+                                            {row.left?.oldNum ?? ''}
                                           </span>
-                                          <span
-                                            className="select-none pr-2 text-right"
-                                            style={{
-                                              backgroundColor: gutterBg(line.kind),
-                                              color: gutterFg(line.kind),
-                                            }}
-                                          >
-                                            {line.newNum ?? ''}
-                                          </span>
-                                          <span
-                                            className="whitespace-pre px-3.5"
-                                            style={{ color: 'var(--text-primary)' }}
-                                          >
-                                            {line.content || ' '}
+                                          <span className="overflow-x-auto whitespace-pre px-2">
+                                            {row.left ? highlightCodeLine(row.left.content) : ''}
                                           </span>
                                         </div>
-
-                                        {isCommentOpen && (
-                                          <InlineCommentBox
-                                            filePath={stat.path}
-                                            lineNum={targetLineNum}
-                                            lineContent={line.content}
-                                            onCancel={() => setCommentTarget(null)}
-                                            onSubmit={(formatted) => {
-                                              onQueueLineComment(formatted);
-                                              setCommentTarget(null);
-                                            }}
-                                          />
-                                        )}
-                                      </React.Fragment>
-                                    );
-                                  })}
-                                </div>
-                              ) : (
-                                <div>
-                                  {buildSplitRows(hunk.lines).map((row) => {
-                                    const primaryLine = row.right ?? row.left;
-                                    const rowId = primaryLine?.id ?? row.id;
-                                    const targetLineNum =
-                                      row.right?.newNum ?? row.left?.oldNum ?? 0;
-                                    const isCommentOpen = commentTarget?.lineKey === rowId;
-                                    const isHighlighted =
-                                      (row.right && highlightedLineId === row.right.id) ||
-                                      (row.left && highlightedLineId === row.left.id);
-
-                                    return (
-                                      <React.Fragment key={row.id}>
                                         <div
-                                          ref={(el) => {
-                                            if (row.right) lineRefs.current[row.right.id] = el;
-                                            if (row.left) lineRefs.current[row.left.id] = el;
+                                          className="relative grid min-w-0 grid-cols-[36px_minmax(0,1fr)]"
+                                          style={{
+                                            backgroundColor: row.right
+                                              ? lineBg(row.right.kind)
+                                              : 'var(--pn)',
                                           }}
-                                          className={`diff-line-row group relative grid grid-cols-2 font-mono text-[12px] leading-[20px] no-ligatures tabular-nums ${
-                                            isHighlighted ? 'diff-line-jump' : ''
-                                          }`}
                                         >
-                                          {/* Left side (old) */}
-                                          <div
-                                            className="grid min-w-0 grid-cols-[40px_minmax(0,1fr)] border-r"
-                                            style={{
-                                              borderColor: 'var(--border-subtle)',
-                                              backgroundColor: row.left
-                                                ? lineBg(row.left.kind)
-                                                : 'var(--bg-canvas)',
-                                            }}
+                                          {primaryLine &&
+                                            primaryLine.kind !== 'meta' &&
+                                            targetLineNum > 0 && (
+                                              <button
+                                                type="button"
+                                                aria-label={`Add note on line ${targetLineNum}`}
+                                                onClick={() =>
+                                                  setCommentTarget({
+                                                    filePath: stat.path,
+                                                    lineKey: rowId,
+                                                    lineNum: targetLineNum,
+                                                    lineContent: primaryLine.content,
+                                                  })
+                                                }
+                                                className="diff-add-comment-btn absolute top-[1px] left-[2px] z-10 inline-flex h-[18px] w-[18px] items-center justify-center rounded-[4px] text-white"
+                                                style={{ backgroundColor: 'var(--ac)' }}
+                                              >
+                                                <Plus size={11} strokeWidth={2.5} />
+                                              </button>
+                                            )}
+                                          <span
+                                            className="select-none pr-1.5 text-right"
+                                            style={{ color: 'var(--fa)' }}
                                           >
-                                            <span
-                                              className="select-none pr-2 text-right"
-                                              style={{
-                                                backgroundColor: row.left
-                                                  ? gutterBg(row.left.kind)
-                                                  : 'transparent',
-                                                color: row.left
-                                                  ? gutterFg(row.left.kind)
-                                                  : 'var(--text-muted)',
-                                              }}
-                                            >
-                                              {row.left?.oldNum ?? ''}
-                                            </span>
-                                            <span className="overflow-x-auto whitespace-pre px-2.5">
-                                              {row.left?.content ?? ''}
-                                            </span>
-                                          </div>
-
-                                          {/* Right side (new) */}
-                                          <div
-                                            className="relative grid min-w-0 grid-cols-[40px_minmax(0,1fr)]"
-                                            style={{
-                                              backgroundColor: row.right
-                                                ? lineBg(row.right.kind)
-                                                : 'var(--bg-canvas)',
-                                            }}
-                                          >
-                                            {primaryLine &&
-                                              primaryLine.kind !== 'meta' &&
-                                              targetLineNum > 0 && (
-                                                <button
-                                                  type="button"
-                                                  aria-label={`Add note on line ${targetLineNum}`}
-                                                  onClick={() =>
-                                                    setCommentTarget({
-                                                      filePath: stat.path,
-                                                      lineKey: rowId,
-                                                      lineNum: targetLineNum,
-                                                      lineContent: primaryLine.content,
-                                                    })
-                                                  }
-                                                  className="diff-add-comment-btn absolute top-[1px] left-[2px] z-10 inline-flex h-[18px] w-[18px] items-center justify-center rounded-[4px] text-white"
-                                                  style={{ backgroundColor: 'var(--accent)' }}
-                                                >
-                                                  <Plus size={11} strokeWidth={2.5} />
-                                                </button>
-                                              )}
-                                            <span
-                                              className="select-none pr-2 text-right"
-                                              style={{
-                                                backgroundColor: row.right
-                                                  ? gutterBg(row.right.kind)
-                                                  : 'transparent',
-                                                color: row.right
-                                                  ? gutterFg(row.right.kind)
-                                                  : 'var(--text-muted)',
-                                              }}
-                                            >
-                                              {row.right?.newNum ?? ''}
-                                            </span>
-                                            <span className="overflow-x-auto whitespace-pre px-2.5">
-                                              {row.right?.content ?? ''}
-                                            </span>
-                                          </div>
+                                            {row.right?.newNum ?? ''}
+                                          </span>
+                                          <span className="overflow-x-auto whitespace-pre px-2">
+                                            {row.right ? highlightCodeLine(row.right.content) : ''}
+                                          </span>
                                         </div>
+                                      </div>
 
-                                        {isCommentOpen && primaryLine && (
-                                          <InlineCommentBox
-                                            filePath={stat.path}
-                                            lineNum={targetLineNum}
-                                            lineContent={primaryLine.content}
-                                            onCancel={() => setCommentTarget(null)}
-                                            onSubmit={(formatted) => {
-                                              onQueueLineComment(formatted);
-                                              setCommentTarget(null);
-                                            }}
+                                      {latestVerification &&
+                                        lineIssues.map(({ key, issue }) => (
+                                          <InlineFindingCard
+                                            key={key}
+                                            issue={issue}
+                                            verifierProvider={latestVerification.verifierProvider}
+                                            authorLabel={authorLabel}
+                                            onDismiss={() => dismissFinding(key)}
+                                            onSendToAuthor={onSendIssueToAuthor}
                                           />
-                                        )}
-                                      </React.Fragment>
-                                    );
-                                  })}
-                                </div>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
+                                        ))}
 
-          {/* Merge conflict / action error strip */}
-          {actionError && (
-            <div
-              className="flex shrink-0 items-start justify-between gap-3 border-t px-4 py-2 text-[12.5px]"
-              style={{
-                backgroundColor: 'var(--diff-del-bg)',
-                borderColor: 'rgba(174, 54, 46, 0.25)',
-                color: 'var(--status-error)',
-              }}
-            >
-              <div className="flex items-start gap-2">
-                <AlertTriangle size={14} strokeWidth={1.7} className="mt-0.5 shrink-0" />
-                <span className="whitespace-pre-wrap">{actionError}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setActionError(null)}
-                className="shrink-0 text-[12px] font-medium hover:underline"
-              >
-                Dismiss
-              </button>
-            </div>
-          )}
-
-          {/* Sticky 52px Review & Merge bar */}
-          <div
-            className="flex h-[52px] shrink-0 items-center justify-between gap-3 border-t px-4"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border)',
-            }}
-          >
-            <div className="flex min-w-0 flex-1 items-center gap-3">
-              <input
-                type="text"
-                value={commitMsg}
-                disabled={isSettled}
-                onChange={(e) => setCommitMsg(e.target.value)}
-                placeholder="Commit message…"
-                className="h-8 w-full max-w-[400px] min-w-[160px] rounded-[7px] border px-2.5 text-[13px] outline-none placeholder:text-[var(--text-muted)] disabled:opacity-50"
-                style={{
-                  backgroundColor: 'var(--bg-canvas)',
-                  borderColor: 'var(--border-strong)',
-                  color: 'var(--text-primary)',
-                }}
-              />
-              <span
-                className="no-ligatures hidden shrink-0 items-center gap-1.5 font-mono text-[12px] md:inline-flex"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                <span>{task.branchName}</span>
-                <ArrowRight size={11.5} strokeWidth={1.6} />
-                <span>{task.baseBranch}</span>
-              </span>
-            </div>
-
-            <div className="flex shrink-0 items-center gap-2">
-              {!isSettled && task.useWorktree && (
-                <DiscardHoldButton
-                  disabled={busyAction !== null}
-                  onDiscard={() => void runDiscard()}
-                />
-              )}
-
-              {/* Split Commit & Merge button */}
-              <div className="relative inline-flex">
-                <button
-                  type="button"
-                  disabled={isSettled || busyAction !== null || !commitMsg.trim()}
-                  onClick={() => void runMerge('squash')}
-                  className="pergel-press inline-flex h-8 items-center gap-1.5 rounded-l-[7px] px-3.5 text-[12.5px] font-medium text-white disabled:opacity-45"
-                  style={{ backgroundColor: 'var(--accent)' }}
-                >
-                  <GitMerge size={13} strokeWidth={1.7} />
-                  <span>
-                    {busyAction === 'merge'
-                      ? 'Merging…'
-                      : busyAction === 'commit'
-                        ? 'Committing…'
-                        : 'Commit & Merge'}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  disabled={isSettled || busyAction !== null}
-                  onClick={() => setMergeMenuOpen((v) => !v)}
-                  aria-label="More commit and merge actions"
-                  className="pergel-press inline-flex h-8 w-7 items-center justify-center rounded-r-[7px] border-l border-white/25 text-white disabled:opacity-45"
-                  style={{ backgroundColor: 'var(--accent)' }}
-                >
-                  <ChevronDown size={13} strokeWidth={1.8} />
-                </button>
-
-                {mergeMenuOpen && (
-                  <>
-                    <div
-                      className="fixed inset-0 z-30"
-                      onClick={() => setMergeMenuOpen(false)}
-                    />
-                    <div
-                      className="pergel-popover-up absolute right-0 bottom-full z-40 mb-1.5 w-60 rounded-[9px] border p-1"
-                      style={
-                        {
-                          '--popover-origin': 'bottom right',
-                          backgroundColor: 'var(--bg-surface)',
-                          borderColor: 'var(--border)',
-                          boxShadow: 'var(--shadow-popover)',
-                        } as React.CSSProperties
-                      }
-                    >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMergeMenuOpen(false);
-                          void runCommitOnly();
-                        }}
-                        className="flex w-full items-center gap-2 rounded-[6px] px-2.5 py-1.5 text-left text-[12.5px] hover:bg-[var(--bg-hover)]"
-                        style={{ color: 'var(--text-primary)' }}
-                      >
-                        <GitCommitHorizontal
-                          size={13.5}
-                          strokeWidth={1.6}
-                          style={{ color: 'var(--text-muted)' }}
-                        />
-                        <span>Commit to branch only</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMergeMenuOpen(false);
-                          void runMerge('rebase');
-                        }}
-                        className="flex w-full items-center gap-2 rounded-[6px] px-2.5 py-1.5 text-left text-[12.5px] hover:bg-[var(--bg-hover)]"
-                        style={{ color: 'var(--text-primary)' }}
-                      >
-                        <GitMerge
-                          size={13.5}
-                          strokeWidth={1.6}
-                          style={{ color: 'var(--text-muted)' }}
-                        />
-                        <span>Commit &amp; rebase onto {task.baseBranch}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMergeMenuOpen(false);
-                          void runMerge('merge');
-                        }}
-                        className="flex w-full items-center gap-2 rounded-[6px] px-2.5 py-1.5 text-left text-[12.5px] hover:bg-[var(--bg-hover)]"
-                        style={{ color: 'var(--text-primary)' }}
-                      >
-                        <GitMerge
-                          size={13.5}
-                          strokeWidth={1.6}
-                          style={{ color: 'var(--text-muted)' }}
-                        />
-                        <span>Commit &amp; merge commit</span>
-                      </button>
-                      <div
-                        className="my-1 border-t"
-                        style={{ borderColor: 'var(--border-subtle)' }}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMergeMenuOpen(false);
-                          void handleCopyMergeCmd();
-                        }}
-                        className="flex w-full items-center gap-2 rounded-[6px] px-2.5 py-1.5 text-left text-[12.5px] hover:bg-[var(--bg-hover)]"
-                        style={{ color: 'var(--text-primary)' }}
-                      >
-                        <Copy
-                          size={13}
-                          strokeWidth={1.6}
-                          style={{ color: 'var(--text-muted)' }}
-                        />
-                        <span>Copy git merge command</span>
-                      </button>
-                    </div>
+                                      {isCommentOpen && primaryLine && (
+                                        <InlineCommentBox
+                                          filePath={stat.path}
+                                          lineNum={targetLineNum}
+                                          lineContent={primaryLine.content}
+                                          onCancel={() => setCommentTarget(null)}
+                                          onSubmit={(formatted) => {
+                                            onQueueLineComment(formatted);
+                                            setCommentTarget(null);
+                                          }}
+                                        />
+                                      )}
+                                    </React.Fragment>
+                                  );
+                                })}
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </>
                 )}
               </div>
-            </div>
-          </div>
-        </>
+            );
+          })}
+        </div>
       )}
-    </div>
+
+      {/* Action error strip */}
+      {actionError && (
+        <div
+          className="flex shrink-0 items-start justify-between gap-2 border-t px-3 py-2 text-[12.5px]"
+          style={{
+            backgroundColor: 'var(--ra)',
+            borderColor: 'color-mix(in srgb, var(--rd), transparent 70%)',
+            color: 'var(--rd)',
+          }}
+        >
+          <span className="whitespace-pre-wrap">{actionError}</span>
+          <Button variant="ghost" size="sm" onClick={() => setActionError(null)}>
+            Dismiss
+          </Button>
+        </div>
+      )}
+
+      {/* Bottom dock */}
+      <div
+        className="flex shrink-0 flex-wrap items-center gap-2 border-t px-3 py-[9px]"
+        style={{
+          backgroundColor: 'var(--bg)',
+          borderColor: 'var(--ln)',
+        }}
+      >
+        {findingsPlacement.totalOpen > 0 ? (
+          <span
+            className="inline-flex shrink-0 items-center gap-1.5 text-[13px]"
+            style={{ color: 'var(--am)' }}
+          >
+            <AlertTriangle size={14} strokeWidth={1.7} />
+            <span>
+              {findingsPlacement.totalOpen} open{' '}
+              {findingsPlacement.totalOpen === 1 ? 'issue' : 'issues'}
+            </span>
+          </span>
+        ) : (
+          <input
+            type="text"
+            value={commitMsg}
+            disabled={isSettled}
+            onChange={(e) => setCommitMsg(e.target.value)}
+            placeholder="Commit message…"
+            aria-label="Commit message"
+            className="h-[30px] min-w-[140px] flex-1 rounded-[7px] border px-2.5 text-[13px] outline-none placeholder:text-[var(--fa)] focus:border-[var(--ac)] disabled:opacity-50"
+            style={{
+              backgroundColor: 'var(--in)',
+              borderColor: 'var(--l2)',
+              color: 'var(--ink)',
+            }}
+          />
+        )}
+
+        <span className="flex-1" />
+
+        {!isSettled && task.useWorktree && (
+          <>
+            <Button
+              variant="danger"
+              disabled={busyAction !== null}
+              onClick={() => void runDiscard()}
+            >
+              {confirmDiscard ? 'Confirm' : 'Discard'}
+            </Button>
+            {confirmDiscard && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setConfirmDiscard(false)}
+              >
+                Cancel
+              </Button>
+            )}
+          </>
+        )}
+
+        <Button
+          variant="secondary"
+          disabled={isSettled || busyAction !== null || !hasChanges || !commitMsg.trim()}
+          onClick={() => void runCommitOnly()}
+        >
+          {busyAction === 'commit' ? 'Committing…' : 'Commit'}
+        </Button>
+
+        <div className="relative inline-flex">
+          <Button
+            variant="primary"
+            disabled={isSettled || busyAction !== null || !hasChanges || !commitMsg.trim()}
+            onClick={() => void runMerge('squash')}
+            className="rounded-r-none"
+          >
+            <GitMerge size={14} strokeWidth={1.7} />
+            <span>{busyAction === 'merge' ? 'Merging…' : 'Merge'}</span>
+          </Button>
+          <Button
+            variant="primary"
+            disabled={isSettled || busyAction !== null || !hasChanges}
+            onClick={() => setMergeMenuOpen((v) => !v)}
+            aria-label="More merge options"
+            style={{ padding: 0 }}
+            className="w-[26px] rounded-l-none border-l border-white/25"
+          >
+            <ChevronDown size={13} strokeWidth={1.8} />
+          </Button>
+
+          {mergeMenuOpen && (
+            <>
+              <div className="fixed inset-0 z-30" onClick={() => setMergeMenuOpen(false)} />
+              <div
+                className="pergel-popover-up absolute right-0 bottom-full z-40 mb-1.5 w-60 rounded-[11px] border p-1"
+                style={
+                  {
+                    '--popover-origin': 'bottom right',
+                    backgroundColor: 'var(--in)',
+                    borderColor: 'var(--l2)',
+                    boxShadow: 'var(--shadow-popover)',
+                  } as React.CSSProperties
+                }
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMergeMenuOpen(false);
+                    void runCommitOnly();
+                  }}
+                  className="flex w-full items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[var(--hv)]"
+                  style={{ color: 'var(--ink)' }}
+                >
+                  <GitCommitHorizontal size={14} strokeWidth={1.6} style={{ color: 'var(--mu)' }} />
+                  <span>Commit to branch only</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMergeMenuOpen(false);
+                    void runMerge('rebase');
+                  }}
+                  className="flex w-full items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[var(--hv)]"
+                  style={{ color: 'var(--ink)' }}
+                >
+                  <GitMerge size={14} strokeWidth={1.6} style={{ color: 'var(--mu)' }} />
+                  <span>Rebase onto {task.baseBranch}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMergeMenuOpen(false);
+                    void runMerge('merge');
+                  }}
+                  className="flex w-full items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[var(--hv)]"
+                  style={{ color: 'var(--ink)' }}
+                >
+                  <GitMerge size={14} strokeWidth={1.6} style={{ color: 'var(--mu)' }} />
+                  <span>Merge commit</span>
+                </button>
+                <div className="my-1 border-t" style={{ borderColor: 'var(--ln)' }} />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMergeMenuOpen(false);
+                    void handleCopyMergeCmd();
+                  }}
+                  className="flex w-full items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[var(--hv)]"
+                  style={{ color: 'var(--ink)' }}
+                >
+                  <Copy size={13.5} strokeWidth={1.6} style={{ color: 'var(--mu)' }} />
+                  <span>Copy git merge command</span>
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </aside>
   );
 }

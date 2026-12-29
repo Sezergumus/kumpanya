@@ -9,6 +9,7 @@ import {
   type ModelPreset,
   type ProviderId,
 } from '@pergel/protocol';
+import { ProviderIcon } from './ProviderIcon';
 
 interface ModelSelectorProps {
   provider: ProviderId;
@@ -233,6 +234,7 @@ export function ModelSelector({
         }}
       >
         <span className="flex min-w-0 items-center gap-1.5">
+          <ProviderIcon provider={provider} size={14} decorative />
           {activeModelLabel ? (
             <>
               <span className="shrink-0 font-medium">{PROVIDER_SHORT_LABELS[provider]}</span>
@@ -446,12 +448,7 @@ export function ModelSelector({
                           }}
                         >
                           <div className="flex min-w-0 items-center gap-1.5">
-                            <span
-                              className="inline-block h-[6px] w-[6px] shrink-0 rounded-full"
-                              style={{
-                                backgroundColor: isActive ? 'var(--accent)' : 'transparent',
-                              }}
-                            />
+                            <ProviderIcon provider={id} size={13} decorative />
                             <span
                               className={`truncate text-[12.5px] ${
                                 isPreview || isActive ? 'font-medium' : ''
@@ -624,8 +621,7 @@ export function ModelSelector({
                     <button
                       type="submit"
                       disabled={previewDisabled}
-                      className="pergel-press h-7 rounded-[5px] px-2.5 text-[11.5px] font-medium text-white disabled:opacity-45"
-                      style={{ backgroundColor: 'var(--accent)' }}
+                      className="pergel-btn pergel-btn-primary pergel-btn-sm"
                     >
                       Set
                     </button>

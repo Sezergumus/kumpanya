@@ -14,15 +14,11 @@ import {
   ShieldCheck,
   Sun,
 } from 'lucide-react';
-import {
-  PROVIDER_SHORT_LABELS,
-  type Bot,
-  type Orchestration,
-  type Project,
-  type Task,
-} from '@pergel/protocol';
+import { PROVIDER_SHORT_LABELS, type Bot, type Orchestration, type Project, type Task } from '@pergel/protocol';
 import { formatShortcut } from '../lib/shortcuts';
 import type { PergelPlatform } from '../env';
+import { BotAvatar } from './BotAvatar';
+import { ProviderIcon } from './ProviderIcon';
 
 interface PaletteItem {
   id: string;
@@ -202,24 +198,7 @@ export function CommandPalette({
       group: 'Tasks',
       label: task.title,
       meta: `${PROVIDER_SHORT_LABELS[task.provider]} · ${task.branchName}`,
-      icon: (
-        <span
-          className="inline-block h-[7px] w-[7px] rounded-full"
-          style={{
-            backgroundColor:
-              task.status === 'idle'
-                ? 'transparent'
-                : task.status === 'running'
-                  ? 'var(--status-running)'
-                  : task.status === 'verified'
-                    ? 'var(--status-verified)'
-                    : task.status === 'error'
-                      ? 'var(--status-error)'
-                      : 'var(--status-idle)',
-            border: task.status === 'idle' ? '1.25px solid var(--status-idle)' : 'none',
-          }}
-        />
-      ),
+      icon: <ProviderIcon provider={task.provider} size={14} decorative />,
       onSelect: () => onSelectTask(task.id),
     }));
 
@@ -237,7 +216,7 @@ export function CommandPalette({
       group: 'Bots',
       label: bot.name,
       meta: `${PROVIDER_SHORT_LABELS[bot.provider]}${bot.role ? ` · ${bot.role}` : ''}`,
-      icon: <BotIcon size={14} strokeWidth={1.6} />,
+      icon: <BotAvatar avatar={bot.avatar} size={18} mood="open" />,
       onSelect: () => onSelectTask(bot.taskId),
     }));
 
@@ -331,10 +310,10 @@ export function CommandPalette({
       }}
     >
       <div
-        className="w-full max-w-[540px] overflow-hidden rounded-[12px] border"
+        className="w-full max-w-[540px] overflow-hidden rounded-[11px] border"
         style={{
-          backgroundColor: 'var(--bg-surface)',
-          borderColor: 'var(--border)',
+          backgroundColor: 'var(--in)',
+          borderColor: 'var(--l2)',
           boxShadow: 'var(--shadow-popover)',
         }}
         onKeyDown={handleKeyDown}
