@@ -85,9 +85,9 @@ describe('git worktree utilities', () => {
     const first = await createWorktree(repoDir, 'Fix Bug', 'main', wtRoot);
     const second = await createWorktree(repoDir, 'Fix Bug', 'main', wtRoot);
 
-    expect(first.branchName).toBe('stave/fix-bug');
+    expect(first.branchName).toBe('pergel/fix-bug');
     expect(second.branchName).not.toBe(first.branchName);
-    expect(second.branchName).toMatch(/^stave\/fix-bug-[0-9a-f]{4}$/);
+    expect(second.branchName).toMatch(/^pergel\/fix-bug-[0-9a-f]{4}$/);
     expect(fs.existsSync(first.worktreePath)).toBe(true);
     expect(fs.existsSync(second.worktreePath)).toBe(true);
 

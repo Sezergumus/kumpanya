@@ -261,7 +261,7 @@ export async function createWorktree(
   await fsp.mkdir(wtParent, { recursive: true });
 
   let chosenSlug = baseSlug;
-  let branchName = `stave/${chosenSlug}`;
+  let branchName = `pergel/${chosenSlug}`;
   let worktreePath = path.join(wtParent, chosenSlug);
 
   for (let attempt = 0; attempt < 12; attempt++) {
@@ -273,7 +273,7 @@ export async function createWorktree(
     const suffix = crypto.randomBytes(2).toString('hex');
     const prefix = baseSlug.slice(0, Math.max(1, 24 - 1 - suffix.length)).replace(/-+$/g, '');
     chosenSlug = `${prefix}-${suffix}`;
-    branchName = `stave/${chosenSlug}`;
+    branchName = `pergel/${chosenSlug}`;
     worktreePath = path.join(wtParent, chosenSlug);
   }
 
