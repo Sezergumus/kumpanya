@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { RefreshCw, X } from 'lucide-react';
+import { FolderGit2, Moon, RefreshCw, SlidersHorizontal, Sun, Terminal, X } from 'lucide-react';
 import {
   PROVIDER_LABELS,
   PROVIDER_ORDER,
@@ -10,6 +10,8 @@ import {
 import { Button, IconButton } from './Button';
 import { ProviderIcon } from './ProviderIcon';
 import { Select } from './Select';
+
+type SettingsTab = 'general' | 'workspace' | 'clis';
 
 interface SettingsModalProps {
   open: boolean;
@@ -30,6 +32,7 @@ export function SettingsModal({
   onRescanClis,
   rescanning,
 }: SettingsModalProps) {
+  const [activeTab, setActiveTab] = useState<SettingsTab>('general');
   const [theme, setTheme] = useState<'light' | 'dark'>(settings.theme);
   const [defaultProvider, setDefaultProvider] = useState<ProviderId>(settings.defaultProvider);
   const [worktreeRoot, setWorktreeRoot] = useState(settings.worktreeRoot ?? '');
@@ -40,6 +43,7 @@ export function SettingsModal({
 
   useEffect(() => {
     if (open) {
+      setActiveTab('general');
       setTheme(settings.theme);
       setDefaultProvider(settings.defaultProvider);
       setWorktreeRoot(settings.worktreeRoot ?? '');
@@ -47,7 +51,20 @@ export function SettingsModal({
     }
   }, [open, settings]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
   if (!open) return null;
+
+  const readyCount = clis.filter((c) => c.installed).length;
 
   const handleSave = async () => {
     setSaving(true);
@@ -69,6 +86,17 @@ export function SettingsModal({
     }
   };
 
+  const tabs: ReadonlyArray<{
+    id: SettingsTab;
+    label: string;
+    icon: React.ReactNode;
+    badge?: number;
+  }> = [
+    { id: 'general', label: 'General', icon: <SlidersHorizontal size={13.5} strokeWidth={1.7} /> },
+    { id: 'workspace', label: 'Workspace', icon: <FolderGit2 size={13.5} strokeWidth={1.7} /> },
+    { id: 'clis', label: 'CLIs', icon: <Terminal size={13.5} strokeWidth={1.7} />, badge: readyCount },
+  ];
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-6"
@@ -78,18 +106,21 @@ export function SettingsModal({
       }}
     >
       <div
-        className="flex max-h-[85vh] w-full max-w-[540px] flex-col overflow-hidden rounded-[11px] border"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Settings"
+        className="flex max-h-[85vh] w-full max-w-[560px] flex-col overflow-hidden rounded-[12px] border"
         style={{
           backgroundColor: 'var(--in)',
           borderColor: 'var(--l2)',
           boxShadow: 'var(--shadow-popover)',
         }}
       >
+        {/* Header */}
         <div
-          className="flex h-[50px] shrink-0 items-center justify-between border-b px-5"
-          style={{ borderColor: 'var(--border-subtle)' }}
+          className="flex h-[50px] shrink-0 items-center justify-between px-5"
         >
-          <h2 className="text-[14px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+          <h2 className="text-[14.5px] font-semibold" style={{ color: 'var(--ink)' }}>
             Settings
           </h2>
           <IconButton onClick={onClose} aria-label="Close settings">
@@ -97,163 +128,300 @@ export function SettingsModal({
           </IconButton>
         </div>
 
-        <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
-          {/* Theme */}
-          <div className="flex items-center justify-between">
-            <div>
-              <div className="text-[13px] font-medium" style={{ color: 'var(--text-primary)' }}>
-                Appearance
-              </div>
-              <div className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                Light or dark theme
-              </div>
-            </div>
-            <div
-              className="inline-flex h-8 items-center rounded-[7px] border p-[2px]"
-              style={{
-                backgroundColor: 'var(--bg-subtle)',
-                borderColor: 'var(--border-subtle)',
-              }}
-            >
-              {(['light', 'dark'] as const).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => setTheme(t)}
-                  className="h-full rounded-[5px] px-3 text-[12px] font-medium"
-                  style={{
-                    backgroundColor: theme === t ? 'var(--bg-surface)' : 'transparent',
-                    color: theme === t ? 'var(--text-primary)' : 'var(--text-secondary)',
-                  }}
-                >
-                  {t === 'light' ? 'Light' : 'Dark'}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Default CLI */}
-          <div className="flex items-center justify-between">
-            <div>
-              <div className="text-[13px] font-medium" style={{ color: 'var(--text-primary)' }}>
-                Default CLI
-              </div>
-              <div className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                Pre-selected when creating a new task
-              </div>
-            </div>
-            <Select
-              ariaLabel="Default CLI"
-              size="md"
-              minMenuWidth={200}
-              value={defaultProvider}
-              onChange={(next) => setDefaultProvider(next)}
-              options={PROVIDER_ORDER.map((id) => ({
-                value: id,
-                label: PROVIDER_LABELS[id],
-                icon: <ProviderIcon provider={id} size={14} decorative />,
-              }))}
-            />
-          </div>
-
-          {/* Worktree root */}
-          <div>
-            <label
-              className="block text-[13px] font-medium"
-              style={{ color: 'var(--text-primary)' }}
-            >
-              Worktree root directory
-            </label>
-            <div className="mt-0.5 text-[12px]" style={{ color: 'var(--text-muted)' }}>
-              Optional custom folder for isolated task worktrees. Leave blank for default.
-            </div>
-            <input
-              type="text"
-              value={worktreeRoot}
-              onChange={(e) => setWorktreeRoot(e.target.value)}
-              placeholder="~/.pergel/worktrees"
-              className="no-ligatures mt-2 h-8 w-full rounded-[7px] border px-2.5 font-mono text-[12px] outline-none"
-              style={{
-                backgroundColor: 'var(--bg-canvas)',
-                borderColor: 'var(--border)',
-                color: 'var(--text-primary)',
-              }}
-            />
-          </div>
-
-          {/* CLI binary overrides */}
-          <div
-            className="border-t pt-4"
-            style={{ borderColor: 'var(--border-subtle)' }}
-          >
-            <div className="mb-3 flex items-center justify-between">
-              <div>
-                <div className="text-[13px] font-medium" style={{ color: 'var(--text-primary)' }}>
-                  CLI binary paths
-                </div>
-                <div className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                  Override auto-detected executable locations if needed
-                </div>
-              </div>
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={rescanning}
-                onClick={onRescanClis}
+        {/* Tab bar */}
+        <div
+          role="tablist"
+          aria-label="Settings sections"
+          className="flex shrink-0 items-center gap-1 border-b px-4"
+          style={{ borderColor: 'var(--ln)' }}
+        >
+          {tabs.map((tab) => {
+            const selected = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                id={`settings-tab-${tab.id}`}
+                aria-selected={selected}
+                aria-controls={`settings-panel-${tab.id}`}
+                onClick={() => setActiveTab(tab.id)}
+                className="relative inline-flex h-[36px] items-center gap-1.5 px-2.5 text-[13px] transition-colors hover:text-[var(--ink)]"
+                style={{
+                  color: selected ? 'var(--ink)' : 'var(--mu)',
+                  fontWeight: selected ? 550 : 450,
+                }}
               >
-                <RefreshCw size={12} strokeWidth={1.6} className={rescanning ? 'pergel-spin' : ''} />
-                <span>{rescanning ? 'Scanning…' : 'Rescan'}</span>
-              </Button>
-            </div>
-
-            <div className="space-y-3">
-              {PROVIDER_ORDER.map((id) => {
-                const cli = clis.find((c) => c.id === id);
-                return (
-                  <div key={id}>
-                    <div className="flex items-center justify-between text-[12px]">
-                      <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
-                        {PROVIDER_LABELS[id]}
-                      </span>
-                      <span
-                        className="tabular-nums text-[11px]"
-                        style={{
-                          color: cli?.installed ? 'var(--status-verified)' : 'var(--text-muted)',
-                        }}
-                      >
-                        {cli?.installed
-                          ? `${cli.version ?? 'Detected'} · ${
-                              cli.modelsLoading
-                                ? 'loading models…'
-                                : `${cli.models.length} ${cli.models.length === 1 ? 'model' : 'models'}`
-                            }`
-                          : 'Not detected'}
-                      </span>
-                    </div>
-                    <input
-                      type="text"
-                      value={cliOverrides[id] ?? ''}
-                      onChange={(e) =>
-                        setCliOverrides((prev) => ({ ...prev, [id]: e.target.value }))
-                      }
-                      placeholder={cli?.resolvedPath ?? `Auto-detect ${id}`}
-                      className="no-ligatures mt-1 h-8 w-full rounded-[7px] border px-2.5 font-mono text-[11.5px] outline-none"
-                      style={{
-                        backgroundColor: 'var(--bg-canvas)',
-                        borderColor: 'var(--border)',
-                        color: 'var(--text-primary)',
-                      }}
-                    />
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+                <span style={{ color: selected ? 'var(--ink)' : 'var(--fa)' }}>{tab.icon}</span>
+                <span>{tab.label}</span>
+                {tab.badge !== undefined && (
+                  <span
+                    className="tabular-nums rounded-[5px] px-1.5 py-[1px] text-[11px] font-normal"
+                    style={{
+                      backgroundColor: 'var(--sl)',
+                      color: 'var(--mu)',
+                    }}
+                  >
+                    {tab.badge}
+                  </span>
+                )}
+                {selected && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute right-1.5 bottom-[-1px] left-1.5 h-[2px] rounded-full"
+                    style={{ backgroundColor: 'var(--ac)' }}
+                  />
+                )}
+              </button>
+            );
+          })}
         </div>
 
+        {/* Fixed-height tab panel so switching tabs never jumps modal size */}
+        <div className="h-[380px] overflow-y-auto px-5 py-4">
+          {activeTab === 'general' && (
+            <div
+              role="tabpanel"
+              id="settings-panel-general"
+              aria-labelledby="settings-tab-general"
+              className="space-y-5"
+            >
+              {/* Appearance */}
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <div className="text-[13px] font-medium" style={{ color: 'var(--ink)' }}>
+                    Appearance
+                  </div>
+                  <div className="mt-0.5 text-[12px]" style={{ color: 'var(--mu)' }}>
+                    Light or dark theme
+                  </div>
+                </div>
+                <div
+                  className="inline-flex h-8 shrink-0 items-center rounded-[7px] p-[2px]"
+                  role="group"
+                  aria-label="Theme"
+                  style={{ backgroundColor: 'var(--sl)' }}
+                >
+                  {(['light', 'dark'] as const).map((t) => {
+                    const active = theme === t;
+                    return (
+                      <button
+                        key={t}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setTheme(t)}
+                        className="inline-flex h-full items-center gap-1.5 rounded-[5px] px-2.5 text-[12.5px] transition-colors"
+                        style={{
+                          backgroundColor: active ? 'var(--bb)' : 'transparent',
+                          color: active ? 'var(--ink)' : 'var(--mu)',
+                          fontWeight: active ? 550 : 450,
+                          boxShadow: active ? '0 1px 2px rgba(0, 0, 0, 0.14)' : 'none',
+                        }}
+                      >
+                        {t === 'light' ? (
+                          <Sun size={13} strokeWidth={1.7} />
+                        ) : (
+                          <Moon size={13} strokeWidth={1.7} />
+                        )}
+                        <span>{t === 'light' ? 'Light' : 'Dark'}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="border-t" style={{ borderColor: 'var(--ln)' }} />
+
+              {/* Default CLI */}
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <div className="text-[13px] font-medium" style={{ color: 'var(--ink)' }}>
+                    Default CLI
+                  </div>
+                  <div className="mt-0.5 text-[12px]" style={{ color: 'var(--mu)' }}>
+                    Pre-selected when creating a new task
+                  </div>
+                </div>
+                <Select
+                  ariaLabel="Default CLI"
+                  size="md"
+                  minMenuWidth={200}
+                  value={defaultProvider}
+                  onChange={(next) => setDefaultProvider(next)}
+                  options={PROVIDER_ORDER.map((id) => ({
+                    value: id,
+                    label: PROVIDER_LABELS[id],
+                    icon: <ProviderIcon provider={id} size={14} decorative />,
+                  }))}
+                />
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'workspace' && (
+            <div
+              role="tabpanel"
+              id="settings-panel-workspace"
+              aria-labelledby="settings-tab-workspace"
+              className="space-y-4"
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="settings-worktree-root"
+                    className="block text-[13px] font-medium"
+                    style={{ color: 'var(--ink)' }}
+                  >
+                    Worktree root directory
+                  </label>
+                  {worktreeRoot.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => setWorktreeRoot('')}
+                      className="text-[12px] font-medium hover:underline"
+                      style={{ color: 'var(--ac-fg)' }}
+                    >
+                      Reset
+                    </button>
+                  )}
+                </div>
+                <div className="mt-0.5 text-[12px]" style={{ color: 'var(--mu)' }}>
+                  Optional custom folder for isolated task worktrees. Leave blank for default.
+                </div>
+                <input
+                  id="settings-worktree-root"
+                  type="text"
+                  value={worktreeRoot}
+                  onChange={(e) => setWorktreeRoot(e.target.value)}
+                  placeholder="~/.pergel/worktrees"
+                  className="no-ligatures mt-2.5 h-9 w-full rounded-[7px] border px-3 font-mono text-[12px] outline-none placeholder:text-[var(--fa)] focus:border-[var(--ac)]"
+                  style={{
+                    backgroundColor: 'var(--bg)',
+                    borderColor: 'var(--l2)',
+                    color: 'var(--ink)',
+                  }}
+                />
+              </div>
+
+              <div
+                className="rounded-[9px] border p-3.5 text-[12.5px] leading-[1.55]"
+                style={{
+                  backgroundColor: 'var(--pn)',
+                  borderColor: 'var(--ln)',
+                  color: 'var(--mu)',
+                }}
+              >
+                <div className="font-medium" style={{ color: 'var(--ink)' }}>
+                  Default worktree layout
+                </div>
+                <p className="mt-1">
+                  Tasks create isolated Git worktrees under{' '}
+                  <code
+                    className="no-ligatures rounded-[4px] px-1 py-0.5 font-mono text-[11.5px]"
+                    style={{ backgroundColor: 'var(--sl)', color: 'var(--ink)' }}
+                  >
+                    ~/.pergel/worktrees
+                  </code>{' '}
+                  using branch prefix{' '}
+                  <code
+                    className="no-ligatures rounded-[4px] px-1 py-0.5 font-mono text-[11.5px]"
+                    style={{ backgroundColor: 'var(--sl)', color: 'var(--ink)' }}
+                  >
+                    pergel/&lt;slug&gt;
+                  </code>
+                  .
+                </p>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'clis' && (
+            <div
+              role="tabpanel"
+              id="settings-panel-clis"
+              aria-labelledby="settings-tab-clis"
+            >
+              <div className="mb-3.5 flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-[13px] font-medium" style={{ color: 'var(--ink)' }}>
+                    CLI binary paths
+                  </div>
+                  <div className="mt-0.5 text-[12px]" style={{ color: 'var(--mu)' }}>
+                    Override auto-detected executable locations if needed
+                  </div>
+                </div>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={rescanning}
+                  onClick={onRescanClis}
+                >
+                  <RefreshCw size={12} strokeWidth={1.6} className={rescanning ? 'pergel-spin' : ''} />
+                  <span>{rescanning ? 'Scanning…' : 'Rescan'}</span>
+                </Button>
+              </div>
+
+              <div className="space-y-2.5">
+                {PROVIDER_ORDER.map((id) => {
+                  const cli = clis.find((c) => c.id === id);
+                  const installed = Boolean(cli?.installed);
+                  return (
+                    <div
+                      key={id}
+                      className="rounded-[9px] border p-3"
+                      style={{
+                        backgroundColor: 'var(--pn)',
+                        borderColor: 'var(--ln)',
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2 text-[12.5px]">
+                        <span className="flex min-w-0 items-center gap-2 font-medium" style={{ color: 'var(--ink)' }}>
+                          <ProviderIcon provider={id} size={14} decorative />
+                          <span className="truncate">{PROVIDER_LABELS[id]}</span>
+                        </span>
+                        <span
+                          className="tabular-nums shrink-0 rounded-[5px] px-1.5 py-[1px] text-[11px]"
+                          style={{
+                            backgroundColor: installed ? 'var(--ga)' : 'var(--sl)',
+                            color: installed ? 'var(--gr)' : 'var(--fa)',
+                          }}
+                        >
+                          {installed
+                            ? `${cli?.version ?? 'Detected'} · ${
+                                cli?.modelsLoading
+                                  ? 'loading…'
+                                  : `${cli?.models.length ?? 0} ${cli?.models.length === 1 ? 'model' : 'models'}`
+                              }`
+                            : 'Not detected'}
+                        </span>
+                      </div>
+                      <input
+                        type="text"
+                        aria-label={`${PROVIDER_LABELS[id]} binary path`}
+                        value={cliOverrides[id] ?? ''}
+                        onChange={(e) =>
+                          setCliOverrides((prev) => ({ ...prev, [id]: e.target.value }))
+                        }
+                        placeholder={cli?.resolvedPath ?? `Auto-detect ${id}`}
+                        className="no-ligatures mt-2 h-8 w-full rounded-[7px] border px-2.5 font-mono text-[11.5px] outline-none placeholder:text-[var(--fa)] focus:border-[var(--ac)]"
+                        style={{
+                          backgroundColor: 'var(--in)',
+                          borderColor: 'var(--l2)',
+                          color: 'var(--ink)',
+                        }}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Footer */}
         <div
           className="flex h-[54px] shrink-0 items-center justify-end gap-2 border-t px-5"
-          style={{ borderColor: 'var(--border-subtle)' }}
+          style={{ borderColor: 'var(--ln)' }}
         >
           <Button variant="secondary" onClick={onClose}>
             Cancel
