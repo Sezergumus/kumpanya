@@ -43,6 +43,7 @@ import {
   listTrackedFiles,
   mergeWorktree,
   removeWorktree,
+  type CreatedWorktree,
 } from '../git/worktree.js';
 
 const DAEMON_VERSION = '0.1.0';
@@ -180,6 +181,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   const activeRunsByTask = new Map<string, Set<string>>();
   const runTaskIndex = new Map<string, string>();
   const cancelledRunIds = new Set<string>();
+  const launchingOrchestrations = new Set<string>();
   const runCompletionWaiters = new Map<string, Set<() => void>>();
 
   let cachedClis: DetectedCli[] | null = null;
@@ -1370,18 +1372,48 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       throw new RpcError('INVALID_PARAMS', 'Orchestration has no subtasks to execute.');
     }
 
+    if (launchingOrchestrations.has(orch.id)) {
+      throw new RpcError('CONFLICT', 'Orchestration is already being launched.');
+    }
+
     const project = requireProject(orch.projectId);
     const settings = store.getSettings();
 
+    // Create every worktree before starting any worker, so a Git failure leaves
+    // the plan untouched and ready to retry.
+    const worktrees: CreatedWorktree[] = [];
+    launchingOrchestrations.add(orch.id);
+    try {
+      for (const sub of orch.subtasks) {
+        worktrees.push(
+          await createWorktree(
+            project.path,
+            sub.title,
+            project.baseBranch,
+            settings.worktreeRoot,
+            store.pergelHome,
+          ),
+        );
+      }
+      if (store.getOrchestration(orch.id)?.status !== orch.status) {
+        throw new RpcError('CONFLICT', 'Orchestration changed while it was being launched.');
+      }
+    } catch (err) {
+      for (const wt of worktrees) {
+        try {
+          await removeWorktree(project.path, wt.worktreePath, wt.branchName, true);
+        } catch {
+          // Report the original failure; a leftover empty worktree is harmless.
+        }
+      }
+      throw err;
+    } finally {
+      launchingOrchestrations.delete(orch.id);
+    }
+
     const startedSubtasks: OrchestrationSubtask[] = [];
-    for (const sub of orch.subtasks) {
-      const wt = await createWorktree(
-        project.path,
-        sub.title,
-        project.baseBranch,
-        settings.worktreeRoot,
-        store.pergelHome,
-      );
+    for (const [index, sub] of orch.subtasks.entries()) {
+      const wt = worktrees[index]!;
       const task = store.createTask({
         projectId: project.id,
         kind: 'workspace',

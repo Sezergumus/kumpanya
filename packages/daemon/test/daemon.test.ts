@@ -97,4 +97,56 @@ describe('daemon server', () => {
     store.close();
     expect(runs.map((r) => r.status)).toEqual(['cancelled']);
   });
+
+  it('rolls back an orchestration launch when a worktree cannot be created', async () => {
+    const repoDir = path.join(rootDir, 'repo');
+    fs.mkdirSync(repoDir);
+    git(repoDir, ['init', '-b', 'main']);
+    git(repoDir, ['config', 'user.name', 'Pergel Test']);
+    git(repoDir, ['config', 'user.email', 'test@pergel.local']);
+    git(repoDir, ['commit', '--allow-empty', '-m', 'initial commit']);
+    // A nested ref makes Git refuse to create "pergel/second".
+    git(repoDir, ['branch', 'pergel/second/nested']);
+
+    const store = new DaemonStore(home);
+    store.updateSettings({ cliOverrides: { claude: cliPath } });
+    const project = store.addProject({ name: 'repo', path: repoDir, baseBranch: 'main' });
+    const orch = store.createOrchestration({
+      projectId: project.id,
+      title: 'Plan',
+      goal: 'Plan',
+      plannerProvider: 'claude',
+      status: 'awaiting_approval',
+      subtasks: ['first', 'second'].map((title) => ({
+        id: title,
+        title,
+        ownedPaths: [],
+        prompt: title,
+        provider: 'claude' as const,
+        permissionMode: 'plan' as const,
+        status: 'pending' as const,
+      })),
+    });
+    store.close();
+
+    daemon = await startDaemon({ pergelHome: home });
+    await expect(rpc('orchestration.execute', { orchestrationId: orch.id })).rejects.toThrow();
+    expect(await rpc('task.list', {})).toEqual([]);
+    expect((await rpc('orchestration.list', {}))[0]?.status).toBe('awaiting_approval');
+    expect(git(repoDir, ['branch', '--list', 'pergel/first'])).toBe('');
+    expect(git(repoDir, ['worktree', 'list']).split('\n')).toHaveLength(1);
+
+    git(repoDir, ['branch', '-D', 'pergel/second/nested']);
+    const [launch, duplicate] = await Promise.allSettled([
+      rpc('orchestration.execute', { orchestrationId: orch.id }),
+      rpc('orchestration.execute', { orchestrationId: orch.id }),
+    ]);
+    const outcomes = [launch, duplicate].map((r) => r?.status).sort();
+    expect(outcomes).toEqual(['fulfilled', 'rejected']);
+    const tasks = await rpc('task.list', {});
+    expect(tasks.map((t) => t.title).sort()).toEqual(['first', 'second']);
+    const linked = (await rpc('orchestration.list', {}))[0]!;
+    expect(linked.status).toBe('running');
+    expect(linked.subtasks.every((s) => tasks.some((t) => t.id === s.taskId))).toBe(true);
+  });
 });
