@@ -134,6 +134,10 @@ export const RpcParamSchemas = {
     avatar: BotAvatarSchema.optional(),
   }),
   'bot.delete': z.object({ botId: z.string().min(1) }),
+  'skill.list': z.object({
+    projectId: z.string().min(1).nullable().optional(),
+    taskId: z.string().min(1).nullable().optional(),
+  }),
   'task.list': z.object({
     projectId: z.string().min(1).nullable().optional(),
     kind: TaskKindSchema.optional(),

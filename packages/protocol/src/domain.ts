@@ -56,6 +56,13 @@ export interface Bot {
   updatedAt: string;
 }
 
+export interface SkillInfo {
+  name: string;
+  description: string;
+  source: 'project' | 'global';
+  filePath: string;
+}
+
 export interface Task {
   id: string;
   projectId: string | null;
@@ -130,6 +137,7 @@ export interface RunRecord {
   provider: ProviderId;
   model?: string;
   effort?: EffortLevel;
+  botId?: string;
   prompt: string;
   status: 'running' | 'success' | 'error' | 'cancelled';
   sessionId?: string;
@@ -285,6 +293,10 @@ export interface RpcMethodMap {
   'bot.delete': {
     params: { botId: string };
     result: { ok: true };
+  };
+  'skill.list': {
+    params: { projectId?: string | null; taskId?: string | null };
+    result: SkillInfo[];
   };
   'task.list': {
     params: { projectId?: string | null; kind?: TaskKind };
