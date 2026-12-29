@@ -173,3 +173,51 @@ export function tokenizePrompt(
 
   return segments;
 }
+
+export function filterBotsForQuery(bots: readonly Bot[], query: string): Bot[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [...bots];
+
+  return bots
+    .map((bot) => {
+      const name = bot.name.toLowerCase();
+      const slug = bot.slug.toLowerCase();
+      const role = bot.role.toLowerCase();
+      let rank = -1;
+      if (name.startsWith(q) || slug.startsWith(q)) rank = 0;
+      else if (name.includes(q) || slug.includes(q)) rank = 1;
+      else if (role.includes(q)) rank = 2;
+      return { bot, rank };
+    })
+    .filter((item) => item.rank >= 0)
+    .sort((a, b) => a.rank - b.rank || a.bot.name.localeCompare(b.bot.name))
+    .map((item) => item.bot);
+}
+
+export function filterSkillsForQuery(skills: readonly SkillInfo[], query: string): SkillInfo[] {
+  const q = query.trim().toLowerCase();
+  if (!q) {
+    return [...skills].sort((a, b) => {
+      if (a.source !== b.source) return a.source === 'project' ? -1 : 1;
+      return a.name.localeCompare(b.name);
+    });
+  }
+
+  return skills
+    .map((skill) => {
+      const name = skill.name.toLowerCase();
+      const desc = skill.description.toLowerCase();
+      let rank = -1;
+      if (name.startsWith(q)) rank = 0;
+      else if (name.includes(q)) rank = 1;
+      else if (desc.includes(q)) rank = 2;
+      return { skill, rank };
+    })
+    .filter((item) => item.rank >= 0)
+    .sort((a, b) => {
+      if (a.rank !== b.rank) return a.rank - b.rank;
+      if (a.skill.source !== b.skill.source) return a.skill.source === 'project' ? -1 : 1;
+      return a.skill.name.localeCompare(b.skill.name);
+    })
+    .map((item) => item.skill);
+}

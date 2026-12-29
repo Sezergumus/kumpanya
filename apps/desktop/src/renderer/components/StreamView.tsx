@@ -49,6 +49,8 @@ import {
 import {
   applyComposerTrigger,
   detectComposerTrigger,
+  filterBotsForQuery,
+  filterSkillsForQuery,
   findActiveMentions,
   getBotMentionToken,
   insertTriggerChar,
@@ -796,28 +798,15 @@ export function StreamView({
   );
   const activeTrigger = suggestDismissed ? null : detectedTrigger;
 
-  const filteredBots = useMemo(() => {
-    if (activeTrigger?.kind !== 'bot') return [];
-    const q = activeTrigger.query.toLowerCase();
-    return bots.filter(
-      (b) =>
-        !q ||
-        b.name.toLowerCase().includes(q) ||
-        b.slug.toLowerCase().includes(q) ||
-        b.role.toLowerCase().includes(q),
-    );
-  }, [activeTrigger, bots]);
+  const filteredBots = useMemo(
+    () => (activeTrigger?.kind === 'bot' ? filterBotsForQuery(bots, activeTrigger.query) : []),
+    [activeTrigger, bots],
+  );
 
-  const filteredSkills = useMemo(() => {
-    if (activeTrigger?.kind !== 'skill') return [];
-    const q = activeTrigger.query.toLowerCase();
-    return skills.filter(
-      (s) =>
-        !q ||
-        s.name.toLowerCase().includes(q) ||
-        s.description.toLowerCase().includes(q),
-    );
-  }, [activeTrigger, skills]);
+  const filteredSkills = useMemo(
+    () => (activeTrigger?.kind === 'skill' ? filterSkillsForQuery(skills, activeTrigger.query) : []),
+    [activeTrigger, skills],
+  );
 
   const activeMentions = useMemo(
     () => findActiveMentions(draft, bots, skills),
