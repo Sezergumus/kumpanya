@@ -412,6 +412,29 @@ export function App() {
         }
       }
 
+      const waitingBotTasks = loadedTasks.filter(
+        (t) => t.kind === 'bot' && t.status === 'waiting',
+      );
+      if (waitingBotTasks.length > 0 && nextClient) {
+        const botClient = nextClient;
+        const botRuns = await Promise.all(
+          waitingBotTasks.map(async (bt) => {
+            try {
+              return [bt.id, await botClient.rpc('run.list', { taskId: bt.id })] as const;
+            } catch {
+              return [bt.id, [] as RunRecord[]] as const;
+            }
+          }),
+        );
+        setRunsByTask((prev) => {
+          const next = { ...prev };
+          for (const [taskId, list] of botRuns) {
+            next[taskId] = list;
+          }
+          return next;
+        });
+      }
+
       setClient(nextClient);
       nextClient.connect();
       void loadCliUsage(nextClient, false);
@@ -1598,6 +1621,7 @@ export function App() {
         allTasks={tasks}
         chatTasks={chatTasks}
         bots={bots}
+        runsByTask={runsByTask}
         orchestrations={orchestrations}
         activeTaskId={activeTaskId}
         activeOrchestrationId={activeOrchestrationId}

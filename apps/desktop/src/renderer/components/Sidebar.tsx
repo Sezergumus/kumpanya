@@ -23,9 +23,16 @@ import {
   type DetectedCli,
   type Orchestration,
   type Project,
+  type RunRecord,
   type Task,
 } from '@pergel/protocol';
 import type { PergelPlatform } from '../env';
+import {
+  getBotStatusInfo,
+  getLatestAuthorRun,
+  getTaskBucket,
+  type TaskBucket,
+} from '../lib/taskGrouping';
 import { formatCompactAge } from '../lib/time';
 import { BotAvatar, getBotAvatarMood } from './BotAvatar';
 import { BrandMark } from './BrandMark';
@@ -33,7 +40,6 @@ import { Button, IconButton } from './Button';
 import { ProviderIcon } from './ProviderIcon';
 
 type SidebarGroupBy = 'status' | 'project';
-type TaskBucket = 'needs_you' | 'running' | 'ready' | 'idle' | 'done';
 
 const GROUP_STORAGE_KEY = 'pergel.sidebarGroupBy';
 
@@ -45,6 +51,7 @@ interface SidebarProps {
   allTasks: Task[];
   chatTasks: Task[];
   bots: Bot[];
+  runsByTask: Record<string, RunRecord[]>;
   orchestrations: Orchestration[];
   activeTaskId: string | null;
   activeOrchestrationId: string | null;
@@ -84,19 +91,6 @@ function readStoredGroupBy(): SidebarGroupBy {
   return 'status';
 }
 
-function hasChanges(task: Task): boolean {
-  return task.changedFilesCount > 0 || task.diffAdded > 0 || task.diffRemoved > 0;
-}
-
-function getTaskBucket(task: Task): TaskBucket {
-  if (task.status === 'waiting' || task.status === 'error') return 'needs_you';
-  if (task.status === 'running') return 'running';
-  if (task.status === 'verified') return 'ready';
-  if (task.status === 'settled') return 'done';
-  if (hasChanges(task)) return 'ready';
-  return 'idle';
-}
-
 function BucketIcon({ bucket, size = 15 }: { bucket: TaskBucket; size?: number }) {
   switch (bucket) {
     case 'needs_you':
@@ -117,35 +111,6 @@ function BucketIcon({ bucket, size = 15 }: { bucket: TaskBucket; size?: number }
     case 'done':
       return <GitMerge size={size} strokeWidth={1.7} style={{ color: 'var(--fa)' }} className="shrink-0" />;
   }
-}
-
-function getBotStatusInfo(
-  task: Task | undefined,
-  hasTaskRun: boolean,
-): { label: string; isRunning: boolean; tone: 'muted' | 'running' | 'waiting' | 'error' | 'ok' } {
-  if (!task) {
-    return { label: 'Has not run yet', isRunning: false, tone: 'muted' };
-  }
-  if (task.status === 'running') {
-    return { label: 'Working', isRunning: true, tone: 'running' };
-  }
-  if (task.status === 'waiting') {
-    return { label: 'Waiting for you', isRunning: false, tone: 'waiting' };
-  }
-  if (task.status === 'error') {
-    return { label: 'Failed', isRunning: false, tone: 'error' };
-  }
-  if (task.status === 'verified') {
-    return { label: 'Verified', isRunning: false, tone: 'ok' };
-  }
-  if (task.status === 'settled') {
-    return { label: 'Done', isRunning: false, tone: 'muted' };
-  }
-  return {
-    label: hasTaskRun ? 'Idle' : 'Has not run yet',
-    isRunning: false,
-    tone: 'muted',
-  };
 }
 
 function DiffCounts({ added, removed }: { added: number; removed: number }) {
@@ -179,6 +144,7 @@ export function Sidebar({
   allTasks,
   chatTasks,
   bots,
+  runsByTask,
   orchestrations,
   activeTaskId,
   activeOrchestrationId,
@@ -499,8 +465,8 @@ export function Sidebar({
                   activeView !== 'orchestrate' &&
                   activeView !== 'bot');
               const mood = getBotAvatarMood(botTask, recentlyFinishedTaskIds.has(bot.taskId));
-              const hasRun = Boolean(botTask && (botTask.sessionId || botTask.status !== 'idle'));
-              const statusInfo = getBotStatusInfo(botTask, hasRun);
+              const latestAuthorRun = getLatestAuthorRun(runsByTask[bot.taskId]);
+              const statusInfo = getBotStatusInfo(botTask, latestAuthorRun);
               const age = botTask ? formatCompactAge(botTask.updatedAt) : '';
 
               return (
