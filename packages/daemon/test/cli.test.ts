@@ -1,9 +1,11 @@
 import type { AgentEvent, DiffResult } from '@stave/protocol';
 import { describe, expect, it } from 'vitest';
 import {
+  buildOrchestrationPlanPrompt,
   buildVerifyPrompt,
   getAdapter,
   listAdapters,
+  parseOrchestrationPlan,
   parseVerifyOutput,
   VERIFICATION_JSON_SCHEMA,
 } from '../src/cli/adapters/index.js';
@@ -824,5 +826,74 @@ describe('RunProcessManager', () => {
         process.env['ELECTRON_RUN_AS_NODE'] = prevElectron;
       }
     }
+  });
+});
+
+describe('model selection flags and orchestration prompt helpers', () => {
+  it('passes model flags cleanly across all 5 adapters in run and verify modes', () => {
+    expect(getAdapter('claude').buildRunSpec({ cwd: '.', prompt: 'hi', model: 'opus' }).args).toEqual(
+      expect.arrayContaining(['--model', 'opus']),
+    );
+    expect(getAdapter('claude').buildVerifySpec({ cwd: '.', prompt: 'v', model: 'sonnet' }).args).toEqual(
+      expect.arrayContaining(['--model', 'sonnet']),
+    );
+    expect(getAdapter('codex').buildRunSpec({ cwd: '.', prompt: 'hi', model: 'gpt-5.4' }).args).toEqual(
+      expect.arrayContaining(['-m', 'gpt-5.4']),
+    );
+    expect(
+      getAdapter('codex').buildRunSpec({ cwd: '.', prompt: 'hi', sessionId: 't1', model: 'o3' }).args,
+    ).toEqual(expect.arrayContaining(['-m', 'o3']));
+    expect(getAdapter('codex').buildVerifySpec({ cwd: '.', prompt: 'v', model: 'gpt-5.4' }).args).toEqual(
+      expect.arrayContaining(['-m', 'gpt-5.4']),
+    );
+    expect(
+      getAdapter('gemini').buildRunSpec({ cwd: '.', prompt: 'hi', model: 'gemini-2.5-pro' }).args,
+    ).toEqual(expect.arrayContaining(['-m', 'gemini-2.5-pro']));
+    expect(
+      getAdapter('opencode').buildRunSpec({ cwd: '.', prompt: 'hi', model: 'openai/gpt-5' }).args,
+    ).toEqual(expect.arrayContaining(['-m', 'openai/gpt-5']));
+    expect(
+      getAdapter('copilot').buildRunSpec({ cwd: '.', prompt: 'hi', model: 'gpt-5' }).args,
+    ).toEqual(expect.arrayContaining(['--model', 'gpt-5']));
+  });
+
+  it('builds orchestration prompt and parses raw, fenced, and invalid planner outputs', () => {
+    const prompt = buildOrchestrationPlanPrompt({
+      projectName: 'demo',
+      baseBranch: 'main',
+      goal: 'Split API and UI updates',
+      repoFiles: ['src/api.ts', 'src/ui.tsx'],
+      availableProviders: ['claude', 'codex'],
+    });
+    expect(prompt).toContain('READ-ONLY');
+    expect(prompt).toContain('src/api.ts');
+    expect(prompt).toContain('Split API and UI updates');
+
+    const raw = parseOrchestrationPlan(
+      JSON.stringify({
+        summary: 'Two disjoint tasks',
+        subtasks: [
+          { title: 'API', ownedPaths: ['src/api.ts'], prompt: 'Update api', suggestedProvider: 'codex' },
+          { title: 'UI', ownedPaths: ['src/ui.tsx'], prompt: 'Update ui', suggestedProvider: 'claude' },
+        ],
+      }),
+      'claude',
+      'fallback',
+    );
+    expect(raw.subtasks).toHaveLength(2);
+    expect(raw.subtasks[0]?.suggestedProvider).toBe('codex');
+
+    const fenced = parseOrchestrationPlan(
+      'Here is the plan:\n```json\n{"summary":"One","subtasks":[{"title":"Only","ownedPaths":["a.ts"],"prompt":"do a"}]}\n```',
+      'gemini',
+      'fallback',
+    );
+    expect(fenced.subtasks).toHaveLength(1);
+    expect(fenced.subtasks[0]?.title).toBe('Only');
+
+    const fallback = parseOrchestrationPlan('not json at all', 'codex', 'Fallback goal');
+    expect(fallback.subtasks).toHaveLength(1);
+    expect(fallback.subtasks[0]?.prompt).toBe('Fallback goal');
+    expect(fallback.subtasks[0]?.suggestedProvider).toBe('codex');
   });
 });

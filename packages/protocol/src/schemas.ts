@@ -43,6 +43,18 @@ export const VerificationOutputSchema = z.object({
   issues: z.array(VerificationIssueSchema),
 });
 
+export const OrchestrationPlanSubtaskSchema = z.object({
+  title: z.string().min(1).max(160),
+  ownedPaths: z.array(z.string().min(1)).default([]),
+  prompt: z.string().min(1),
+  suggestedProvider: ProviderIdSchema.optional(),
+});
+
+export const OrchestrationPlanOutputSchema = z.object({
+  summary: z.string().min(1),
+  subtasks: z.array(OrchestrationPlanSubtaskSchema).min(1).max(8),
+});
+
 export const RpcParamSchemas = {
   health: z.object({}).strict(),
   'cli.detect': z.object({ rescan: z.boolean().optional() }),
@@ -61,6 +73,7 @@ export const RpcParamSchemas = {
     projectId: z.string().min(1),
     commitHash: CommitHashSchema,
     verifierProvider: ProviderIdSchema,
+    verifierModel: z.string().max(120).optional(),
   }),
   'bot.list': z.object({}).strict(),
   'bot.create': z.object({
@@ -68,6 +81,7 @@ export const RpcParamSchemas = {
     role: z.string().max(160).optional(),
     instructions: z.string().max(16000),
     provider: ProviderIdSchema,
+    model: z.string().max(120).optional(),
     permissionMode: PermissionModeSchema.optional(),
     projectId: z.string().min(1).nullable().optional(),
   }),
@@ -77,6 +91,7 @@ export const RpcParamSchemas = {
     role: z.string().max(160).optional(),
     instructions: z.string().max(16000).optional(),
     provider: ProviderIdSchema.optional(),
+    model: z.string().max(120).nullable().optional(),
     permissionMode: PermissionModeSchema.optional(),
     projectId: z.string().min(1).nullable().optional(),
   }),
@@ -92,12 +107,49 @@ export const RpcParamSchemas = {
     permissionMode: PermissionModeSchema.optional(),
     title: z.string().min(1).max(200),
     provider: ProviderIdSchema,
+    model: z.string().max(120).optional(),
     useWorktree: z.boolean().optional(),
     baseBranch: z.string().min(1).optional(),
   }),
   'task.updatePermission': z.object({
     taskId: z.string().min(1),
     permissionMode: PermissionModeSchema,
+  }),
+  'task.updateModel': z.object({
+    taskId: z.string().min(1),
+    model: z.string().max(120).nullable(),
+  }),
+  'orchestration.list': z.object({
+    projectId: z.string().min(1).optional(),
+  }),
+  'orchestration.plan': z.object({
+    projectId: z.string().min(1),
+    goal: z.string().min(1).max(16000),
+    plannerProvider: ProviderIdSchema,
+    plannerModel: z.string().max(120).optional(),
+  }),
+  'orchestration.updateSubtasks': z.object({
+    orchestrationId: z.string().min(1),
+    subtasks: z.array(
+      z.object({
+        id: z.string().min(1),
+        title: z.string().min(1).max(160).optional(),
+        prompt: z.string().min(1).optional(),
+        ownedPaths: z.array(z.string()).optional(),
+        provider: ProviderIdSchema.optional(),
+        model: z.string().max(120).nullable().optional(),
+        permissionMode: PermissionModeSchema.optional(),
+      }),
+    ),
+  }),
+  'orchestration.execute': z.object({
+    orchestrationId: z.string().min(1),
+  }),
+  'orchestration.cancel': z.object({
+    orchestrationId: z.string().min(1),
+  }),
+  'orchestration.delete': z.object({
+    orchestrationId: z.string().min(1),
   }),
   'task.rename': z.object({
     taskId: z.string().min(1),
@@ -107,6 +159,7 @@ export const RpcParamSchemas = {
     taskId: z.string().min(1),
     prompt: z.string().min(1),
     provider: ProviderIdSchema.optional(),
+    model: z.string().max(120).optional(),
     permissionMode: PermissionModeSchema.optional(),
   }),
   'task.cancel': z.object({
@@ -128,6 +181,7 @@ export const RpcParamSchemas = {
   'task.verify': z.object({
     taskId: z.string().min(1),
     verifierProvider: ProviderIdSchema,
+    verifierModel: z.string().max(120).optional(),
     includeTests: z.boolean().optional(),
   }),
   'verification.list': z.object({ taskId: z.string().min(1) }),
@@ -137,6 +191,7 @@ export const RpcParamSchemas = {
   'settings.update': z.object({
     theme: z.enum(['light', 'dark']).optional(),
     defaultProvider: ProviderIdSchema.optional(),
+    defaultModels: z.record(ProviderIdSchema, z.string()).optional(),
     worktreeRoot: z.string().optional(),
     cliOverrides: z.record(ProviderIdSchema, z.string()).optional(),
   }),

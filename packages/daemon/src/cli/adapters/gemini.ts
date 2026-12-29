@@ -254,6 +254,10 @@ export const geminiAdapter: CliAdapter = {
       '--approval-mode',
       mapApprovalMode(opts.permissionMode),
     ];
+    const model = opts.model?.trim();
+    if (model) {
+      args.push('-m', model);
+    }
     if (opts.sessionId) {
       args.push('--resume', opts.sessionId);
     }
@@ -265,9 +269,14 @@ export const geminiAdapter: CliAdapter = {
   },
 
   buildVerifySpec(opts: AdapterVerifyOptions): AdapterInvocationSpec {
+    const args = ['-p', '', '-o', 'stream-json', '--skip-trust', '--approval-mode', 'plan'];
+    const model = opts.model?.trim();
+    if (model) {
+      args.push('-m', model);
+    }
     return {
       binName: 'gemini',
-      args: ['-p', '', '-o', 'stream-json', '--skip-trust', '--approval-mode', 'plan'],
+      args,
       stdinPrompt: opts.prompt,
     };
   },

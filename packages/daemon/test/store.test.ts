@@ -298,4 +298,50 @@ describe('DaemonStore', () => {
     expect(store.getBot(bot.id)).toBeUndefined();
     expect(fs.existsSync(store.getBotDir(bot.slug))).toBe(false);
   });
+
+  it('persists model fields and orchestrations CRUD with task lookup', () => {
+    const project = store.addProject({ name: 'orc-demo', path: 'C:\\repo\\orc', baseBranch: 'main' });
+    const task = store.createTask({
+      projectId: project.id,
+      kind: 'workspace',
+      provider: 'claude',
+      model: 'opus',
+      title: 'Lead worker',
+      branchName: 'stave/lead',
+      worktreePath: tempDir,
+      baseBranch: 'main',
+      useWorktree: true,
+    });
+    expect(task.model).toBe('opus');
+
+    const orch = store.createOrchestration({
+      projectId: project.id,
+      title: 'Auth split',
+      goal: 'Split backend and frontend auth changes',
+      plannerProvider: 'claude',
+      plannerModel: 'opus',
+      status: 'awaiting_approval',
+      subtasks: [
+        {
+          id: 'sub_1',
+          title: 'Backend',
+          ownedPaths: ['src/api/**'],
+          prompt: 'Update API',
+          provider: 'codex',
+          model: 'gpt-5.4',
+          permissionMode: 'auto',
+          taskId: task.id,
+          status: 'running',
+        },
+      ],
+    });
+    expect(orch.plannerModel).toBe('opus');
+    expect(store.listOrchestrations(project.id)).toHaveLength(1);
+    expect(store.getOrchestrationByTaskId(task.id)?.id).toBe(orch.id);
+
+    const updated = store.updateOrchestration(orch.id, { status: 'completed' });
+    expect(updated?.status).toBe('completed');
+    expect(store.deleteOrchestration(orch.id)).toBe(true);
+    expect(store.listOrchestrations(project.id)).toHaveLength(0);
+  });
 });

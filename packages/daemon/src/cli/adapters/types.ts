@@ -10,12 +10,14 @@ export interface AdapterRunOptions {
   cwd: string;
   prompt: string;
   sessionId?: string;
+  model?: string;
   permissionMode?: PermissionMode;
 }
 
 export interface AdapterVerifyOptions {
   cwd: string;
   prompt: string;
+  model?: string;
   schemaJson?: string;
 }
 

@@ -154,6 +154,10 @@ export const copilotAdapter: CliAdapter = {
       '--no-color',
       '--no-auto-update',
     ];
+    const model = opts.model?.trim();
+    if (model) {
+      args.push('--model', model);
+    }
     if (opts.sessionId) {
       args.push(`--resume=${opts.sessionId}`);
     }
@@ -164,22 +168,27 @@ export const copilotAdapter: CliAdapter = {
   },
 
   buildVerifySpec(opts: AdapterVerifyOptions): AdapterInvocationSpec {
+    const args = [
+      '-C',
+      opts.cwd,
+      '--trust-folder',
+      '-p',
+      opts.prompt,
+      '--output-format',
+      'json',
+      '--stream',
+      'on',
+      '--plan',
+      '--no-color',
+      '--no-auto-update',
+    ];
+    const model = opts.model?.trim();
+    if (model) {
+      args.push('--model', model);
+    }
     return {
       binName: 'copilot',
-      args: [
-        '-C',
-        opts.cwd,
-        '--trust-folder',
-        '-p',
-        opts.prompt,
-        '--output-format',
-        'json',
-        '--stream',
-        'on',
-        '--plan',
-        '--no-color',
-        '--no-auto-update',
-      ],
+      args,
     };
   },
 

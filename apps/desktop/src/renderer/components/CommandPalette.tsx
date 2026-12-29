@@ -4,6 +4,7 @@ import {
   FileDiff,
   FolderGit2,
   GitCommitHorizontal,
+  Layers,
   MessageSquare,
   Moon,
   Plus,
@@ -13,7 +14,13 @@ import {
   ShieldCheck,
   Sun,
 } from 'lucide-react';
-import { PROVIDER_SHORT_LABELS, type Bot, type Project, type Task } from '@stave/protocol';
+import {
+  PROVIDER_SHORT_LABELS,
+  type Bot,
+  type Orchestration,
+  type Project,
+  type Task,
+} from '@stave/protocol';
 import { formatShortcut } from '../lib/shortcuts';
 import type { StavePlatform } from '../env';
 
@@ -34,6 +41,7 @@ interface CommandPaletteProps {
   projects: Project[];
   tasks: Task[];
   bots: Bot[];
+  orchestrations: Orchestration[];
   hasActiveProject: boolean;
   hasActiveTask: boolean;
   hasWorkspaceTask: boolean;
@@ -42,9 +50,11 @@ interface CommandPaletteProps {
   onNewChat: () => void;
   onNewBot: () => void;
   onOpenCommits: () => void;
+  onOpenOrchestrate: () => void;
+  onSelectOrchestration: (orchestrationId: string) => void;
   onSelectTask: (taskId: string) => void;
   onSelectProject: (projectId: string) => void;
-  onSwitchView: (view: 'stream' | 'diff' | 'commits') => void;
+  onSwitchView: (view: 'stream' | 'diff' | 'commits' | 'orchestrate') => void;
   onVerify: () => void;
   onToggleTheme: () => void;
   onOpenSettings: () => void;
@@ -58,6 +68,7 @@ export function CommandPalette({
   projects,
   tasks,
   bots,
+  orchestrations,
   hasActiveProject,
   hasActiveTask,
   hasWorkspaceTask,
@@ -66,6 +77,8 @@ export function CommandPalette({
   onNewChat,
   onNewBot,
   onOpenCommits,
+  onOpenOrchestrate,
+  onSelectOrchestration,
   onSelectTask,
   onSelectProject,
   onSwitchView,
@@ -120,6 +133,13 @@ export function CommandPalette({
           label: 'Review a commit…',
           icon: <GitCommitHorizontal size={14} strokeWidth={1.6} />,
           onSelect: onOpenCommits,
+        },
+        {
+          id: 'act_orchestrate',
+          group: 'Actions',
+          label: 'Orchestrate a task…',
+          icon: <Layers size={14} strokeWidth={1.6} />,
+          onSelect: onOpenOrchestrate,
         },
       );
     }
@@ -221,13 +241,23 @@ export function CommandPalette({
       onSelect: () => onSelectTask(bot.taskId),
     }));
 
-    return [...actions, ...botItems, ...taskItems, ...projectItems];
+    const orchItems: PaletteItem[] = orchestrations.map((orc) => ({
+      id: `orc_${orc.id}`,
+      group: 'Orchestrations',
+      label: orc.title,
+      meta: orc.status,
+      icon: <Layers size={14} strokeWidth={1.6} />,
+      onSelect: () => onSelectOrchestration(orc.id),
+    }));
+
+    return [...actions, ...orchItems, ...botItems, ...taskItems, ...projectItems];
   }, [
     platform,
     theme,
     projects,
     tasks,
     bots,
+    orchestrations,
     hasActiveProject,
     hasActiveTask,
     hasWorkspaceTask,
@@ -235,6 +265,8 @@ export function CommandPalette({
     onNewChat,
     onNewBot,
     onOpenCommits,
+    onOpenOrchestrate,
+    onSelectOrchestration,
     onSelectTask,
     onSelectProject,
     onSwitchView,

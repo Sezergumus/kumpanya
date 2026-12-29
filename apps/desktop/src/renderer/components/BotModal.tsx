@@ -13,6 +13,8 @@ import {
   type ProviderId,
 } from '@stave/protocol';
 
+import { ModelSelector } from './ModelSelector';
+
 interface BotTemplate {
   id: 'blank' | 'reviewer' | 'research';
   label: string;
@@ -63,6 +65,7 @@ export interface BotFormValues {
   role: string;
   instructions: string;
   provider: ProviderId;
+  model: string | null;
   permissionMode: PermissionMode;
   projectId: string | null;
 }
@@ -92,6 +95,7 @@ export function BotModal({
   const [role, setRole] = useState('');
   const [instructions, setInstructions] = useState('');
   const [provider, setProvider] = useState<ProviderId>(defaultProvider);
+  const [model, setModel] = useState<string | null>(null);
   const [permissionMode, setPermissionMode] = useState<PermissionMode>('plan');
   const [projectId, setProjectId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -107,6 +111,7 @@ export function BotModal({
       setRole(editingBot.role);
       setInstructions(editingBot.instructions);
       setProvider(editingBot.provider);
+      setModel(editingBot.model ?? null);
       setPermissionMode(editingBot.permissionMode);
       setProjectId(editingBot.projectId);
     } else {
@@ -114,6 +119,7 @@ export function BotModal({
       setRole('');
       setInstructions('');
       setProvider(defaultProvider);
+      setModel(null);
       setPermissionMode('plan');
       setProjectId(null);
     }
@@ -153,6 +159,7 @@ export function BotModal({
           role: role.trim(),
           instructions,
           provider,
+          model,
           permissionMode,
           projectId,
         },
@@ -305,7 +312,10 @@ export function BotModal({
               <select
                 id="bot-cli"
                 value={provider}
-                onChange={(e) => setProvider(e.target.value as ProviderId)}
+                onChange={(e) => {
+                  setProvider(e.target.value as ProviderId);
+                  setModel(null);
+                }}
                 className="h-9 w-full rounded-[7px] border px-2.5 text-[13px] outline-none focus:border-[var(--accent)]"
                 style={{
                   backgroundColor: 'var(--bg-canvas)',
@@ -325,6 +335,21 @@ export function BotModal({
               </select>
             </div>
 
+            <div>
+              <div className="mb-1 text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                Model
+              </div>
+              <ModelSelector
+                provider={provider}
+                value={model ?? undefined}
+                onChange={setModel}
+                placement="down"
+                compact={false}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3">
             <div>
               <label
                 htmlFor="bot-repo"

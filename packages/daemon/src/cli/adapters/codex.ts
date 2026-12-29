@@ -372,18 +372,17 @@ export const codexAdapter: CliAdapter = {
           ? 'danger-full-access'
           : 'workspace-write';
 
+    const model = opts.model?.trim();
+
     if (opts.sessionId) {
+      const resumeArgs = ['exec', 'resume', '--json'];
+      if (model) {
+        resumeArgs.push('-m', model);
+      }
+      resumeArgs.push(opts.sessionId, '-c', `sandbox_mode="${sandbox}"`, '-');
       return {
         binName: 'codex',
-        args: [
-          'exec',
-          'resume',
-          '--json',
-          opts.sessionId,
-          '-c',
-          `sandbox_mode="${sandbox}"`,
-          '-',
-        ],
+        args: resumeArgs,
         stdinPrompt: opts.prompt,
       };
     }
@@ -396,6 +395,9 @@ export const codexAdapter: CliAdapter = {
       '-s',
       sandbox,
     ];
+    if (model) {
+      args.push('-m', model);
+    }
     if (opts.permissionMode !== 'plan') {
       args.push('--approve-for-me');
     }
@@ -409,20 +411,15 @@ export const codexAdapter: CliAdapter = {
   },
 
   buildVerifySpec(opts: AdapterVerifyOptions): AdapterInvocationSpec {
+    const args = ['exec', '-C', opts.cwd, '-s', 'read-only'];
+    const model = opts.model?.trim();
+    if (model) {
+      args.push('-m', model);
+    }
+    args.push('--json', '--ephemeral', '--color', 'never', '-');
     return {
       binName: 'codex',
-      args: [
-        'exec',
-        '-C',
-        opts.cwd,
-        '-s',
-        'read-only',
-        '--json',
-        '--ephemeral',
-        '--color',
-        'never',
-        '-',
-      ],
+      args,
       stdinPrompt: opts.prompt,
     };
   },

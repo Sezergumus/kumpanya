@@ -7,6 +7,9 @@ import type {
   AgentEvent,
   AppSettings,
   Bot,
+  Orchestration,
+  OrchestrationStatus,
+  OrchestrationSubtask,
   PermissionMode,
   Project,
   ProviderId,
@@ -48,6 +51,7 @@ interface BotRow {
   role: string;
   instructions: string;
   provider: ProviderId;
+  model: string | null;
   permission_mode: string;
   project_id: string | null;
   task_id: string;
@@ -63,6 +67,7 @@ interface TaskRow {
   permission_mode: string | null;
   title: string;
   provider: ProviderId;
+  model: string | null;
   branch_name: string;
   worktree_path: string;
   base_branch: string;
@@ -79,9 +84,10 @@ interface TaskRow {
 
 interface RunRow {
   id: string;
-  task_id: string;
+  task_id: string | null;
   kind: 'author' | 'verify';
   provider: ProviderId;
+  model: string | null;
   prompt: string;
   status: 'running' | 'success' | 'error' | 'cancelled';
   session_id: string | null;
@@ -90,6 +96,21 @@ interface RunRow {
   duration_ms: number | null;
   started_at: string;
   completed_at: string | null;
+}
+
+interface OrchestrationRow {
+  id: string;
+  project_id: string;
+  title: string;
+  goal: string;
+  planner_provider: ProviderId;
+  planner_model: string | null;
+  planner_run_id: string | null;
+  plan_summary: string | null;
+  status: OrchestrationStatus;
+  subtasks_json: string;
+  created_at: string;
+  updated_at: string;
 }
 
 interface VerificationRow {
@@ -128,7 +149,7 @@ function sanitizeBotSlug(name: string): string {
 }
 
 function mapBot(row: BotRow): Bot {
-  return {
+  const bot: Bot = {
     id: row.id,
     slug: row.slug,
     name: row.name,
@@ -141,6 +162,43 @@ function mapBot(row: BotRow): Bot {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+  if (row.model !== null && row.model.trim()) {
+    bot.model = row.model;
+  }
+  return bot;
+}
+
+function mapOrchestration(row: OrchestrationRow): Orchestration {
+  let subtasks: OrchestrationSubtask[] = [];
+  try {
+    const parsed: unknown = JSON.parse(row.subtasks_json);
+    if (Array.isArray(parsed)) {
+      subtasks = parsed as OrchestrationSubtask[];
+    }
+  } catch {
+    subtasks = [];
+  }
+  const orch: Orchestration = {
+    id: row.id,
+    projectId: row.project_id,
+    title: row.title,
+    goal: row.goal,
+    plannerProvider: row.planner_provider,
+    status: row.status,
+    subtasks,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+  if (row.planner_model !== null && row.planner_model.trim()) {
+    orch.plannerModel = row.planner_model;
+  }
+  if (row.planner_run_id !== null) {
+    orch.plannerRunId = row.planner_run_id;
+  }
+  if (row.plan_summary !== null) {
+    orch.planSummary = row.plan_summary;
+  }
+  return orch;
 }
 
 function mapProject(row: ProjectRow): Project {
@@ -173,6 +231,9 @@ function mapTask(row: TaskRow): Task {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+  if (row.model !== null && row.model.trim()) {
+    task.model = row.model;
+  }
   if (row.bot_id !== null) {
     task.botId = row.bot_id;
   }
@@ -195,6 +256,9 @@ function mapRun(row: RunRow): RunRecord {
     status: row.status,
     startedAt: row.started_at,
   };
+  if (row.model !== null && row.model.trim()) {
+    run.model = row.model;
+  }
   if (row.session_id !== null) {
     run.sessionId = row.session_id;
   }
@@ -307,6 +371,7 @@ export interface CreateTaskInput {
   permissionMode?: PermissionMode;
   title: string;
   provider: ProviderId;
+  model?: string | null;
   branchName: string;
   worktreePath: string;
   baseBranch: string;
@@ -317,6 +382,7 @@ export interface CreateTaskInput {
 export interface UpdateTaskPatch {
   title?: string;
   provider?: ProviderId;
+  model?: string | null;
   projectId?: string | null;
   permissionMode?: PermissionMode;
   branchName?: string;
@@ -335,6 +401,7 @@ export interface CreateBotInput {
   role?: string;
   instructions: string;
   provider: ProviderId;
+  model?: string | null;
   permissionMode?: PermissionMode;
   projectId?: string | null;
   worktreePath: string;
@@ -345,6 +412,7 @@ export interface UpdateBotPatch {
   role?: string;
   instructions?: string;
   provider?: ProviderId;
+  model?: string | null;
   permissionMode?: PermissionMode;
   projectId?: string | null;
 }
@@ -354,9 +422,31 @@ export interface CreateRunInput {
   taskId: string | null;
   kind: 'author' | 'verify';
   provider: ProviderId;
+  model?: string | null;
   prompt: string;
   status?: 'running' | 'success' | 'error' | 'cancelled';
   sessionId?: string;
+}
+
+export interface CreateOrchestrationInput {
+  id?: string;
+  projectId: string;
+  title: string;
+  goal: string;
+  plannerProvider: ProviderId;
+  plannerModel?: string | null;
+  plannerRunId?: string | null;
+  planSummary?: string | null;
+  status?: OrchestrationStatus;
+  subtasks?: OrchestrationSubtask[];
+}
+
+export interface UpdateOrchestrationPatch {
+  title?: string;
+  plannerRunId?: string | null;
+  planSummary?: string | null;
+  status?: OrchestrationStatus;
+  subtasks?: OrchestrationSubtask[];
 }
 
 export interface UpdateRunPatch {
@@ -501,12 +591,40 @@ export class DaemonStore {
         value_json TEXT NOT NULL
       );
 
+      CREATE TABLE IF NOT EXISTS orchestrations (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        title TEXT NOT NULL,
+        goal TEXT NOT NULL,
+        planner_provider TEXT NOT NULL,
+        planner_model TEXT,
+        planner_run_id TEXT,
+        plan_summary TEXT,
+        status TEXT NOT NULL,
+        subtasks_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
       CREATE INDEX IF NOT EXISTS idx_tasks_project_id ON tasks(project_id);
       CREATE INDEX IF NOT EXISTS idx_runs_task_id ON runs(task_id);
       CREATE INDEX IF NOT EXISTS idx_verifications_task_id ON verifications(task_id);
+      CREATE INDEX IF NOT EXISTS idx_orchestrations_project_id ON orchestrations(project_id);
     `);
 
     this.migrateLegacyTables();
+    this.ensureColumn('tasks', 'model', 'TEXT');
+    this.ensureColumn('bots', 'model', 'TEXT');
+    this.ensureColumn('runs', 'model', 'TEXT');
+  }
+
+  private ensureColumn(table: string, column: string, definition: string): void {
+    const cols = this.db
+      .prepare(`PRAGMA table_info(${table})`)
+      .all() as unknown as Array<{ name: string }>;
+    if (!cols.some((c) => c.name === column)) {
+      this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+    }
   }
 
   private migrateLegacyTables(): void {
@@ -706,6 +824,7 @@ export class DaemonStore {
     const permissionMode: PermissionMode = input.permissionMode ?? 'plan';
     const projectId = input.projectId ?? null;
     const role = input.role?.trim() ?? '';
+    const model = input.model?.trim() || null;
     const instructions = input.instructions;
     const worktreePath = input.worktreePath || this.getBotDir(slug);
 
@@ -714,11 +833,11 @@ export class DaemonStore {
     this.db
       .prepare(`
         INSERT INTO tasks (
-          id, project_id, kind, bot_id, permission_mode, title, provider,
+          id, project_id, kind, bot_id, permission_mode, title, provider, model,
           branch_name, worktree_path, base_branch, use_worktree, session_id,
           status, diff_added, diff_removed, changed_files_count,
           latest_verify_verdict, created_at, updated_at
-        ) VALUES (?, ?, 'bot', ?, ?, ?, ?, '', ?, '', 0, NULL, 'idle', 0, 0, 0, NULL, ?, ?)
+        ) VALUES (?, ?, 'bot', ?, ?, ?, ?, ?, '', ?, '', 0, NULL, 'idle', 0, 0, 0, NULL, ?, ?)
       `)
       .run(
         taskId,
@@ -727,6 +846,7 @@ export class DaemonStore {
         permissionMode,
         input.name.trim(),
         input.provider,
+        model,
         worktreePath,
         now,
         now,
@@ -735,9 +855,9 @@ export class DaemonStore {
     this.db
       .prepare(`
         INSERT INTO bots (
-          id, slug, name, role, instructions, provider,
+          id, slug, name, role, instructions, provider, model,
           permission_mode, project_id, task_id, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `)
       .run(
         botId,
@@ -746,6 +866,7 @@ export class DaemonStore {
         role,
         instructions,
         input.provider,
+        model,
         permissionMode,
         projectId,
         taskId,
@@ -768,6 +889,10 @@ export class DaemonStore {
     const role = patch.role !== undefined ? patch.role.trim() : current.role;
     const instructions = patch.instructions !== undefined ? patch.instructions : current.instructions;
     const provider = patch.provider ?? current.provider;
+    const model =
+      patch.model !== undefined
+        ? patch.model?.trim() || null
+        : (current.model ?? null);
     const permissionMode = patch.permissionMode ?? current.permissionMode;
     const projectId = patch.projectId !== undefined ? patch.projectId : current.projectId;
     const now = new Date().toISOString();
@@ -777,15 +902,16 @@ export class DaemonStore {
     this.db
       .prepare(`
         UPDATE bots
-        SET name = ?, role = ?, instructions = ?, provider = ?,
+        SET name = ?, role = ?, instructions = ?, provider = ?, model = ?,
             permission_mode = ?, project_id = ?, updated_at = ?
         WHERE id = ?
       `)
-      .run(name, role, instructions, provider, permissionMode, projectId, now, botId);
+      .run(name, role, instructions, provider, model, permissionMode, projectId, now, botId);
 
     const taskPatch: UpdateTaskPatch = {
       title: name,
       provider,
+      model,
       permissionMode,
       projectId,
     };
@@ -907,11 +1033,11 @@ export class DaemonStore {
       input.permissionMode ?? (kind === 'workspace' ? 'auto' : 'plan');
     const stmt = this.db.prepare(`
       INSERT INTO tasks (
-        id, project_id, kind, bot_id, permission_mode, title, provider,
+        id, project_id, kind, bot_id, permission_mode, title, provider, model,
         branch_name, worktree_path, base_branch, use_worktree, session_id,
         status, diff_added, diff_removed, changed_files_count,
         latest_verify_verdict, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 0, 0, 0, NULL, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 0, 0, 0, NULL, ?, ?)
     `);
     stmt.run(
       id,
@@ -921,6 +1047,7 @@ export class DaemonStore {
       permissionMode,
       input.title,
       input.provider,
+      input.model?.trim() || null,
       input.branchName,
       input.worktreePath,
       input.baseBranch,
@@ -946,6 +1073,10 @@ export class DaemonStore {
     if (patch.provider !== undefined) {
       sets.push('provider = ?');
       values.push(patch.provider);
+    }
+    if (patch.model !== undefined) {
+      sets.push('model = ?');
+      values.push(patch.model?.trim() || null);
     }
     if (patch.projectId !== undefined) {
       sets.push('project_id = ?');
@@ -1034,15 +1165,16 @@ export class DaemonStore {
     const now = new Date().toISOString();
     const stmt = this.db.prepare(`
       INSERT INTO runs (
-        id, task_id, kind, provider, prompt, status, session_id,
+        id, task_id, kind, provider, model, prompt, status, session_id,
         exit_code, cost_usd, duration_ms, started_at, completed_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, NULL)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, NULL)
     `);
     stmt.run(
       id,
       input.taskId,
       input.kind,
       input.provider,
+      input.model?.trim() || null,
       input.prompt,
       input.status ?? 'running',
       input.sessionId ?? null,
@@ -1158,6 +1290,103 @@ export class DaemonStore {
     return this.getVerification(id)!;
   }
 
+  public listOrchestrations(projectId?: string): Orchestration[] {
+    if (projectId) {
+      const stmt = this.db.prepare(
+        'SELECT * FROM orchestrations WHERE project_id = ? ORDER BY updated_at DESC, created_at DESC',
+      );
+      return (stmt.all(projectId) as unknown as OrchestrationRow[]).map(mapOrchestration);
+    }
+    const stmt = this.db.prepare(
+      'SELECT * FROM orchestrations ORDER BY updated_at DESC, created_at DESC',
+    );
+    return (stmt.all() as unknown as OrchestrationRow[]).map(mapOrchestration);
+  }
+
+  public getOrchestration(orchestrationId: string): Orchestration | undefined {
+    const stmt = this.db.prepare('SELECT * FROM orchestrations WHERE id = ?');
+    const row = stmt.get(orchestrationId) as unknown as OrchestrationRow | undefined;
+    return row ? mapOrchestration(row) : undefined;
+  }
+
+  public getOrchestrationByTaskId(taskId: string): Orchestration | undefined {
+    const all = this.listOrchestrations();
+    return all.find((o) => o.subtasks.some((s) => s.taskId === taskId));
+  }
+
+  public createOrchestration(input: CreateOrchestrationInput): Orchestration {
+    const id = input.id ?? `orc_${crypto.randomUUID()}`;
+    const now = new Date().toISOString();
+    this.db
+      .prepare(`
+        INSERT INTO orchestrations (
+          id, project_id, title, goal, planner_provider, planner_model,
+          planner_run_id, plan_summary, status, subtasks_json, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `)
+      .run(
+        id,
+        input.projectId,
+        input.title,
+        input.goal,
+        input.plannerProvider,
+        input.plannerModel?.trim() || null,
+        input.plannerRunId ?? null,
+        input.planSummary ?? null,
+        input.status ?? 'planning',
+        JSON.stringify(input.subtasks ?? []),
+        now,
+        now,
+      );
+    return this.getOrchestration(id)!;
+  }
+
+  public updateOrchestration(
+    orchestrationId: string,
+    patch: UpdateOrchestrationPatch,
+  ): Orchestration | undefined {
+    const current = this.getOrchestration(orchestrationId);
+    if (!current) return undefined;
+
+    const sets: string[] = [];
+    const values: Array<string | null> = [];
+    if (patch.title !== undefined) {
+      sets.push('title = ?');
+      values.push(patch.title);
+    }
+    if (patch.plannerRunId !== undefined) {
+      sets.push('planner_run_id = ?');
+      values.push(patch.plannerRunId);
+    }
+    if (patch.planSummary !== undefined) {
+      sets.push('plan_summary = ?');
+      values.push(patch.planSummary);
+    }
+    if (patch.status !== undefined) {
+      sets.push('status = ?');
+      values.push(patch.status);
+    }
+    if (patch.subtasks !== undefined) {
+      sets.push('subtasks_json = ?');
+      values.push(JSON.stringify(patch.subtasks));
+    }
+    sets.push('updated_at = ?');
+    values.push(new Date().toISOString());
+    values.push(orchestrationId);
+
+    this.db
+      .prepare(`UPDATE orchestrations SET ${sets.join(', ')} WHERE id = ?`)
+      .run(...values);
+    return this.getOrchestration(orchestrationId);
+  }
+
+  public deleteOrchestration(orchestrationId: string): boolean {
+    const result = this.db
+      .prepare('DELETE FROM orchestrations WHERE id = ?')
+      .run(orchestrationId);
+    return Number(result.changes) > 0;
+  }
+
   public getSettings(): AppSettings {
     const stmt = this.db.prepare('SELECT value_json FROM settings WHERE key = ?');
     const row = stmt.get('app') as unknown as { value_json: string } | undefined;
@@ -1175,6 +1404,9 @@ export class DaemonStore {
         defaultProvider: parsed.defaultProvider ?? DEFAULT_SETTINGS.defaultProvider,
         cliOverrides: parsed.cliOverrides ? { ...parsed.cliOverrides } : {},
       };
+      if (parsed.defaultModels) {
+        merged.defaultModels = { ...parsed.defaultModels };
+      }
       if (parsed.worktreeRoot) {
         merged.worktreeRoot = parsed.worktreeRoot;
       }
@@ -1197,6 +1429,18 @@ export class DaemonStore {
           ? { ...current.cliOverrides, ...patch.cliOverrides }
           : { ...current.cliOverrides },
     };
+
+    if (patch.defaultModels !== undefined || current.defaultModels !== undefined) {
+      const models = { ...(current.defaultModels ?? {}), ...(patch.defaultModels ?? {}) };
+      for (const [key, value] of Object.entries(models)) {
+        if (typeof value === 'string' && value.trim() === '') {
+          delete models[key as ProviderId];
+        }
+      }
+      if (Object.keys(models).length > 0) {
+        next.defaultModels = models;
+      }
+    }
 
     // Allow clearing an override with an empty string.
     for (const [key, value] of Object.entries(next.cliOverrides)) {

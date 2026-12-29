@@ -11,6 +11,7 @@ import {
   type DetectedCli,
   type DiffResult,
   type MergeStrategy,
+  type Orchestration,
   type PermissionMode,
   type Project,
   type ProviderId,
@@ -30,6 +31,7 @@ import { VerifyDrawer } from './components/VerifyDrawer';
 import { StreamView } from './components/StreamView';
 import { DiffView, type JumpTarget } from './components/DiffView';
 import { CommitReviewView } from './components/CommitReviewView';
+import { OrchestratorView } from './components/OrchestratorView';
 import { BotModal, type BotFormValues } from './components/BotModal';
 import { CommandPalette } from './components/CommandPalette';
 import { SettingsModal } from './components/SettingsModal';
@@ -85,7 +87,11 @@ export function App() {
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [bots, setBots] = useState<Bot[]>([]);
+  const [orchestrations, setOrchestrations] = useState<Orchestration[]>([]);
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
+  const [activeOrchestrationId, setActiveOrchestrationId] = useState<string | null>(null);
+  const [orchPlanningBusy, setOrchPlanningBusy] = useState(false);
+  const [orchExecutingBusy, setOrchExecutingBusy] = useState(false);
 
   const [commits, setCommits] = useState<CommitSummary[]>([]);
   const [commitsLoading, setCommitsLoading] = useState(false);
@@ -110,16 +116,18 @@ export function App() {
   >({});
   const [verifyRunningByTask, setVerifyRunningByTask] = useState<Record<string, boolean>>({});
 
-  const [activeView, setActiveView] = useState<'stream' | 'diff' | 'commits'>('stream');
+  const [activeView, setActiveView] = useState<'stream' | 'diff' | 'commits' | 'orchestrate'>('stream');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [verifyDrawerOpen, setVerifyDrawerOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const [newTaskProvider, setNewTaskProvider] = useState<ProviderId>('claude');
+  const [newTaskModel, setNewTaskModel] = useState<string | null>(null);
   const [newTaskPermission, setNewTaskPermission] = useState<PermissionMode>('auto');
   const [newTaskUseWorktree, setNewTaskUseWorktree] = useState(true);
   const [taskComposerProvider, setTaskComposerProvider] = useState<ProviderId>('claude');
+  const [taskComposerModel, setTaskComposerModel] = useState<string | null>(null);
   const [taskComposerPermission, setTaskComposerPermission] = useState<PermissionMode>('auto');
   const [queuedNotesByTask, setQueuedNotesByTask] = useState<Record<string, string>>({});
   const [jumpTarget, setJumpTarget] = useState<JumpTarget | null>(null);
@@ -195,9 +203,10 @@ export function App() {
   useEffect(() => {
     if (activeTask) {
       setTaskComposerProvider(activeTask.provider);
+      setTaskComposerModel(activeTask.model ?? null);
       setTaskComposerPermission(activeTask.permissionMode);
     }
-  }, [activeTask?.id, activeTask?.provider, activeTask?.permissionMode]);
+  }, [activeTask?.id, activeTask?.provider, activeTask?.model, activeTask?.permissionMode]);
 
   // Update window attention badge for waiting/error tasks
   useEffect(() => {
@@ -281,12 +290,20 @@ export function App() {
       setPlatform(bootstrap.platform);
       nextClient = new DaemonClient(bootstrap);
 
-      const [loadedSettings, loadedClis, loadedProjects, loadedTasks, loadedBots] = await Promise.all([
+      const [
+        loadedSettings,
+        loadedClis,
+        loadedProjects,
+        loadedTasks,
+        loadedBots,
+        loadedOrchestrations,
+      ] = await Promise.all([
         nextClient.rpc('settings.get', {}),
         nextClient.rpc('cli.detect', {}),
         nextClient.rpc('project.list', {}),
         nextClient.rpc('task.list', {}),
         nextClient.rpc('bot.list', {}),
+        nextClient.rpc('orchestration.list', {}),
       ]);
 
       setSettings(loadedSettings);
@@ -295,6 +312,7 @@ export function App() {
       setProjects(loadedProjects);
       setTasks(loadedTasks);
       setBots(loadedBots);
+      setOrchestrations(loadedOrchestrations);
 
       const defaultInstalled = loadedClis.some(
         (c) => c.id === loadedSettings.defaultProvider && c.installed
@@ -444,6 +462,17 @@ export function App() {
           setTasks((prev) => prev.filter((t) => t.botId !== msg.botId));
           break;
         }
+        case 'orchestration.updated': {
+          setOrchestrations((prev) => upsertById(prev, msg.orchestration, true));
+          break;
+        }
+        case 'orchestration.deleted': {
+          setOrchestrations((prev) => prev.filter((o) => o.id !== msg.orchestrationId));
+          setActiveOrchestrationId((curr) =>
+            curr === msg.orchestrationId ? null : curr,
+          );
+          break;
+        }
         case 'cli.detected': {
           setClis(msg.clis);
           break;
@@ -490,7 +519,7 @@ export function App() {
       setVerifyDrawerOpen(false);
       if (target && target.kind !== 'workspace') {
         setActiveView('stream');
-      } else if (activeView === 'commits') {
+      } else if (activeView === 'commits' || activeView === 'orchestrate') {
         setActiveView('stream');
       }
       if (client) {
@@ -558,6 +587,7 @@ export function App() {
           permissionMode: newTaskPermission,
           title: deriveTaskTitle(prompt),
           provider: newTaskProvider,
+          model: newTaskModel ?? undefined,
           useWorktree: newTaskUseWorktree,
           baseBranch: activeProject.baseBranch,
         });
@@ -565,12 +595,14 @@ export function App() {
         setActiveTaskId(task.id);
         setActiveView('stream');
         setTaskComposerProvider(task.provider);
+        setTaskComposerModel(task.model ?? null);
         setTaskComposerPermission(task.permissionMode);
 
         const run = await client.rpc('task.run', {
           taskId: task.id,
           prompt,
           provider: newTaskProvider,
+          model: newTaskModel ?? undefined,
           permissionMode: newTaskPermission,
         });
         setRunsByTask((prev) => ({
@@ -583,7 +615,7 @@ export function App() {
         setCreatingTask(false);
       }
     },
-    [client, activeProject, newTaskProvider, newTaskPermission, newTaskUseWorktree, notify]
+    [client, activeProject, newTaskProvider, newTaskModel, newTaskPermission, newTaskUseWorktree, notify]
   );
 
   const handleNewChat = useCallback(async () => {
@@ -613,11 +645,28 @@ export function App() {
     async (values: BotFormValues, botId?: string) => {
       if (!client) return;
       if (botId) {
-        const updated = await client.rpc('bot.update', { botId, ...values });
+        const updated = await client.rpc('bot.update', {
+          botId,
+          name: values.name,
+          role: values.role,
+          instructions: values.instructions,
+          provider: values.provider,
+          model: values.model,
+          permissionMode: values.permissionMode,
+          projectId: values.projectId,
+        });
         setBots((prev) => upsertById(prev, updated));
         notify(`Updated ${updated.name}`);
       } else {
-        const created = await client.rpc('bot.create', values);
+        const created = await client.rpc('bot.create', {
+          name: values.name,
+          role: values.role,
+          instructions: values.instructions,
+          provider: values.provider,
+          model: values.model ?? undefined,
+          permissionMode: values.permissionMode,
+          projectId: values.projectId,
+        });
         setBots((prev) => upsertById(prev, created));
         const allTasks = await refreshTasks(client);
         const botTask = allTasks.find((t) => t.id === created.taskId);
@@ -661,6 +710,164 @@ export function App() {
       }
     },
     [client, activeTask, notify]
+  );
+
+  const handleModelChange = useCallback(
+    async (model: string | null) => {
+      setTaskComposerModel(model);
+      if (!client || !activeTask) return;
+      try {
+        const updated = await client.rpc('task.updateModel', {
+          taskId: activeTask.id,
+          model,
+        });
+        setTasks((prev) => upsertById(prev, updated));
+      } catch (err) {
+        notify(err instanceof Error ? err.message : 'Failed to update model');
+      }
+    },
+    [client, activeTask, notify]
+  );
+
+  const handleOpenOrchestrateForProject = useCallback((projectId: string) => {
+    setActiveProjectId(projectId);
+    setActiveOrchestrationId(null);
+    setVerifyDrawerOpen(false);
+    setActiveView('orchestrate');
+  }, []);
+
+  const handleSelectOrchestration = useCallback(
+    (orchestrationId: string) => {
+      const target = orchestrations.find((o) => o.id === orchestrationId);
+      if (target) {
+        setActiveProjectId(target.projectId);
+      }
+      setActiveOrchestrationId(orchestrationId);
+      setVerifyDrawerOpen(false);
+      setActiveView('orchestrate');
+    },
+    [orchestrations],
+  );
+
+  const handlePlanOrchestration = useCallback(
+    async (goal: string, plannerProvider: ProviderId, plannerModel?: string) => {
+      if (!client || !activeProject) return;
+      setOrchPlanningBusy(true);
+      try {
+        const created = await client.rpc('orchestration.plan', {
+          projectId: activeProject.id,
+          goal,
+          plannerProvider,
+          plannerModel,
+        });
+        setOrchestrations((prev) => upsertById(prev, created, true));
+        setActiveOrchestrationId(created.id);
+      } catch (err) {
+        notify(err instanceof Error ? err.message : 'Failed to start planner');
+      } finally {
+        setOrchPlanningBusy(false);
+      }
+    },
+    [client, activeProject, notify],
+  );
+
+  const handleUpdateOrchestrationSubtask = useCallback(
+    async (
+      orchestrationId: string,
+      subtaskId: string,
+      patch: {
+        title?: string;
+        prompt?: string;
+        provider?: ProviderId;
+        model?: string | null;
+        permissionMode?: PermissionMode;
+      },
+    ) => {
+      // Optimistically update local state for snappy editing.
+      setOrchestrations((prev) =>
+        prev.map((o) => {
+          if (o.id !== orchestrationId) return o;
+          return {
+            ...o,
+            subtasks: o.subtasks.map((s) => {
+              if (s.id !== subtaskId) return s;
+              const next: Orchestration['subtasks'][number] = {
+                ...s,
+                ...(patch.title !== undefined ? { title: patch.title } : {}),
+                ...(patch.prompt !== undefined ? { prompt: patch.prompt } : {}),
+                ...(patch.provider !== undefined ? { provider: patch.provider } : {}),
+                ...(patch.permissionMode !== undefined
+                  ? { permissionMode: patch.permissionMode }
+                  : {}),
+              };
+              if (patch.model === null) {
+                delete next.model;
+              } else if (typeof patch.model === 'string') {
+                next.model = patch.model;
+              }
+              return next;
+            }),
+          };
+        }),
+      );
+      if (!client) return;
+      try {
+        const updated = await client.rpc('orchestration.updateSubtasks', {
+          orchestrationId,
+          subtasks: [{ id: subtaskId, ...patch }],
+        });
+        setOrchestrations((prev) => upsertById(prev, updated));
+      } catch (err) {
+        notify(err instanceof Error ? err.message : 'Failed to update subtask');
+      }
+    },
+    [client, notify],
+  );
+
+  const handleExecuteOrchestration = useCallback(
+    async (orchestrationId: string) => {
+      if (!client) return;
+      setOrchExecutingBusy(true);
+      try {
+        const updated = await client.rpc('orchestration.execute', { orchestrationId });
+        setOrchestrations((prev) => upsertById(prev, updated));
+        await refreshTasks(client);
+        notify(`Launched ${updated.subtasks.length} parallel workers`);
+      } catch (err) {
+        notify(err instanceof Error ? err.message : 'Failed to execute orchestration');
+      } finally {
+        setOrchExecutingBusy(false);
+      }
+    },
+    [client, refreshTasks, notify],
+  );
+
+  const handleCancelOrchestration = useCallback(
+    async (orchestrationId: string) => {
+      if (!client) return;
+      try {
+        await client.rpc('orchestration.cancel', { orchestrationId });
+        notify('Orchestration cancelled');
+      } catch (err) {
+        notify(err instanceof Error ? err.message : 'Failed to cancel orchestration');
+      }
+    },
+    [client, notify],
+  );
+
+  const handleDeleteOrchestration = useCallback(
+    async (orchestrationId: string) => {
+      if (!client) return;
+      try {
+        await client.rpc('orchestration.delete', { orchestrationId });
+        setOrchestrations((prev) => prev.filter((o) => o.id !== orchestrationId));
+        setActiveOrchestrationId(null);
+        notify('Plan discarded');
+      } catch (err) {
+        notify(err instanceof Error ? err.message : 'Failed to delete plan');
+      }
+    },
+    [client, notify],
   );
 
   const loadCommitDiff = useCallback(
@@ -780,6 +987,7 @@ export function App() {
           taskId: activeTask.id,
           prompt,
           provider,
+          model: provider === activeTask.provider ? (taskComposerModel ?? undefined) : undefined,
           permissionMode: permissionMode ?? taskComposerPermission,
         });
         setRunsByTask((prev) => ({
@@ -790,7 +998,7 @@ export function App() {
         notify(err instanceof Error ? err.message : 'Failed to send message');
       }
     },
-    [client, activeTask, taskComposerPermission, notify]
+    [client, activeTask, taskComposerModel, taskComposerPermission, notify]
   );
 
   const handleStopRun = useCallback(async () => {
@@ -818,7 +1026,7 @@ export function App() {
   );
 
   const handleViewChange = useCallback(
-    (view: 'stream' | 'diff' | 'commits') => {
+    (view: 'stream' | 'diff' | 'commits' | 'orchestrate') => {
       setActiveView(view);
       if (view === 'diff' && client && activeTaskId) {
         void loadDiff(client, activeTaskId);
@@ -1138,20 +1346,34 @@ export function App() {
       <Sidebar
         open={sidebarOpen}
         projects={projects}
-        activeProject={activeProject}
-        tasks={projectTasks}
+        activeProjectId={activeProjectId}
+        allTasks={tasks}
         chatTasks={chatTasks}
         bots={bots}
-        allTasks={tasks}
+        orchestrations={orchestrations}
         activeTaskId={activeTaskId}
-        commitsActive={activeView === 'commits'}
+        activeOrchestrationId={activeOrchestrationId}
+        activeView={activeView}
         clis={clis}
         theme={settings.theme}
         canPickDirectory={canPickDirectory}
         onSelectProject={handleSelectProject}
         onPickDirectory={() => void handlePickDirectory()}
         onOpenProjectPath={(p) => void handleOpenProjectPath(p)}
-        onNewTask={handleNewTask}
+        onNewTaskForProject={(projectId) => {
+          setActiveProjectId(projectId);
+          setActiveTaskId(null);
+          setVerifyDrawerOpen(false);
+          setActiveView('stream');
+        }}
+        onOpenCommitsForProject={(projectId) => {
+          setActiveProjectId(projectId);
+          setVerifyDrawerOpen(false);
+          setActiveView('commits');
+          if (client) void loadCommits(client, projectId);
+        }}
+        onOpenOrchestrateForProject={handleOpenOrchestrateForProject}
+        onSelectOrchestration={handleSelectOrchestration}
         onNewChat={() => void handleNewChat()}
         onNewBot={() => {
           setEditingBot(null);
@@ -1161,7 +1383,6 @@ export function App() {
           setEditingBot(bot);
           setBotModalOpen(true);
         }}
-        onOpenCommits={handleOpenCommits}
         onSelectTask={handleSelectTask}
         onRescanClis={() => void handleRescanClis()}
         onToggleTheme={handleToggleTheme}
@@ -1245,7 +1466,41 @@ export function App() {
 
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
           <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
-            {activeView === 'commits' && activeProject ? (
+            {activeView === 'orchestrate' && activeProject ? (
+              <OrchestratorView
+                project={activeProject}
+                orchestration={
+                  orchestrations.find((o) => o.id === activeOrchestrationId) ?? null
+                }
+                tasks={tasks}
+                clis={clis}
+                defaultProvider={settings.defaultProvider}
+                planningBusy={orchPlanningBusy}
+                executingBusy={orchExecutingBusy}
+                onPlan={(goal, pp, pm) => void handlePlanOrchestration(goal, pp, pm)}
+                onUpdateSubtask={(oid, sid, patch) =>
+                  void handleUpdateOrchestrationSubtask(oid, sid, patch)
+                }
+                onExecute={(oid) => void handleExecuteOrchestration(oid)}
+                onCancel={(oid) => void handleCancelOrchestration(oid)}
+                onDelete={(oid) => void handleDeleteOrchestration(oid)}
+                onNewPlan={() => setActiveOrchestrationId(null)}
+                onOpenTaskStream={(tid) => {
+                  handleSelectTask(tid);
+                  setActiveView('stream');
+                }}
+                onOpenTaskDiff={(tid) => {
+                  handleSelectTask(tid);
+                  setActiveView('diff');
+                  if (client) void loadDiff(client, tid);
+                }}
+                onVerifyTask={(tid) => {
+                  handleSelectTask(tid);
+                  setActiveView('stream');
+                  window.setTimeout(() => handleQuickVerify(), 120);
+                }}
+              />
+            ) : activeView === 'commits' && activeProject ? (
               <CommitReviewView
                 project={activeProject}
                 commits={commits}
@@ -1272,7 +1527,14 @@ export function App() {
                 eventsByRun={eventsByRun}
                 clis={clis}
                 selectedProvider={taskComposerProvider}
-                onProviderChange={setTaskComposerProvider}
+                onProviderChange={(next) => {
+                  setTaskComposerProvider(next);
+                  if (next !== taskComposerProvider) {
+                    setTaskComposerModel(null);
+                  }
+                }}
+                selectedModel={taskComposerModel ?? undefined}
+                onModelChange={(m) => void handleModelChange(m)}
                 selectedPermission={taskComposerPermission}
                 onPermissionChange={(mode) => void handlePermissionChange(mode)}
                 queuedNote={queuedNotesByTask[activeTask.id] ?? null}
@@ -1322,10 +1584,15 @@ export function App() {
                 platform={platform}
                 baseBranch={activeProject.baseBranch}
                 provider={newTaskProvider}
+                model={newTaskModel ?? undefined}
                 permissionMode={newTaskPermission}
                 useWorktree={newTaskUseWorktree}
                 clis={clis}
-                onProviderChange={setNewTaskProvider}
+                onProviderChange={(next) => {
+                  setNewTaskProvider(next);
+                  setNewTaskModel(null);
+                }}
+                onModelChange={setNewTaskModel}
                 onPermissionChange={setNewTaskPermission}
                 onWorktreeChange={setNewTaskUseWorktree}
                 onStartTask={(prompt) => void handleStartNewTask(prompt)}
@@ -1360,6 +1627,7 @@ export function App() {
         projects={projects}
         tasks={tasks}
         bots={bots}
+        orchestrations={orchestrations}
         hasActiveProject={Boolean(activeProject)}
         hasActiveTask={Boolean(activeTask)}
         hasWorkspaceTask={Boolean(activeTask && activeTask.kind === 'workspace')}
@@ -1371,6 +1639,10 @@ export function App() {
           setBotModalOpen(true);
         }}
         onOpenCommits={handleOpenCommits}
+        onOpenOrchestrate={() => {
+          if (activeProject) handleOpenOrchestrateForProject(activeProject.id);
+        }}
+        onSelectOrchestration={handleSelectOrchestration}
         onSelectTask={handleSelectTask}
         onSelectProject={handleSelectProject}
         onSwitchView={handleViewChange}

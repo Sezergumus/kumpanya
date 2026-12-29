@@ -42,6 +42,7 @@ import {
 import { MarkdownProse } from '../lib/markdown';
 import { formatShortcut } from '../lib/shortcuts';
 import type { StavePlatform } from '../env';
+import { ModelSelector } from './ModelSelector';
 
 export interface StreamViewProps {
   platform: StavePlatform;
@@ -51,6 +52,8 @@ export interface StreamViewProps {
   clis: DetectedCli[];
   selectedProvider: ProviderId;
   onProviderChange: (provider: ProviderId) => void;
+  selectedModel?: string;
+  onModelChange: (model: string | null) => void;
   selectedPermission: PermissionMode;
   onPermissionChange: (mode: PermissionMode) => void;
   queuedNote: string | null;
@@ -611,6 +614,8 @@ export function StreamView({
   clis,
   selectedProvider,
   onProviderChange,
+  selectedModel,
+  onModelChange,
   selectedPermission,
   onPermissionChange,
   queuedNote,
@@ -941,6 +946,14 @@ export function StreamView({
                   </>
                 )}
               </div>
+
+              {/* Model selector */}
+              <ModelSelector
+                provider={selectedProvider}
+                value={selectedModel}
+                onChange={onModelChange}
+                placement="up"
+              />
 
               {/* 3-level Permission selector */}
               <div className="relative">

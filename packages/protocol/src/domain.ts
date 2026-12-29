@@ -39,6 +39,7 @@ export interface Bot {
   role: string;
   instructions: string;
   provider: ProviderId;
+  model?: string;
   permissionMode: PermissionMode;
   projectId: string | null;
   taskId: string;
@@ -54,6 +55,7 @@ export interface Task {
   permissionMode: PermissionMode;
   title: string;
   provider: ProviderId;
+  model?: string;
   branchName: string;
   worktreePath: string;
   baseBranch: string;
@@ -68,11 +70,54 @@ export interface Task {
   updatedAt: string;
 }
 
+export type OrchestrationStatus =
+  | 'planning'
+  | 'awaiting_approval'
+  | 'running'
+  | 'completed'
+  | 'failed'
+  | 'cancelled';
+
+export type OrchestrationSubtaskStatus =
+  | 'pending'
+  | 'running'
+  | 'done'
+  | 'error'
+  | 'cancelled';
+
+export interface OrchestrationSubtask {
+  id: string;
+  title: string;
+  ownedPaths: string[];
+  prompt: string;
+  provider: ProviderId;
+  model?: string;
+  permissionMode: PermissionMode;
+  taskId?: string;
+  status: OrchestrationSubtaskStatus;
+}
+
+export interface Orchestration {
+  id: string;
+  projectId: string;
+  title: string;
+  goal: string;
+  plannerProvider: ProviderId;
+  plannerModel?: string;
+  plannerRunId?: string;
+  planSummary?: string;
+  status: OrchestrationStatus;
+  subtasks: OrchestrationSubtask[];
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface RunRecord {
   id: string;
-  taskId: string;
+  taskId: string | null;
   kind: 'author' | 'verify';
   provider: ProviderId;
+  model?: string;
   prompt: string;
   status: 'running' | 'success' | 'error' | 'cancelled';
   sessionId?: string;
@@ -128,6 +173,7 @@ export interface VerificationRecord {
 export interface AppSettings {
   theme: 'light' | 'dark';
   defaultProvider: ProviderId;
+  defaultModels?: Partial<Record<ProviderId, string>>;
   worktreeRoot?: string;
   cliOverrides: Partial<Record<ProviderId, string>>;
 }
@@ -171,7 +217,12 @@ export interface RpcMethodMap {
     result: DiffResult;
   };
   'project.reviewCommit': {
-    params: { projectId: string; commitHash: string; verifierProvider: ProviderId };
+    params: {
+      projectId: string;
+      commitHash: string;
+      verifierProvider: ProviderId;
+      verifierModel?: string;
+    };
     result: { run: RunRecord; verification: VerificationRecord; diff: DiffResult };
   };
   'bot.list': {
@@ -184,6 +235,7 @@ export interface RpcMethodMap {
       role?: string;
       instructions: string;
       provider: ProviderId;
+      model?: string;
       permissionMode?: PermissionMode;
       projectId?: string | null;
     };
@@ -196,6 +248,7 @@ export interface RpcMethodMap {
       role?: string;
       instructions?: string;
       provider?: ProviderId;
+      model?: string | null;
       permissionMode?: PermissionMode;
       projectId?: string | null;
     };
@@ -217,6 +270,7 @@ export interface RpcMethodMap {
       permissionMode?: PermissionMode;
       title: string;
       provider: ProviderId;
+      model?: string;
       useWorktree?: boolean;
       baseBranch?: string;
     };
@@ -225,6 +279,50 @@ export interface RpcMethodMap {
   'task.updatePermission': {
     params: { taskId: string; permissionMode: PermissionMode };
     result: Task;
+  };
+  'task.updateModel': {
+    params: { taskId: string; model: string | null };
+    result: Task;
+  };
+  'orchestration.list': {
+    params: { projectId?: string };
+    result: Orchestration[];
+  };
+  'orchestration.plan': {
+    params: {
+      projectId: string;
+      goal: string;
+      plannerProvider: ProviderId;
+      plannerModel?: string;
+    };
+    result: Orchestration;
+  };
+  'orchestration.updateSubtasks': {
+    params: {
+      orchestrationId: string;
+      subtasks: Array<{
+        id: string;
+        title?: string;
+        prompt?: string;
+        ownedPaths?: string[];
+        provider?: ProviderId;
+        model?: string | null;
+        permissionMode?: PermissionMode;
+      }>;
+    };
+    result: Orchestration;
+  };
+  'orchestration.execute': {
+    params: { orchestrationId: string };
+    result: Orchestration;
+  };
+  'orchestration.cancel': {
+    params: { orchestrationId: string };
+    result: { ok: true };
+  };
+  'orchestration.delete': {
+    params: { orchestrationId: string };
+    result: { ok: true };
   };
   'task.rename': {
     params: { taskId: string; title: string };
@@ -235,6 +333,7 @@ export interface RpcMethodMap {
       taskId: string;
       prompt: string;
       provider?: ProviderId;
+      model?: string;
       permissionMode?: PermissionMode;
     };
     result: RunRecord;
@@ -260,7 +359,12 @@ export interface RpcMethodMap {
     result: { ok: true };
   };
   'task.verify': {
-    params: { taskId: string; verifierProvider: ProviderId; includeTests?: boolean };
+    params: {
+      taskId: string;
+      verifierProvider: ProviderId;
+      verifierModel?: string;
+      includeTests?: boolean;
+    };
     result: { run: RunRecord; verification?: VerificationRecord };
   };
   'verification.list': {
@@ -309,4 +413,6 @@ export type DaemonWsMessage =
   | { type: 'verify.completed'; verification: VerificationRecord }
   | { type: 'bot.updated'; bot: Bot }
   | { type: 'bot.deleted'; botId: string }
+  | { type: 'orchestration.updated'; orchestration: Orchestration }
+  | { type: 'orchestration.deleted'; orchestrationId: string }
   | { type: 'cli.detected'; clis: DetectedCli[] };

@@ -38,3 +38,11 @@ export {
   type BuildVerifyPromptInput,
   type ParsedVerificationOutput,
 } from './verify-prompt.js';
+
+export {
+  buildOrchestrationPlanPrompt,
+  parseOrchestrationPlan,
+  ORCHESTRATION_PLAN_JSON_SCHEMA,
+  type BuildOrchestrationPlanPromptInput,
+  type ParsedOrchestrationPlan,
+} from './orchestrate-prompt.js';

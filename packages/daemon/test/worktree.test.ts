@@ -12,6 +12,7 @@ import {
   getWorktreeDiff,
   inspectRepo,
   listCommits,
+  listTrackedFiles,
   mergeWorktree,
   removeWorktree,
   sanitizeSlug,
@@ -244,5 +245,8 @@ describe('git worktree utilities', () => {
     expect(diff.patch).toContain('export const answer = 42;');
 
     await expect(getCommitDiff(repoDir, 'not-a-hash!')).rejects.toThrow(/Invalid commit hash/);
+
+    const tracked = await listTrackedFiles(repoDir, 50);
+    expect(tracked).toContain('feature.ts');
   });
 });

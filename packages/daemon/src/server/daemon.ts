@@ -6,6 +6,9 @@ import {
   type AgentEvent,
   type DaemonWsMessage,
   type DetectedCli,
+  type Orchestration,
+  type OrchestrationSubtask,
+  type OrchestrationSubtaskStatus,
   type ProviderId,
   type RpcMethod,
   type RpcMethodMap,
@@ -17,8 +20,11 @@ import {
 } from '@stave/protocol';
 import { WebSocket, WebSocketServer } from 'ws';
 import {
+  buildOrchestrationPlanPrompt,
   buildVerifyPrompt,
   getAdapter,
+  ORCHESTRATION_PLAN_JSON_SCHEMA,
+  parseOrchestrationPlan,
   parseVerifyOutput,
   VERIFICATION_JSON_SCHEMA,
 } from '../cli/adapters/index.js';
@@ -32,6 +38,7 @@ import {
   getWorktreeDiff,
   inspectRepo,
   listCommits,
+  listTrackedFiles,
   mergeWorktree,
   removeWorktree,
 } from '../git/worktree.js';
@@ -324,6 +331,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     }
 
     const provider: ProviderId = params.provider ?? task.provider;
+    const model = params.model?.trim() || (provider === task.provider ? task.model : undefined);
     const permissionMode = params.permissionMode ?? task.permissionMode;
     const adapter = getAdapter(provider);
     const settings = store.getSettings();
@@ -344,6 +352,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     const spec = adapter.buildRunSpec({
       cwd: task.worktreePath,
       prompt: effectivePrompt,
+      model,
       sessionId: resumeSessionId,
       permissionMode,
     });
@@ -360,6 +369,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       taskId: task.id,
       kind: 'author',
       provider,
+      model: model ?? null,
       prompt: params.prompt,
       status: 'running',
       sessionId: resumeSessionId,
@@ -368,6 +378,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     const updatedTask = store.updateTask(task.id, {
       status: 'running',
       permissionMode,
+      model: model ?? null,
       ...(switchingProvider ? { provider, sessionId: null } : {}),
     });
     broadcast({ type: 'run.updated', run });
@@ -510,6 +521,33 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         }
       }
 
+      // Sync linked orchestration subtask status when worker finishes.
+      const linkedOrch = store.getOrchestrationByTaskId(task.id);
+      if (linkedOrch && linkedOrch.status === 'running') {
+        const subStatus: OrchestrationSubtaskStatus =
+          finalStatus === 'success' ? 'done' : finalStatus === 'cancelled' ? 'cancelled' : 'error';
+        const nextSubtasks = linkedOrch.subtasks.map((s) =>
+          s.taskId === task.id ? { ...s, status: subStatus } : s,
+        );
+        const allFinished = nextSubtasks.every(
+          (s) => s.status !== 'pending' && s.status !== 'running',
+        );
+        const nextOrchStatus = !allFinished
+          ? 'running'
+          : nextSubtasks.some((s) => s.status === 'error')
+            ? 'failed'
+            : nextSubtasks.every((s) => s.status === 'cancelled')
+              ? 'cancelled'
+              : 'completed';
+        const updatedOrch = store.updateOrchestration(linkedOrch.id, {
+          subtasks: nextSubtasks,
+          status: nextOrchStatus,
+        });
+        if (updatedOrch) {
+          broadcast({ type: 'orchestration.updated', orchestration: updatedOrch });
+        }
+      }
+
       unregisterActiveRun(task.id, run.id);
     };
 
@@ -586,6 +624,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     const spec = adapter.buildVerifySpec({
       cwd: task.worktreePath,
       prompt: verifyPrompt,
+      model: params.verifierModel,
       schemaJson: VERIFICATION_JSON_SCHEMA,
     });
 
@@ -861,6 +900,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     const spec = adapter.buildVerifySpec({
       cwd: project.path,
       prompt: verifyPrompt,
+      model: params.verifierModel,
       schemaJson: VERIFICATION_JSON_SCHEMA,
     });
 
@@ -1053,6 +1093,272 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     });
   }
 
+  async function startOrchestrationPlan(
+    params: RpcMethodMap['orchestration.plan']['params'],
+  ): Promise<Orchestration> {
+    const project = requireProject(params.projectId);
+    const plannerProvider = params.plannerProvider;
+    const plannerModel = params.plannerModel?.trim() || undefined;
+    const adapter = getAdapter(plannerProvider);
+    const settings = store.getSettings();
+    const resolved = resolveExecutable(
+      adapter.buildVerifySpec({ cwd: project.path, prompt: '' }).binName,
+      settings.cliOverrides[plannerProvider],
+    );
+    if (!resolved) {
+      throw new RpcError(
+        'CLI_NOT_FOUND',
+        `Executable for "${plannerProvider}" not found. Check PATH or CLI overrides in settings.`,
+      );
+    }
+
+    const repoFiles = await listTrackedFiles(project.path, 200);
+    const detected = await detectClisCached(false);
+    const availableProviders = detected.filter((c) => c.installed).map((c) => c.id);
+    const planPrompt = buildOrchestrationPlanPrompt({
+      projectName: project.name,
+      baseBranch: project.baseBranch,
+      goal: params.goal,
+      repoFiles,
+      availableProviders: availableProviders.length > 0 ? availableProviders : [plannerProvider],
+    });
+
+    const spec = adapter.buildVerifySpec({
+      cwd: project.path,
+      prompt: planPrompt,
+      model: plannerModel,
+      schemaJson: ORCHESTRATION_PLAN_JSON_SCHEMA,
+    });
+
+    const title = params.goal.split(/\r?\n/)[0]?.trim().slice(0, 64) || 'Orchestrated task';
+    const run = store.createRun({
+      taskId: null,
+      kind: 'verify',
+      provider: plannerProvider,
+      model: plannerModel ?? null,
+      prompt: params.goal,
+      status: 'running',
+    });
+
+    const orchestration = store.createOrchestration({
+      projectId: project.id,
+      title,
+      goal: params.goal,
+      plannerProvider,
+      plannerModel: plannerModel ?? null,
+      plannerRunId: run.id,
+      status: 'planning',
+      subtasks: [],
+    });
+
+    broadcast({ type: 'run.updated', run });
+    broadcast({ type: 'orchestration.updated', orchestration });
+
+    let seq = 0;
+    let sawFatalError = false;
+    let finalTextFromCompleted: string | undefined;
+    const completedTexts: string[] = [];
+    const deltaByMessage = new Map<string, string>();
+    let finalized = false;
+
+    const parser = adapter.createParser({
+      runId: run.id,
+      taskId: orchestration.id,
+      provider: plannerProvider,
+      nextSeq: () => ++seq,
+    });
+
+    const emitEvent = (event: AgentEvent) => {
+      try {
+        store.runLog.append(run.id, event);
+      } catch {
+        // Ignore append errors during shutdown.
+      }
+      broadcast({ type: 'agent.event', event });
+
+      if (event.type === 'text.delta' && !event.parentCallId) {
+        deltaByMessage.set(event.messageId, (deltaByMessage.get(event.messageId) ?? '') + event.delta);
+      } else if (event.type === 'text.completed' && !event.parentCallId && event.text.trim()) {
+        completedTexts.push(event.text);
+      } else if (event.type === 'error' && event.severity === 'fatal') {
+        sawFatalError = true;
+      } else if (event.type === 'run.completed' && event.finalText?.trim()) {
+        finalTextFromCompleted = event.finalText;
+      }
+    };
+
+    const finalize = (exitCode: number | null, spawnError?: Error) => {
+      if (finalized) return;
+      finalized = true;
+
+      for (const evt of parser.flush()) emitEvent(evt);
+      if (spawnError) {
+        sawFatalError = true;
+        emitEvent({
+          seq: ++seq,
+          ts: new Date().toISOString(),
+          runId: run.id,
+          taskId: orchestration.id,
+          provider: plannerProvider,
+          type: 'error',
+          severity: 'fatal',
+          message: spawnError.message,
+        });
+      }
+
+      const wasCancelled = cancelledRunIds.has(run.id);
+      cancelledRunIds.delete(run.id);
+
+      const finalRunStatus: RunRecord['status'] = wasCancelled
+        ? 'cancelled'
+        : !spawnError && exitCode === 0 && !sawFatalError
+          ? 'success'
+          : 'error';
+
+      const updatedRun = store.updateRun(run.id, {
+        status: finalRunStatus,
+        exitCode,
+        completedAt: new Date().toISOString(),
+      });
+      if (updatedRun) broadcast({ type: 'run.updated', run: updatedRun });
+
+      const currentOrch = store.getOrchestration(orchestration.id);
+      if (!currentOrch) return;
+
+      if (finalRunStatus === 'success') {
+        const rawText =
+          finalTextFromCompleted ??
+          (completedTexts.length > 0
+            ? completedTexts.join('\n')
+            : Array.from(deltaByMessage.values()).join('\n'));
+        const parsed = parseOrchestrationPlan(rawText, plannerProvider, params.goal);
+        const subtasks: OrchestrationSubtask[] = parsed.subtasks.map((s) => ({
+          id: `sub_${crypto.randomUUID()}`,
+          title: s.title,
+          ownedPaths: s.ownedPaths,
+          prompt: s.prompt,
+          provider: s.suggestedProvider,
+          permissionMode: 'auto',
+          status: 'pending',
+        }));
+        const next = store.updateOrchestration(orchestration.id, {
+          status: 'awaiting_approval',
+          planSummary: parsed.summary,
+          subtasks,
+        });
+        if (next) broadcast({ type: 'orchestration.updated', orchestration: next });
+      } else {
+        const next = store.updateOrchestration(orchestration.id, {
+          status: finalRunStatus === 'cancelled' ? 'cancelled' : 'failed',
+          planSummary:
+            spawnError?.message ??
+            (finalRunStatus === 'cancelled'
+              ? 'Planning was cancelled.'
+              : `Planner exited with code ${exitCode ?? 'unknown'}.`),
+        });
+        if (next) broadcast({ type: 'orchestration.updated', orchestration: next });
+      }
+    };
+
+    processManager.start({
+      runId: run.id,
+      command: resolved.command,
+      args: [...resolved.prefixArgs, ...spec.args],
+      cwd: project.path,
+      stdinPrompt: spec.stdinPrompt,
+      env: spec.env,
+      onStdoutLine: (line) => {
+        for (const evt of parser.pushLine(line)) emitEvent(evt);
+      },
+      onStderrLine: (line) => {
+        emitEvent({
+          seq: ++seq,
+          ts: new Date().toISOString(),
+          runId: run.id,
+          taskId: orchestration.id,
+          provider: plannerProvider,
+          type: 'stderr.line',
+          line,
+        });
+      },
+      onClose: (code) => {
+        finalize(code);
+      },
+      onError: (err) => {
+        finalize(null, err);
+      },
+    });
+
+    return orchestration;
+  }
+
+  async function executeOrchestration(orchestrationId: string): Promise<Orchestration> {
+    const orch = store.getOrchestration(orchestrationId);
+    if (!orch) {
+      throw new RpcError('NOT_FOUND', `Orchestration not found: ${orchestrationId}`);
+    }
+    if (orch.status !== 'awaiting_approval' && orch.status !== 'failed') {
+      throw new RpcError('CONFLICT', `Cannot execute orchestration in state "${orch.status}".`);
+    }
+    if (orch.subtasks.length === 0) {
+      throw new RpcError('INVALID_PARAMS', 'Orchestration has no subtasks to execute.');
+    }
+
+    const project = requireProject(orch.projectId);
+    const settings = store.getSettings();
+
+    const startedSubtasks: OrchestrationSubtask[] = [];
+    for (const sub of orch.subtasks) {
+      const wt = await createWorktree(
+        project.path,
+        sub.title,
+        project.baseBranch,
+        settings.worktreeRoot,
+        store.staveHome,
+      );
+      const task = store.createTask({
+        projectId: project.id,
+        kind: 'workspace',
+        permissionMode: sub.permissionMode,
+        title: sub.title,
+        provider: sub.provider,
+        model: sub.model ?? null,
+        branchName: wt.branchName,
+        worktreePath: wt.worktreePath,
+        baseBranch: wt.baseBranch,
+        useWorktree: true,
+      });
+      broadcast({ type: 'task.updated', task });
+
+      let status: OrchestrationSubtaskStatus = 'running';
+      try {
+        startAuthorRun({
+          taskId: task.id,
+          prompt: sub.prompt,
+          provider: sub.provider,
+          model: sub.model,
+          permissionMode: sub.permissionMode,
+        });
+      } catch {
+        status = 'error';
+      }
+
+      startedSubtasks.push({
+        ...sub,
+        taskId: task.id,
+        status,
+      });
+    }
+
+    const allFailed = startedSubtasks.every((s) => s.status === 'error');
+    const updated = store.updateOrchestration(orch.id, {
+      status: allFailed ? 'failed' : 'running',
+      subtasks: startedSubtasks,
+    })!;
+    broadcast({ type: 'orchestration.updated', orchestration: updated });
+    return updated;
+  }
+
   async function cancelTaskRuns(taskId: string, runId?: string): Promise<boolean> {
     if (runId) {
       if (runTaskIndex.get(runId) !== taskId) {
@@ -1158,6 +1464,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
           role: p.role,
           instructions: p.instructions,
           provider: p.provider,
+          model: p.model ?? null,
           permissionMode: p.permissionMode ?? 'plan',
           projectId: boundProject ? boundProject.id : null,
           worktreePath: boundProject ? boundProject.path : '',
@@ -1189,6 +1496,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
             role: p.role,
             instructions: p.instructions,
             provider: p.provider,
+            model: p.model,
             permissionMode: p.permissionMode,
             projectId: p.projectId,
           },
@@ -1230,6 +1538,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
             permissionMode: p.permissionMode ?? 'plan',
             title: p.title,
             provider: p.provider,
+            model: p.model ?? null,
             branchName: '',
             worktreePath: store.scratchDir,
             baseBranch: '',
@@ -1265,6 +1574,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
           permissionMode: p.permissionMode ?? 'auto',
           title: p.title,
           provider: p.provider,
+          model: p.model ?? null,
           branchName,
           worktreePath,
           baseBranch,
@@ -1283,6 +1593,98 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         }
         broadcast({ type: 'task.updated', task: updated });
         return updated as RpcMethodMap[M]['result'];
+      }
+
+      case 'task.updateModel': {
+        const p = params as RpcMethodMap['task.updateModel']['params'];
+        requireTask(p.taskId);
+        const updated = store.updateTask(p.taskId, { model: p.model?.trim() || null });
+        if (!updated) {
+          throw new RpcError('NOT_FOUND', `Task not found: ${p.taskId}`);
+        }
+        broadcast({ type: 'task.updated', task: updated });
+        return updated as RpcMethodMap[M]['result'];
+      }
+
+      case 'orchestration.list': {
+        const p = params as RpcMethodMap['orchestration.list']['params'];
+        return store.listOrchestrations(p.projectId) as RpcMethodMap[M]['result'];
+      }
+
+      case 'orchestration.plan': {
+        const p = params as RpcMethodMap['orchestration.plan']['params'];
+        return (await startOrchestrationPlan(p)) as RpcMethodMap[M]['result'];
+      }
+
+      case 'orchestration.updateSubtasks': {
+        const p = params as RpcMethodMap['orchestration.updateSubtasks']['params'];
+        const orch = store.getOrchestration(p.orchestrationId);
+        if (!orch) {
+          throw new RpcError('NOT_FOUND', `Orchestration not found: ${p.orchestrationId}`);
+        }
+        const patchById = new Map(p.subtasks.map((s) => [s.id, s]));
+        const nextSubtasks: OrchestrationSubtask[] = orch.subtasks.map((sub) => {
+          const patch = patchById.get(sub.id);
+          if (!patch) return sub;
+          const merged: OrchestrationSubtask = {
+            ...sub,
+            title: patch.title !== undefined ? patch.title : sub.title,
+            prompt: patch.prompt !== undefined ? patch.prompt : sub.prompt,
+            ownedPaths: patch.ownedPaths !== undefined ? patch.ownedPaths : sub.ownedPaths,
+            provider: patch.provider ?? sub.provider,
+            permissionMode: patch.permissionMode ?? sub.permissionMode,
+          };
+          if (patch.model !== undefined) {
+            if (patch.model && patch.model.trim()) {
+              merged.model = patch.model.trim();
+            } else {
+              delete merged.model;
+            }
+          }
+          return merged;
+        });
+        const updated = store.updateOrchestration(orch.id, { subtasks: nextSubtasks })!;
+        broadcast({ type: 'orchestration.updated', orchestration: updated });
+        return updated as RpcMethodMap[M]['result'];
+      }
+
+      case 'orchestration.execute': {
+        const p = params as RpcMethodMap['orchestration.execute']['params'];
+        return (await executeOrchestration(p.orchestrationId)) as RpcMethodMap[M]['result'];
+      }
+
+      case 'orchestration.cancel': {
+        const p = params as RpcMethodMap['orchestration.cancel']['params'];
+        const orch = store.getOrchestration(p.orchestrationId);
+        if (!orch) {
+          throw new RpcError('NOT_FOUND', `Orchestration not found: ${p.orchestrationId}`);
+        }
+        if (orch.status === 'planning' && orch.plannerRunId) {
+          cancelledRunIds.add(orch.plannerRunId);
+          processManager.cancel(orch.plannerRunId);
+        }
+        for (const sub of orch.subtasks) {
+          if (sub.taskId) {
+            await cancelTaskRuns(sub.taskId);
+          }
+        }
+        const updated = store.updateOrchestration(orch.id, { status: 'cancelled' })!;
+        broadcast({ type: 'orchestration.updated', orchestration: updated });
+        return { ok: true } as RpcMethodMap[M]['result'];
+      }
+
+      case 'orchestration.delete': {
+        const p = params as RpcMethodMap['orchestration.delete']['params'];
+        const orch = store.getOrchestration(p.orchestrationId);
+        if (orch) {
+          if (orch.status === 'planning' && orch.plannerRunId) {
+            cancelledRunIds.add(orch.plannerRunId);
+            processManager.cancel(orch.plannerRunId);
+          }
+          store.deleteOrchestration(orch.id);
+          broadcast({ type: 'orchestration.deleted', orchestrationId: orch.id });
+        }
+        return { ok: true } as RpcMethodMap[M]['result'];
       }
 
       case 'task.rename': {

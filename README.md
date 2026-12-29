@@ -30,6 +30,9 @@ stave/
 - **Local Bots (`~/.stave/bots/<slug>/BOT.md`):** Persistent, persona-driven assistants with custom instructions, default CLI, permission mode, and optional repository binding.
 - **Commit Reviewer:** Browse recent commits (`git log`), inspect their diffs, run read-only reviews with any installed CLI, and spawn an isolated fix task straight from any finding.
 - **3-Level Permission Modes:** Switch cleanly between `Plan` (read-only), `Auto-edit` (file edits), and `Turbo` (full access including shell commands and tests) directly in the composer and bot editor.
+- **Model Selection:** Choose per-task, per-bot, and per-worker models (`Default (CLI)`, provider presets, or any custom model ID) across all 5 CLIs (`--model` / `-m`).
+- **Projects-First Sidebar:** All opened repositories live directly under `PROJECTS` as expandable groups with inline `Commits`, `Orchestrate`, and `+` actions, followed by collapsible `CHATS` and `BOTS`.
+- **Orchestrator Mode:** A 3-phase multi-agent workflow — a read-only Lead Planner splits a goal into disjoint file-ownership subtasks, you review/edit prompts and assign a Provider, Model, and Permission mode to each worker, then launch all workers concurrently in isolated Git worktrees.
 
 ## Supported Local CLIs (BYOS)
 

@@ -385,6 +385,10 @@ export const claudeAdapter: CliAdapter = {
       'none',
       ...permissionArgs(opts.permissionMode),
     ];
+    const model = opts.model?.trim();
+    if (model) {
+      args.push('--model', model);
+    }
     if (opts.sessionId) {
       args.push('--resume', opts.sessionId);
     }
@@ -408,6 +412,10 @@ export const claudeAdapter: CliAdapter = {
       '--restricted',
       '--no-session-persistence',
     ];
+    const model = opts.model?.trim();
+    if (model) {
+      args.push('--model', model);
+    }
     if (opts.schemaJson) {
       args.push('--json-schema', opts.schemaJson);
     }

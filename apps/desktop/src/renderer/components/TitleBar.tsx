@@ -34,8 +34,8 @@ interface TitleBarProps {
   task: Task | null;
   activeBot: Bot | null;
   hasActiveProject: boolean;
-  activeView: 'stream' | 'diff' | 'commits';
-  onViewChange: (view: 'stream' | 'diff' | 'commits') => void;
+  activeView: 'stream' | 'diff' | 'commits' | 'orchestrate';
+  onViewChange: (view: 'stream' | 'diff' | 'commits' | 'orchestrate') => void;
   onRenameTask: (taskId: string, title: string) => void;
   onEditBot: (bot: Bot) => void;
   clis: DetectedCli[];
@@ -161,6 +161,13 @@ export function TitleBar({
             style={{ color: 'var(--text-primary)' }}
           >
             Commit reviewer
+          </span>
+        ) : activeView === 'orchestrate' ? (
+          <span
+            className="rounded-[5px] px-1.5 py-0.5 text-[13px] font-medium"
+            style={{ color: 'var(--text-primary)' }}
+          >
+            Orchestrator
           </span>
         ) : task && (
           <>
@@ -310,13 +317,14 @@ export function TitleBar({
               style={{ color: 'var(--text-muted)' }}
             >
               {PROVIDER_SHORT_LABELS[task.provider]}
+              {task.model ? ` · ${task.model}` : ''}
             </span>
           </>
         )}
       </div>
 
       {/* Right: context-aware actions */}
-      {task && activeView !== 'commits' && task.kind === 'workspace' && (
+      {task && activeView !== 'commits' && activeView !== 'orchestrate' && task.kind === 'workspace' && (
         <div className="app-no-drag flex shrink-0 items-center gap-2">
           <div
             className="inline-flex h-7 items-center rounded-[7px] border p-[2px]"
@@ -502,7 +510,7 @@ export function TitleBar({
         </div>
       )}
 
-      {task && activeView !== 'commits' && task.kind === 'bot' && activeBot && (
+      {task && activeView !== 'commits' && activeView !== 'orchestrate' && task.kind === 'bot' && activeBot && (
         <div className="app-no-drag flex shrink-0 items-center gap-2">
           <button
             type="button"
@@ -520,7 +528,7 @@ export function TitleBar({
         </div>
       )}
 
-      {activeView === 'commits' && hasActiveProject && (
+      {(activeView === 'commits' || activeView === 'orchestrate') && hasActiveProject && (
         <div className="app-no-drag flex shrink-0 items-center gap-2">
           <button
             type="button"

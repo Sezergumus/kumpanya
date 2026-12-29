@@ -822,3 +822,16 @@ export async function getCommitDiff(repoPath: string, commitHash: string): Promi
 
   return { files, patch, totalAdded, totalRemoved, fingerprint };
 }
+
+export async function listTrackedFiles(repoPath: string, limit = 200): Promise<string[]> {
+  const cwd = normalizePath(repoPath);
+  const res = await runGit(['ls-files'], { cwd, optionalLocks: false, allowFailure: true });
+  if (res.exitCode !== 0 || !res.stdout.trim()) {
+    return [];
+  }
+  return res.stdout
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .slice(0, Math.max(1, limit));
+}

@@ -171,6 +171,10 @@ export const opencodeAdapter: CliAdapter = {
       args.push('--auto');
     }
     args.push('--thinking');
+    const model = opts.model?.trim();
+    if (model) {
+      args.push('-m', model);
+    }
     if (opts.sessionId) {
       args.push('--session', opts.sessionId);
     }
@@ -182,9 +186,15 @@ export const opencodeAdapter: CliAdapter = {
   },
 
   buildVerifySpec(opts: AdapterVerifyOptions): AdapterInvocationSpec {
+    const args = ['run', '--format', 'json', '--standalone', '--thinking'];
+    const model = opts.model?.trim();
+    if (model) {
+      args.push('-m', model);
+    }
+    args.push(opts.prompt);
     return {
       binName: 'opencode',
-      args: ['run', '--format', 'json', '--standalone', '--thinking', opts.prompt],
+      args,
     };
   },
 

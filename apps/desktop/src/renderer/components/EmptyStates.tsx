@@ -22,6 +22,8 @@ import { BrandMark } from './BrandMark';
 import { formatShortcut } from '../lib/shortcuts';
 import type { StavePlatform } from '../env';
 
+import { ModelSelector } from './ModelSelector';
+
 interface NoProjectEmptyStateProps {
   clis: DetectedCli[];
   canPickDirectory: boolean;
@@ -183,10 +185,12 @@ interface NewTaskEmptyStateProps {
   platform: StavePlatform;
   baseBranch: string;
   provider: ProviderId;
+  model?: string;
   permissionMode: PermissionMode;
   useWorktree: boolean;
   clis: DetectedCli[];
   onProviderChange: (p: ProviderId) => void;
+  onModelChange: (model: string | null) => void;
   onPermissionChange: (mode: PermissionMode) => void;
   onWorktreeChange: (v: boolean) => void;
   onStartTask: (prompt: string) => void;
@@ -203,10 +207,12 @@ export function NewTaskEmptyState({
   platform,
   baseBranch,
   provider,
+  model,
   permissionMode,
   useWorktree,
   clis,
   onProviderChange,
+  onModelChange,
   onPermissionChange,
   onWorktreeChange,
   onStartTask,
@@ -224,7 +230,7 @@ export function NewTaskEmptyState({
 
   return (
     <div className="flex h-full w-full flex-col items-center justify-center px-6 pb-10">
-      <div className="w-full max-w-[680px]">
+      <div className="w-full max-w-[740px]">
         <div
           className="rounded-[12px] border"
           style={{
@@ -310,6 +316,14 @@ export function NewTaskEmptyState({
                   </>
                 )}
               </div>
+
+              {/* Model selector */}
+              <ModelSelector
+                provider={provider}
+                value={model}
+                onChange={onModelChange}
+                placement="up"
+              />
 
               <span className="text-[12px]" style={{ color: 'var(--border-strong)' }}>
                 |
