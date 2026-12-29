@@ -26,6 +26,7 @@ import {
   type TaskStatus,
 } from '@pergel/protocol';
 import { BrandMark } from './BrandMark';
+import { BotAvatar, getBotAvatarMood } from './BotAvatar';
 import { UsagePopover } from './UsagePopover';
 
 interface SidebarProps {
@@ -38,7 +39,9 @@ interface SidebarProps {
   orchestrations: Orchestration[];
   activeTaskId: string | null;
   activeOrchestrationId: string | null;
-  activeView: 'stream' | 'diff' | 'commits' | 'orchestrate';
+  activeView: 'stream' | 'diff' | 'commits' | 'orchestrate' | 'bot';
+  activeBotId: string | 'new' | null;
+  recentlyFinishedTaskIds: ReadonlySet<string>;
   clis: DetectedCli[];
   theme: 'light' | 'dark';
   canPickDirectory: boolean;
@@ -164,6 +167,8 @@ export function Sidebar({
   activeTaskId,
   activeOrchestrationId,
   activeView,
+  activeBotId,
+  recentlyFinishedTaskIds,
   clis,
   theme,
   canPickDirectory,
@@ -641,23 +646,26 @@ export function Sidebar({
               {bots.map((bot) => {
                 const botTask = allTasks.find((t) => t.id === bot.taskId);
                 const selected =
-                  bot.taskId === activeTaskId &&
-                  activeView !== 'commits' &&
-                  activeView !== 'orchestrate';
+                  (activeView === 'bot' && activeBotId === bot.id) ||
+                  (bot.taskId === activeTaskId &&
+                    activeView !== 'commits' &&
+                    activeView !== 'orchestrate' &&
+                    activeView !== 'bot');
+                const mood = getBotAvatarMood(botTask, recentlyFinishedTaskIds.has(bot.taskId));
                 return (
                   <div
                     key={bot.id}
-                    className="group flex h-[40px] w-full items-center gap-1 rounded-[7px] pr-1 hover:bg-[var(--bg-hover)]"
+                    className="group flex h-[44px] w-full items-center gap-1 rounded-[7px] pr-1 hover:bg-[var(--bg-hover)]"
                     style={{
                       backgroundColor: selected ? 'var(--bg-active)' : 'transparent',
                     }}
                   >
                     <button
                       type="button"
-                      onClick={() => onSelectTask(bot.taskId)}
+                      onClick={() => onEditBot(bot)}
                       className="pergel-press flex h-full min-w-0 flex-1 items-center gap-2 px-2 text-left"
                     >
-                      <StatusDot status={botTask?.status ?? 'idle'} />
+                      <BotAvatar avatar={bot.avatar} size={28} mood={mood} />
                       <div className="min-w-0 flex-1">
                         <div
                           className="truncate text-[12.5px] font-medium leading-[1.2]"
@@ -669,21 +677,9 @@ export function Sidebar({
                           className="truncate text-[11px] leading-[1.2]"
                           style={{ color: 'var(--text-muted)' }}
                         >
-                          {PROVIDER_SHORT_LABELS[bot.provider]}
-                          {bot.model ? ` · ${bot.model}` : ''}
-                          {bot.role ? ` · ${bot.role}` : ''}
+                          {bot.role || PROVIDER_SHORT_LABELS[bot.provider]}
                         </div>
                       </div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onEditBot(bot)}
-                      title={`Edit ${bot.name}`}
-                      aria-label={`Edit ${bot.name}`}
-                      className="hidden h-6 w-6 shrink-0 items-center justify-center rounded-[5px] hover:bg-[var(--bg-subtle)] group-hover:inline-flex"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      <Settings size={11.5} strokeWidth={1.6} />
                     </button>
                   </div>
                 );

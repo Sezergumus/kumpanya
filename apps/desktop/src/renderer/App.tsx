@@ -27,7 +27,7 @@ import { isPrimaryMod } from './lib/shortcuts';
 import type { PergelPlatform } from './env';
 import { BrandMark } from './components/BrandMark';
 import { Button } from './components/Button';
-import { TitleBar } from './components/TitleBar';
+import { TitleBar, type MainView } from './components/TitleBar';
 import { Sidebar } from './components/Sidebar';
 import { VerifyBanner } from './components/VerifyBanner';
 import { VerifyDrawer } from './components/VerifyDrawer';
@@ -35,7 +35,12 @@ import { StreamView } from './components/StreamView';
 import { DiffView, type JumpTarget } from './components/DiffView';
 import { CommitReviewView } from './components/CommitReviewView';
 import { OrchestratorView } from './components/OrchestratorView';
-import { BotModal, type BotFormValues } from './components/BotModal';
+import { BotPage, type BotFormValues } from './components/BotPage';
+import {
+  getBotAvatarMood,
+  pickRandomBotAvatar,
+  pickUnusedBotName,
+} from './components/BotAvatar';
 import { CommandPalette } from './components/CommandPalette';
 import { SettingsModal } from './components/SettingsModal';
 import { NewTaskEmptyState, NoProjectEmptyState } from './components/EmptyStates';
@@ -109,8 +114,11 @@ export function App() {
   const [commitVerification, setCommitVerification] = useState<VerificationRecord | null>(null);
   const [commitError, setCommitError] = useState<string | null>(null);
 
-  const [botModalOpen, setBotModalOpen] = useState(false);
-  const [editingBot, setEditingBot] = useState<Bot | null>(null);
+  const [activeBotId, setActiveBotId] = useState<string | 'new' | null>(null);
+  const [botDraft, setBotDraft] = useState<BotFormValues | null>(null);
+  const [botSaving, setBotSaving] = useState(false);
+  const [botError, setBotError] = useState<string | null>(null);
+  const [recentlyFinishedTaskIds, setRecentlyFinishedTaskIds] = useState<Set<string>>(() => new Set());
 
   const [runsByTask, setRunsByTask] = useState<Record<string, RunRecord[]>>({});
   const [eventsByRun, setEventsByRun] = useState<Record<string, AgentEvent[]>>({});
@@ -122,7 +130,7 @@ export function App() {
   >({});
   const [verifyRunningByTask, setVerifyRunningByTask] = useState<Record<string, boolean>>({});
 
-  const [activeView, setActiveView] = useState<'stream' | 'diff' | 'commits' | 'orchestrate'>('stream');
+  const [activeView, setActiveView] = useState<MainView>('stream');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [verifyDrawerOpen, setVerifyDrawerOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -147,9 +155,20 @@ export function App() {
 
   const toastIdRef = useRef(0);
   const jumpNonceRef = useRef(0);
+  const happyTimersRef = useRef<Map<string, number>>(new Map());
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const activeTaskIdRef = useRef<string | null>(null);
   activeTaskIdRef.current = activeTaskId;
+
+  useEffect(() => {
+    const timers = happyTimersRef.current;
+    return () => {
+      for (const timer of timers.values()) {
+        window.clearTimeout(timer);
+      }
+      timers.clear();
+    };
+  }, []);
 
   const notify = useCallback((message: string) => {
     toastIdRef.current += 1;
@@ -422,6 +441,37 @@ export function App() {
           }
           if (!run.taskId) break;
           const runTaskId = run.taskId;
+          if (run.kind === 'author') {
+            const existingTimer = happyTimersRef.current.get(runTaskId);
+            if (existingTimer !== undefined) {
+              window.clearTimeout(existingTimer);
+              happyTimersRef.current.delete(runTaskId);
+            }
+            if (run.status === 'running') {
+              setRecentlyFinishedTaskIds((prev) => {
+                if (!prev.has(runTaskId)) return prev;
+                const next = new Set(prev);
+                next.delete(runTaskId);
+                return next;
+              });
+            } else if (run.status === 'success') {
+              setRecentlyFinishedTaskIds((prev) => {
+                const next = new Set(prev);
+                next.add(runTaskId);
+                return next;
+              });
+              const timer = window.setTimeout(() => {
+                happyTimersRef.current.delete(runTaskId);
+                setRecentlyFinishedTaskIds((prev) => {
+                  if (!prev.has(runTaskId)) return prev;
+                  const next = new Set(prev);
+                  next.delete(runTaskId);
+                  return next;
+                });
+              }, 60_000);
+              happyTimersRef.current.set(runTaskId, timer);
+            }
+          }
           setRunsByTask((prev) => {
             const list = prev[runTaskId] ?? [];
             return { ...prev, [runTaskId]: upsertById(list, run) };
@@ -669,43 +719,151 @@ export function App() {
     }
   }, [client, newTaskProvider, notify]);
 
+  const openNewBotPage = useCallback(() => {
+    const newName = pickUnusedBotName(bots.map((b) => b.name));
+    setActiveBotId('new');
+    setBotError(null);
+    setBotDraft({
+      name: newName,
+      role: 'New bot',
+      instructions: '',
+      provider: settings.defaultProvider,
+      model: null,
+      effort: null,
+      permissionMode: 'plan',
+      projectId: null,
+      avatar: pickRandomBotAvatar(),
+    });
+    setVerifyDrawerOpen(false);
+    setActiveView('bot');
+  }, [bots, settings.defaultProvider]);
+
+  const openEditBotPage = useCallback((bot: Bot) => {
+    setActiveBotId(bot.id);
+    setBotError(null);
+    setBotDraft({
+      name: bot.name,
+      role: bot.role,
+      instructions: bot.instructions,
+      provider: bot.provider,
+      model: bot.model ?? null,
+      effort: bot.effort ?? null,
+      permissionMode: bot.permissionMode,
+      projectId: bot.projectId,
+      avatar: bot.avatar,
+    });
+    setVerifyDrawerOpen(false);
+    setActiveView('bot');
+  }, []);
+
+  const handleSurpriseBot = useCallback(() => {
+    setBotDraft((prev) => {
+      if (!prev) return prev;
+      const otherNames = bots
+        .filter((b) => b.id !== activeBotId)
+        .map((b) => b.name);
+      return {
+        ...prev,
+        name: pickUnusedBotName(otherNames),
+        avatar: pickRandomBotAvatar(),
+      };
+    });
+  }, [bots, activeBotId]);
+
+  const editingBot = useMemo(
+    () => (activeBotId && activeBotId !== 'new' ? bots.find((b) => b.id === activeBotId) ?? null : null),
+    [activeBotId, bots],
+  );
+
+  const isBotDraftDirty = useMemo(() => {
+    if (!botDraft) return false;
+    if (!editingBot) return true;
+    return (
+      botDraft.name.trim() !== editingBot.name ||
+      botDraft.role.trim() !== editingBot.role ||
+      botDraft.instructions !== editingBot.instructions ||
+      botDraft.provider !== editingBot.provider ||
+      (botDraft.model ?? null) !== (editingBot.model ?? null) ||
+      (botDraft.effort ?? null) !== (editingBot.effort ?? null) ||
+      botDraft.permissionMode !== editingBot.permissionMode ||
+      botDraft.projectId !== editingBot.projectId ||
+      botDraft.avatar.body !== editingBot.avatar.body ||
+      botDraft.avatar.eyes !== editingBot.avatar.eyes ||
+      botDraft.avatar.head !== editingBot.avatar.head ||
+      botDraft.avatar.mouth !== editingBot.avatar.mouth ||
+      botDraft.avatar.color !== editingBot.avatar.color
+    );
+  }, [botDraft, editingBot]);
+
   const handleSaveBot = useCallback(
     async (values: BotFormValues, botId?: string) => {
       if (!client) return;
-      if (botId) {
-        const updated = await client.rpc('bot.update', {
-          botId,
-          name: values.name,
-          role: values.role,
-          instructions: values.instructions,
-          provider: values.provider,
-          model: values.model,
-          effort: values.effort,
-          permissionMode: values.permissionMode,
-          projectId: values.projectId,
-        });
-        setBots((prev) => upsertById(prev, updated));
-        notify(`Updated ${updated.name}`);
-      } else {
-        const created = await client.rpc('bot.create', {
-          name: values.name,
-          role: values.role,
-          instructions: values.instructions,
-          provider: values.provider,
-          model: values.model ?? undefined,
-          effort: values.effort ?? undefined,
-          permissionMode: values.permissionMode,
-          projectId: values.projectId,
-        });
-        setBots((prev) => upsertById(prev, created));
-        const allTasks = await refreshTasks(client);
-        const botTask = allTasks.find((t) => t.id === created.taskId);
-        if (botTask) {
-          setActiveTaskId(botTask.id);
-          setActiveView('stream');
-          setVerifyDrawerOpen(false);
+      const trimmedName = values.name.trim();
+      if (!trimmedName) {
+        setBotError('Bot name is required.');
+        return;
+      }
+      setBotSaving(true);
+      setBotError(null);
+      try {
+        if (botId) {
+          const updated = await client.rpc('bot.update', {
+            botId,
+            name: trimmedName,
+            role: values.role.trim(),
+            instructions: values.instructions,
+            provider: values.provider,
+            model: values.model,
+            effort: values.effort,
+            permissionMode: values.permissionMode,
+            projectId: values.projectId,
+            avatar: values.avatar,
+          });
+          setBots((prev) => upsertById(prev, updated));
+          setBotDraft({
+            name: updated.name,
+            role: updated.role,
+            instructions: updated.instructions,
+            provider: updated.provider,
+            model: updated.model ?? null,
+            effort: updated.effort ?? null,
+            permissionMode: updated.permissionMode,
+            projectId: updated.projectId,
+            avatar: updated.avatar,
+          });
+          notify(`Updated ${updated.name}`);
+        } else {
+          const created = await client.rpc('bot.create', {
+            name: trimmedName,
+            role: values.role.trim(),
+            instructions: values.instructions,
+            provider: values.provider,
+            model: values.model ?? undefined,
+            effort: values.effort ?? undefined,
+            permissionMode: values.permissionMode,
+            projectId: values.projectId,
+            avatar: values.avatar,
+          });
+          setBots((prev) => upsertById(prev, created));
+          await refreshTasks(client);
+          setActiveBotId(created.id);
+          setBotDraft({
+            name: created.name,
+            role: created.role,
+            instructions: created.instructions,
+            provider: created.provider,
+            model: created.model ?? null,
+            effort: created.effort ?? null,
+            permissionMode: created.permissionMode,
+            projectId: created.projectId,
+            avatar: created.avatar,
+          });
+          notify(`Created bot ${created.name}`);
         }
-        notify(`Created bot ${created.name}`);
+      } catch (err) {
+        setBotError(err instanceof Error ? err.message : 'Failed to save bot');
+      } finally {
+        setBotSaving(false);
       }
     },
     [client, refreshTasks, notify]
@@ -714,15 +872,28 @@ export function App() {
   const handleDeleteBot = useCallback(
     async (botId: string) => {
       if (!client) return;
-      await client.rpc('bot.delete', { botId });
-      setBots((prev) => prev.filter((b) => b.id !== botId));
-      setTasks((prev) => prev.filter((t) => t.botId !== botId));
-      if (activeTask?.botId === botId) {
-        setActiveTaskId(null);
+      setBotSaving(true);
+      setBotError(null);
+      try {
+        await client.rpc('bot.delete', { botId });
+        setBots((prev) => prev.filter((b) => b.id !== botId));
+        setTasks((prev) => prev.filter((t) => t.botId !== botId));
+        if (activeTask?.botId === botId) {
+          setActiveTaskId(null);
+        }
+        if (activeBotId === botId) {
+          setActiveBotId(null);
+          setBotDraft(null);
+          setActiveView('stream');
+        }
+        notify('Bot deleted');
+      } catch (err) {
+        setBotError(err instanceof Error ? err.message : 'Failed to delete bot');
+      } finally {
+        setBotSaving(false);
       }
-      notify('Bot deleted');
     },
-    [client, activeTask, notify]
+    [client, activeTask, activeBotId, notify]
   );
 
   const handlePermissionChange = useCallback(
@@ -1426,6 +1597,8 @@ export function App() {
         activeTaskId={activeTaskId}
         activeOrchestrationId={activeOrchestrationId}
         activeView={activeView}
+        activeBotId={activeBotId}
+        recentlyFinishedTaskIds={recentlyFinishedTaskIds}
         clis={clis}
         theme={settings.theme}
         canPickDirectory={canPickDirectory}
@@ -1447,14 +1620,8 @@ export function App() {
         onOpenOrchestrateForProject={handleOpenOrchestrateForProject}
         onSelectOrchestration={handleSelectOrchestration}
         onNewChat={() => void handleNewChat()}
-        onNewBot={() => {
-          setEditingBot(null);
-          setBotModalOpen(true);
-        }}
-        onEditBot={(bot) => {
-          setEditingBot(bot);
-          setBotModalOpen(true);
-        }}
+        onNewBot={openNewBotPage}
+        onEditBot={openEditBotPage}
         onSelectTask={handleSelectTask}
         onRescanClis={() => void handleRescanClis()}
         cliUsage={cliUsage}
@@ -1479,10 +1646,33 @@ export function App() {
           activeView={activeView}
           onViewChange={handleViewChange}
           onRenameTask={(id, title) => void handleRenameTask(id, title)}
-          onEditBot={(bot) => {
-            setEditingBot(bot);
-            setBotModalOpen(true);
-          }}
+          onEditBot={openEditBotPage}
+          botHeader={
+            activeView === 'bot' && botDraft
+              ? {
+                  isNew: !editingBot,
+                  name: botDraft.name,
+                  avatar: botDraft.avatar,
+                  mood: editingBot
+                    ? getBotAvatarMood(
+                        tasks.find((t) => t.id === editingBot.taskId),
+                        recentlyFinishedTaskIds.has(editingBot.taskId),
+                      )
+                    : 'open',
+                  saving: botSaving,
+                  dirty: isBotDraftDirty,
+                  onSave: () => void handleSaveBot(botDraft, editingBot?.id),
+                  onCancel: () => {
+                    setActiveBotId(null);
+                    setBotDraft(null);
+                    setActiveView('stream');
+                  },
+                  onOpenChat: editingBot
+                    ? () => handleSelectTask(editingBot.taskId)
+                    : undefined,
+                }
+              : undefined
+          }
           clis={clis}
           latestVerification={latestVerification}
           verifyRunning={activeVerifyRunning}
@@ -1530,7 +1720,7 @@ export function App() {
           </div>
         )}
 
-        {activeTask && latestVerification && (
+        {activeTask && activeView !== 'bot' && latestVerification && (
           <VerifyBanner
             verification={latestVerification}
             verifyRunning={activeVerifyRunning}
@@ -1543,7 +1733,27 @@ export function App() {
 
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
           <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
-            {activeView === 'orchestrate' && activeProject ? (
+            {activeView === 'bot' && botDraft ? (
+              <BotPage
+                bot={editingBot}
+                draft={botDraft}
+                mood={
+                  editingBot
+                    ? getBotAvatarMood(
+                        tasks.find((t) => t.id === editingBot.taskId),
+                        recentlyFinishedTaskIds.has(editingBot.taskId),
+                      )
+                    : 'open'
+                }
+                projects={projects}
+                clis={clis}
+                saving={botSaving}
+                error={botError}
+                onChangeDraft={setBotDraft}
+                onSurpriseMe={handleSurpriseBot}
+                onDelete={editingBot ? handleDeleteBot : undefined}
+              />
+            ) : activeView === 'orchestrate' && activeProject ? (
               <OrchestratorView
                 project={activeProject}
                 orchestration={
@@ -1718,10 +1928,7 @@ export function App() {
         onClose={() => setPaletteOpen(false)}
         onNewTask={handleNewTask}
         onNewChat={() => void handleNewChat()}
-        onNewBot={() => {
-          setEditingBot(null);
-          setBotModalOpen(true);
-        }}
+        onNewBot={openNewBotPage}
         onOpenCommits={handleOpenCommits}
         onOpenOrchestrate={() => {
           if (activeProject) handleOpenOrchestrateForProject(activeProject.id);
@@ -1734,18 +1941,6 @@ export function App() {
         onToggleTheme={handleToggleTheme}
         onOpenSettings={() => setSettingsOpen(true)}
         onRescanClis={() => void handleRescanClis()}
-      />
-
-      {/* Bot Create / Edit Modal */}
-      <BotModal
-        open={botModalOpen}
-        editingBot={editingBot}
-        projects={projects}
-        clis={clis}
-        defaultProvider={settings.defaultProvider}
-        onClose={() => setBotModalOpen(false)}
-        onSave={handleSaveBot}
-        onDelete={handleDeleteBot}
       />
 
       {/* Settings Modal */}

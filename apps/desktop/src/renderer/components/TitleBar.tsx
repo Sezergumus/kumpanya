@@ -23,9 +23,13 @@ import {
   type Task,
   type VerificationRecord,
 } from '@pergel/protocol';
+import { BotAvatar, type BotAvatarMood } from './BotAvatar';
+import { Button } from './Button';
 import { copyToClipboard } from '../lib/client';
 import { isMac } from '../lib/shortcuts';
 import type { PergelPlatform } from '../env';
+
+export type MainView = 'stream' | 'diff' | 'commits' | 'orchestrate' | 'bot';
 
 interface TitleBarProps {
   platform: PergelPlatform;
@@ -34,10 +38,21 @@ interface TitleBarProps {
   task: Task | null;
   activeBot: Bot | null;
   hasActiveProject: boolean;
-  activeView: 'stream' | 'diff' | 'commits' | 'orchestrate';
-  onViewChange: (view: 'stream' | 'diff' | 'commits' | 'orchestrate') => void;
+  activeView: MainView;
+  onViewChange: (view: Exclude<MainView, 'bot'>) => void;
   onRenameTask: (taskId: string, title: string) => void;
   onEditBot: (bot: Bot) => void;
+  botHeader?: {
+    isNew: boolean;
+    name: string;
+    avatar: Bot['avatar'];
+    mood: BotAvatarMood;
+    saving: boolean;
+    dirty: boolean;
+    onSave: () => void;
+    onCancel: () => void;
+    onOpenChat?: () => void;
+  };
   clis: DetectedCli[];
   latestVerification: VerificationRecord | null;
   verifyRunning: boolean;
@@ -60,6 +75,7 @@ export function TitleBar({
   onViewChange,
   onRenameTask,
   onEditBot,
+  botHeader,
   clis,
   latestVerification,
   verifyRunning,
@@ -155,7 +171,17 @@ export function TitleBar({
           <PanelLeft size={15} strokeWidth={1.6} />
         </button>
 
-        {activeView === 'commits' ? (
+        {activeView === 'bot' && botHeader ? (
+          <div className="flex min-w-0 items-center gap-2">
+            <BotAvatar avatar={botHeader.avatar} size={26} mood={botHeader.mood} />
+            <span
+              className="truncate text-[13.5px] font-[550]"
+              style={{ color: 'var(--ink)' }}
+            >
+              {botHeader.name.trim() || (botHeader.isNew ? 'New bot' : 'Bot')}
+            </span>
+          </div>
+        ) : activeView === 'commits' ? (
           <span
             className="rounded-[5px] px-1.5 py-0.5 text-[13px] font-medium"
             style={{ color: 'var(--text-primary)' }}
@@ -324,7 +350,31 @@ export function TitleBar({
       </div>
 
       {/* Right: context-aware actions */}
-      {task && activeView !== 'commits' && activeView !== 'orchestrate' && task.kind === 'workspace' && (
+      {activeView === 'bot' && botHeader && (
+        <div className="app-no-drag flex shrink-0 items-center gap-2">
+          {botHeader.isNew ? (
+            <Button variant="secondary" size="sm" onClick={botHeader.onCancel} disabled={botHeader.saving}>
+              Cancel
+            </Button>
+          ) : (
+            botHeader.onOpenChat && (
+              <Button variant="secondary" size="sm" onClick={botHeader.onOpenChat}>
+                Chat
+              </Button>
+            )
+          )}
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={botHeader.saving || !botHeader.name.trim() || (!botHeader.isNew && !botHeader.dirty)}
+            onClick={botHeader.onSave}
+          >
+            {botHeader.saving ? 'Saving…' : botHeader.isNew ? 'Create bot' : 'Save changes'}
+          </Button>
+        </div>
+      )}
+
+      {task && activeView !== 'bot' && activeView !== 'commits' && activeView !== 'orchestrate' && task.kind === 'workspace' && (
         <div className="app-no-drag flex shrink-0 items-center gap-2">
           <div
             className="inline-flex h-7 items-center rounded-[7px] border p-[2px]"
@@ -510,7 +560,7 @@ export function TitleBar({
         </div>
       )}
 
-      {task && activeView !== 'commits' && activeView !== 'orchestrate' && task.kind === 'bot' && activeBot && (
+      {task && activeView !== 'bot' && activeView !== 'commits' && activeView !== 'orchestrate' && task.kind === 'bot' && activeBot && (
         <div className="app-no-drag flex shrink-0 items-center gap-2">
           <button
             type="button"
