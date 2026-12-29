@@ -1,6 +1,8 @@
 import type { AgentEvent } from './events.js';
 import type { DetectedCli, PermissionMode, ProviderId } from './providers.js';
 
+export type TaskKind = 'workspace' | 'chat' | 'bot';
+
 export type TaskStatus =
   | 'idle'
   | 'running'
@@ -22,9 +24,34 @@ export interface Project {
   lastOpenedAt: string;
 }
 
+export interface CommitSummary {
+  hash: string;
+  shortHash: string;
+  subject: string;
+  author: string;
+  date: string;
+}
+
+export interface Bot {
+  id: string;
+  slug: string;
+  name: string;
+  role: string;
+  instructions: string;
+  provider: ProviderId;
+  permissionMode: PermissionMode;
+  projectId: string | null;
+  taskId: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Task {
   id: string;
-  projectId: string;
+  projectId: string | null;
+  kind: TaskKind;
+  botId?: string;
+  permissionMode: PermissionMode;
   title: string;
   provider: ProviderId;
   branchName: string;
@@ -84,7 +111,10 @@ export interface VerificationIssue {
 
 export interface VerificationRecord {
   id: string;
-  taskId: string;
+  taskId: string | null;
+  projectId?: string;
+  commitHash?: string;
+  commitSubject?: string;
   runId: string;
   authorProvider: ProviderId;
   verifierProvider: ProviderId;
@@ -132,18 +162,68 @@ export interface RpcMethodMap {
     params: { projectId: string };
     result: { ok: true };
   };
+  'project.commits': {
+    params: { projectId: string; limit?: number };
+    result: CommitSummary[];
+  };
+  'project.commitDiff': {
+    params: { projectId: string; commitHash: string };
+    result: DiffResult;
+  };
+  'project.reviewCommit': {
+    params: { projectId: string; commitHash: string; verifierProvider: ProviderId };
+    result: { run: RunRecord; verification: VerificationRecord; diff: DiffResult };
+  };
+  'bot.list': {
+    params: Record<string, never>;
+    result: Bot[];
+  };
+  'bot.create': {
+    params: {
+      name: string;
+      role?: string;
+      instructions: string;
+      provider: ProviderId;
+      permissionMode?: PermissionMode;
+      projectId?: string | null;
+    };
+    result: Bot;
+  };
+  'bot.update': {
+    params: {
+      botId: string;
+      name?: string;
+      role?: string;
+      instructions?: string;
+      provider?: ProviderId;
+      permissionMode?: PermissionMode;
+      projectId?: string | null;
+    };
+    result: Bot;
+  };
+  'bot.delete': {
+    params: { botId: string };
+    result: { ok: true };
+  };
   'task.list': {
-    params: { projectId?: string };
+    params: { projectId?: string | null; kind?: TaskKind };
     result: Task[];
   };
   'task.create': {
     params: {
-      projectId: string;
+      projectId: string | null;
+      kind?: TaskKind;
+      botId?: string;
+      permissionMode?: PermissionMode;
       title: string;
       provider: ProviderId;
       useWorktree?: boolean;
       baseBranch?: string;
     };
+    result: Task;
+  };
+  'task.updatePermission': {
+    params: { taskId: string; permissionMode: PermissionMode };
     result: Task;
   };
   'task.rename': {
@@ -227,4 +307,6 @@ export type DaemonWsMessage =
   | { type: 'task.updated'; task: Task }
   | { type: 'run.updated'; run: RunRecord }
   | { type: 'verify.completed'; verification: VerificationRecord }
+  | { type: 'bot.updated'; bot: Bot }
+  | { type: 'bot.deleted'; botId: string }
   | { type: 'cli.detected'; clis: DetectedCli[] };

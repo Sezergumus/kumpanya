@@ -15,15 +15,15 @@ import {
   type CliAdapter,
 } from './types.js';
 
-function mapPermissionMode(mode?: PermissionMode): string {
+function permissionArgs(mode?: PermissionMode): string[] {
   switch (mode) {
     case 'plan':
-      return 'plan';
+      return ['--permission-mode', 'plan', '--restricted'];
+    case 'turbo':
+      return ['--permission-mode', 'bypassPermissions', '--allow-dangerously-skip-permissions'];
     case 'auto':
-      return 'acceptEdits';
-    case 'default':
     default:
-      return 'default';
+      return ['--permission-mode', 'acceptEdits'];
   }
 }
 
@@ -383,8 +383,7 @@ export const claudeAdapter: CliAdapter = {
       '--include-partial-messages',
       '--permission-prompts',
       'none',
-      '--permission-mode',
-      mapPermissionMode(opts.permissionMode),
+      ...permissionArgs(opts.permissionMode),
     ];
     if (opts.sessionId) {
       args.push('--resume', opts.sessionId);

@@ -201,6 +201,22 @@ describe('claude adapter', () => {
     expect(runSpec.args).toContain('--resume');
     expect(runSpec.args).toContain('sess-42');
 
+    const turboSpec = adapter.buildRunSpec({
+      cwd: 'C:\\repo',
+      prompt: 'Run tests',
+      permissionMode: 'turbo',
+    });
+    expect(turboSpec.args).toContain('bypassPermissions');
+    expect(turboSpec.args).toContain('--allow-dangerously-skip-permissions');
+
+    const planSpec = adapter.buildRunSpec({
+      cwd: 'C:\\repo',
+      prompt: 'Inspect',
+      permissionMode: 'plan',
+    });
+    expect(planSpec.args).toContain('plan');
+    expect(planSpec.args).toContain('--restricted');
+
     const verifySpec = adapter.buildVerifySpec({
       cwd: 'C:\\repo',
       prompt: 'Verify diff',
@@ -352,7 +368,7 @@ describe('codex adapter', () => {
     const freshSpec = adapter.buildRunSpec({
       cwd: 'C:\\repo',
       prompt: 'Implement feature',
-      permissionMode: 'default',
+      permissionMode: 'auto',
     });
     expect(freshSpec.args).not.toContain('--full-auto');
     expect(freshSpec.args).toContain('-C');
@@ -361,6 +377,22 @@ describe('codex adapter', () => {
     expect(freshSpec.args).toContain('--approve-for-me');
     expect(freshSpec.args[freshSpec.args.length - 1]).toBe('-');
     expect(freshSpec.stdinPrompt).toBe('Implement feature');
+
+    const turboSpec = adapter.buildRunSpec({
+      cwd: 'C:\\repo',
+      prompt: 'Full run',
+      permissionMode: 'turbo',
+    });
+    expect(turboSpec.args).toContain('danger-full-access');
+    expect(turboSpec.args).toContain('--approve-for-me');
+
+    const planSpec = adapter.buildRunSpec({
+      cwd: 'C:\\repo',
+      prompt: 'Read only',
+      permissionMode: 'plan',
+    });
+    expect(planSpec.args).toContain('read-only');
+    expect(planSpec.args).not.toContain('--approve-for-me');
 
     const resumeSpec = adapter.buildRunSpec({
       cwd: 'C:\\repo',
@@ -473,10 +505,10 @@ describe('gemini adapter', () => {
 
   it('maps permission modes and uses plan mode for verification', () => {
     expect(
-      adapter.buildRunSpec({ cwd: '.', prompt: 'hi', permissionMode: 'default' }).args,
+      adapter.buildRunSpec({ cwd: '.', prompt: 'hi', permissionMode: 'auto' }).args,
     ).toContain('auto_edit');
     expect(
-      adapter.buildRunSpec({ cwd: '.', prompt: 'hi', permissionMode: 'auto' }).args,
+      adapter.buildRunSpec({ cwd: '.', prompt: 'hi', permissionMode: 'turbo' }).args,
     ).toContain('yolo');
     expect(
       adapter.buildRunSpec({ cwd: '.', prompt: 'hi', permissionMode: 'plan' }).args,
@@ -570,11 +602,14 @@ describe('gemini adapter', () => {
 describe('opencode & copilot adapters', () => {
   it('omits --auto for opencode verify and omits --allow-all-tools for copilot verify', () => {
     const oc = getAdapter('opencode');
-    expect(oc.buildRunSpec({ cwd: '.', prompt: 'hi' }).args).toContain('--auto');
+    expect(oc.buildRunSpec({ cwd: '.', prompt: 'hi', permissionMode: 'auto' }).args).toContain('--auto');
+    expect(oc.buildRunSpec({ cwd: '.', prompt: 'hi', permissionMode: 'plan' }).args).not.toContain('--auto');
     expect(oc.buildVerifySpec({ cwd: '.', prompt: 'verify' }).args).not.toContain('--auto');
 
     const cp = getAdapter('copilot');
-    expect(cp.buildRunSpec({ cwd: '.', prompt: 'hi' }).args).toContain('--allow-all-tools');
+    expect(cp.buildRunSpec({ cwd: '.', prompt: 'hi', permissionMode: 'auto' }).args).toContain('--allow-all-tools');
+    expect(cp.buildRunSpec({ cwd: '.', prompt: 'hi', permissionMode: 'plan' }).args).toContain('--plan');
+    expect(cp.buildRunSpec({ cwd: '.', prompt: 'hi', permissionMode: 'plan' }).args).not.toContain('--allow-all-tools');
     const cpVerify = cp.buildVerifySpec({ cwd: '.', prompt: 'verify' }).args;
     expect(cpVerify).toContain('--plan');
     expect(cpVerify).not.toContain('--allow-all-tools');

@@ -166,7 +166,11 @@ export const opencodeAdapter: CliAdapter = {
   supportsVerify: true,
 
   buildRunSpec(opts: AdapterRunOptions): AdapterInvocationSpec {
-    const args = ['run', '--format', 'json', '--standalone', '--auto', '--thinking'];
+    const args = ['run', '--format', 'json', '--standalone'];
+    if (opts.permissionMode !== 'plan') {
+      args.push('--auto');
+    }
+    args.push('--thinking');
     if (opts.sessionId) {
       args.push('--session', opts.sessionId);
     }

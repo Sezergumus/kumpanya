@@ -16,6 +16,11 @@ export interface BuildVerifyPromptInput {
   originalPrompt: string;
   diff: DiffResult;
   includeTests?: boolean;
+  commitContext?: {
+    hash: string;
+    subject: string;
+    author: string;
+  };
 }
 
 const MAX_PATCH_BYTES = 100 * 1024;
@@ -124,7 +129,7 @@ function splitPatchSections(patch: string): DiffSection[] {
 }
 
 export function buildVerifyPrompt(input: BuildVerifyPromptInput): string {
-  const { taskTitle, originalPrompt, diff, includeTests = false } = input;
+  const { taskTitle, originalPrompt, diff, includeTests = false, commitContext } = input;
   const sections = splitPatchSections(diff.patch);
 
   const includedSections: string[] = [];
@@ -152,16 +157,26 @@ export function buildVerifyPrompt(input: BuildVerifyPromptInput): string {
   }
 
   const parts: string[] = [
-    'You are performing a strict READ-ONLY code verification review.',
+    commitContext
+      ? 'You are performing a strict READ-ONLY review of an existing Git commit.'
+      : 'You are performing a strict READ-ONLY code verification review.',
     'Do NOT modify, create, or delete any files. Do NOT run commands that alter git state or the workspace.',
     includeTests
       ? 'You may inspect relevant files and run read-only test commands if needed to verify behavior.'
       : 'Inspect the diff and relevant source files read-only; do not run destructive commands.',
     '',
-    `## Task: ${taskTitle}`,
-    '',
-    '## Original Instructions',
-    originalPrompt.trim(),
+    ...(commitContext
+      ? [
+          `## Commit: ${commitContext.hash.slice(0, 8)} — ${commitContext.subject}`,
+          `Author: ${commitContext.author}`,
+          'Review this Git commit for bugs, regressions, edge cases, and security issues.',
+        ]
+      : [
+          `## Task: ${taskTitle}`,
+          '',
+          '## Original Instructions',
+          originalPrompt.trim(),
+        ]),
     '',
     `## Diff Summary (+${diff.totalAdded} / -${diff.totalRemoved}, ${diff.files.length} files)`,
   ];

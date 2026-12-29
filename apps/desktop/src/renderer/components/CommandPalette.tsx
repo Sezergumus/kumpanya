@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Bot as BotIcon,
   FileDiff,
   FolderGit2,
+  GitCommitHorizontal,
   MessageSquare,
   Moon,
   Plus,
@@ -11,7 +13,7 @@ import {
   ShieldCheck,
   Sun,
 } from 'lucide-react';
-import { PROVIDER_SHORT_LABELS, type Project, type Task } from '@stave/protocol';
+import { PROVIDER_SHORT_LABELS, type Bot, type Project, type Task } from '@stave/protocol';
 import { formatShortcut } from '../lib/shortcuts';
 import type { StavePlatform } from '../env';
 
@@ -31,12 +33,18 @@ interface CommandPaletteProps {
   theme: 'light' | 'dark';
   projects: Project[];
   tasks: Task[];
+  bots: Bot[];
+  hasActiveProject: boolean;
   hasActiveTask: boolean;
+  hasWorkspaceTask: boolean;
   onClose: () => void;
   onNewTask: () => void;
+  onNewChat: () => void;
+  onNewBot: () => void;
+  onOpenCommits: () => void;
   onSelectTask: (taskId: string) => void;
   onSelectProject: (projectId: string) => void;
-  onSwitchView: (view: 'stream' | 'diff') => void;
+  onSwitchView: (view: 'stream' | 'diff' | 'commits') => void;
   onVerify: () => void;
   onToggleTheme: () => void;
   onOpenSettings: () => void;
@@ -49,9 +57,15 @@ export function CommandPalette({
   theme,
   projects,
   tasks,
+  bots,
+  hasActiveProject,
   hasActiveTask,
+  hasWorkspaceTask,
   onClose,
   onNewTask,
+  onNewChat,
+  onNewBot,
+  onOpenCommits,
   onSelectTask,
   onSelectProject,
   onSwitchView,
@@ -75,16 +89,42 @@ export function CommandPalette({
   const items = useMemo<PaletteItem[]>(() => {
     const actions: PaletteItem[] = [
       {
-        id: 'act_new_task',
+        id: 'act_new_chat',
         group: 'Actions',
-        label: 'New task',
-        shortcut: formatShortcut(platform, 'Mod+N'),
-        icon: <Plus size={14} strokeWidth={1.6} />,
-        onSelect: onNewTask,
+        label: 'New chat (no project)',
+        icon: <MessageSquare size={14} strokeWidth={1.6} />,
+        onSelect: onNewChat,
+      },
+      {
+        id: 'act_new_bot',
+        group: 'Actions',
+        label: 'New local bot',
+        icon: <BotIcon size={14} strokeWidth={1.6} />,
+        onSelect: onNewBot,
       },
     ];
 
-    if (hasActiveTask) {
+    if (hasActiveProject) {
+      actions.push(
+        {
+          id: 'act_new_task',
+          group: 'Actions',
+          label: 'New worktree task',
+          shortcut: formatShortcut(platform, 'Mod+N'),
+          icon: <Plus size={14} strokeWidth={1.6} />,
+          onSelect: onNewTask,
+        },
+        {
+          id: 'act_commits',
+          group: 'Actions',
+          label: 'Review a commit…',
+          icon: <GitCommitHorizontal size={14} strokeWidth={1.6} />,
+          onSelect: onOpenCommits,
+        },
+      );
+    }
+
+    if (hasActiveTask && hasWorkspaceTask) {
       actions.push(
         {
           id: 'act_stream',
@@ -172,14 +212,29 @@ export function CommandPalette({
       onSelect: () => onSelectProject(project.id),
     }));
 
-    return [...actions, ...taskItems, ...projectItems];
+    const botItems: PaletteItem[] = bots.map((bot) => ({
+      id: `bot_${bot.id}`,
+      group: 'Bots',
+      label: bot.name,
+      meta: `${PROVIDER_SHORT_LABELS[bot.provider]}${bot.role ? ` · ${bot.role}` : ''}`,
+      icon: <BotIcon size={14} strokeWidth={1.6} />,
+      onSelect: () => onSelectTask(bot.taskId),
+    }));
+
+    return [...actions, ...botItems, ...taskItems, ...projectItems];
   }, [
     platform,
     theme,
     projects,
     tasks,
+    bots,
+    hasActiveProject,
     hasActiveTask,
+    hasWorkspaceTask,
     onNewTask,
+    onNewChat,
+    onNewBot,
+    onOpenCommits,
     onSelectTask,
     onSelectProject,
     onSwitchView,

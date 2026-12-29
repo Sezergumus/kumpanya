@@ -150,7 +150,7 @@ export const copilotAdapter: CliAdapter = {
       'json',
       '--stream',
       'on',
-      '--allow-all-tools',
+      opts.permissionMode === 'plan' ? '--plan' : '--allow-all-tools',
       '--no-color',
       '--no-auto-update',
     ];

@@ -365,7 +365,12 @@ export const codexAdapter: CliAdapter = {
   supportsVerify: true,
 
   buildRunSpec(opts: AdapterRunOptions): AdapterInvocationSpec {
-    const sandbox = opts.permissionMode === 'plan' ? 'read-only' : 'workspace-write';
+    const sandbox =
+      opts.permissionMode === 'plan'
+        ? 'read-only'
+        : opts.permissionMode === 'turbo'
+          ? 'danger-full-access'
+          : 'workspace-write';
 
     if (opts.sessionId) {
       return {
@@ -383,20 +388,22 @@ export const codexAdapter: CliAdapter = {
       };
     }
 
+    const args = [
+      'exec',
+      '--json',
+      '-C',
+      opts.cwd,
+      '-s',
+      sandbox,
+    ];
+    if (opts.permissionMode !== 'plan') {
+      args.push('--approve-for-me');
+    }
+    args.push('--color', 'never', '-');
+
     return {
       binName: 'codex',
-      args: [
-        'exec',
-        '--json',
-        '-C',
-        opts.cwd,
-        '-s',
-        sandbox,
-        '--approve-for-me',
-        '--color',
-        'never',
-        '-',
-      ],
+      args,
       stdinPrompt: opts.prompt,
     };
   },

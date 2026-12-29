@@ -28,8 +28,10 @@ import { DaemonStore } from '../db/store.js';
 import {
   commitWorktree,
   createWorktree,
+  getCommitDiff,
   getWorktreeDiff,
   inspectRepo,
+  listCommits,
   mergeWorktree,
   removeWorktree,
 } from '../git/worktree.js';
@@ -322,16 +324,28 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     }
 
     const provider: ProviderId = params.provider ?? task.provider;
+    const permissionMode = params.permissionMode ?? task.permissionMode;
     const adapter = getAdapter(provider);
     const settings = store.getSettings();
     const switchingProvider = provider !== task.provider;
     const resumeSessionId = !switchingProvider && adapter.supportsResume ? task.sessionId : undefined;
 
+    let effectivePrompt = params.prompt;
+    if (!resumeSessionId && task.kind === 'bot' && task.botId) {
+      const bot = store.getBot(task.botId);
+      if (bot) {
+        const instructions = store.readBotInstructions(bot).trim();
+        if (instructions) {
+          effectivePrompt = `<bot-instructions>\n${instructions}\n</bot-instructions>\n\n${params.prompt}`;
+        }
+      }
+    }
+
     const spec = adapter.buildRunSpec({
       cwd: task.worktreePath,
-      prompt: params.prompt,
+      prompt: effectivePrompt,
       sessionId: resumeSessionId,
-      permissionMode: params.permissionMode,
+      permissionMode,
     });
 
     const resolved = resolveExecutable(spec.binName, settings.cliOverrides[provider]);
@@ -353,6 +367,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
 
     const updatedTask = store.updateTask(task.id, {
       status: 'running',
+      permissionMode,
       ...(switchingProvider ? { provider, sessionId: null } : {}),
     });
     broadcast({ type: 'run.updated', run });
@@ -471,7 +486,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         let diffAdded = currentTask.diffAdded;
         let diffRemoved = currentTask.diffRemoved;
         let changedFilesCount = currentTask.changedFilesCount;
-        if (fs.existsSync(currentTask.worktreePath)) {
+        if (currentTask.projectId && currentTask.useWorktree && fs.existsSync(currentTask.worktreePath)) {
           try {
             const diff = await getWorktreeDiff(currentTask.worktreePath);
             diffAdded = diff.totalAdded;
@@ -809,6 +824,235 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     });
   }
 
+  async function runCommitReview(
+    params: RpcMethodMap['project.reviewCommit']['params'],
+  ): Promise<RpcMethodMap['project.reviewCommit']['result']> {
+    const project = requireProject(params.projectId);
+    const verifierProvider = params.verifierProvider;
+    const adapter = getAdapter(verifierProvider);
+    if (!adapter.supportsVerify) {
+      throw new RpcError(
+        'VERIFY_UNSUPPORTED',
+        `Provider "${verifierProvider}" does not support read-only verification.`,
+      );
+    }
+
+    const commits = await listCommits(project.path, 200);
+    const matched = commits.find(
+      (c) =>
+        c.hash.toLowerCase() === params.commitHash.toLowerCase() ||
+        c.hash.toLowerCase().startsWith(params.commitHash.toLowerCase()),
+    );
+    const diff = await getCommitDiff(project.path, params.commitHash);
+    const preWorktreeDiff = await getWorktreeDiff(project.path);
+
+    const commitHash = matched?.hash ?? params.commitHash;
+    const commitSubject = matched?.subject ?? `Commit ${params.commitHash.slice(0, 8)}`;
+    const commitAuthor = matched?.author ?? 'Unknown';
+
+    const verifyPrompt = buildVerifyPrompt({
+      taskTitle: commitSubject,
+      originalPrompt: `Review commit ${commitHash}`,
+      diff,
+      includeTests: false,
+      commitContext: { hash: commitHash, subject: commitSubject, author: commitAuthor },
+    });
+
+    const spec = adapter.buildVerifySpec({
+      cwd: project.path,
+      prompt: verifyPrompt,
+      schemaJson: VERIFICATION_JSON_SCHEMA,
+    });
+
+    const settings = store.getSettings();
+    const resolved = resolveExecutable(spec.binName, settings.cliOverrides[verifierProvider]);
+    if (!resolved) {
+      throw new RpcError(
+        'CLI_NOT_FOUND',
+        `Executable for "${spec.binName}" not found. Check PATH or CLI overrides in settings.`,
+      );
+    }
+
+    const run = store.createRun({
+      taskId: null,
+      kind: 'verify',
+      provider: verifierProvider,
+      prompt: verifyPrompt,
+      status: 'running',
+    });
+    broadcast({ type: 'run.updated', run });
+
+    let seq = 0;
+    let costUsd: number | undefined;
+    let durationMs: number | undefined;
+    let sawFatalError = false;
+    let emittedCompleted = false;
+    let finalTextFromCompleted: string | undefined;
+    const completedTexts: string[] = [];
+    const deltaByMessage = new Map<string, string>();
+
+    const parser = adapter.createParser({
+      runId: run.id,
+      taskId: project.id,
+      provider: verifierProvider,
+      nextSeq: () => ++seq,
+    });
+
+    const emitEvent = (event: AgentEvent) => {
+      try {
+        store.runLog.append(run.id, event);
+      } catch {
+        // Ignore append failures during shutdown.
+      }
+      broadcast({ type: 'agent.event', event });
+
+      if (event.type === 'text.delta' && !event.parentCallId) {
+        const prev = deltaByMessage.get(event.messageId) ?? '';
+        deltaByMessage.set(event.messageId, prev + event.delta);
+      } else if (event.type === 'text.completed' && !event.parentCallId) {
+        if (event.text.trim()) completedTexts.push(event.text);
+      } else if (event.type === 'usage.reported') {
+        if (event.costUsd !== undefined) costUsd = event.costUsd;
+        if (event.durationMs !== undefined) durationMs = event.durationMs;
+      } else if (event.type === 'error' && event.severity === 'fatal') {
+        sawFatalError = true;
+      } else if (event.type === 'run.completed') {
+        emittedCompleted = true;
+        if (event.finalText?.trim()) finalTextFromCompleted = event.finalText;
+      }
+    };
+
+    return new Promise<RpcMethodMap['project.reviewCommit']['result']>((resolve, reject) => {
+      let finalized = false;
+
+      const finalize = async (
+        exitCode: number | null,
+        signal: NodeJS.Signals | null,
+        spawnError?: Error,
+      ) => {
+        if (finalized) return;
+        finalized = true;
+
+        for (const evt of parser.flush()) emitEvent(evt);
+        if (spawnError) {
+          sawFatalError = true;
+          emitEvent({
+            seq: ++seq,
+            ts: new Date().toISOString(),
+            runId: run.id,
+            taskId: project.id,
+            provider: verifierProvider,
+            type: 'error',
+            severity: 'fatal',
+            message: spawnError.message,
+          });
+        }
+
+        const finalStatus: RunRecord['status'] =
+          !spawnError && exitCode === 0 && !sawFatalError ? 'success' : 'error';
+
+        if (!emittedCompleted) {
+          emitEvent({
+            seq: ++seq,
+            ts: new Date().toISOString(),
+            runId: run.id,
+            taskId: project.id,
+            provider: verifierProvider,
+            type: 'run.completed',
+            status: finalStatus === 'success' ? 'success' : 'error',
+            exitCode,
+            ...(signal ? { signal } : {}),
+          });
+        }
+
+        const updatedRun =
+          store.updateRun(run.id, {
+            status: finalStatus,
+            exitCode,
+            costUsd: costUsd ?? null,
+            durationMs: durationMs ?? null,
+            completedAt: new Date().toISOString(),
+          }) ?? run;
+        broadcast({ type: 'run.updated', run: updatedRun });
+
+        let mutatedWorktree = false;
+        try {
+          const postDiff = await getWorktreeDiff(project.path);
+          mutatedWorktree = postDiff.fingerprint !== preWorktreeDiff.fingerprint;
+        } catch {
+          mutatedWorktree = false;
+        }
+
+        const rawText =
+          finalTextFromCompleted ??
+          (completedTexts.length > 0
+            ? completedTexts.join('\n')
+            : Array.from(deltaByMessage.values()).join('\n'));
+        const parsed =
+          finalStatus === 'success'
+            ? parseVerifyOutput(rawText)
+            : {
+                verdict: 'fail' as const,
+                summary: `Reviewer exited with status ${finalStatus}${exitCode !== null ? ` (code ${exitCode})` : ''}.`,
+                issues: [],
+              };
+
+        const verification = store.createVerification({
+          taskId: null,
+          projectId: project.id,
+          commitHash,
+          commitSubject,
+          runId: updatedRun.id,
+          authorProvider: verifierProvider,
+          verifierProvider,
+          verdict: parsed.verdict,
+          summary: parsed.summary,
+          issues: parsed.issues,
+          mutatedWorktree,
+        });
+        broadcast({ type: 'verify.completed', verification });
+
+        resolve({ run: updatedRun, verification, diff });
+      };
+
+      try {
+        processManager.start({
+          runId: run.id,
+          command: resolved.command,
+          args: [...resolved.prefixArgs, ...spec.args],
+          cwd: project.path,
+          stdinPrompt: spec.stdinPrompt,
+          env: spec.env,
+          onStdoutLine: (line) => {
+            for (const evt of parser.pushLine(line)) emitEvent(evt);
+          },
+          onStderrLine: (line) => {
+            emitEvent({
+              seq: ++seq,
+              ts: new Date().toISOString(),
+              runId: run.id,
+              taskId: project.id,
+              provider: verifierProvider,
+              type: 'stderr.line',
+              line,
+            });
+          },
+          onClose: (code, signal) => {
+            void finalize(code, signal);
+          },
+          onError: (err) => {
+            void finalize(null, null, err);
+          },
+        });
+      } catch (err) {
+        const error = err instanceof Error ? err : new Error(String(err));
+        void finalize(null, null, error).then(() => {
+          reject(new RpcError('SPAWN_FAILED', error.message));
+        });
+      }
+    });
+  }
+
   async function cancelTaskRuns(taskId: string, runId?: string): Promise<boolean> {
     if (runId) {
       if (runTaskIndex.get(runId) !== taskId) {
@@ -867,6 +1111,16 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
 
       case 'project.remove': {
         const p = params as RpcMethodMap['project.remove']['params'];
+        // Detach bots bound to this project so deleting a repo preserves bot threads.
+        for (const bot of store.listBots()) {
+          if (bot.projectId === p.projectId) {
+            const detached = store.updateBot(bot.id, { projectId: null }, store.getBotDir(bot.slug));
+            if (detached) {
+              broadcast({ type: 'bot.updated', bot: detached.bot });
+              broadcast({ type: 'task.updated', task: detached.task });
+            }
+          }
+        }
         const tasks = store.listTasks(p.projectId);
         for (const task of tasks) {
           await cancelTaskRuns(task.id);
@@ -875,13 +1129,116 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         return { ok: true } as RpcMethodMap[M]['result'];
       }
 
+      case 'project.commits': {
+        const p = params as RpcMethodMap['project.commits']['params'];
+        const project = requireProject(p.projectId);
+        return (await listCommits(project.path, p.limit)) as RpcMethodMap[M]['result'];
+      }
+
+      case 'project.commitDiff': {
+        const p = params as RpcMethodMap['project.commitDiff']['params'];
+        const project = requireProject(p.projectId);
+        return (await getCommitDiff(project.path, p.commitHash)) as RpcMethodMap[M]['result'];
+      }
+
+      case 'project.reviewCommit': {
+        const p = params as RpcMethodMap['project.reviewCommit']['params'];
+        return (await runCommitReview(p)) as RpcMethodMap[M]['result'];
+      }
+
+      case 'bot.list': {
+        return store.listBots() as RpcMethodMap[M]['result'];
+      }
+
+      case 'bot.create': {
+        const p = params as RpcMethodMap['bot.create']['params'];
+        const boundProject = p.projectId ? requireProject(p.projectId) : null;
+        const created = store.createBot({
+          name: p.name,
+          role: p.role,
+          instructions: p.instructions,
+          provider: p.provider,
+          permissionMode: p.permissionMode ?? 'plan',
+          projectId: boundProject ? boundProject.id : null,
+          worktreePath: boundProject ? boundProject.path : '',
+        });
+        broadcast({ type: 'bot.updated', bot: created.bot });
+        broadcast({ type: 'task.updated', task: created.task });
+        return created.bot as RpcMethodMap[M]['result'];
+      }
+
+      case 'bot.update': {
+        const p = params as RpcMethodMap['bot.update']['params'];
+        const current = store.getBot(p.botId);
+        if (!current) {
+          throw new RpcError('NOT_FOUND', `Bot not found: ${p.botId}`);
+        }
+        let nextWorktreePath: string | undefined;
+        if (p.projectId !== undefined) {
+          if (p.projectId === null) {
+            nextWorktreePath = store.getBotDir(current.slug);
+          } else {
+            const boundProject = requireProject(p.projectId);
+            nextWorktreePath = boundProject.path;
+          }
+        }
+        const updated = store.updateBot(
+          p.botId,
+          {
+            name: p.name,
+            role: p.role,
+            instructions: p.instructions,
+            provider: p.provider,
+            permissionMode: p.permissionMode,
+            projectId: p.projectId,
+          },
+          nextWorktreePath,
+        );
+        if (!updated) {
+          throw new RpcError('NOT_FOUND', `Bot not found: ${p.botId}`);
+        }
+        broadcast({ type: 'bot.updated', bot: updated.bot });
+        broadcast({ type: 'task.updated', task: updated.task });
+        return updated.bot as RpcMethodMap[M]['result'];
+      }
+
+      case 'bot.delete': {
+        const p = params as RpcMethodMap['bot.delete']['params'];
+        const current = store.getBot(p.botId);
+        if (current) {
+          await cancelTaskRuns(current.taskId);
+        }
+        store.deleteBot(p.botId);
+        broadcast({ type: 'bot.deleted', botId: p.botId });
+        return { ok: true } as RpcMethodMap[M]['result'];
+      }
+
       case 'task.list': {
         const p = params as RpcMethodMap['task.list']['params'];
-        return store.listTasks(p.projectId) as RpcMethodMap[M]['result'];
+        return store.listTasks(p.projectId, p.kind) as RpcMethodMap[M]['result'];
       }
 
       case 'task.create': {
         const p = params as RpcMethodMap['task.create']['params'];
+        const kind = p.kind ?? (p.projectId === null ? 'chat' : 'workspace');
+
+        if (kind === 'chat' || p.projectId === null) {
+          const task = store.createTask({
+            projectId: null,
+            kind,
+            botId: p.botId,
+            permissionMode: p.permissionMode ?? 'plan',
+            title: p.title,
+            provider: p.provider,
+            branchName: '',
+            worktreePath: store.scratchDir,
+            baseBranch: '',
+            useWorktree: false,
+          });
+          broadcast({ type: 'task.updated', task });
+          return task as RpcMethodMap[M]['result'];
+        }
+
         const project = requireProject(p.projectId);
         const useWorktree = p.useWorktree ?? true;
         const baseBranch = p.baseBranch?.trim() || project.baseBranch;
@@ -903,6 +1260,9 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
 
         const task = store.createTask({
           projectId: project.id,
+          kind,
+          botId: p.botId,
+          permissionMode: p.permissionMode ?? 'auto',
           title: p.title,
           provider: p.provider,
           branchName,
@@ -912,6 +1272,17 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         });
         broadcast({ type: 'task.updated', task });
         return task as RpcMethodMap[M]['result'];
+      }
+
+      case 'task.updatePermission': {
+        const p = params as RpcMethodMap['task.updatePermission']['params'];
+        requireTask(p.taskId);
+        const updated = store.updateTask(p.taskId, { permissionMode: p.permissionMode });
+        if (!updated) {
+          throw new RpcError('NOT_FOUND', `Task not found: ${p.taskId}`);
+        }
+        broadcast({ type: 'task.updated', task: updated });
+        return updated as RpcMethodMap[M]['result'];
       }
 
       case 'task.rename': {
@@ -970,6 +1341,13 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       case 'task.merge': {
         const p = params as RpcMethodMap['task.merge']['params'];
         const task = requireTask(p.taskId);
+        if (!task.projectId) {
+          return {
+            ok: false,
+            strategy: p.strategy ?? 'squash',
+            conflictDetails: 'This task is not attached to a Git repository.',
+          } as RpcMethodMap[M]['result'];
+        }
         const project = requireProject(task.projectId);
         const strategy = p.strategy ?? 'squash';
 
@@ -1012,7 +1390,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       case 'task.discard': {
         const p = params as RpcMethodMap['task.discard']['params'];
         const task = requireTask(p.taskId);
-        const project = store.getProject(task.projectId);
+        const project = task.projectId ? store.getProject(task.projectId) : undefined;
         const activeIds = getTaskActiveRunIds(task.id);
         await cancelTaskRuns(task.id);
         if (activeIds.length > 0) {

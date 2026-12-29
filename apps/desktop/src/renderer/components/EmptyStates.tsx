@@ -5,12 +5,17 @@ import {
   GitBranch,
   CornerDownLeft,
   ChevronDown,
+  MessageSquare,
 } from 'lucide-react';
 import {
+  PERMISSION_MODE_DESCRIPTIONS,
+  PERMISSION_MODE_LABELS,
+  PERMISSION_MODE_ORDER,
   PROVIDER_LABELS,
   PROVIDER_ORDER,
   PROVIDER_SHORT_LABELS,
   type DetectedCli,
+  type PermissionMode,
   type ProviderId,
 } from '@stave/protocol';
 import { BrandMark } from './BrandMark';
@@ -22,6 +27,7 @@ interface NoProjectEmptyStateProps {
   canPickDirectory: boolean;
   onPickDirectory: () => void;
   onOpenPath: (path: string) => void;
+  onStartChat: () => void;
   loading?: boolean;
   error?: string | null;
 }
@@ -31,6 +37,7 @@ export function NoProjectEmptyState({
   canPickDirectory,
   onPickDirectory,
   onOpenPath,
+  onStartChat,
   loading,
   error,
 }: NoProjectEmptyStateProps) {
@@ -77,6 +84,20 @@ export function NoProjectEmptyState({
           >
             <FolderOpen size={15} strokeWidth={1.6} />
             <span>Open repository…</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onStartChat}
+            className="stave-press inline-flex h-9 items-center gap-2 rounded-[8px] border px-3.5 text-[13px] font-medium hover:bg-[var(--bg-hover)]"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            <MessageSquare size={14} strokeWidth={1.6} />
+            <span>Start a chat</span>
           </button>
 
           {canPickDirectory && (
@@ -162,9 +183,11 @@ interface NewTaskEmptyStateProps {
   platform: StavePlatform;
   baseBranch: string;
   provider: ProviderId;
+  permissionMode: PermissionMode;
   useWorktree: boolean;
   clis: DetectedCli[];
   onProviderChange: (p: ProviderId) => void;
+  onPermissionChange: (mode: PermissionMode) => void;
   onWorktreeChange: (v: boolean) => void;
   onStartTask: (prompt: string) => void;
   busy?: boolean;
@@ -180,15 +203,18 @@ export function NewTaskEmptyState({
   platform,
   baseBranch,
   provider,
+  permissionMode,
   useWorktree,
   clis,
   onProviderChange,
+  onPermissionChange,
   onWorktreeChange,
   onStartTask,
   busy,
 }: NewTaskEmptyStateProps) {
   const [prompt, setPrompt] = useState('');
   const [providerOpen, setProviderOpen] = useState(false);
+  const [permOpen, setPermOpen] = useState(false);
 
   const submit = () => {
     const trimmed = prompt.trim();
@@ -280,6 +306,68 @@ export function NewTaskEmptyState({
                           </button>
                         );
                       })}
+                    </div>
+                  </>
+                )}
+              </div>
+
+              <span className="text-[12px]" style={{ color: 'var(--border-strong)' }}>
+                |
+              </span>
+
+              {/* 3-level Permission selector */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setPermOpen((v) => !v)}
+                  title={PERMISSION_MODE_DESCRIPTIONS[permissionMode]}
+                  className="stave-press inline-flex h-7 items-center gap-1 rounded-[6px] px-2 text-[12px] font-medium hover:bg-[var(--bg-hover)]"
+                  style={{
+                    color:
+                      permissionMode === 'turbo'
+                        ? 'var(--status-waiting)'
+                        : permissionMode === 'plan'
+                          ? 'var(--verify-accent)'
+                          : 'var(--text-secondary)',
+                  }}
+                >
+                  <span>{PERMISSION_MODE_LABELS[permissionMode]}</span>
+                  <ChevronDown size={11.5} strokeWidth={1.6} style={{ color: 'var(--text-muted)' }} />
+                </button>
+                {permOpen && (
+                  <>
+                    <div className="fixed inset-0 z-20" onClick={() => setPermOpen(false)} />
+                    <div
+                      className="stave-popover-up absolute bottom-full left-0 z-30 mb-1.5 w-60 rounded-[8px] border p-1"
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        borderColor: 'var(--border)',
+                        boxShadow: 'var(--shadow-popover)',
+                      }}
+                    >
+                      {PERMISSION_MODE_ORDER.map((mode) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() => {
+                            onPermissionChange(mode);
+                            setPermOpen(false);
+                          }}
+                          className="w-full rounded-[6px] px-2.5 py-1.5 text-left hover:bg-[var(--bg-hover)]"
+                        >
+                          <div
+                            className="text-[12.5px] font-medium"
+                            style={{
+                              color: mode === permissionMode ? 'var(--accent)' : 'var(--text-primary)',
+                            }}
+                          >
+                            {PERMISSION_MODE_LABELS[mode]}
+                          </div>
+                          <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                            {PERMISSION_MODE_DESCRIPTIONS[mode]}
+                          </div>
+                        </button>
+                      ))}
                     </div>
                   </>
                 )}

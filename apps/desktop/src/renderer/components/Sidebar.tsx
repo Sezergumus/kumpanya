@@ -1,9 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Bot as BotIcon,
   Check,
   ChevronDown,
   ChevronRight,
   FolderOpen,
+  GitCommitHorizontal,
+  MessageSquare,
   Moon,
   Plus,
   RefreshCw,
@@ -14,6 +17,7 @@ import {
   PROVIDER_LABELS,
   PROVIDER_ORDER,
   PROVIDER_SHORT_LABELS,
+  type Bot,
   type DetectedCli,
   type Project,
   type Task,
@@ -25,7 +29,11 @@ interface SidebarProps {
   projects: Project[];
   activeProject: Project | null;
   tasks: Task[];
+  chatTasks: Task[];
+  bots: Bot[];
+  allTasks: Task[];
   activeTaskId: string | null;
+  commitsActive: boolean;
   clis: DetectedCli[];
   theme: 'light' | 'dark';
   canPickDirectory: boolean;
@@ -33,6 +41,10 @@ interface SidebarProps {
   onPickDirectory: () => void;
   onOpenProjectPath: (path: string) => void;
   onNewTask: () => void;
+  onNewChat: () => void;
+  onNewBot: () => void;
+  onEditBot: (bot: Bot) => void;
+  onOpenCommits: () => void;
   onSelectTask: (taskId: string) => void;
   onRescanClis: () => void;
   onToggleTheme: () => void;
@@ -130,7 +142,11 @@ export function Sidebar({
   projects,
   activeProject,
   tasks,
+  chatTasks,
+  bots,
+  allTasks,
   activeTaskId,
+  commitsActive,
   clis,
   theme,
   canPickDirectory,
@@ -138,6 +154,10 @@ export function Sidebar({
   onPickDirectory,
   onOpenProjectPath,
   onNewTask,
+  onNewChat,
+  onNewBot,
+  onEditBot,
+  onOpenCommits,
   onSelectTask,
   onRescanClis,
   onToggleTheme,
@@ -324,60 +344,220 @@ export function Sidebar({
         </button>
       </div>
 
-      {/* Task list */}
+      {/* Scrollable rail sections: Chats, Bots, Repository tasks */}
       <nav className="flex-1 overflow-y-auto px-2 pb-3">
-        <div
-          className="mt-1.5 mb-1 px-2.5 text-[11px] font-medium tracking-[0.04em] uppercase"
-          style={{ color: 'var(--text-muted)' }}
-        >
-          Active
+        {/* Quick Chats (no-project) */}
+        <div className="mt-1 mb-1 flex items-center justify-between px-2.5">
+          <span
+            className="text-[11px] font-medium tracking-[0.04em] uppercase"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            Chats
+          </span>
+          <button
+            type="button"
+            onClick={onNewChat}
+            title="New no-project chat"
+            aria-label="New no-project chat"
+            className="stave-press inline-flex h-5 w-5 items-center justify-center rounded-[5px] hover:bg-[var(--bg-hover)]"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            <Plus size={12.5} strokeWidth={1.8} />
+          </button>
         </div>
 
-        {activeTasks.length === 0 ? (
-          <div className="px-2.5 py-2 text-[12px]" style={{ color: 'var(--text-muted)' }}>
-            No active tasks
-          </div>
+        {chatTasks.length === 0 ? (
+          <button
+            type="button"
+            onClick={onNewChat}
+            className="flex h-[32px] w-full items-center gap-2 rounded-[7px] px-2.5 text-left text-[12px] hover:bg-[var(--bg-hover)]"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            <MessageSquare size={12.5} strokeWidth={1.6} />
+            <span>Start a quick chat</span>
+          </button>
         ) : (
           <div className="space-y-0.5">
-            {activeTasks.map((task) => (
-              <TaskRow
-                key={task.id}
-                task={task}
-                selected={task.id === activeTaskId}
-                onSelect={() => onSelectTask(task.id)}
-              />
+            {chatTasks.map((chat) => (
+              <button
+                key={chat.id}
+                type="button"
+                onClick={() => onSelectTask(chat.id)}
+                className="stave-press flex h-[38px] w-full items-center gap-2.5 rounded-[7px] px-2.5 text-left hover:bg-[var(--bg-hover)]"
+                style={{
+                  backgroundColor: chat.id === activeTaskId ? 'var(--bg-active)' : 'transparent',
+                }}
+              >
+                <StatusDot status={chat.status} />
+                <div className="min-w-0 flex-1">
+                  <div
+                    className="truncate text-[12.5px] font-medium leading-[1.25]"
+                    style={{ color: 'var(--text-primary)' }}
+                  >
+                    {chat.title}
+                  </div>
+                </div>
+                <span className="shrink-0 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  {PROVIDER_SHORT_LABELS[chat.provider]}
+                </span>
+              </button>
             ))}
           </div>
         )}
 
-        {settledTasks.length > 0 && (
-          <div className="mt-4">
-            <button
-              type="button"
-              onClick={() => setSettledExpanded((v) => !v)}
-              className="flex w-full items-center gap-1 rounded-[5px] px-2 py-1 text-[11px] font-medium tracking-[0.04em] uppercase hover:bg-[var(--bg-hover)]"
-              style={{ color: 'var(--text-muted)' }}
-            >
-              {settledExpanded ? (
-                <ChevronDown size={12} strokeWidth={1.7} />
-              ) : (
-                <ChevronRight size={12} strokeWidth={1.7} />
-              )}
-              <span className="tabular-nums">Settled ({settledTasks.length})</span>
-            </button>
-            {settledExpanded && (
-              <div className="mt-0.5 space-y-0.5">
-                {settledTasks.map((task) => (
+        {/* Local Bots */}
+        <div className="mt-4 mb-1 flex items-center justify-between px-2.5">
+          <span
+            className="text-[11px] font-medium tracking-[0.04em] uppercase"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            Bots
+          </span>
+          <button
+            type="button"
+            onClick={onNewBot}
+            title="Create local bot"
+            aria-label="Create local bot"
+            className="stave-press inline-flex h-5 w-5 items-center justify-center rounded-[5px] hover:bg-[var(--bg-hover)]"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            <Plus size={12.5} strokeWidth={1.8} />
+          </button>
+        </div>
+
+        {bots.length === 0 ? (
+          <button
+            type="button"
+            onClick={onNewBot}
+            className="flex h-[32px] w-full items-center gap-2 rounded-[7px] px-2.5 text-left text-[12px] hover:bg-[var(--bg-hover)]"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            <BotIcon size={12.5} strokeWidth={1.6} />
+            <span>Create a bot</span>
+          </button>
+        ) : (
+          <div className="space-y-0.5">
+            {bots.map((bot) => {
+              const botTask = allTasks.find((t) => t.id === bot.taskId);
+              const selected = bot.taskId === activeTaskId;
+              return (
+                <div
+                  key={bot.id}
+                  className="group flex h-[44px] w-full items-center gap-1 rounded-[7px] pr-1 hover:bg-[var(--bg-hover)]"
+                  style={{
+                    backgroundColor: selected ? 'var(--bg-active)' : 'transparent',
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => onSelectTask(bot.taskId)}
+                    className="stave-press flex h-full min-w-0 flex-1 items-center gap-2.5 px-2.5 text-left"
+                  >
+                    <StatusDot status={botTask?.status ?? 'idle'} />
+                    <div className="min-w-0 flex-1">
+                      <div
+                        className="truncate text-[12.5px] font-medium leading-[1.25]"
+                        style={{ color: 'var(--text-primary)' }}
+                      >
+                        {bot.name}
+                      </div>
+                      <div
+                        className="truncate text-[11.5px] leading-[1.2]"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        {PROVIDER_SHORT_LABELS[bot.provider]}
+                        {bot.role ? ` · ${bot.role}` : ''}
+                      </div>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onEditBot(bot)}
+                    title={`Edit ${bot.name}`}
+                    aria-label={`Edit ${bot.name}`}
+                    className="hidden h-6 w-6 shrink-0 items-center justify-center rounded-[5px] hover:bg-[var(--bg-subtle)] group-hover:inline-flex"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    <Settings size={11.5} strokeWidth={1.6} />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Repository section */}
+        {activeProject && (
+          <>
+            <div className="mt-4 mb-1 flex items-center justify-between px-2.5">
+              <span
+                className="text-[11px] font-medium tracking-[0.04em] uppercase"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                Active
+              </span>
+              <button
+                type="button"
+                onClick={onOpenCommits}
+                title="Review repository commits"
+                className="stave-press inline-flex items-center gap-1 rounded-[5px] px-1.5 py-0.5 text-[11px] font-medium hover:bg-[var(--bg-hover)]"
+                style={{
+                  backgroundColor: commitsActive ? 'var(--bg-active)' : 'transparent',
+                  color: commitsActive ? 'var(--accent)' : 'var(--text-muted)',
+                }}
+              >
+                <GitCommitHorizontal size={11.5} strokeWidth={1.7} />
+                <span>Commits</span>
+              </button>
+            </div>
+
+            {activeTasks.length === 0 ? (
+              <div className="px-2.5 py-2 text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                No active tasks
+              </div>
+            ) : (
+              <div className="space-y-0.5">
+                {activeTasks.map((task) => (
                   <TaskRow
                     key={task.id}
                     task={task}
-                    selected={task.id === activeTaskId}
+                    selected={task.id === activeTaskId && !commitsActive}
                     onSelect={() => onSelectTask(task.id)}
                   />
                 ))}
               </div>
             )}
-          </div>
+
+            {settledTasks.length > 0 && (
+              <div className="mt-3">
+                <button
+                  type="button"
+                  onClick={() => setSettledExpanded((v) => !v)}
+                  className="flex w-full items-center gap-1 rounded-[5px] px-2 py-1 text-[11px] font-medium tracking-[0.04em] uppercase hover:bg-[var(--bg-hover)]"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  {settledExpanded ? (
+                    <ChevronDown size={12} strokeWidth={1.7} />
+                  ) : (
+                    <ChevronRight size={12} strokeWidth={1.7} />
+                  )}
+                  <span className="tabular-nums">Settled ({settledTasks.length})</span>
+                </button>
+                {settledExpanded && (
+                  <div className="mt-0.5 space-y-0.5">
+                    {settledTasks.map((task) => (
+                      <TaskRow
+                        key={task.id}
+                        task={task}
+                        selected={task.id === activeTaskId && !commitsActive}
+                        onSelect={() => onSelectTask(task.id)}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </>
         )}
       </nav>
 

@@ -6,10 +6,13 @@ import { DatabaseSync } from 'node:sqlite';
 import type {
   AgentEvent,
   AppSettings,
+  Bot,
+  PermissionMode,
   Project,
   ProviderId,
   RunRecord,
   Task,
+  TaskKind,
   TaskStatus,
   VerificationIssue,
   VerificationRecord,
@@ -38,9 +41,26 @@ interface ProjectRow {
   last_opened_at: string;
 }
 
+interface BotRow {
+  id: string;
+  slug: string;
+  name: string;
+  role: string;
+  instructions: string;
+  provider: ProviderId;
+  permission_mode: string;
+  project_id: string | null;
+  task_id: string;
+  created_at: string;
+  updated_at: string;
+}
+
 interface TaskRow {
   id: string;
-  project_id: string;
+  project_id: string | null;
+  kind: string | null;
+  bot_id: string | null;
+  permission_mode: string | null;
   title: string;
   provider: ProviderId;
   branch_name: string;
@@ -74,7 +94,10 @@ interface RunRow {
 
 interface VerificationRow {
   id: string;
-  task_id: string;
+  task_id: string | null;
+  project_id: string | null;
+  commit_hash: string | null;
+  commit_subject: string | null;
   run_id: string;
   author_provider: ProviderId;
   verifier_provider: ProviderId;
@@ -83,6 +106,41 @@ interface VerificationRow {
   issues_json: string;
   mutated_worktree: number;
   created_at: string;
+}
+
+function normalizePermissionMode(raw: string | null | undefined): PermissionMode {
+  if (raw === 'plan' || raw === 'auto' || raw === 'turbo') return raw;
+  return 'auto';
+}
+
+function normalizeTaskKind(raw: string | null | undefined): TaskKind {
+  if (raw === 'workspace' || raw === 'chat' || raw === 'bot') return raw;
+  return 'workspace';
+}
+
+function sanitizeBotSlug(name: string): string {
+  const slug = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32);
+  return slug || 'bot';
+}
+
+function mapBot(row: BotRow): Bot {
+  return {
+    id: row.id,
+    slug: row.slug,
+    name: row.name,
+    role: row.role,
+    instructions: row.instructions,
+    provider: row.provider,
+    permissionMode: normalizePermissionMode(row.permission_mode),
+    projectId: row.project_id,
+    taskId: row.task_id,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
 }
 
 function mapProject(row: ProjectRow): Project {
@@ -100,6 +158,8 @@ function mapTask(row: TaskRow): Task {
   const task: Task = {
     id: row.id,
     projectId: row.project_id,
+    kind: normalizeTaskKind(row.kind),
+    permissionMode: normalizePermissionMode(row.permission_mode),
     title: row.title,
     provider: row.provider,
     branchName: row.branch_name,
@@ -113,6 +173,9 @@ function mapTask(row: TaskRow): Task {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+  if (row.bot_id !== null) {
+    task.botId = row.bot_id;
+  }
   if (row.session_id !== null) {
     task.sessionId = row.session_id;
   }
@@ -160,7 +223,7 @@ function mapVerification(row: VerificationRow): VerificationRecord {
   } catch {
     issues = [];
   }
-  return {
+  const record: VerificationRecord = {
     id: row.id,
     taskId: row.task_id,
     runId: row.run_id,
@@ -172,6 +235,10 @@ function mapVerification(row: VerificationRow): VerificationRecord {
     mutatedWorktree: row.mutated_worktree === 1,
     createdAt: row.created_at,
   };
+  if (row.project_id !== null) record.projectId = row.project_id;
+  if (row.commit_hash !== null) record.commitHash = row.commit_hash;
+  if (row.commit_subject !== null) record.commitSubject = row.commit_subject;
+  return record;
 }
 
 export class JsonlRunLog {
@@ -234,7 +301,10 @@ export class JsonlRunLog {
 
 export interface CreateTaskInput {
   id?: string;
-  projectId: string;
+  projectId: string | null;
+  kind?: TaskKind;
+  botId?: string;
+  permissionMode?: PermissionMode;
   title: string;
   provider: ProviderId;
   branchName: string;
@@ -247,6 +317,8 @@ export interface CreateTaskInput {
 export interface UpdateTaskPatch {
   title?: string;
   provider?: ProviderId;
+  projectId?: string | null;
+  permissionMode?: PermissionMode;
   branchName?: string;
   worktreePath?: string;
   baseBranch?: string;
@@ -258,9 +330,28 @@ export interface UpdateTaskPatch {
   latestVerifyVerdict?: VerificationVerdict | null;
 }
 
+export interface CreateBotInput {
+  name: string;
+  role?: string;
+  instructions: string;
+  provider: ProviderId;
+  permissionMode?: PermissionMode;
+  projectId?: string | null;
+  worktreePath: string;
+}
+
+export interface UpdateBotPatch {
+  name?: string;
+  role?: string;
+  instructions?: string;
+  provider?: ProviderId;
+  permissionMode?: PermissionMode;
+  projectId?: string | null;
+}
+
 export interface CreateRunInput {
   id?: string;
-  taskId: string;
+  taskId: string | null;
   kind: 'author' | 'verify';
   provider: ProviderId;
   prompt: string;
@@ -279,7 +370,10 @@ export interface UpdateRunPatch {
 
 export interface CreateVerificationInput {
   id?: string;
-  taskId: string;
+  taskId: string | null;
+  projectId?: string | null;
+  commitHash?: string | null;
+  commitSubject?: string | null;
   runId: string;
   authorProvider: ProviderId;
   verifierProvider: ProviderId;
@@ -294,6 +388,8 @@ export class DaemonStore {
   public readonly dbPath: string;
   public readonly runsDir: string;
   public readonly worktreesDir: string;
+  public readonly scratchDir: string;
+  public readonly botsDir: string;
   public readonly runLog: JsonlRunLog;
   private readonly db: DatabaseSync;
 
@@ -301,11 +397,15 @@ export class DaemonStore {
     this.staveHome = path.resolve(staveHome);
     this.runsDir = path.join(this.staveHome, 'runs');
     this.worktreesDir = path.join(this.staveHome, 'wt');
+    this.scratchDir = path.join(this.staveHome, 'scratch');
+    this.botsDir = path.join(this.staveHome, 'bots');
     this.dbPath = path.join(this.staveHome, 'state.db');
 
     fs.mkdirSync(this.staveHome, { recursive: true });
     fs.mkdirSync(this.runsDir, { recursive: true });
     fs.mkdirSync(this.worktreesDir, { recursive: true });
+    fs.mkdirSync(this.scratchDir, { recursive: true });
+    fs.mkdirSync(this.botsDir, { recursive: true });
 
     this.db = new DatabaseSync(this.dbPath);
     this.db.exec(`
@@ -331,7 +431,10 @@ export class DaemonStore {
 
       CREATE TABLE IF NOT EXISTS tasks (
         id TEXT PRIMARY KEY,
-        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        project_id TEXT REFERENCES projects(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL DEFAULT 'workspace',
+        bot_id TEXT,
+        permission_mode TEXT NOT NULL DEFAULT 'auto',
         title TEXT NOT NULL,
         provider TEXT NOT NULL,
         branch_name TEXT NOT NULL,
@@ -348,9 +451,23 @@ export class DaemonStore {
         updated_at TEXT NOT NULL
       );
 
+      CREATE TABLE IF NOT EXISTS bots (
+        id TEXT PRIMARY KEY,
+        slug TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        role TEXT NOT NULL DEFAULT '',
+        instructions TEXT NOT NULL,
+        provider TEXT NOT NULL,
+        permission_mode TEXT NOT NULL DEFAULT 'plan',
+        project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,
+        task_id TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
       CREATE TABLE IF NOT EXISTS runs (
         id TEXT PRIMARY KEY,
-        task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+        task_id TEXT REFERENCES tasks(id) ON DELETE CASCADE,
         kind TEXT NOT NULL,
         provider TEXT NOT NULL,
         prompt TEXT NOT NULL,
@@ -365,7 +482,10 @@ export class DaemonStore {
 
       CREATE TABLE IF NOT EXISTS verifications (
         id TEXT PRIMARY KEY,
-        task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+        task_id TEXT REFERENCES tasks(id) ON DELETE CASCADE,
+        project_id TEXT REFERENCES projects(id) ON DELETE CASCADE,
+        commit_hash TEXT,
+        commit_subject TEXT,
         run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
         author_provider TEXT NOT NULL,
         verifier_provider TEXT NOT NULL,
@@ -385,6 +505,312 @@ export class DaemonStore {
       CREATE INDEX IF NOT EXISTS idx_runs_task_id ON runs(task_id);
       CREATE INDEX IF NOT EXISTS idx_verifications_task_id ON verifications(task_id);
     `);
+
+    this.migrateLegacyTables();
+  }
+
+  private migrateLegacyTables(): void {
+    const taskCols = this.db
+      .prepare('PRAGMA table_info(tasks)')
+      .all() as unknown as Array<{ name: string; notnull: number }>;
+    const projectCol = taskCols.find((c) => c.name === 'project_id');
+    const needsTasksRebuild =
+      Boolean(projectCol && projectCol.notnull === 1) ||
+      !taskCols.some((c) => c.name === 'kind') ||
+      !taskCols.some((c) => c.name === 'permission_mode');
+
+    const runCols = this.db
+      .prepare('PRAGMA table_info(runs)')
+      .all() as unknown as Array<{ name: string; notnull: number }>;
+    const runTaskCol = runCols.find((c) => c.name === 'task_id');
+    const needsRunsRebuild = Boolean(runTaskCol && runTaskCol.notnull === 1);
+
+    const verCols = this.db
+      .prepare('PRAGMA table_info(verifications)')
+      .all() as unknown as Array<{ name: string; notnull: number }>;
+    const verTaskCol = verCols.find((c) => c.name === 'task_id');
+    const needsVerRebuild =
+      Boolean(verTaskCol && verTaskCol.notnull === 1) ||
+      !verCols.some((c) => c.name === 'commit_hash');
+
+    if (!needsTasksRebuild && !needsRunsRebuild && !needsVerRebuild) {
+      this.db.exec(
+        'CREATE INDEX IF NOT EXISTS idx_tasks_kind ON tasks(kind); CREATE INDEX IF NOT EXISTS idx_verifications_project_commit ON verifications(project_id, commit_hash);',
+      );
+      return;
+    }
+
+    this.db.exec('PRAGMA foreign_keys = OFF;');
+    this.db.exec('BEGIN;');
+    try {
+      if (needsTasksRebuild) {
+        this.db.exec(`
+          CREATE TABLE tasks_new (
+            id TEXT PRIMARY KEY,
+            project_id TEXT REFERENCES projects(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL DEFAULT 'workspace',
+            bot_id TEXT,
+            permission_mode TEXT NOT NULL DEFAULT 'auto',
+            title TEXT NOT NULL,
+            provider TEXT NOT NULL,
+            branch_name TEXT NOT NULL,
+            worktree_path TEXT NOT NULL,
+            base_branch TEXT NOT NULL,
+            use_worktree INTEGER NOT NULL DEFAULT 1,
+            session_id TEXT,
+            status TEXT NOT NULL,
+            diff_added INTEGER NOT NULL DEFAULT 0,
+            diff_removed INTEGER NOT NULL DEFAULT 0,
+            changed_files_count INTEGER NOT NULL DEFAULT 0,
+            latest_verify_verdict TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+          );
+          INSERT INTO tasks_new (
+            id, project_id, kind, bot_id, permission_mode, title, provider,
+            branch_name, worktree_path, base_branch, use_worktree, session_id,
+            status, diff_added, diff_removed, changed_files_count,
+            latest_verify_verdict, created_at, updated_at
+          )
+          SELECT
+            id, project_id, 'workspace', NULL, 'auto', title, provider,
+            branch_name, worktree_path, base_branch, use_worktree, session_id,
+            status, diff_added, diff_removed, changed_files_count,
+            latest_verify_verdict, created_at, updated_at
+          FROM tasks;
+          DROP TABLE tasks;
+          ALTER TABLE tasks_new RENAME TO tasks;
+        `);
+      }
+
+      if (needsRunsRebuild) {
+        this.db.exec(`
+          CREATE TABLE runs_new (
+            id TEXT PRIMARY KEY,
+            task_id TEXT REFERENCES tasks(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL,
+            provider TEXT NOT NULL,
+            prompt TEXT NOT NULL,
+            status TEXT NOT NULL,
+            session_id TEXT,
+            exit_code INTEGER,
+            cost_usd REAL,
+            duration_ms INTEGER,
+            started_at TEXT NOT NULL,
+            completed_at TEXT
+          );
+          INSERT INTO runs_new SELECT * FROM runs;
+          DROP TABLE runs;
+          ALTER TABLE runs_new RENAME TO runs;
+        `);
+      }
+
+      if (needsVerRebuild) {
+        this.db.exec(`
+          CREATE TABLE verifications_new (
+            id TEXT PRIMARY KEY,
+            task_id TEXT REFERENCES tasks(id) ON DELETE CASCADE,
+            project_id TEXT REFERENCES projects(id) ON DELETE CASCADE,
+            commit_hash TEXT,
+            commit_subject TEXT,
+            run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+            author_provider TEXT NOT NULL,
+            verifier_provider TEXT NOT NULL,
+            verdict TEXT NOT NULL,
+            summary TEXT NOT NULL,
+            issues_json TEXT NOT NULL,
+            mutated_worktree INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL
+          );
+          INSERT INTO verifications_new (
+            id, task_id, project_id, commit_hash, commit_subject, run_id,
+            author_provider, verifier_provider, verdict, summary,
+            issues_json, mutated_worktree, created_at
+          )
+          SELECT
+            id, task_id, NULL, NULL, NULL, run_id,
+            author_provider, verifier_provider, verdict, summary,
+            issues_json, mutated_worktree, created_at
+          FROM verifications;
+          DROP TABLE verifications;
+          ALTER TABLE verifications_new RENAME TO verifications;
+        `);
+      }
+
+      this.db.exec(`
+        CREATE INDEX IF NOT EXISTS idx_tasks_project_id ON tasks(project_id);
+        CREATE INDEX IF NOT EXISTS idx_tasks_kind ON tasks(kind);
+        CREATE INDEX IF NOT EXISTS idx_runs_task_id ON runs(task_id);
+        CREATE INDEX IF NOT EXISTS idx_verifications_task_id ON verifications(task_id);
+        CREATE INDEX IF NOT EXISTS idx_verifications_project_commit ON verifications(project_id, commit_hash);
+      `);
+      this.db.exec('COMMIT;');
+    } catch (err) {
+      this.db.exec('ROLLBACK;');
+      throw err;
+    } finally {
+      this.db.exec('PRAGMA foreign_keys = ON;');
+    }
+  }
+
+  public getBotDir(slug: string): string {
+    return path.join(this.botsDir, slug);
+  }
+
+  public getBotInstructionsPath(slug: string): string {
+    return path.join(this.getBotDir(slug), 'BOT.md');
+  }
+
+  public readBotInstructions(bot: Bot): string {
+    try {
+      return fs.readFileSync(this.getBotInstructionsPath(bot.slug), 'utf8');
+    } catch {
+      return bot.instructions;
+    }
+  }
+
+  private writeBotFile(slug: string, instructions: string): void {
+    const dir = this.getBotDir(slug);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'BOT.md'), instructions, 'utf8');
+  }
+
+  private uniqueBotSlug(name: string): string {
+    const base = sanitizeBotSlug(name);
+    let candidate = base;
+    let suffix = 2;
+    const stmt = this.db.prepare('SELECT 1 FROM bots WHERE slug = ?');
+    while (stmt.get(candidate)) {
+      candidate = `${base.slice(0, 26)}-${suffix}`;
+      suffix++;
+    }
+    return candidate;
+  }
+
+  public listBots(): Bot[] {
+    const stmt = this.db.prepare('SELECT * FROM bots ORDER BY created_at ASC, name ASC');
+    return (stmt.all() as unknown as BotRow[]).map(mapBot);
+  }
+
+  public getBot(botId: string): Bot | undefined {
+    const stmt = this.db.prepare('SELECT * FROM bots WHERE id = ?');
+    const row = stmt.get(botId) as unknown as BotRow | undefined;
+    return row ? mapBot(row) : undefined;
+  }
+
+  public createBot(input: CreateBotInput): { bot: Bot; task: Task } {
+    const botId = `bot_${crypto.randomUUID()}`;
+    const taskId = `tsk_${crypto.randomUUID()}`;
+    const slug = this.uniqueBotSlug(input.name);
+    const now = new Date().toISOString();
+    const permissionMode: PermissionMode = input.permissionMode ?? 'plan';
+    const projectId = input.projectId ?? null;
+    const role = input.role?.trim() ?? '';
+    const instructions = input.instructions;
+    const worktreePath = input.worktreePath || this.getBotDir(slug);
+
+    this.writeBotFile(slug, instructions);
+
+    this.db
+      .prepare(`
+        INSERT INTO tasks (
+          id, project_id, kind, bot_id, permission_mode, title, provider,
+          branch_name, worktree_path, base_branch, use_worktree, session_id,
+          status, diff_added, diff_removed, changed_files_count,
+          latest_verify_verdict, created_at, updated_at
+        ) VALUES (?, ?, 'bot', ?, ?, ?, ?, '', ?, '', 0, NULL, 'idle', 0, 0, 0, NULL, ?, ?)
+      `)
+      .run(
+        taskId,
+        projectId,
+        botId,
+        permissionMode,
+        input.name.trim(),
+        input.provider,
+        worktreePath,
+        now,
+        now,
+      );
+
+    this.db
+      .prepare(`
+        INSERT INTO bots (
+          id, slug, name, role, instructions, provider,
+          permission_mode, project_id, task_id, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `)
+      .run(
+        botId,
+        slug,
+        input.name.trim(),
+        role,
+        instructions,
+        input.provider,
+        permissionMode,
+        projectId,
+        taskId,
+        now,
+        now,
+      );
+
+    return { bot: this.getBot(botId)!, task: this.getTask(taskId)! };
+  }
+
+  public updateBot(
+    botId: string,
+    patch: UpdateBotPatch,
+    nextWorktreePath?: string,
+  ): { bot: Bot; task: Task } | undefined {
+    const current = this.getBot(botId);
+    if (!current) return undefined;
+
+    const name = patch.name !== undefined ? patch.name.trim() : current.name;
+    const role = patch.role !== undefined ? patch.role.trim() : current.role;
+    const instructions = patch.instructions !== undefined ? patch.instructions : current.instructions;
+    const provider = patch.provider ?? current.provider;
+    const permissionMode = patch.permissionMode ?? current.permissionMode;
+    const projectId = patch.projectId !== undefined ? patch.projectId : current.projectId;
+    const now = new Date().toISOString();
+
+    this.writeBotFile(current.slug, instructions);
+
+    this.db
+      .prepare(`
+        UPDATE bots
+        SET name = ?, role = ?, instructions = ?, provider = ?,
+            permission_mode = ?, project_id = ?, updated_at = ?
+        WHERE id = ?
+      `)
+      .run(name, role, instructions, provider, permissionMode, projectId, now, botId);
+
+    const taskPatch: UpdateTaskPatch = {
+      title: name,
+      provider,
+      permissionMode,
+      projectId,
+    };
+    if (nextWorktreePath !== undefined) {
+      taskPatch.worktreePath = nextWorktreePath;
+    }
+    if (provider !== current.provider) {
+      taskPatch.sessionId = null;
+    }
+    const task = this.updateTask(current.taskId, taskPatch)!;
+    return { bot: this.getBot(botId)!, task };
+  }
+
+  public deleteBot(botId: string): { deleted: boolean; taskId?: string } {
+    const current = this.getBot(botId);
+    if (!current) return { deleted: false };
+
+    this.deleteTask(current.taskId);
+    this.db.prepare('DELETE FROM bots WHERE id = ?').run(botId);
+    try {
+      fs.rmSync(this.getBotDir(current.slug), { recursive: true, force: true });
+    } catch {
+      // Ignore cleanup failures for bot directory.
+    }
+    return { deleted: true, taskId: current.taskId };
   }
 
   public close(): void {
@@ -447,17 +873,24 @@ export class DaemonStore {
     return false;
   }
 
-  public listTasks(projectId?: string): Task[] {
-    if (projectId) {
-      const stmt = this.db.prepare(
-        'SELECT * FROM tasks WHERE project_id = ? ORDER BY updated_at DESC, created_at DESC',
-      );
-      return (stmt.all(projectId) as unknown as TaskRow[]).map(mapTask);
+  public listTasks(projectId?: string | null, kind?: TaskKind): Task[] {
+    const clauses: string[] = [];
+    const values: Array<string | null> = [];
+    if (projectId === null) {
+      clauses.push('project_id IS NULL');
+    } else if (projectId !== undefined) {
+      clauses.push('project_id = ?');
+      values.push(projectId);
     }
+    if (kind !== undefined) {
+      clauses.push('kind = ?');
+      values.push(kind);
+    }
+    const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
     const stmt = this.db.prepare(
-      'SELECT * FROM tasks ORDER BY updated_at DESC, created_at DESC',
+      `SELECT * FROM tasks ${where} ORDER BY updated_at DESC, created_at DESC`,
     );
-    return (stmt.all() as unknown as TaskRow[]).map(mapTask);
+    return (stmt.all(...values) as unknown as TaskRow[]).map(mapTask);
   }
 
   public getTask(taskId: string): Task | undefined {
@@ -469,16 +902,23 @@ export class DaemonStore {
   public createTask(input: CreateTaskInput): Task {
     const id = input.id ?? `tsk_${crypto.randomUUID()}`;
     const now = new Date().toISOString();
+    const kind: TaskKind = input.kind ?? (input.projectId === null ? 'chat' : 'workspace');
+    const permissionMode: PermissionMode =
+      input.permissionMode ?? (kind === 'workspace' ? 'auto' : 'plan');
     const stmt = this.db.prepare(`
       INSERT INTO tasks (
-        id, project_id, title, provider, branch_name, worktree_path, base_branch,
-        use_worktree, session_id, status, diff_added, diff_removed,
-        changed_files_count, latest_verify_verdict, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 0, 0, 0, NULL, ?, ?)
+        id, project_id, kind, bot_id, permission_mode, title, provider,
+        branch_name, worktree_path, base_branch, use_worktree, session_id,
+        status, diff_added, diff_removed, changed_files_count,
+        latest_verify_verdict, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 0, 0, 0, NULL, ?, ?)
     `);
     stmt.run(
       id,
       input.projectId,
+      kind,
+      input.botId ?? null,
+      permissionMode,
       input.title,
       input.provider,
       input.branchName,
@@ -506,6 +946,14 @@ export class DaemonStore {
     if (patch.provider !== undefined) {
       sets.push('provider = ?');
       values.push(patch.provider);
+    }
+    if (patch.projectId !== undefined) {
+      sets.push('project_id = ?');
+      values.push(patch.projectId);
+    }
+    if (patch.permissionMode !== undefined) {
+      sets.push('permission_mode = ?');
+      values.push(patch.permissionMode);
     }
     if (patch.branchName !== undefined) {
       sets.push('branch_name = ?');
@@ -669,18 +1117,35 @@ export class DaemonStore {
     return row ? mapVerification(row) : undefined;
   }
 
+  public listCommitVerifications(projectId: string, commitHash?: string): VerificationRecord[] {
+    if (commitHash) {
+      const stmt = this.db.prepare(
+        'SELECT * FROM verifications WHERE project_id = ? AND commit_hash = ? ORDER BY created_at DESC',
+      );
+      return (stmt.all(projectId, commitHash) as unknown as VerificationRow[]).map(mapVerification);
+    }
+    const stmt = this.db.prepare(
+      'SELECT * FROM verifications WHERE project_id = ? AND commit_hash IS NOT NULL ORDER BY created_at DESC',
+    );
+    return (stmt.all(projectId) as unknown as VerificationRow[]).map(mapVerification);
+  }
+
   public createVerification(input: CreateVerificationInput): VerificationRecord {
     const id = input.id ?? `ver_${crypto.randomUUID()}`;
     const now = new Date().toISOString();
     const stmt = this.db.prepare(`
       INSERT INTO verifications (
-        id, task_id, run_id, author_provider, verifier_provider,
-        verdict, summary, issues_json, mutated_worktree, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        id, task_id, project_id, commit_hash, commit_subject, run_id,
+        author_provider, verifier_provider, verdict, summary,
+        issues_json, mutated_worktree, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     stmt.run(
       id,
       input.taskId,
+      input.projectId ?? null,
+      input.commitHash ?? null,
+      input.commitSubject ?? null,
       input.runId,
       input.authorProvider,
       input.verifierProvider,

@@ -9,7 +9,25 @@ export type ToolKind =
   | 'mcp'
   | 'other';
 
-export type PermissionMode = 'default' | 'auto' | 'plan';
+export type PermissionMode = 'plan' | 'auto' | 'turbo';
+
+export const PERMISSION_MODE_ORDER: readonly PermissionMode[] = [
+  'plan',
+  'auto',
+  'turbo',
+];
+
+export const PERMISSION_MODE_LABELS: Record<PermissionMode, string> = {
+  plan: 'Plan',
+  auto: 'Auto-edit',
+  turbo: 'Turbo',
+};
+
+export const PERMISSION_MODE_DESCRIPTIONS: Record<PermissionMode, string> = {
+  plan: 'Read-only, no file writes or shell commands',
+  auto: 'Edit files inside the working directory',
+  turbo: 'Full access including shell commands and tests',
+};
 
 export interface DetectedCli {
   id: ProviderId;

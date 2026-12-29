@@ -16,11 +16,15 @@ import {
   X,
 } from 'lucide-react';
 import {
+  PERMISSION_MODE_DESCRIPTIONS,
+  PERMISSION_MODE_LABELS,
+  PERMISSION_MODE_ORDER,
   PROVIDER_LABELS,
   PROVIDER_ORDER,
   PROVIDER_SHORT_LABELS,
   type AgentEvent,
   type DetectedCli,
+  type PermissionMode,
   type ProviderId,
   type RunRecord,
   type Task,
@@ -47,6 +51,8 @@ export interface StreamViewProps {
   clis: DetectedCli[];
   selectedProvider: ProviderId;
   onProviderChange: (provider: ProviderId) => void;
+  selectedPermission: PermissionMode;
+  onPermissionChange: (mode: PermissionMode) => void;
   queuedNote: string | null;
   onClearQueuedNote: () => void;
   onSendMessage: (prompt: string, provider: ProviderId) => void;
@@ -605,6 +611,8 @@ export function StreamView({
   clis,
   selectedProvider,
   onProviderChange,
+  selectedPermission,
+  onPermissionChange,
   queuedNote,
   onClearQueuedNote,
   onSendMessage,
@@ -616,6 +624,7 @@ export function StreamView({
 }: StreamViewProps) {
   const [draft, setDraft] = useState('');
   const [providerOpen, setProviderOpen] = useState(false);
+  const [permOpen, setPermOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [showLatest, setShowLatest] = useState(false);
 
@@ -739,11 +748,19 @@ export function StreamView({
         <div className="mx-auto w-full max-w-[780px] px-8 pt-6 pb-8">
           {blocks.length === 0 ? (
             <div className="py-12 text-center text-[13.5px]" style={{ color: 'var(--text-muted)' }}>
-              Send a prompt below to start working in{' '}
-              <span className="no-ligatures font-mono text-[12.5px]" style={{ color: 'var(--text-secondary)' }}>
-                {task.branchName}
-              </span>
-              .
+              {task.kind === 'workspace' && task.branchName ? (
+                <>
+                  Send a prompt below to start working in{' '}
+                  <span className="no-ligatures font-mono text-[12.5px]" style={{ color: 'var(--text-secondary)' }}>
+                    {task.branchName}
+                  </span>
+                  .
+                </>
+              ) : task.kind === 'bot' ? (
+                'Send a message below. This bot applies its BOT.md instructions on a new session.'
+              ) : (
+                'Start a conversation using your local CLI. No repository required.'
+              )}
             </div>
           ) : (
             blocks.map((block) => (
@@ -925,16 +942,80 @@ export function StreamView({
                 )}
               </div>
 
-              <span
-                className="inline-flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[12px]"
-                style={{ color: 'var(--text-muted)' }}
-                title={task.worktreePath}
-              >
-                <GitBranch size={12} strokeWidth={1.6} />
-                <span className="hidden sm:inline">
-                  {task.useWorktree ? 'Isolated worktree' : 'Current repo'}
+              {/* 3-level Permission selector */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setPermOpen((v) => !v)}
+                  title={PERMISSION_MODE_DESCRIPTIONS[selectedPermission]}
+                  className="stave-press inline-flex h-7 items-center gap-1 rounded-[6px] px-2 text-[12px] font-medium hover:bg-[var(--bg-hover)]"
+                  style={{
+                    color:
+                      selectedPermission === 'turbo'
+                        ? 'var(--status-waiting)'
+                        : selectedPermission === 'plan'
+                          ? 'var(--verify-accent)'
+                          : 'var(--text-secondary)',
+                  }}
+                >
+                  <span>{PERMISSION_MODE_LABELS[selectedPermission]}</span>
+                  <ChevronDown size={11.5} strokeWidth={1.6} style={{ color: 'var(--text-muted)' }} />
+                </button>
+                {permOpen && (
+                  <>
+                    <div className="fixed inset-0 z-20" onClick={() => setPermOpen(false)} />
+                    <div
+                      className="stave-popover-up absolute bottom-full left-0 z-30 mb-1.5 w-60 rounded-[8px] border p-1"
+                      style={
+                        {
+                          '--popover-origin': 'bottom left',
+                          backgroundColor: 'var(--bg-surface)',
+                          borderColor: 'var(--border)',
+                          boxShadow: 'var(--shadow-popover)',
+                        } as React.CSSProperties
+                      }
+                    >
+                      {PERMISSION_MODE_ORDER.map((mode) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() => {
+                            onPermissionChange(mode);
+                            setPermOpen(false);
+                          }}
+                          className="w-full rounded-[6px] px-2.5 py-1.5 text-left hover:bg-[var(--bg-hover)]"
+                        >
+                          <div
+                            className="text-[12.5px] font-medium"
+                            style={{
+                              color:
+                                mode === selectedPermission ? 'var(--accent)' : 'var(--text-primary)',
+                            }}
+                          >
+                            {PERMISSION_MODE_LABELS[mode]}
+                          </div>
+                          <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                            {PERMISSION_MODE_DESCRIPTIONS[mode]}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {task.kind === 'workspace' && (
+                <span
+                  className="inline-flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[12px]"
+                  style={{ color: 'var(--text-muted)' }}
+                  title={task.worktreePath}
+                >
+                  <GitBranch size={12} strokeWidth={1.6} />
+                  <span className="hidden sm:inline">
+                    {task.useWorktree ? 'Isolated worktree' : 'Current repo'}
+                  </span>
                 </span>
-              </span>
+              )}
             </div>
 
             <div className="flex shrink-0 items-center gap-2">

@@ -6,7 +6,9 @@ import {
   Copy,
   FolderOpen,
   GitBranch,
+  GitCommitHorizontal,
   PanelLeft,
+  Settings,
   ShieldCheck,
   Terminal,
   AlertTriangle,
@@ -15,6 +17,7 @@ import {
   PROVIDER_LABELS,
   PROVIDER_ORDER,
   PROVIDER_SHORT_LABELS,
+  type Bot,
   type DetectedCli,
   type ProviderId,
   type Task,
@@ -29,9 +32,12 @@ interface TitleBarProps {
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
   task: Task | null;
-  activeView: 'stream' | 'diff';
-  onViewChange: (view: 'stream' | 'diff') => void;
+  activeBot: Bot | null;
+  hasActiveProject: boolean;
+  activeView: 'stream' | 'diff' | 'commits';
+  onViewChange: (view: 'stream' | 'diff' | 'commits') => void;
   onRenameTask: (taskId: string, title: string) => void;
+  onEditBot: (bot: Bot) => void;
   clis: DetectedCli[];
   latestVerification: VerificationRecord | null;
   verifyRunning: boolean;
@@ -48,9 +54,12 @@ export function TitleBar({
   sidebarOpen,
   onToggleSidebar,
   task,
+  activeBot,
+  hasActiveProject,
   activeView,
   onViewChange,
   onRenameTask,
+  onEditBot,
   clis,
   latestVerification,
   verifyRunning,
@@ -146,7 +155,14 @@ export function TitleBar({
           <PanelLeft size={15} strokeWidth={1.6} />
         </button>
 
-        {task && (
+        {activeView === 'commits' ? (
+          <span
+            className="rounded-[5px] px-1.5 py-0.5 text-[13px] font-medium"
+            style={{ color: 'var(--text-primary)' }}
+          >
+            Commit reviewer
+          </span>
+        ) : task && (
           <>
             {editingTitle ? (
               <input
@@ -178,18 +194,19 @@ export function TitleBar({
               </button>
             )}
 
-            {/* Branch/worktree micro-menu */}
-            <div className="app-no-drag relative shrink-0">
-              <button
-                type="button"
-                onClick={() => setBranchMenuOpen((v) => !v)}
-                className="stave-press inline-flex h-6 max-w-[280px] items-center gap-1 rounded-[5px] px-1.5 font-mono text-[12px] no-ligatures hover:bg-[var(--bg-hover)]"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                <GitBranch size={11.5} strokeWidth={1.6} className="shrink-0" />
-                <span className="truncate">{task.branchName}</span>
-                <ChevronDown size={11} strokeWidth={1.6} className="shrink-0" />
-              </button>
+            {/* Branch/worktree micro-menu (workspace tasks only) */}
+            {task.kind === 'workspace' && task.branchName ? (
+              <div className="app-no-drag relative shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setBranchMenuOpen((v) => !v)}
+                  className="stave-press inline-flex h-6 max-w-[280px] items-center gap-1 rounded-[5px] px-1.5 font-mono text-[12px] no-ligatures hover:bg-[var(--bg-hover)]"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <GitBranch size={11.5} strokeWidth={1.6} className="shrink-0" />
+                  <span className="truncate">{task.branchName}</span>
+                  <ChevronDown size={11} strokeWidth={1.6} className="shrink-0" />
+                </button>
 
               {branchMenuOpen && (
                 <>
@@ -273,7 +290,20 @@ export function TitleBar({
                   </div>
                 </>
               )}
-            </div>
+              </div>
+            ) : (
+              <span
+                className="shrink-0 rounded-[5px] px-1.5 py-0.5 text-[11.5px]"
+                style={{
+                  backgroundColor: 'var(--bg-subtle)',
+                  color: 'var(--text-muted)',
+                }}
+              >
+                {task.kind === 'bot'
+                  ? `Bot${activeBot?.role ? ` · ${activeBot.role}` : ''}`
+                  : 'No-project chat'}
+              </span>
+            )}
 
             <span
               className="hidden shrink-0 text-[12px] lg:inline"
@@ -285,8 +315,8 @@ export function TitleBar({
         )}
       </div>
 
-      {/* Right: Stream | Diff segmented switcher + Verify with... */}
-      {task && (
+      {/* Right: context-aware actions */}
+      {task && activeView !== 'commits' && task.kind === 'workspace' && (
         <div className="app-no-drag flex shrink-0 items-center gap-2">
           <div
             className="inline-flex h-7 items-center rounded-[7px] border p-[2px]"
@@ -469,6 +499,42 @@ export function TitleBar({
               </>
             )}
           </div>
+        </div>
+      )}
+
+      {task && activeView !== 'commits' && task.kind === 'bot' && activeBot && (
+        <div className="app-no-drag flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onEditBot(activeBot)}
+            className="stave-press inline-flex h-7 items-center gap-1.5 rounded-[7px] border px-2.5 text-[12px] font-medium hover:bg-[var(--bg-hover)]"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border)',
+              color: 'var(--text-secondary)',
+            }}
+          >
+            <Settings size={12.5} strokeWidth={1.6} />
+            <span>Edit bot</span>
+          </button>
+        </div>
+      )}
+
+      {activeView === 'commits' && hasActiveProject && (
+        <div className="app-no-drag flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onViewChange('stream')}
+            className="stave-press inline-flex h-7 items-center gap-1.5 rounded-[7px] border px-2.5 text-[12px] font-medium hover:bg-[var(--bg-hover)]"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border)',
+              color: 'var(--text-secondary)',
+            }}
+          >
+            <GitCommitHorizontal size={12.5} strokeWidth={1.6} />
+            <span>Back to tasks</span>
+          </button>
         </div>
       )}
     </header>

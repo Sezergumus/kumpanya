@@ -4,7 +4,13 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import type { DiffFileStat, DiffResult, MergeResult, MergeStrategy } from '@stave/protocol';
+import type {
+  CommitSummary,
+  DiffFileStat,
+  DiffResult,
+  MergeResult,
+  MergeStrategy,
+} from '@stave/protocol';
 import { getStaveHome } from '../db/store.js';
 
 const EMPTY_TREE_HASH = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
@@ -735,4 +741,84 @@ export async function removeWorktree(
       allowFailure: true,
     });
   }
+}
+
+const COMMIT_HASH_RE = /^[0-9a-fA-F]{4,40}$/;
+
+export async function listCommits(repoPath: string, limit = 25): Promise<CommitSummary[]> {
+  const cwd = normalizePath(repoPath);
+  const safeLimit = Math.max(1, Math.min(200, Math.floor(limit)));
+  const res = await runGit(
+    ['log', '-n', String(safeLimit), '--format=%H%x1f%h%x1f%s%x1f%an%x1f%aI'],
+    { cwd, optionalLocks: false, allowFailure: true },
+  );
+  if (res.exitCode !== 0 || !res.stdout.trim()) {
+    return [];
+  }
+  const commits: CommitSummary[] = [];
+  for (const line of res.stdout.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    const parts = line.split('\x1f');
+    const hash = parts[0]?.trim();
+    const shortHash = parts[1]?.trim();
+    const subject = parts[2] ?? '';
+    const author = parts[3] ?? '';
+    const date = parts[4]?.trim() ?? '';
+    if (!hash || !shortHash) continue;
+    commits.push({ hash, shortHash, subject, author, date });
+  }
+  return commits;
+}
+
+export async function getCommitDiff(repoPath: string, commitHash: string): Promise<DiffResult> {
+  if (!COMMIT_HASH_RE.test(commitHash)) {
+    throw new Error(`Invalid commit hash: ${commitHash}`);
+  }
+  const cwd = normalizePath(repoPath);
+  const [patchRes, numstatRes, nameStatusRes] = await Promise.all([
+    runGit(
+      ['show', '--no-color', '--find-renames', '--unified=3', '--format=', commitHash],
+      { cwd, optionalLocks: false },
+    ),
+    runGit(
+      ['show', '--numstat', '-z', '--find-renames', '--format=', commitHash],
+      { cwd, optionalLocks: false },
+    ),
+    runGit(
+      ['show', '--name-status', '-z', '--find-renames', '--format=', commitHash],
+      { cwd, optionalLocks: false },
+    ),
+  ]);
+
+  const numstats = parseNumstatZ(numstatRes.stdout);
+  const nameStatuses = parseNameStatusZ(nameStatusRes.stdout);
+  let totalAdded = 0;
+  let totalRemoved = 0;
+  const files: DiffFileStat[] = [];
+
+  for (const stat of numstats) {
+    totalAdded += stat.added;
+    totalRemoved += stat.removed;
+    const ns = nameStatuses.get(stat.path);
+    const entry: DiffFileStat = {
+      path: stat.path,
+      status: ns?.status ?? 'M',
+      added: stat.added,
+      removed: stat.removed,
+      binary: stat.binary,
+    };
+    const oldPath = stat.oldPath ?? ns?.oldPath;
+    if (oldPath) {
+      entry.oldPath = oldPath;
+    }
+    files.push(entry);
+  }
+
+  const patch = patchRes.stdout;
+  const fingerprint = crypto
+    .createHash('sha256')
+    .update(`${commitHash}\0${patch}`)
+    .digest('hex');
+
+  return { files, patch, totalAdded, totalRemoved, fingerprint };
 }

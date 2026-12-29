@@ -5,10 +5,13 @@ import {
   PROVIDER_SHORT_LABELS,
   type AgentEvent,
   type AppSettings,
+  type Bot,
+  type CommitSummary,
   type DaemonWsMessage,
   type DetectedCli,
   type DiffResult,
   type MergeStrategy,
+  type PermissionMode,
   type Project,
   type ProviderId,
   type RunRecord,
@@ -26,6 +29,8 @@ import { VerifyBanner } from './components/VerifyBanner';
 import { VerifyDrawer } from './components/VerifyDrawer';
 import { StreamView } from './components/StreamView';
 import { DiffView, type JumpTarget } from './components/DiffView';
+import { CommitReviewView } from './components/CommitReviewView';
+import { BotModal, type BotFormValues } from './components/BotModal';
 import { CommandPalette } from './components/CommandPalette';
 import { SettingsModal } from './components/SettingsModal';
 import { NewTaskEmptyState, NoProjectEmptyState } from './components/EmptyStates';
@@ -79,7 +84,21 @@ export function App() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [bots, setBots] = useState<Bot[]>([]);
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
+
+  const [commits, setCommits] = useState<CommitSummary[]>([]);
+  const [commitsLoading, setCommitsLoading] = useState(false);
+  const [selectedCommitHash, setSelectedCommitHash] = useState<string | null>(null);
+  const [commitDiff, setCommitDiff] = useState<DiffResult | null>(null);
+  const [commitDiffLoading, setCommitDiffLoading] = useState(false);
+  const [commitReviewRunning, setCommitReviewRunning] = useState(false);
+  const [commitReviewerProvider, setCommitReviewerProvider] = useState<ProviderId>('codex');
+  const [commitVerification, setCommitVerification] = useState<VerificationRecord | null>(null);
+  const [commitError, setCommitError] = useState<string | null>(null);
+
+  const [botModalOpen, setBotModalOpen] = useState(false);
+  const [editingBot, setEditingBot] = useState<Bot | null>(null);
 
   const [runsByTask, setRunsByTask] = useState<Record<string, RunRecord[]>>({});
   const [eventsByRun, setEventsByRun] = useState<Record<string, AgentEvent[]>>({});
@@ -91,15 +110,17 @@ export function App() {
   >({});
   const [verifyRunningByTask, setVerifyRunningByTask] = useState<Record<string, boolean>>({});
 
-  const [activeView, setActiveView] = useState<'stream' | 'diff'>('stream');
+  const [activeView, setActiveView] = useState<'stream' | 'diff' | 'commits'>('stream');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [verifyDrawerOpen, setVerifyDrawerOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const [newTaskProvider, setNewTaskProvider] = useState<ProviderId>('claude');
+  const [newTaskPermission, setNewTaskPermission] = useState<PermissionMode>('auto');
   const [newTaskUseWorktree, setNewTaskUseWorktree] = useState(true);
   const [taskComposerProvider, setTaskComposerProvider] = useState<ProviderId>('claude');
+  const [taskComposerPermission, setTaskComposerPermission] = useState<PermissionMode>('auto');
   const [queuedNotesByTask, setQueuedNotesByTask] = useState<Record<string, string>>({});
   const [jumpTarget, setJumpTarget] = useState<JumpTarget | null>(null);
 
@@ -135,13 +156,26 @@ export function App() {
   );
 
   const projectTasks = useMemo(
-    () => (activeProjectId ? tasks.filter((t) => t.projectId === activeProjectId) : []),
+    () =>
+      activeProjectId
+        ? tasks.filter((t) => t.projectId === activeProjectId && t.kind === 'workspace')
+        : [],
     [tasks, activeProjectId]
+  );
+
+  const chatTasks = useMemo(
+    () => tasks.filter((t) => t.kind === 'chat'),
+    [tasks]
   );
 
   const activeTask = useMemo(
     () => tasks.find((t) => t.id === activeTaskId) ?? null,
     [tasks, activeTaskId]
+  );
+
+  const activeBot = useMemo(
+    () => (activeTask?.botId ? bots.find((b) => b.id === activeTask.botId) ?? null : null),
+    [activeTask, bots]
   );
 
   const activeRuns = useMemo(
@@ -161,8 +195,9 @@ export function App() {
   useEffect(() => {
     if (activeTask) {
       setTaskComposerProvider(activeTask.provider);
+      setTaskComposerPermission(activeTask.permissionMode);
     }
-  }, [activeTask?.id, activeTask?.provider]);
+  }, [activeTask?.id, activeTask?.provider, activeTask?.permissionMode]);
 
   // Update window attention badge for waiting/error tasks
   useEffect(() => {
@@ -246,11 +281,12 @@ export function App() {
       setPlatform(bootstrap.platform);
       nextClient = new DaemonClient(bootstrap);
 
-      const [loadedSettings, loadedClis, loadedProjects, loadedTasks] = await Promise.all([
+      const [loadedSettings, loadedClis, loadedProjects, loadedTasks, loadedBots] = await Promise.all([
         nextClient.rpc('settings.get', {}),
         nextClient.rpc('cli.detect', {}),
         nextClient.rpc('project.list', {}),
         nextClient.rpc('task.list', {}),
+        nextClient.rpc('bot.list', {}),
       ]);
 
       setSettings(loadedSettings);
@@ -258,8 +294,8 @@ export function App() {
       setClis(loadedClis);
       setProjects(loadedProjects);
       setTasks(loadedTasks);
+      setBots(loadedBots);
 
-      // Default to first installed CLI if configured default isn't installed
       const defaultInstalled = loadedClis.some(
         (c) => c.id === loadedSettings.defaultProvider && c.installed
       );
@@ -272,6 +308,15 @@ export function App() {
         }
       }
 
+      const reviewerPick =
+        PROVIDER_ORDER.find(
+          (id) => id !== loadedSettings.defaultProvider && loadedClis.some((c) => c.id === id && c.installed)
+        ) ??
+        PROVIDER_ORDER.find((id) => loadedClis.some((c) => c.id === id && c.installed));
+      if (reviewerPick) {
+        setCommitReviewerProvider(reviewerPick);
+      }
+
       if (loadedProjects.length > 0) {
         const sorted = [...loadedProjects].sort((a, b) =>
           b.lastOpenedAt.localeCompare(a.lastOpenedAt)
@@ -279,7 +324,10 @@ export function App() {
         const initialProject = sorted[0]!;
         setActiveProjectId(initialProject.id);
         const firstActiveTask = loadedTasks.find(
-          (t) => t.projectId === initialProject.id && t.status !== 'settled'
+          (t) =>
+            t.projectId === initialProject.id &&
+            t.kind === 'workspace' &&
+            t.status !== 'settled'
         );
         if (firstActiveTask) {
           setActiveTaskId(firstActiveTask.id);
@@ -329,28 +377,47 @@ export function App() {
         }
         case 'run.updated': {
           const run = msg.run;
+          if (!run.taskId) break;
+          const runTaskId = run.taskId;
           setRunsByTask((prev) => {
-            const list = prev[run.taskId] ?? [];
-            return { ...prev, [run.taskId]: upsertById(list, run) };
+            const list = prev[runTaskId] ?? [];
+            return { ...prev, [runTaskId]: upsertById(list, run) };
           });
           if (run.kind === 'verify' && run.status !== 'running') {
-            setVerifyRunningByTask((prev) => ({ ...prev, [run.taskId]: false }));
+            setVerifyRunningByTask((prev) => ({ ...prev, [runTaskId]: false }));
           }
           if (run.kind === 'author' && run.status !== 'running') {
-            if (activeTaskIdRef.current === run.taskId) {
-              void loadDiff(client, run.taskId, true);
+            if (activeTaskIdRef.current === runTaskId) {
+              const t = tasks.find((x) => x.id === runTaskId);
+              if (t && t.kind === 'workspace' && t.projectId) {
+                void loadDiff(client, runTaskId, true);
+              }
             }
           }
           break;
         }
         case 'verify.completed': {
           const v = msg.verification;
+          if (v.commitHash) {
+            setCommitVerification(v);
+            setCommitReviewRunning(false);
+            notify(
+              `Commit reviewed by ${PROVIDER_SHORT_LABELS[v.verifierProvider]} · ${
+                v.issues.length === 0
+                  ? 'no issues'
+                  : `${v.issues.length} ${v.issues.length === 1 ? 'finding' : 'findings'}`
+              }`
+            );
+            break;
+          }
+          if (!v.taskId) break;
+          const vTaskId = v.taskId;
           setVerificationsByTask((prev) => {
-            const list = prev[v.taskId] ?? [];
-            return { ...prev, [v.taskId]: upsertById(list, v) };
+            const list = prev[vTaskId] ?? [];
+            return { ...prev, [vTaskId]: upsertById(list, v) };
           });
-          setVerifyRunningByTask((prev) => ({ ...prev, [v.taskId]: false }));
-          if (activeTaskIdRef.current === v.taskId) {
+          setVerifyRunningByTask((prev) => ({ ...prev, [vTaskId]: false }));
+          if (activeTaskIdRef.current === vTaskId) {
             setVerifyDrawerOpen(true);
           }
           notify(
@@ -360,6 +427,21 @@ export function App() {
                 : `${v.issues.length} ${v.issues.length === 1 ? 'finding' : 'findings'}`
             }`
           );
+          break;
+        }
+        case 'bot.updated': {
+          setBots((prev) => upsertById(prev, msg.bot));
+          break;
+        }
+        case 'bot.deleted': {
+          setBots((prev) => {
+            const target = prev.find((b) => b.id === msg.botId);
+            if (target && activeTaskIdRef.current === target.taskId) {
+              setActiveTaskId(null);
+            }
+            return prev.filter((b) => b.id !== msg.botId);
+          });
+          setTasks((prev) => prev.filter((t) => t.botId !== msg.botId));
           break;
         }
         case 'cli.detected': {
@@ -381,7 +463,13 @@ export function App() {
       setActiveProjectId(projectId);
       setVerifyDrawerOpen(false);
       setActiveView('stream');
-      const nextTask = tasks.find((t) => t.projectId === projectId && t.status !== 'settled');
+      setCommits([]);
+      setSelectedCommitHash(null);
+      setCommitDiff(null);
+      setCommitVerification(null);
+      const nextTask = tasks.find(
+        (t) => t.projectId === projectId && t.kind === 'workspace' && t.status !== 'settled'
+      );
       if (nextTask && client) {
         setActiveTaskId(nextTask.id);
         void loadTaskDetails(client, nextTask.id);
@@ -395,14 +483,19 @@ export function App() {
   const handleSelectTask = useCallback(
     (taskId: string) => {
       const target = tasks.find((t) => t.id === taskId);
-      if (target && target.projectId !== activeProjectId) {
+      if (target && target.kind === 'workspace' && target.projectId && target.projectId !== activeProjectId) {
         setActiveProjectId(target.projectId);
       }
       setActiveTaskId(taskId);
       setVerifyDrawerOpen(false);
+      if (target && target.kind !== 'workspace') {
+        setActiveView('stream');
+      } else if (activeView === 'commits') {
+        setActiveView('stream');
+      }
       if (client) {
         void loadTaskDetails(client, taskId);
-        if (activeView === 'diff') {
+        if (activeView === 'diff' && target?.kind === 'workspace') {
           void loadDiff(client, taskId);
         }
       }
@@ -461,6 +554,8 @@ export function App() {
       try {
         const task = await client.rpc('task.create', {
           projectId: activeProject.id,
+          kind: 'workspace',
+          permissionMode: newTaskPermission,
           title: deriveTaskTitle(prompt),
           provider: newTaskProvider,
           useWorktree: newTaskUseWorktree,
@@ -470,11 +565,13 @@ export function App() {
         setActiveTaskId(task.id);
         setActiveView('stream');
         setTaskComposerProvider(task.provider);
+        setTaskComposerPermission(task.permissionMode);
 
         const run = await client.rpc('task.run', {
           taskId: task.id,
           prompt,
           provider: newTaskProvider,
+          permissionMode: newTaskPermission,
         });
         setRunsByTask((prev) => ({
           ...prev,
@@ -486,18 +583,204 @@ export function App() {
         setCreatingTask(false);
       }
     },
-    [client, activeProject, newTaskProvider, newTaskUseWorktree, notify]
+    [client, activeProject, newTaskProvider, newTaskPermission, newTaskUseWorktree, notify]
+  );
+
+  const handleNewChat = useCallback(async () => {
+    if (!client) return;
+    try {
+      const task = await client.rpc('task.create', {
+        projectId: null,
+        kind: 'chat',
+        permissionMode: 'plan',
+        title: 'New chat',
+        provider: newTaskProvider,
+        useWorktree: false,
+      });
+      setTasks((prev) => upsertById(prev, task, true));
+      setActiveTaskId(task.id);
+      setActiveView('stream');
+      setVerifyDrawerOpen(false);
+      setTaskComposerProvider(task.provider);
+      setTaskComposerPermission(task.permissionMode);
+      window.setTimeout(() => composerRef.current?.focus(), 60);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Failed to create chat');
+    }
+  }, [client, newTaskProvider, notify]);
+
+  const handleSaveBot = useCallback(
+    async (values: BotFormValues, botId?: string) => {
+      if (!client) return;
+      if (botId) {
+        const updated = await client.rpc('bot.update', { botId, ...values });
+        setBots((prev) => upsertById(prev, updated));
+        notify(`Updated ${updated.name}`);
+      } else {
+        const created = await client.rpc('bot.create', values);
+        setBots((prev) => upsertById(prev, created));
+        const allTasks = await refreshTasks(client);
+        const botTask = allTasks.find((t) => t.id === created.taskId);
+        if (botTask) {
+          setActiveTaskId(botTask.id);
+          setActiveView('stream');
+          setVerifyDrawerOpen(false);
+        }
+        notify(`Created bot ${created.name}`);
+      }
+    },
+    [client, refreshTasks, notify]
+  );
+
+  const handleDeleteBot = useCallback(
+    async (botId: string) => {
+      if (!client) return;
+      await client.rpc('bot.delete', { botId });
+      setBots((prev) => prev.filter((b) => b.id !== botId));
+      setTasks((prev) => prev.filter((t) => t.botId !== botId));
+      if (activeTask?.botId === botId) {
+        setActiveTaskId(null);
+      }
+      notify('Bot deleted');
+    },
+    [client, activeTask, notify]
+  );
+
+  const handlePermissionChange = useCallback(
+    async (mode: PermissionMode) => {
+      setTaskComposerPermission(mode);
+      if (!client || !activeTask) return;
+      try {
+        const updated = await client.rpc('task.updatePermission', {
+          taskId: activeTask.id,
+          permissionMode: mode,
+        });
+        setTasks((prev) => upsertById(prev, updated));
+      } catch (err) {
+        notify(err instanceof Error ? err.message : 'Failed to update permission mode');
+      }
+    },
+    [client, activeTask, notify]
+  );
+
+  const loadCommitDiff = useCallback(
+    async (c: DaemonClient, projectId: string, commitHash: string) => {
+      setCommitDiffLoading(true);
+      setCommitError(null);
+      try {
+        const diff = await c.rpc('project.commitDiff', { projectId, commitHash });
+        setCommitDiff(diff);
+      } catch (err) {
+        setCommitError(err instanceof Error ? err.message : 'Failed to load commit diff');
+      } finally {
+        setCommitDiffLoading(false);
+      }
+    },
+    []
+  );
+
+  const loadCommits = useCallback(
+    async (c: DaemonClient, projectId: string) => {
+      setCommitsLoading(true);
+      setCommitError(null);
+      try {
+        const list = await c.rpc('project.commits', { projectId, limit: 30 });
+        setCommits(list);
+        if (list.length > 0) {
+          const nextHash =
+            selectedCommitHash && list.some((x) => x.hash === selectedCommitHash)
+              ? selectedCommitHash
+              : list[0]!.hash;
+          setSelectedCommitHash(nextHash);
+          void loadCommitDiff(c, projectId, nextHash);
+        } else {
+          setSelectedCommitHash(null);
+          setCommitDiff(null);
+        }
+      } catch (err) {
+        setCommitError(err instanceof Error ? err.message : 'Failed to list commits');
+      } finally {
+        setCommitsLoading(false);
+      }
+    },
+    [selectedCommitHash, loadCommitDiff]
+  );
+
+  const handleOpenCommits = useCallback(() => {
+    if (!activeProject || !client) return;
+    setActiveView('commits');
+    setVerifyDrawerOpen(false);
+    void loadCommits(client, activeProject.id);
+  }, [activeProject, client, loadCommits]);
+
+  const handleSelectCommit = useCallback(
+    (hash: string) => {
+      setSelectedCommitHash(hash);
+      setCommitVerification((prev) => (prev?.commitHash === hash ? prev : null));
+      if (client && activeProject) {
+        void loadCommitDiff(client, activeProject.id, hash);
+      }
+    },
+    [client, activeProject, loadCommitDiff]
+  );
+
+  const handleReviewCommit = useCallback(async () => {
+    if (!client || !activeProject || !selectedCommitHash) return;
+    setCommitReviewRunning(true);
+    setCommitError(null);
+    try {
+      const result = await client.rpc('project.reviewCommit', {
+        projectId: activeProject.id,
+        commitHash: selectedCommitHash,
+        verifierProvider: commitReviewerProvider,
+      });
+      setCommitVerification(result.verification);
+      setCommitDiff(result.diff);
+    } catch (err) {
+      setCommitError(err instanceof Error ? err.message : 'Commit review failed');
+    } finally {
+      setCommitReviewRunning(false);
+    }
+  }, [client, activeProject, selectedCommitHash, commitReviewerProvider]);
+
+  const handleCreateFixTaskFromCommit = useCallback(
+    async (commit: CommitSummary, issue: VerificationIssue) => {
+      if (!client || !activeProject) return;
+      try {
+        const task = await client.rpc('task.create', {
+          projectId: activeProject.id,
+          kind: 'workspace',
+          permissionMode: 'auto',
+          title: `Fix: ${issue.title}`.slice(0, 64),
+          provider: newTaskProvider,
+          useWorktree: true,
+          baseBranch: activeProject.baseBranch,
+        });
+        setTasks((prev) => upsertById(prev, task, true));
+        setActiveTaskId(task.id);
+        setActiveView('stream');
+        setQueuedNotesByTask((prev) => ({
+          ...prev,
+          [task.id]: `From commit ${commit.shortHash} (${commit.subject}):\n${formatIssueNote(issue)}`,
+        }));
+        window.setTimeout(() => composerRef.current?.focus(), 60);
+        notify('Created isolated fix task');
+      } catch (err) {
+        notify(err instanceof Error ? err.message : 'Failed to create fix task');
+      }
+    },
+    [client, activeProject, newTaskProvider, notify]
   );
 
   const handleSendMessage = useCallback(
-    async (prompt: string, provider: ProviderId, permissionMode?: 'default' | 'auto' | 'plan') => {
+    async (prompt: string, provider: ProviderId, permissionMode?: PermissionMode) => {
       if (!client || !activeTask) return;
       try {
         const run = await client.rpc('task.run', {
           taskId: activeTask.id,
           prompt,
           provider,
-          permissionMode,
+          permissionMode: permissionMode ?? taskComposerPermission,
         });
         setRunsByTask((prev) => ({
           ...prev,
@@ -507,7 +790,7 @@ export function App() {
         notify(err instanceof Error ? err.message : 'Failed to send message');
       }
     },
-    [client, activeTask, notify]
+    [client, activeTask, taskComposerPermission, notify]
   );
 
   const handleStopRun = useCallback(async () => {
@@ -535,13 +818,15 @@ export function App() {
   );
 
   const handleViewChange = useCallback(
-    (view: 'stream' | 'diff') => {
+    (view: 'stream' | 'diff' | 'commits') => {
       setActiveView(view);
       if (view === 'diff' && client && activeTaskId) {
         void loadDiff(client, activeTaskId);
+      } else if (view === 'commits' && client && activeProject) {
+        void loadCommits(client, activeProject.id);
       }
     },
-    [client, activeTaskId, loadDiff]
+    [client, activeTaskId, activeProject, loadDiff, loadCommits]
   );
 
   const handleRunVerify = useCallback(
@@ -855,7 +1140,11 @@ export function App() {
         projects={projects}
         activeProject={activeProject}
         tasks={projectTasks}
+        chatTasks={chatTasks}
+        bots={bots}
+        allTasks={tasks}
         activeTaskId={activeTaskId}
+        commitsActive={activeView === 'commits'}
         clis={clis}
         theme={settings.theme}
         canPickDirectory={canPickDirectory}
@@ -863,6 +1152,16 @@ export function App() {
         onPickDirectory={() => void handlePickDirectory()}
         onOpenProjectPath={(p) => void handleOpenProjectPath(p)}
         onNewTask={handleNewTask}
+        onNewChat={() => void handleNewChat()}
+        onNewBot={() => {
+          setEditingBot(null);
+          setBotModalOpen(true);
+        }}
+        onEditBot={(bot) => {
+          setEditingBot(bot);
+          setBotModalOpen(true);
+        }}
+        onOpenCommits={handleOpenCommits}
         onSelectTask={handleSelectTask}
         onRescanClis={() => void handleRescanClis()}
         onToggleTheme={handleToggleTheme}
@@ -877,9 +1176,15 @@ export function App() {
           sidebarOpen={sidebarOpen}
           onToggleSidebar={() => setSidebarOpen((v) => !v)}
           task={activeTask}
+          activeBot={activeBot}
+          hasActiveProject={Boolean(activeProject)}
           activeView={activeView}
           onViewChange={handleViewChange}
           onRenameTask={(id, title) => void handleRenameTask(id, title)}
+          onEditBot={(bot) => {
+            setEditingBot(bot);
+            setBotModalOpen(true);
+          }}
           clis={clis}
           latestVerification={latestVerification}
           verifyRunning={activeVerifyRunning}
@@ -940,28 +1245,26 @@ export function App() {
 
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
           <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
-            {!activeProject ? (
-              <NoProjectEmptyState
+            {activeView === 'commits' && activeProject ? (
+              <CommitReviewView
+                project={activeProject}
+                commits={commits}
+                commitsLoading={commitsLoading}
+                selectedCommitHash={selectedCommitHash}
+                diff={commitDiff}
+                diffLoading={commitDiffLoading}
                 clis={clis}
-                canPickDirectory={canPickDirectory}
-                onPickDirectory={() => void handlePickDirectory()}
-                onOpenPath={(p) => void handleOpenProjectPath(p)}
-                loading={projectBusy}
-                error={projectError}
+                reviewerProvider={commitReviewerProvider}
+                reviewRunning={commitReviewRunning}
+                verification={commitVerification}
+                error={commitError}
+                onSelectCommit={handleSelectCommit}
+                onRefreshCommits={() => void loadCommits(client, activeProject.id)}
+                onReviewerChange={setCommitReviewerProvider}
+                onReviewCommit={() => void handleReviewCommit()}
+                onCreateFixTask={(commit, issue) => void handleCreateFixTaskFromCommit(commit, issue)}
               />
-            ) : !activeTask ? (
-              <NewTaskEmptyState
-                platform={platform}
-                baseBranch={activeProject.baseBranch}
-                provider={newTaskProvider}
-                useWorktree={newTaskUseWorktree}
-                clis={clis}
-                onProviderChange={setNewTaskProvider}
-                onWorktreeChange={setNewTaskUseWorktree}
-                onStartTask={(prompt) => void handleStartNewTask(prompt)}
-                busy={creatingTask}
-              />
-            ) : activeView === 'stream' ? (
+            ) : activeTask && activeView === 'stream' ? (
               <StreamView
                 platform={platform}
                 task={activeTask}
@@ -970,6 +1273,8 @@ export function App() {
                 clis={clis}
                 selectedProvider={taskComposerProvider}
                 onProviderChange={setTaskComposerProvider}
+                selectedPermission={taskComposerPermission}
+                onPermissionChange={(mode) => void handlePermissionChange(mode)}
                 queuedNote={queuedNotesByTask[activeTask.id] ?? null}
                 onClearQueuedNote={() =>
                   setQueuedNotesByTask((prev) => {
@@ -982,12 +1287,12 @@ export function App() {
                 onStopRun={() => void handleStopRun()}
                 onOpenDiff={() => handleViewChange('diff')}
                 onRetryAutoMode={(prompt) =>
-                  void handleSendMessage(prompt, taskComposerProvider, 'auto')
+                  void handleSendMessage(prompt, taskComposerProvider, 'turbo')
                 }
                 composerRef={composerRef}
                 onNotify={notify}
               />
-            ) : (
+            ) : activeTask && activeView === 'diff' && activeTask.kind === 'workspace' ? (
               <DiffView
                 task={activeTask}
                 diff={diffByTask[activeTask.id] ?? null}
@@ -1001,6 +1306,30 @@ export function App() {
                 onCommitOnly={handleCommitOnly}
                 onDiscardWorktree={handleDiscardWorktree}
                 onNotify={notify}
+              />
+            ) : !activeProject ? (
+              <NoProjectEmptyState
+                clis={clis}
+                canPickDirectory={canPickDirectory}
+                onPickDirectory={() => void handlePickDirectory()}
+                onOpenPath={(p) => void handleOpenProjectPath(p)}
+                onStartChat={() => void handleNewChat()}
+                loading={projectBusy}
+                error={projectError}
+              />
+            ) : (
+              <NewTaskEmptyState
+                platform={platform}
+                baseBranch={activeProject.baseBranch}
+                provider={newTaskProvider}
+                permissionMode={newTaskPermission}
+                useWorktree={newTaskUseWorktree}
+                clis={clis}
+                onProviderChange={setNewTaskProvider}
+                onPermissionChange={setNewTaskPermission}
+                onWorktreeChange={setNewTaskUseWorktree}
+                onStartTask={(prompt) => void handleStartNewTask(prompt)}
+                busy={creatingTask}
               />
             )}
           </main>
@@ -1030,9 +1359,18 @@ export function App() {
         theme={settings.theme}
         projects={projects}
         tasks={tasks}
+        bots={bots}
+        hasActiveProject={Boolean(activeProject)}
         hasActiveTask={Boolean(activeTask)}
+        hasWorkspaceTask={Boolean(activeTask && activeTask.kind === 'workspace')}
         onClose={() => setPaletteOpen(false)}
         onNewTask={handleNewTask}
+        onNewChat={() => void handleNewChat()}
+        onNewBot={() => {
+          setEditingBot(null);
+          setBotModalOpen(true);
+        }}
+        onOpenCommits={handleOpenCommits}
         onSelectTask={handleSelectTask}
         onSelectProject={handleSelectProject}
         onSwitchView={handleViewChange}
@@ -1040,6 +1378,18 @@ export function App() {
         onToggleTheme={handleToggleTheme}
         onOpenSettings={() => setSettingsOpen(true)}
         onRescanClis={() => void handleRescanClis()}
+      />
+
+      {/* Bot Create / Edit Modal */}
+      <BotModal
+        open={botModalOpen}
+        editingBot={editingBot}
+        projects={projects}
+        clis={clis}
+        defaultProvider={settings.defaultProvider}
+        onClose={() => setBotModalOpen(false)}
+        onSave={handleSaveBot}
+        onDelete={handleDeleteBot}
       />
 
       {/* Settings Modal */}

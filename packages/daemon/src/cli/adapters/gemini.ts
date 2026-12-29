@@ -19,9 +19,9 @@ function mapApprovalMode(mode?: PermissionMode): string {
   switch (mode) {
     case 'plan':
       return 'plan';
-    case 'auto':
+    case 'turbo':
       return 'yolo';
-    case 'default':
+    case 'auto':
     default:
       return 'auto_edit';
   }

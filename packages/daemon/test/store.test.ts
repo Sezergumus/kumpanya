@@ -221,4 +221,81 @@ describe('DaemonStore', () => {
     expect(cleared.cliOverrides.claude).toBeUndefined();
     expect(cleared.cliOverrides.codex).toBe('C:\\bin\\codex.exe');
   });
+
+  it('supports no-project chat tasks, bot CRUD with BOT.md sync, and commit verifications', () => {
+    const chat = store.createTask({
+      projectId: null,
+      kind: 'chat',
+      permissionMode: 'plan',
+      title: 'Quick question',
+      provider: 'claude',
+      branchName: '',
+      worktreePath: store.scratchDir,
+      baseBranch: '',
+      useWorktree: false,
+    });
+    expect(chat.projectId).toBeNull();
+    expect(chat.kind).toBe('chat');
+    expect(chat.permissionMode).toBe('plan');
+    expect(store.listTasks(null, 'chat')).toHaveLength(1);
+
+    const updatedChat = store.updateTask(chat.id, { permissionMode: 'turbo' });
+    expect(updatedChat?.permissionMode).toBe('turbo');
+
+    const { bot, task: botTask } = store.createBot({
+      name: 'Commit Reviewer',
+      role: 'Code review specialist',
+      instructions: 'Focus on edge cases and regressions.',
+      provider: 'codex',
+      permissionMode: 'plan',
+      projectId: null,
+      worktreePath: '',
+    });
+    expect(bot.slug).toBe('commit-reviewer');
+    expect(botTask.kind).toBe('bot');
+    expect(botTask.botId).toBe(bot.id);
+    expect(fs.readFileSync(store.getBotInstructionsPath(bot.slug), 'utf8')).toContain(
+      'Focus on edge cases',
+    );
+
+    const updated = store.updateBot(bot.id, {
+      instructions: 'Also check security issues.',
+      permissionMode: 'auto',
+    });
+    expect(updated?.bot.permissionMode).toBe('auto');
+    expect(updated?.task.permissionMode).toBe('auto');
+    expect(fs.readFileSync(store.getBotInstructionsPath(bot.slug), 'utf8')).toContain(
+      'security issues',
+    );
+
+    const project = store.addProject({ name: 'demo', path: 'C:\\repo\\demo', baseBranch: 'main' });
+    const verifyRun = store.createRun({
+      taskId: null,
+      kind: 'verify',
+      provider: 'codex',
+      prompt: 'Review commit abc123',
+      status: 'success',
+    });
+    const commitVer = store.createVerification({
+      taskId: null,
+      projectId: project.id,
+      commitHash: 'abc1234567890',
+      commitSubject: 'feat: sample commit',
+      runId: verifyRun.id,
+      authorProvider: 'codex',
+      verifierProvider: 'codex',
+      verdict: 'concerns',
+      summary: 'One minor edge case.',
+      issues: [{ severity: 'minor', title: 'Null check', detail: 'Check empty input.' }],
+      mutatedWorktree: false,
+    });
+    expect(commitVer.taskId).toBeNull();
+    expect(commitVer.commitHash).toBe('abc1234567890');
+    expect(store.listCommitVerifications(project.id, 'abc1234567890')).toHaveLength(1);
+
+    const del = store.deleteBot(bot.id);
+    expect(del.deleted).toBe(true);
+    expect(store.getBot(bot.id)).toBeUndefined();
+    expect(fs.existsSync(store.getBotDir(bot.slug))).toBe(false);
+  });
 });

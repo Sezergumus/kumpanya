@@ -8,8 +8,10 @@ import {
   commitWorktree,
   createWorktree,
   dryRunMerge,
+  getCommitDiff,
   getWorktreeDiff,
   inspectRepo,
+  listCommits,
   mergeWorktree,
   removeWorktree,
   sanitizeSlug,
@@ -223,5 +225,24 @@ describe('git worktree utilities', () => {
     expect(conflictMerge.ok).toBe(false);
     expect(conflictMerge.conflictDetails).toContain('README.md');
     await removeWorktree(repoDir, wtConflict.worktreePath, wtConflict.branchName);
+  });
+
+  it('lists commits and computes diff for a specific commit hash', async () => {
+    fs.writeFileSync(path.join(repoDir, 'feature.ts'), 'export const answer = 42;\n', 'utf8');
+    git(repoDir, ['add', 'feature.ts']);
+    git(repoDir, ['commit', '-m', 'feat: add answer constant']);
+
+    const commits = await listCommits(repoDir, 10);
+    expect(commits.length).toBeGreaterThanOrEqual(2);
+    expect(commits[0]?.subject).toBe('feat: add answer constant');
+
+    const diff = await getCommitDiff(repoDir, commits[0]!.hash);
+    expect(diff.files).toHaveLength(1);
+    expect(diff.files[0]?.path).toBe('feature.ts');
+    expect(diff.files[0]?.status).toBe('A');
+    expect(diff.totalAdded).toBe(1);
+    expect(diff.patch).toContain('export const answer = 42;');
+
+    await expect(getCommitDiff(repoDir, 'not-a-hash!')).rejects.toThrow(/Invalid commit hash/);
   });
 });
