@@ -1384,7 +1384,7 @@ export function App() {
             className="mt-4 text-[18px] font-semibold tracking-[-0.02em]"
             style={{ color: 'var(--text-primary)' }}
           >
-            Could not connect to Stave daemon
+            Could not connect to Pergel daemon
           </h1>
           <p
             className="mt-2 text-[13px] leading-[1.55]"

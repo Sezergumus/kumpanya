@@ -51,7 +51,7 @@ export async function getDaemonBootstrap(): Promise<PergelBootstrap> {
   }
 
   throw new Error(
-    'No daemon connection found. Launch Stave desktop or provide ?port=<port>&token=<token> in preview mode.'
+    'No daemon connection found. Launch Pergel desktop or provide ?port=<port>&token=<token> in preview mode.'
   );
 }
 

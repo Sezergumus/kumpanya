@@ -1,13 +1,15 @@
-# stave
+<img src="assets/pergel-emblem.svg" alt="Pergel" width="96" />
+
+# Pergel
 
 A calm, open-source, cross-platform desktop orchestrator for local AI coding agents (BYOS — Bring Your Own Subscription).
 
-`stave` sits one layer above your existing CLI coding agents (`claude`, `codex`, `gemini`, `opencode`, `copilot`). It never sells API tokens or replaces agent loops: every task runs inside an isolated Git worktree using your already-authenticated local CLIs, with a quiet Warm Paper / Quiet Ink workbench for streaming runs, reviewing diffs, and running **independent cross-agent verification**.
+`Pergel` sits one layer above your existing CLI coding agents (`claude`, `codex`, `gemini`, `opencode`, `copilot`). It never sells API tokens or replaces agent loops: every task runs inside an isolated Git worktree using your already-authenticated local CLIs, with a quiet Warm Paper / Quiet Ink workbench for streaming runs, reviewing diffs, and running **independent cross-agent verification**.
 
 ## Architecture
 
 ```text
-stave/
+pergel/
 ├── packages/
 │   ├── protocol/    # Pure TypeScript types, Zod RPC schemas, AgentEvent contracts
 │   └── daemon/      # Pure Node 24 engine (zero Electron imports)
@@ -17,7 +19,7 @@ stave/
 │                    # - Loopback HTTP JSON-RPC + WebSocket with bearer-token auth
 └── apps/
     └── desktop/     # Thin Electron + React + Tailwind v4 shell (electron-vite)
-                     # Launches @stave/daemon via utilityProcess.fork()
+                     # Launches @pergel/daemon via utilityProcess.fork()
 ```
 
 ### Core Design Principles
@@ -50,7 +52,7 @@ Requirements: **Node 24+**, **pnpm 10+**, **Git 2.38+** (for `git merge-tree --w
 
 ```bash
 pnpm install
-pnpm build       # Builds @stave/protocol, @stave/daemon, and @stave/desktop
+pnpm build       # Builds @pergel/protocol, @pergel/daemon, and @pergel/desktop
 pnpm dev         # Starts Electron desktop app with built daemon
 pnpm typecheck   # Typechecks all workspace packages
 pnpm test        # Runs Vitest suite (SQLite store, Git worktrees, CLI adapters)

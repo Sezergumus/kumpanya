@@ -17,6 +17,9 @@
   --text-secondary: #57524b;
   --text-muted: #706a61;
 
+  --brand-ink: #241a14;
+  --brand-arc: #bf3a20;
+
   --accent: #1f5685;
   --accent-hover: #18456b;
   --accent-soft: rgba(31, 86, 133, 0.1);
@@ -75,6 +78,9 @@
   --text-primary: #eceae4;
   --text-secondary: #a6a29a;
   --text-muted: #848078;
+
+  --brand-ink: #fff8ea;
+  --brand-arc: #f2b84b;
 
   --accent: #6ea4d8;
   --accent-hover: #85b4e0;

@@ -8,6 +8,7 @@ import {
   BrowserWindow,
   dialog,
   ipcMain,
+  nativeImage,
   shell,
   utilityProcess,
   type UtilityProcess,
@@ -59,6 +60,21 @@ function resolvePreloadPath(): string {
   return path.join(mainDir, '../preload/index.js');
 }
 
+function resolveAppIcon(): Electron.NativeImage | undefined {
+  const candidates = [
+    path.resolve(mainDir, '../../assets/pergel-app-icon-1024.png'),
+    path.resolve(process.resourcesPath, 'pergel-app-icon-1024.png'),
+  ];
+  for (const candidate of candidates) {
+    if (!fs.existsSync(candidate)) continue;
+    const img = nativeImage.createFromPath(candidate);
+    if (!img.isEmpty()) {
+      return img;
+    }
+  }
+  return undefined;
+}
+
 async function startDaemon(): Promise<BootstrapInfo> {
   const envPort = process.env.PERGEL_DAEMON_PORT;
   const envToken = process.env.PERGEL_DAEMON_TOKEN;
@@ -94,7 +110,7 @@ async function startDaemon(): Promise<BootstrapInfo> {
       const tail = stderrLines.slice(-10).join('\n');
       reject(
         new Error(
-          `Timed out waiting for stave daemon to report READY (15s).${tail ? `\n\n${tail}` : ''}`
+          `Timed out waiting for Pergel daemon to report READY (15s).${tail ? `\n\n${tail}` : ''}`
         )
       );
     }, 15_000);
@@ -155,13 +171,13 @@ async function startDaemon(): Promise<BootstrapInfo> {
         const tail = stderrLines.slice(-12).join('\n');
         reject(
           new Error(
-            `Stave daemon exited unexpectedly with code ${code ?? 'unknown'}.${tail ? `\n\n${tail}` : ''}`
+            `Pergel daemon exited unexpectedly with code ${code ?? 'unknown'}.${tail ? `\n\n${tail}` : ''}`
           )
         );
       } else if (!isQuitting) {
         dialog.showErrorBox(
-          'Stave daemon stopped',
-          `The local daemon process exited with code ${code ?? 'unknown'}. Restart Stave to continue.`
+          'Pergel daemon stopped',
+          `The local daemon process exited with code ${code ?? 'unknown'}. Restart Pergel to continue.`
         );
       }
     });
@@ -199,13 +215,15 @@ function applyWindowTheme(theme: 'light' | 'dark'): void {
 
 function createWindow(): BrowserWindow {
   const palette = THEME_COLORS[currentTheme];
+  const icon = resolveAppIcon();
   const win = new BrowserWindow({
     width: 1320,
     height: 840,
     minWidth: 960,
     minHeight: 640,
     show: false,
-    title: 'stave',
+    title: 'Pergel',
+    ...(icon ? { icon } : {}),
     titleBarStyle: 'hidden',
     autoHideMenuBar: true,
     backgroundColor: palette.bg,
@@ -423,7 +441,7 @@ void app.whenReady().then(async () => {
     createWindow();
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    dialog.showErrorBox('Failed to start Stave', message);
+    dialog.showErrorBox('Failed to start Pergel', message);
     app.quit();
   }
 });
