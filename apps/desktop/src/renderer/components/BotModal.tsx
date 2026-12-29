@@ -4,8 +4,6 @@ import {
   PERMISSION_MODE_DESCRIPTIONS,
   PERMISSION_MODE_LABELS,
   PERMISSION_MODE_ORDER,
-  PROVIDER_LABELS,
-  PROVIDER_ORDER,
   type Bot,
   type DetectedCli,
   type PermissionMode,
@@ -300,54 +298,22 @@ export function BotModal({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor="bot-cli"
-                className="mb-1 block text-[12px] font-medium"
-                style={{ color: 'var(--text-secondary)' }}
-              >
-                CLI provider
-              </label>
-              <select
-                id="bot-cli"
-                value={provider}
-                onChange={(e) => {
-                  setProvider(e.target.value as ProviderId);
-                  setModel(null);
-                }}
-                className="h-9 w-full rounded-[7px] border px-2.5 text-[13px] outline-none focus:border-[var(--accent)]"
-                style={{
-                  backgroundColor: 'var(--bg-canvas)',
-                  borderColor: 'var(--border)',
-                  color: 'var(--text-primary)',
-                }}
-              >
-                {PROVIDER_ORDER.map((id) => {
-                  const installed = clis.some((c) => c.id === id && c.installed);
-                  return (
-                    <option key={id} value={id}>
-                      {PROVIDER_LABELS[id]}
-                      {installed ? '' : ' (missing)'}
-                    </option>
-                  );
-                })}
-              </select>
+          <div>
+            <div className="mb-1 text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+              CLI &amp; model
             </div>
-
-            <div>
-              <div className="mb-1 text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                Model
-              </div>
-              <ModelSelector
-                provider={provider}
-                clis={clis}
-                value={model ?? undefined}
-                onChange={setModel}
-                placement="down"
-                compact={false}
-              />
-            </div>
+            <ModelSelector
+              provider={provider}
+              value={model ?? undefined}
+              clis={clis}
+              onChange={(nextProvider, nextModel) => {
+                setProvider(nextProvider);
+                setModel(nextModel);
+              }}
+              placement="down"
+              compact={false}
+              fullWidth
+            />
           </div>
 
           <div className="grid grid-cols-1 gap-3">

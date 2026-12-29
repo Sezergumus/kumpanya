@@ -1044,12 +1044,13 @@ describe('CLI model discovery parsers', () => {
     ]);
   });
 
-  it('parses Copilot help config strictly under the model section and prepends auto', () => {
+  it('parses Copilot help config strictly under the model section, orders groups, and prepends auto', () => {
     const raw = [
       '  `stayInAutopilot`: whether to stay in autopilot mode.',
       '  `model`: AI model to use for Copilot CLI; can be changed with /model.',
       '    - "claude-sonnet-5.5"',
       '    - "gpt-6.1-sol"',
+      '    - "mai-code-1.1-flash"',
       '    - "gemini-4-argon"',
       '    - "grok-4.7"',
       '    - "kimi-k3"',
@@ -1069,6 +1070,7 @@ describe('CLI model discovery parsers', () => {
       { id: 'gpt-6.1-sol', label: 'gpt-6.1-sol', group: 'OpenAI' },
       { id: 'gemini-4-argon', label: 'gemini-4-argon', group: 'Gemini' },
       { id: 'grok-4.7', label: 'grok-4.7', group: 'xAI' },
+      { id: 'mai-code-1.1-flash', label: 'mai-code-1.1-flash', group: 'Other' },
       { id: 'kimi-k3', label: 'kimi-k3', group: 'Other' },
     ]);
   });

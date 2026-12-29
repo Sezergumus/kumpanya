@@ -19,8 +19,6 @@ import {
   PERMISSION_MODE_DESCRIPTIONS,
   PERMISSION_MODE_LABELS,
   PERMISSION_MODE_ORDER,
-  PROVIDER_LABELS,
-  PROVIDER_ORDER,
   PROVIDER_SHORT_LABELS,
   type AgentEvent,
   type DetectedCli,
@@ -52,9 +50,8 @@ export interface StreamViewProps {
   clis: DetectedCli[];
   onRefreshClis?: () => void;
   selectedProvider: ProviderId;
-  onProviderChange: (provider: ProviderId) => void;
   selectedModel?: string;
-  onModelChange: (model: string | null) => void;
+  onProviderModelChange: (provider: ProviderId, model: string | null) => void;
   selectedPermission: PermissionMode;
   onPermissionChange: (mode: PermissionMode) => void;
   queuedNote: string | null;
@@ -615,9 +612,8 @@ export function StreamView({
   clis,
   onRefreshClis,
   selectedProvider,
-  onProviderChange,
   selectedModel,
-  onModelChange,
+  onProviderModelChange,
   selectedPermission,
   onPermissionChange,
   queuedNote,
@@ -630,7 +626,6 @@ export function StreamView({
   onNotify,
 }: StreamViewProps) {
   const [draft, setDraft] = useState('');
-  const [providerOpen, setProviderOpen] = useState(false);
   const [permOpen, setPermOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [showLatest, setShowLatest] = useState(false);
@@ -888,73 +883,12 @@ export function StreamView({
 
           <div className="flex items-center justify-between gap-2 px-2.5 pt-0.5 pb-2.5">
             <div className="flex min-w-0 items-center gap-1.5">
-              {/* CLI selector */}
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setProviderOpen((v) => !v)}
-                  className="stave-press inline-flex h-7 items-center gap-1 rounded-[6px] px-2 text-[12px] font-medium hover:bg-[var(--bg-hover)]"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  <span>{PROVIDER_LABELS[selectedProvider]}</span>
-                  <ChevronDown size={11.5} strokeWidth={1.6} style={{ color: 'var(--text-muted)' }} />
-                </button>
-
-                {providerOpen && (
-                  <>
-                    <div className="fixed inset-0 z-20" onClick={() => setProviderOpen(false)} />
-                    <div
-                      className="stave-popover-up absolute bottom-full left-0 z-30 mb-1.5 w-48 rounded-[8px] border p-1"
-                      style={
-                        {
-                          '--popover-origin': 'bottom left',
-                          backgroundColor: 'var(--bg-surface)',
-                          borderColor: 'var(--border)',
-                          boxShadow: 'var(--shadow-popover)',
-                        } as React.CSSProperties
-                      }
-                    >
-                      {PROVIDER_ORDER.map((id) => {
-                        const info = clis.find((c) => c.id === id);
-                        const installed = Boolean(info?.installed);
-                        return (
-                          <button
-                            key={id}
-                            type="button"
-                            onClick={() => {
-                              onProviderChange(id);
-                              setProviderOpen(false);
-                            }}
-                            className="flex w-full items-center justify-between rounded-[6px] px-2.5 py-1.5 text-left text-[12.5px] hover:bg-[var(--bg-hover)]"
-                            style={{
-                              color:
-                                id === selectedProvider
-                                  ? 'var(--accent)'
-                                  : installed
-                                    ? 'var(--text-primary)'
-                                    : 'var(--text-muted)',
-                            }}
-                          >
-                            <span className={id === selectedProvider ? 'font-medium' : ''}>
-                              {PROVIDER_LABELS[id]}
-                            </span>
-                            <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                              {installed ? 'Ready' : 'Missing'}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </>
-                )}
-              </div>
-
-              {/* Model selector */}
+              {/* Unified CLI & Model selector */}
               <ModelSelector
                 provider={selectedProvider}
-                clis={clis}
                 value={selectedModel}
-                onChange={onModelChange}
+                clis={clis}
+                onChange={onProviderModelChange}
                 onRefreshModels={onRefreshClis}
                 placement="up"
               />

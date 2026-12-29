@@ -13,7 +13,6 @@ import {
   PERMISSION_MODE_LABELS,
   PERMISSION_MODE_ORDER,
   PROVIDER_LABELS,
-  PROVIDER_ORDER,
   PROVIDER_SHORT_LABELS,
   type DetectedCli,
   type Orchestration,
@@ -142,37 +141,16 @@ export function OrchestratorView({
               style={{ borderColor: 'var(--border-subtle)' }}
             >
               <div className="flex flex-wrap items-center gap-1.5">
-                <select
-                  aria-label="Planner CLI"
-                  value={plannerProvider}
-                  onChange={(e) => {
-                    setPlannerProvider(e.target.value as ProviderId);
-                    setPlannerModel(null);
-                  }}
-                  className="h-7 rounded-[6px] border px-2 text-[12px] font-medium outline-none focus:border-[var(--accent)]"
-                  style={{
-                    backgroundColor: 'var(--bg-canvas)',
-                    borderColor: 'var(--border)',
-                    color: 'var(--text-primary)',
-                  }}
-                >
-                  {PROVIDER_ORDER.map((id) => {
-                    const installed = clis.some((c) => c.id === id && c.installed);
-                    return (
-                      <option key={id} value={id} disabled={!installed}>
-                        {PROVIDER_LABELS[id]}
-                        {installed ? '' : ' (missing)'}
-                      </option>
-                    );
-                  })}
-                </select>
-
                 <ModelSelector
                   provider={plannerProvider}
-                  clis={clis}
                   value={plannerModel ?? undefined}
-                  onChange={setPlannerModel}
+                  clis={clis}
+                  onChange={(nextProvider, nextModel) => {
+                    setPlannerProvider(nextProvider);
+                    setPlannerModel(nextModel);
+                  }}
                   placement="up"
+                  requireInstalled
                 />
 
                 <span className="px-1.5 text-[11.5px]" style={{ color: 'var(--verify-accent)' }}>
@@ -458,41 +436,18 @@ export function OrchestratorView({
                     />
 
                     <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                      <select
-                        aria-label={`Provider for ${sub.title}`}
-                        value={sub.provider}
-                        onChange={(e) =>
-                          onUpdateSubtask(orchestration.id, sub.id, {
-                            provider: e.target.value as ProviderId,
-                            model: null,
-                          })
-                        }
-                        className="h-7 rounded-[6px] border px-2 text-[12px] outline-none focus:border-[var(--accent)]"
-                        style={{
-                          backgroundColor: 'var(--bg-canvas)',
-                          borderColor: 'var(--border)',
-                          color: 'var(--text-primary)',
-                        }}
-                      >
-                        {PROVIDER_ORDER.map((id) => {
-                          const installed = clis.some((c) => c.id === id && c.installed);
-                          return (
-                            <option key={id} value={id} disabled={!installed}>
-                              {PROVIDER_LABELS[id]}
-                              {installed ? '' : ' (missing)'}
-                            </option>
-                          );
-                        })}
-                      </select>
-
                       <ModelSelector
                         provider={sub.provider}
-                        clis={clis}
                         value={sub.model}
-                        onChange={(m) =>
-                          onUpdateSubtask(orchestration.id, sub.id, { model: m })
+                        clis={clis}
+                        onChange={(nextProvider, nextModel) =>
+                          onUpdateSubtask(orchestration.id, sub.id, {
+                            provider: nextProvider,
+                            model: nextModel,
+                          })
                         }
                         placement="down"
+                        requireInstalled
                       />
 
                       <select

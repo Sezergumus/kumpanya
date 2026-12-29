@@ -190,8 +190,7 @@ interface NewTaskEmptyStateProps {
   useWorktree: boolean;
   clis: DetectedCli[];
   onRefreshClis?: () => void;
-  onProviderChange: (p: ProviderId) => void;
-  onModelChange: (model: string | null) => void;
+  onProviderModelChange: (provider: ProviderId, model: string | null) => void;
   onPermissionChange: (mode: PermissionMode) => void;
   onWorktreeChange: (v: boolean) => void;
   onStartTask: (prompt: string) => void;
@@ -213,15 +212,13 @@ export function NewTaskEmptyState({
   useWorktree,
   clis,
   onRefreshClis,
-  onProviderChange,
-  onModelChange,
+  onProviderModelChange,
   onPermissionChange,
   onWorktreeChange,
   onStartTask,
   busy,
 }: NewTaskEmptyStateProps) {
   const [prompt, setPrompt] = useState('');
-  const [providerOpen, setProviderOpen] = useState(false);
   const [permOpen, setPermOpen] = useState(false);
 
   const submit = () => {
@@ -262,69 +259,12 @@ export function NewTaskEmptyState({
             style={{ borderColor: 'var(--border-subtle)' }}
           >
             <div className="flex flex-wrap items-center gap-1.5">
-              {/* CLI selector */}
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setProviderOpen((v) => !v)}
-                  className="stave-press inline-flex h-7 items-center gap-1 rounded-[6px] px-2 text-[12px] font-medium hover:bg-[var(--bg-hover)]"
-                  style={{ color: 'var(--text-primary)' }}
-                >
-                  <span>{PROVIDER_LABELS[provider]}</span>
-                  <ChevronDown size={12} strokeWidth={1.6} style={{ color: 'var(--text-muted)' }} />
-                </button>
-                {providerOpen && (
-                  <>
-                    <div className="fixed inset-0 z-20" onClick={() => setProviderOpen(false)} />
-                    <div
-                      className="stave-popover-up absolute bottom-full left-0 z-30 mb-1.5 w-48 rounded-[8px] border p-1"
-                      style={{
-                        backgroundColor: 'var(--bg-surface)',
-                        borderColor: 'var(--border)',
-                        boxShadow: 'var(--shadow-popover)',
-                      }}
-                    >
-                      {PROVIDER_ORDER.map((id) => {
-                        const info = clis.find((c) => c.id === id);
-                        const installed = Boolean(info?.installed);
-                        return (
-                          <button
-                            key={id}
-                            type="button"
-                            onClick={() => {
-                              onProviderChange(id);
-                              setProviderOpen(false);
-                            }}
-                            className="flex w-full items-center justify-between rounded-[6px] px-2.5 py-1.5 text-left text-[12.5px] hover:bg-[var(--bg-hover)]"
-                            style={{
-                              color:
-                                id === provider
-                                  ? 'var(--accent)'
-                                  : installed
-                                    ? 'var(--text-primary)'
-                                    : 'var(--text-muted)',
-                            }}
-                          >
-                            <span className={id === provider ? 'font-medium' : ''}>
-                              {PROVIDER_LABELS[id]}
-                            </span>
-                            <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                              {installed ? 'Ready' : 'Missing'}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </>
-                )}
-              </div>
-
-              {/* Model selector */}
+              {/* Unified CLI & Model selector */}
               <ModelSelector
                 provider={provider}
-                clis={clis}
                 value={model}
-                onChange={onModelChange}
+                clis={clis}
+                onChange={onProviderModelChange}
                 onRefreshModels={onRefreshClis}
                 placement="up"
               />

@@ -237,6 +237,14 @@ function copilotModelGroup(id: string): string {
   return 'Other';
 }
 
+const COPILOT_GROUP_ORDER: Record<string, number> = {
+  Claude: 0,
+  OpenAI: 1,
+  Gemini: 2,
+  xAI: 3,
+  Other: 4,
+};
+
 export function parseCopilotHelpConfig(raw: string): ModelPreset[] {
   const clean = stripAnsi(raw);
   const lines = clean.split(/\r?\n/);
@@ -253,7 +261,7 @@ export function parseCopilotHelpConfig(raw: string): ModelPreset[] {
     return [];
   }
 
-  const extracted: ModelPreset[] = [];
+  const extracted: Array<{ order: number; index: number; preset: ModelPreset }> = [];
   for (let i = startIdx; i < lines.length; i++) {
     const line = lines[i]!;
     if (line.trim().length === 0) break;
@@ -263,16 +271,23 @@ export function parseCopilotHelpConfig(raw: string): ModelPreset[] {
     const id = match?.[1]?.trim();
     if (!id) continue;
 
+    const group = copilotModelGroup(id);
     extracted.push({
-      id,
-      label: id,
-      group: copilotModelGroup(id),
+      order: COPILOT_GROUP_ORDER[group] ?? 4,
+      index: extracted.length,
+      preset: {
+        id,
+        label: id,
+        group,
+      },
     });
   }
 
   if (extracted.length === 0) {
     return [];
   }
+
+  extracted.sort((a, b) => a.order - b.order || a.index - b.index);
 
   return dedupePresets([
     {
@@ -281,7 +296,7 @@ export function parseCopilotHelpConfig(raw: string): ModelPreset[] {
       group: 'Default',
       description: 'Let Copilot pick automatically',
     },
-    ...extracted,
+    ...extracted.map((item) => item.preset),
   ]);
 }
 

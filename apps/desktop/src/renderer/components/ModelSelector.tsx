@@ -1,15 +1,25 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Check, ChevronDown, RefreshCw, Search } from 'lucide-react';
-import type { DetectedCli, ModelPreset, ProviderId } from '@stave/protocol';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Check, ChevronDown, ChevronRight, RefreshCw, Search } from 'lucide-react';
+import {
+  PROVIDER_LABELS,
+  PROVIDER_ORDER,
+  PROVIDER_SHORT_LABELS,
+  type DetectedCli,
+  type ModelPreset,
+  type ProviderId,
+} from '@stave/protocol';
 
 interface ModelSelectorProps {
   provider: ProviderId;
-  clis: DetectedCli[];
   value?: string;
-  onChange: (model: string | null) => void;
+  clis: DetectedCli[];
+  onChange: (provider: ProviderId, model: string | null) => void;
   onRefreshModels?: () => void;
   placement?: 'up' | 'down';
   compact?: boolean;
+  fullWidth?: boolean;
+  requireInstalled?: boolean;
 }
 
 interface ModelGroupSection {
@@ -35,255 +45,598 @@ function groupModels(models: ModelPreset[]): ModelGroupSection[] {
   return sections;
 }
 
+interface PopoverPosition {
+  left: number;
+  width: number;
+  top?: number;
+  bottom?: number;
+  actualPlacement: 'up' | 'down';
+}
+
+const POPOVER_MARGIN = 12;
+const POPOVER_GAP = 6;
+const POPOVER_EST_HEIGHT = 368;
+
 export function ModelSelector({
   provider,
-  clis,
   value,
+  clis,
   onChange,
   onRefreshModels,
   placement = 'up',
   compact = true,
+  fullWidth = false,
+  requireInstalled = false,
 }: ModelSelectorProps) {
   const [open, setOpen] = useState(false);
+  const [previewProvider, setPreviewProvider] = useState<ProviderId>(provider);
   const [filter, setFilter] = useState('');
   const [customDraft, setCustomDraft] = useState('');
+  const [pos, setPos] = useState<PopoverPosition | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
-  const cli = useMemo(() => clis.find((c) => c.id === provider), [clis, provider]);
-  const models = cli?.models ?? [];
-  const loading = Boolean(cli?.modelsLoading);
+  const activeCli = useMemo(() => clis.find((c) => c.id === provider), [clis, provider]);
+  const activeModels = activeCli?.models ?? [];
+  const activePreset = value ? activeModels.find((m) => m.id === value) : undefined;
+  const activeModelLabel = activePreset ? activePreset.label : value;
 
-  const activePreset = value ? models.find((m) => m.id === value) : undefined;
-  const displayLabel = activePreset ? activePreset.label : value || 'Default model';
+  const previewCli = useMemo(
+    () => clis.find((c) => c.id === previewProvider),
+    [clis, previewProvider],
+  );
+  const previewInstalled = Boolean(previewCli?.installed);
+  const previewModels = previewCli?.models ?? [];
+  const previewLoading = Boolean(previewCli?.modelsLoading);
+  const previewDisabled = requireInstalled && !previewInstalled;
 
-  const showSearch = models.length > 6;
-  const filteredModels = useMemo(() => {
-    const q = filter.trim().toLowerCase();
-    if (!q) return models;
-    return models.filter(
-      (m) =>
-        m.id.toLowerCase().includes(q) ||
-        m.label.toLowerCase().includes(q) ||
-        (m.group?.toLowerCase().includes(q) ?? false),
-    );
-  }, [models, filter]);
-
-  const sections = useMemo(() => groupModels(filteredModels), [filteredModels]);
+  const sections = useMemo(() => groupModels(previewModels), [previewModels]);
   const hasNamedGroups = sections.some((s) => s.name !== null);
+
+  const query = filter.trim().toLowerCase();
+  const isSearching = query.length > 0;
+
+  const searchResults = useMemo(() => {
+    if (!isSearching) return [];
+    const results: Array<{
+      id: ProviderId;
+      installed: boolean;
+      includeDefault: boolean;
+      models: ModelPreset[];
+    }> = [];
+
+    for (const id of PROVIDER_ORDER) {
+      const cli = clis.find((c) => c.id === id);
+      const installed = Boolean(cli?.installed);
+      const labelMatch =
+        PROVIDER_LABELS[id].toLowerCase().includes(query) ||
+        PROVIDER_SHORT_LABELS[id].toLowerCase().includes(query) ||
+        id.toLowerCase().includes(query);
+      const matchedModels = (cli?.models ?? []).filter(
+        (m) =>
+          m.id.toLowerCase().includes(query) ||
+          m.label.toLowerCase().includes(query) ||
+          (m.group?.toLowerCase().includes(query) ?? false),
+      );
+      if (labelMatch || matchedModels.length > 0) {
+        results.push({
+          id,
+          installed,
+          includeDefault: labelMatch,
+          models: matchedModels,
+        });
+      }
+    }
+
+    return results;
+  }, [clis, isSearching, query]);
 
   useEffect(() => {
     if (!open) {
       setFilter('');
+      setPos(null);
       return;
     }
-    setCustomDraft(value ?? '');
+    setPreviewProvider(provider);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setOpen(false);
+      }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, value]);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [open, provider]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+
+    const updatePosition = () => {
+      const el = triggerRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const width = Math.min(468, vw - POPOVER_MARGIN * 2);
+      const left = Math.max(
+        POPOVER_MARGIN,
+        Math.min(rect.left, vw - width - POPOVER_MARGIN),
+      );
+      const spaceAbove = rect.top - POPOVER_MARGIN - POPOVER_GAP;
+      const spaceBelow = vh - rect.bottom - POPOVER_MARGIN - POPOVER_GAP;
+      const actualPlacement: 'up' | 'down' =
+        placement === 'up'
+          ? spaceAbove >= POPOVER_EST_HEIGHT || spaceAbove >= spaceBelow
+            ? 'up'
+            : 'down'
+          : spaceBelow >= POPOVER_EST_HEIGHT || spaceBelow >= spaceAbove
+            ? 'down'
+            : 'up';
+
+      if (actualPlacement === 'down') {
+        const top = Math.max(
+          POPOVER_MARGIN,
+          Math.min(rect.bottom + POPOVER_GAP, vh - POPOVER_EST_HEIGHT - POPOVER_MARGIN),
+        );
+        setPos({ left, width, top, actualPlacement });
+      } else {
+        const bottom = Math.max(
+          POPOVER_MARGIN,
+          Math.min(vh - rect.top + POPOVER_GAP, vh - POPOVER_EST_HEIGHT - POPOVER_MARGIN),
+        );
+        setPos({ left, width, bottom, actualPlacement });
+      }
+    };
+
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [open, placement]);
+
+  useEffect(() => {
+    if (!open) return;
+    setCustomDraft(previewProvider === provider ? (value ?? '') : '');
+  }, [open, previewProvider, provider, value]);
+
+  const handleSelect = (nextProvider: ProviderId, nextModel: string | null) => {
+    const cli = clis.find((c) => c.id === nextProvider);
+    if (requireInstalled && !cli?.installed) return;
+    onChange(nextProvider, nextModel);
+    setOpen(false);
+  };
 
   const applyCustom = (e: React.FormEvent) => {
     e.preventDefault();
+    if (previewDisabled) return;
     const trimmed = customDraft.trim();
-    onChange(trimmed || null);
+    onChange(previewProvider, trimmed || null);
     setOpen(false);
   };
 
   return (
-    <div className="relative">
+    <div className={`relative ${fullWidth ? 'w-full' : ''}`}>
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setOpen((v) => !v)}
-        title="Select model (or leave on CLI default)"
-        className={`stave-press inline-flex items-center gap-1 rounded-[6px] px-2 hover:bg-[var(--bg-hover)] ${
-          compact ? 'h-7 text-[12px]' : 'h-8 border text-[12.5px]'
-        }`}
+        title="Select CLI provider and model"
+        className={`stave-press inline-flex items-center gap-1.5 rounded-[7px] px-2.5 hover:bg-[var(--bg-hover)] ${
+          compact ? 'h-7 text-[12px]' : 'h-9 border text-[13px]'
+        } ${fullWidth ? 'w-full justify-between' : ''}`}
         style={{
-          color: value ? 'var(--text-primary)' : 'var(--text-muted)',
+          color: 'var(--text-primary)',
           borderColor: compact ? 'transparent' : 'var(--border)',
-          backgroundColor: compact ? 'transparent' : 'var(--bg-surface)',
+          backgroundColor: compact ? 'transparent' : 'var(--bg-canvas)',
         }}
       >
-        <span className="no-ligatures max-w-[160px] truncate font-mono text-[11.5px]">
-          {displayLabel}
+        <span className="flex min-w-0 items-center gap-1.5">
+          {activeModelLabel ? (
+            <>
+              <span className="shrink-0 font-medium">{PROVIDER_SHORT_LABELS[provider]}</span>
+              <span style={{ color: 'var(--text-muted)' }}>·</span>
+              <span className="no-ligatures max-w-[180px] truncate font-mono text-[11.5px]">
+                {activeModelLabel}
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="shrink-0 font-medium">{PROVIDER_LABELS[provider]}</span>
+              <span style={{ color: 'var(--text-muted)' }}>·</span>
+              <span className="truncate" style={{ color: 'var(--text-muted)' }}>
+                Default
+              </span>
+            </>
+          )}
         </span>
-        <ChevronDown size={11} strokeWidth={1.6} style={{ color: 'var(--text-muted)' }} />
+        <ChevronDown
+          size={11.5}
+          strokeWidth={1.6}
+          className="shrink-0"
+          style={{ color: 'var(--text-muted)' }}
+        />
       </button>
 
-      {open && (
-        <>
-          <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
-          <div
-            className={`${
-              placement === 'up'
-                ? 'stave-popover-up bottom-full mb-1.5'
-                : 'stave-popover top-full mt-1.5'
-            } absolute left-0 z-40 w-72 rounded-[9px] border p-1.5`}
-            style={
-              {
-                '--popover-origin': placement === 'up' ? 'bottom left' : 'top left',
-                backgroundColor: 'var(--bg-surface)',
-                borderColor: 'var(--border)',
-                boxShadow: 'var(--shadow-popover)',
-              } as React.CSSProperties
-            }
-          >
-            {showSearch && (
-              <div
-                className="mb-1 flex items-center gap-1.5 rounded-[6px] border px-2"
-                style={{
-                  backgroundColor: 'var(--bg-canvas)',
-                  borderColor: 'var(--border)',
-                }}
-              >
-                <Search size={12} strokeWidth={1.6} style={{ color: 'var(--text-muted)' }} />
-                <input
-                  type="text"
-                  autoFocus
-                  value={filter}
-                  onChange={(e) => setFilter(e.target.value)}
-                  placeholder="Filter models…"
-                  className="h-7 min-w-0 flex-1 bg-transparent text-[12px] outline-none"
-                  style={{ color: 'var(--text-primary)' }}
-                />
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() => {
-                onChange(null);
-                setOpen(false);
-              }}
-              className="flex w-full items-center justify-between rounded-[6px] px-2.5 py-1.5 text-left text-[12px] hover:bg-[var(--bg-hover)]"
-              style={{ color: !value ? 'var(--accent)' : 'var(--text-primary)' }}
-            >
-              <span>Default (CLI)</span>
-              {!value && <Check size={12.5} strokeWidth={2} />}
-            </button>
-
+      {open &&
+        pos &&
+        createPortal(
+          <>
+            <div className="fixed inset-0 z-[70]" onClick={() => setOpen(false)} />
             <div
-              className="my-1 max-h-[260px] overflow-y-auto border-t pt-1"
+              className={`${
+                pos.actualPlacement === 'up' ? 'stave-popover-up' : 'stave-popover'
+              } fixed z-[80] overflow-hidden rounded-[10px] border`}
+              style={
+                {
+                  left: `${pos.left}px`,
+                  width: `${pos.width}px`,
+                  top: pos.actualPlacement === 'down' ? `${pos.top}px` : undefined,
+                  bottom: pos.actualPlacement === 'up' ? `${pos.bottom}px` : undefined,
+                  '--popover-origin':
+                    pos.actualPlacement === 'up' ? 'bottom left' : 'top left',
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border)',
+                  boxShadow: 'var(--shadow-popover)',
+                } as React.CSSProperties
+              }
+            >
+            {/* Top search bar */}
+            <div
+              className="flex items-center gap-2 border-b px-2.5 py-2"
               style={{ borderColor: 'var(--border-subtle)' }}
             >
-              {loading && models.length === 0 ? (
-                <div
-                  className="flex items-center gap-2 px-2.5 py-2 text-[12px]"
+              <Search size={13} strokeWidth={1.6} style={{ color: 'var(--text-muted)' }} />
+              <input
+                type="text"
+                autoFocus
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+                placeholder="Search CLIs & models…"
+                className="h-6 min-w-0 flex-1 bg-transparent text-[12.5px] outline-none placeholder:text-[var(--text-muted)]"
+                style={{ color: 'var(--text-primary)' }}
+              />
+              {onRefreshModels && (
+                <button
+                  type="button"
+                  onClick={onRefreshModels}
+                  title="Rescan installed CLIs and models"
+                  aria-label="Rescan installed CLIs and models"
+                  className="stave-press inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] hover:bg-[var(--bg-hover)]"
                   style={{ color: 'var(--text-muted)' }}
                 >
-                  <RefreshCw size={12} strokeWidth={1.6} className="animate-spin" />
-                  <span>Loading models from CLI…</span>
-                </div>
-              ) : filteredModels.length === 0 ? (
-                <div className="flex items-center justify-between gap-2 px-2.5 py-2">
-                  <span className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                    {filter.trim() ? 'No matching models' : 'No models detected'}
-                  </span>
-                  {!filter.trim() && onRefreshModels && (
-                    <button
-                      type="button"
-                      onClick={onRefreshModels}
-                      className="stave-press inline-flex items-center gap-1 rounded-[5px] border px-2 py-0.5 text-[11px] hover:bg-[var(--bg-hover)]"
-                      style={{
-                        borderColor: 'var(--border)',
-                        color: 'var(--text-secondary)',
-                      }}
-                    >
-                      <RefreshCw size={10.5} strokeWidth={1.6} />
-                      <span>Rescan</span>
-                    </button>
-                  )}
-                </div>
-              ) : (
-                <div className="space-y-1">
-                  {sections.map((section, sectionIdx) => (
-                    <div key={section.name ?? `group-${sectionIdx}`} className="space-y-0.5">
-                      {hasNamedGroups && section.name && (
-                        <div
-                          className="px-2.5 pt-1 text-[10.5px] font-medium uppercase tracking-[0.05em]"
-                          style={{ color: 'var(--text-muted)' }}
-                        >
-                          {section.name}
-                        </div>
-                      )}
-                      {section.items.map((preset) => {
-                        const selected = value === preset.id;
-                        const showId = preset.label !== preset.id;
-                        return (
-                          <button
-                            key={preset.id}
-                            type="button"
-                            onClick={() => {
-                              onChange(preset.id);
-                              setOpen(false);
-                            }}
-                            title={preset.description}
-                            className="flex w-full items-center justify-between gap-2 rounded-[6px] px-2.5 py-1.5 text-left hover:bg-[var(--bg-hover)]"
-                          >
-                            <div className="min-w-0">
-                              <div
-                                className="truncate text-[12px] font-medium"
-                                style={{
-                                  color: selected ? 'var(--accent)' : 'var(--text-primary)',
-                                }}
-                              >
-                                {preset.label}
-                              </div>
-                              {showId && (
-                                <div
-                                  className="no-ligatures truncate font-mono text-[10.5px]"
-                                  style={{ color: 'var(--text-muted)' }}
-                                >
-                                  {preset.id}
-                                </div>
-                              )}
-                            </div>
-                            {selected && (
-                              <Check
-                                size={12.5}
-                                strokeWidth={2}
-                                className="shrink-0"
-                                style={{ color: 'var(--accent)' }}
-                              />
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  ))}
-                </div>
+                  <RefreshCw size={12} strokeWidth={1.6} />
+                </button>
               )}
             </div>
 
-            <form
-              onSubmit={applyCustom}
-              className="mt-1 flex items-center gap-1 border-t px-1 pt-1.5"
-              style={{ borderColor: 'var(--border-subtle)' }}
-            >
-              <input
-                type="text"
-                value={customDraft}
-                onChange={(e) => setCustomDraft(e.target.value)}
-                placeholder="Custom model ID…"
-                className="no-ligatures h-7 min-w-0 flex-1 rounded-[5px] border px-2 font-mono text-[11px] outline-none focus:border-[var(--accent)]"
-                style={{
-                  backgroundColor: 'var(--bg-canvas)',
-                  borderColor: 'var(--border)',
-                  color: 'var(--text-primary)',
-                }}
-              />
-              <button
-                type="submit"
-                className="stave-press h-7 rounded-[5px] px-2 text-[11.5px] font-medium text-white"
-                style={{ backgroundColor: 'var(--accent)' }}
-              >
-                Set
-              </button>
-            </form>
+            {isSearching ? (
+              <div className="h-[320px] overflow-y-auto p-1.5">
+                {searchResults.length === 0 ? (
+                  <div
+                    className="flex h-full items-center justify-center text-[12.5px]"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    No matching CLIs or models
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {searchResults.map((group) => {
+                      const disabled = requireInstalled && !group.installed;
+                      return (
+                        <div key={group.id} className="space-y-0.5">
+                          <div
+                            className="flex items-center justify-between px-2.5 pt-1 text-[10.5px] font-medium uppercase tracking-[0.05em]"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
+                            <span>{PROVIDER_LABELS[group.id]}</span>
+                            {!group.installed && <span>Missing</span>}
+                          </div>
+
+                          {group.includeDefault && (
+                            <button
+                              type="button"
+                              disabled={disabled}
+                              onClick={() => handleSelect(group.id, null)}
+                              className="flex w-full items-center justify-between gap-2 rounded-[6px] px-2.5 py-1.5 text-left hover:bg-[var(--bg-hover)] disabled:cursor-not-allowed disabled:opacity-45"
+                            >
+                              <span
+                                className="text-[12px] font-medium"
+                                style={{
+                                  color:
+                                    provider === group.id && !value
+                                      ? 'var(--accent)'
+                                      : 'var(--text-primary)',
+                                }}
+                              >
+                                Default ({PROVIDER_SHORT_LABELS[group.id]})
+                              </span>
+                              {provider === group.id && !value && (
+                                <Check
+                                  size={12.5}
+                                  strokeWidth={2}
+                                  className="shrink-0"
+                                  style={{ color: 'var(--accent)' }}
+                                />
+                              )}
+                            </button>
+                          )}
+
+                          {group.models.map((preset) => {
+                            const selected = provider === group.id && value === preset.id;
+                            const showId = preset.label !== preset.id;
+                            return (
+                              <button
+                                key={`${group.id}:${preset.id}`}
+                                type="button"
+                                disabled={disabled}
+                                onClick={() => handleSelect(group.id, preset.id)}
+                                title={preset.description}
+                                className="flex w-full items-center justify-between gap-2 rounded-[6px] px-2.5 py-1.5 text-left hover:bg-[var(--bg-hover)] disabled:cursor-not-allowed disabled:opacity-45"
+                              >
+                                <div className="min-w-0">
+                                  <div
+                                    className="truncate text-[12px] font-medium"
+                                    style={{
+                                      color: selected ? 'var(--accent)' : 'var(--text-primary)',
+                                    }}
+                                  >
+                                    {preset.label}
+                                  </div>
+                                  {showId && (
+                                    <div
+                                      className="no-ligatures truncate font-mono text-[10.5px]"
+                                      style={{ color: 'var(--text-muted)' }}
+                                    >
+                                      {preset.id}
+                                    </div>
+                                  )}
+                                </div>
+                                {selected && (
+                                  <Check
+                                    size={12.5}
+                                    strokeWidth={2}
+                                    className="shrink-0"
+                                    style={{ color: 'var(--accent)' }}
+                                  />
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="flex h-[320px]">
+                {/* Left rail: CLIs */}
+                <div
+                  className="w-[164px] shrink-0 overflow-y-auto border-r p-1.5"
+                  style={{ borderColor: 'var(--border-subtle)' }}
+                >
+                  <div className="space-y-0.5">
+                    {PROVIDER_ORDER.map((id) => {
+                      const info = clis.find((c) => c.id === id);
+                      const installed = Boolean(info?.installed);
+                      const isActive = provider === id;
+                      const isPreview = previewProvider === id;
+                      const countText = !installed
+                        ? 'Missing'
+                        : info?.modelsLoading
+                          ? '…'
+                          : String(info?.models.length ?? 0);
+
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          onMouseEnter={() => setPreviewProvider(id)}
+                          onClick={() => setPreviewProvider(id)}
+                          className="flex w-full items-center justify-between gap-1.5 rounded-[6px] px-2 py-2 text-left"
+                          style={{
+                            backgroundColor: isPreview ? 'var(--bg-active)' : 'transparent',
+                            color: isPreview
+                              ? 'var(--text-primary)'
+                              : installed
+                                ? 'var(--text-secondary)'
+                                : 'var(--text-muted)',
+                          }}
+                        >
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <span
+                              className="inline-block h-[6px] w-[6px] shrink-0 rounded-full"
+                              style={{
+                                backgroundColor: isActive ? 'var(--accent)' : 'transparent',
+                              }}
+                            />
+                            <span
+                              className={`truncate text-[12.5px] ${
+                                isPreview || isActive ? 'font-medium' : ''
+                              }`}
+                            >
+                              {PROVIDER_LABELS[id]}
+                            </span>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1">
+                            <span
+                              className="tabular-nums text-[10.5px]"
+                              style={{ color: 'var(--text-muted)' }}
+                            >
+                              {countText}
+                            </span>
+                            {isPreview && (
+                              <ChevronRight
+                                size={11.5}
+                                strokeWidth={1.7}
+                                style={{ color: 'var(--text-muted)' }}
+                              />
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Right pane: models for previewProvider */}
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <div className="flex-1 overflow-y-auto p-1.5">
+                    <button
+                      type="button"
+                      disabled={previewDisabled}
+                      onClick={() => handleSelect(previewProvider, null)}
+                      className="flex w-full items-center justify-between rounded-[6px] px-2.5 py-1.5 text-left text-[12px] hover:bg-[var(--bg-hover)] disabled:cursor-not-allowed disabled:opacity-45"
+                      style={{
+                        color:
+                          provider === previewProvider && !value
+                            ? 'var(--accent)'
+                            : 'var(--text-primary)',
+                      }}
+                    >
+                      <span className="font-medium">
+                        Default ({PROVIDER_SHORT_LABELS[previewProvider]})
+                      </span>
+                      {provider === previewProvider && !value && (
+                        <Check size={12.5} strokeWidth={2} />
+                      )}
+                    </button>
+
+                    <div
+                      className="my-1 border-t pt-1"
+                      style={{ borderColor: 'var(--border-subtle)' }}
+                    >
+                      {previewLoading && previewModels.length === 0 ? (
+                        <div
+                          className="flex items-center gap-2 px-2.5 py-2 text-[12px]"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          <RefreshCw size={12} strokeWidth={1.6} className="animate-spin" />
+                          <span>Loading models from CLI…</span>
+                        </div>
+                      ) : previewModels.length === 0 ? (
+                        <div className="flex items-center justify-between gap-2 px-2.5 py-2">
+                          <span className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                            {previewInstalled ? 'No models detected' : 'CLI not installed'}
+                          </span>
+                          {previewInstalled && onRefreshModels && (
+                            <button
+                              type="button"
+                              onClick={onRefreshModels}
+                              className="stave-press inline-flex items-center gap-1 rounded-[5px] border px-2 py-0.5 text-[11px] hover:bg-[var(--bg-hover)]"
+                              style={{
+                                borderColor: 'var(--border)',
+                                color: 'var(--text-secondary)',
+                              }}
+                            >
+                              <RefreshCw size={10.5} strokeWidth={1.6} />
+                              <span>Rescan</span>
+                            </button>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="space-y-1">
+                          {sections.map((section, sectionIdx) => (
+                            <div
+                              key={section.name ?? `group-${sectionIdx}`}
+                              className="space-y-0.5"
+                            >
+                              {hasNamedGroups && section.name && (
+                                <div
+                                  className="px-2.5 pt-1 text-[10.5px] font-medium uppercase tracking-[0.05em]"
+                                  style={{ color: 'var(--text-muted)' }}
+                                >
+                                  {section.name}
+                                </div>
+                              )}
+                              {section.items.map((preset) => {
+                                const selected =
+                                  provider === previewProvider && value === preset.id;
+                                const showId = preset.label !== preset.id;
+                                return (
+                                  <button
+                                    key={preset.id}
+                                    type="button"
+                                    disabled={previewDisabled}
+                                    onClick={() => handleSelect(previewProvider, preset.id)}
+                                    title={preset.description}
+                                    className="flex w-full items-center justify-between gap-2 rounded-[6px] px-2.5 py-1.5 text-left hover:bg-[var(--bg-hover)] disabled:cursor-not-allowed disabled:opacity-45"
+                                  >
+                                    <div className="min-w-0">
+                                      <div
+                                        className="truncate text-[12px] font-medium"
+                                        style={{
+                                          color: selected
+                                            ? 'var(--accent)'
+                                            : 'var(--text-primary)',
+                                        }}
+                                      >
+                                        {preset.label}
+                                      </div>
+                                      {showId && (
+                                        <div
+                                          className="no-ligatures truncate font-mono text-[10.5px]"
+                                          style={{ color: 'var(--text-muted)' }}
+                                        >
+                                          {preset.id}
+                                        </div>
+                                      )}
+                                    </div>
+                                    {selected && (
+                                      <Check
+                                        size={12.5}
+                                        strokeWidth={2}
+                                        className="shrink-0"
+                                        style={{ color: 'var(--accent)' }}
+                                      />
+                                    )}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Custom model ID */}
+                  <form
+                    onSubmit={applyCustom}
+                    className="flex items-center gap-1 border-t p-1.5"
+                    style={{ borderColor: 'var(--border-subtle)' }}
+                  >
+                    <input
+                      type="text"
+                      disabled={previewDisabled}
+                      value={customDraft}
+                      onChange={(e) => setCustomDraft(e.target.value)}
+                      placeholder={`Custom ${PROVIDER_SHORT_LABELS[previewProvider]} model ID…`}
+                      className="no-ligatures h-7 min-w-0 flex-1 rounded-[5px] border px-2 font-mono text-[11px] outline-none focus:border-[var(--accent)] disabled:opacity-45"
+                      style={{
+                        backgroundColor: 'var(--bg-canvas)',
+                        borderColor: 'var(--border)',
+                        color: 'var(--text-primary)',
+                      }}
+                    />
+                    <button
+                      type="submit"
+                      disabled={previewDisabled}
+                      className="stave-press h-7 rounded-[5px] px-2.5 text-[11.5px] font-medium text-white disabled:opacity-45"
+                      style={{ backgroundColor: 'var(--accent)' }}
+                    >
+                      Set
+                    </button>
+                  </form>
+                </div>
+              </div>
+            )}
           </div>
-        </>
-      )}
+        </>,
+          document.body,
+        )}
     </div>
   );
 }

@@ -712,14 +712,16 @@ export function App() {
     [client, activeTask, notify]
   );
 
-  const handleModelChange = useCallback(
-    async (model: string | null) => {
-      setTaskComposerModel(model);
+  const handleProviderModelChange = useCallback(
+    async (nextProvider: ProviderId, nextModel: string | null) => {
+      setTaskComposerProvider(nextProvider);
+      setTaskComposerModel(nextModel);
       if (!client || !activeTask) return;
+      if (nextProvider !== activeTask.provider) return;
       try {
         const updated = await client.rpc('task.updateModel', {
           taskId: activeTask.id,
-          model,
+          model: nextModel,
         });
         setTasks((prev) => upsertById(prev, updated));
       } catch (err) {
@@ -987,7 +989,7 @@ export function App() {
           taskId: activeTask.id,
           prompt,
           provider,
-          model: provider === activeTask.provider ? (taskComposerModel ?? undefined) : undefined,
+          model: taskComposerModel ?? undefined,
           permissionMode: permissionMode ?? taskComposerPermission,
         });
         setRunsByTask((prev) => ({
@@ -1528,14 +1530,8 @@ export function App() {
                 clis={clis}
                 onRefreshClis={() => void handleRescanClis()}
                 selectedProvider={taskComposerProvider}
-                onProviderChange={(next) => {
-                  setTaskComposerProvider(next);
-                  if (next !== taskComposerProvider) {
-                    setTaskComposerModel(null);
-                  }
-                }}
                 selectedModel={taskComposerModel ?? undefined}
-                onModelChange={(m) => void handleModelChange(m)}
+                onProviderModelChange={(p, m) => void handleProviderModelChange(p, m)}
                 selectedPermission={taskComposerPermission}
                 onPermissionChange={(mode) => void handlePermissionChange(mode)}
                 queuedNote={queuedNotesByTask[activeTask.id] ?? null}
@@ -1590,11 +1586,10 @@ export function App() {
                 useWorktree={newTaskUseWorktree}
                 clis={clis}
                 onRefreshClis={() => void handleRescanClis()}
-                onProviderChange={(next) => {
-                  setNewTaskProvider(next);
-                  setNewTaskModel(null);
+                onProviderModelChange={(nextProvider, nextModel) => {
+                  setNewTaskProvider(nextProvider);
+                  setNewTaskModel(nextModel);
                 }}
-                onModelChange={setNewTaskModel}
                 onPermissionChange={setNewTaskPermission}
                 onWorktreeChange={setNewTaskUseWorktree}
                 onStartTask={(prompt) => void handleStartNewTask(prompt)}
