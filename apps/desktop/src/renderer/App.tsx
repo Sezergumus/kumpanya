@@ -29,6 +29,7 @@ import { BrandMark } from './components/BrandMark';
 import { Button } from './components/Button';
 import { TitleBar, type MainView } from './components/TitleBar';
 import { Sidebar } from './components/Sidebar';
+import { UsageBar } from './components/UsageBar';
 import { VerifyBanner } from './components/VerifyBanner';
 import { VerifyDrawer } from './components/VerifyDrawer';
 import { StreamView } from './components/StreamView';
@@ -1582,9 +1583,10 @@ export function App() {
 
   return (
     <div
-      className="relative flex h-screen w-screen overflow-hidden"
-      style={{ backgroundColor: 'var(--bg-canvas)', color: 'var(--text-primary)' }}
+      className="relative flex h-screen w-screen flex-col overflow-hidden"
+      style={{ backgroundColor: 'var(--bg)', color: 'var(--ink)' }}
     >
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
       {/* Left sidebar */}
       <Sidebar
         open={sidebarOpen}
@@ -1628,11 +1630,6 @@ export function App() {
         onEditBot={openEditBotPage}
         onSelectTask={handleSelectTask}
         onRescanClis={() => void handleRescanClis()}
-        cliUsage={cliUsage}
-        usageLoading={usageLoading}
-        onRefreshUsage={() => {
-          if (client) void loadCliUsage(client, true);
-        }}
         onToggleTheme={handleToggleTheme}
         onOpenSettings={() => setSettingsOpen(true)}
         rescanning={rescanning}
@@ -1916,6 +1913,16 @@ export function App() {
           />
         </div>
       </div>
+      </div>
+
+      {/* Bottom slim usage limit bar */}
+      <UsageBar
+        usage={cliUsage}
+        loading={usageLoading}
+        onRefresh={() => {
+          if (client) void loadCliUsage(client, true);
+        }}
+      />
 
       {/* Command Palette (Ctrl/Cmd+K) */}
       <CommandPalette

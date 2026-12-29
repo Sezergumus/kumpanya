@@ -20,7 +20,6 @@ import {
   PROVIDER_LABELS,
   PROVIDER_ORDER,
   type Bot,
-  type CliUsageSummary,
   type DetectedCli,
   type Orchestration,
   type Project,
@@ -32,7 +31,6 @@ import { BotAvatar, getBotAvatarMood } from './BotAvatar';
 import { BrandMark } from './BrandMark';
 import { Button, IconButton } from './Button';
 import { ProviderIcon } from './ProviderIcon';
-import { UsagePopover } from './UsagePopover';
 
 type SidebarGroupBy = 'status' | 'project';
 type TaskBucket = 'needs_you' | 'running' | 'ready' | 'idle' | 'done';
@@ -71,9 +69,6 @@ interface SidebarProps {
   onEditBot: (bot: Bot) => void;
   onSelectTask: (taskId: string) => void;
   onRescanClis: () => void;
-  cliUsage: CliUsageSummary[];
-  usageLoading: boolean;
-  onRefreshUsage: () => void;
   onToggleTheme: () => void;
   onOpenSettings: () => void;
   rescanning?: boolean;
@@ -208,9 +203,6 @@ export function Sidebar({
   onEditBot,
   onSelectTask,
   onRescanClis,
-  cliUsage,
-  usageLoading,
-  onRefreshUsage,
   onToggleTheme,
   onOpenSettings,
   rescanning,
@@ -943,12 +935,6 @@ export function Sidebar({
             </>
           )}
         </div>
-
-        <UsagePopover
-          usage={cliUsage}
-          loading={usageLoading}
-          onRefresh={onRefreshUsage}
-        />
 
         <IconButton
           onClick={onToggleTheme}
