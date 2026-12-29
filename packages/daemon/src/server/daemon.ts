@@ -1,0 +1,1272 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import http from 'node:http';
+import {
+  RpcParamSchemas,
+  type AgentEvent,
+  type DaemonWsMessage,
+  type DetectedCli,
+  type ProviderId,
+  type RpcMethod,
+  type RpcMethodMap,
+  type RpcResponse,
+  type RunRecord,
+  type Task,
+  type TaskStatus,
+  type VerificationRecord,
+} from '@stave/protocol';
+import { WebSocket, WebSocketServer } from 'ws';
+import {
+  buildVerifyPrompt,
+  getAdapter,
+  parseVerifyOutput,
+  VERIFICATION_JSON_SCHEMA,
+} from '../cli/adapters/index.js';
+import { RunProcessManager } from '../cli/process.js';
+import { detectInstalledClis, resolveExecutable } from '../cli/resolve.js';
+import { DaemonStore } from '../db/store.js';
+import {
+  commitWorktree,
+  createWorktree,
+  getWorktreeDiff,
+  inspectRepo,
+  mergeWorktree,
+  removeWorktree,
+} from '../git/worktree.js';
+
+const DAEMON_VERSION = '0.1.0';
+const MAX_BODY_BYTES = 10 * 1024 * 1024;
+const DISCARD_CANCEL_WAIT_MS = 2000;
+
+export interface StartDaemonOptions {
+  port?: number;
+  token?: string;
+  staveHome?: string;
+}
+
+export interface RunningDaemon {
+  port: number;
+  token: string;
+  close: () => Promise<void>;
+}
+
+class RpcError extends Error {
+  public readonly code: string;
+  public readonly httpStatus: number;
+
+  constructor(code: string, message: string, httpStatus = 200) {
+    super(message);
+    this.name = 'RpcError';
+    this.code = code;
+    this.httpStatus = httpStatus;
+  }
+}
+
+function constantTimeTokenMatch(provided: string | null | undefined, expected: string): boolean {
+  if (!provided) return false;
+  const a = Buffer.from(provided, 'utf8');
+  const b = Buffer.from(expected, 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+function extractBearerToken(headerValue: string | string[] | undefined): string | null {
+  const raw = Array.isArray(headerValue) ? headerValue[0] : headerValue;
+  if (!raw) return null;
+  const match = /^Bearer\s+(.+)$/i.exec(raw.trim());
+  return match?.[1]?.trim() || null;
+}
+
+function isAllowedOrigin(origin: string | undefined): boolean {
+  if (!origin) return true;
+  try {
+    const parsed = new URL(origin);
+    return (
+      parsed.protocol === 'http:' &&
+      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')
+    );
+  } catch {
+    return false;
+  }
+}
+
+function setCorsHeaders(req: http.IncomingMessage, res: http.ServerResponse): void {
+  const origin = req.headers.origin;
+  if (typeof origin === 'string' && isAllowedOrigin(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  }
+}
+
+function sendJson(res: http.ServerResponse, status: number, body: unknown): void {
+  const payload = JSON.stringify(body);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': Buffer.byteLength(payload),
+    'Cache-Control': 'no-store',
+  });
+  res.end(payload);
+}
+
+function readJsonBody(req: http.IncomingMessage): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let total = 0;
+    let failed = false;
+
+    req.on('data', (chunk: Buffer) => {
+      if (failed) return;
+      total += chunk.length;
+      if (total > MAX_BODY_BYTES) {
+        failed = true;
+        reject(new RpcError('PAYLOAD_TOO_LARGE', 'Request body exceeds 10MB limit.', 413));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+
+    req.on('end', () => {
+      if (failed) return;
+      const raw = Buffer.concat(chunks).toString('utf8');
+      if (!raw.trim()) {
+        reject(new RpcError('INVALID_JSON', 'Request body is empty.', 400));
+        return;
+      }
+      try {
+        resolve(JSON.parse(raw));
+      } catch {
+        reject(new RpcError('INVALID_JSON', 'Request body must be valid JSON.', 400));
+      }
+    });
+
+    req.on('error', (err) => {
+      if (failed) return;
+      failed = true;
+      reject(new RpcError('REQUEST_ERROR', err.message, 400));
+    });
+  });
+}
+
+function verdictToTaskStatus(verdict: VerificationRecord['verdict']): TaskStatus {
+  if (verdict === 'pass') return 'verified';
+  if (verdict === 'concerns') return 'waiting';
+  return 'error';
+}
+
+export async function startDaemon(options: StartDaemonOptions = {}): Promise<RunningDaemon> {
+  const listenPort = options.port ?? 0;
+  const token = options.token?.trim() || crypto.randomBytes(24).toString('hex');
+  const store = new DaemonStore(options.staveHome);
+  store.markStaleRunsCancelled();
+
+  const processManager = new RunProcessManager();
+  const wss = new WebSocketServer({ noServer: true });
+  const clients = new Set<WebSocket>();
+
+  const activeRunsByTask = new Map<string, Set<string>>();
+  const runTaskIndex = new Map<string, string>();
+  const cancelledRunIds = new Set<string>();
+  const runCompletionWaiters = new Map<string, Set<() => void>>();
+
+  let cachedClis: DetectedCli[] | null = null;
+  let pendingCliScan: Promise<DetectedCli[]> | null = null;
+  let closePromise: Promise<void> | null = null;
+
+  function broadcast(message: DaemonWsMessage): void {
+    const frame = JSON.stringify(message);
+    for (const client of clients) {
+      if (client.readyState === WebSocket.OPEN) {
+        try {
+          client.send(frame);
+        } catch {
+          // Ignore send failures on closing sockets.
+        }
+      }
+    }
+  }
+
+  function registerActiveRun(taskId: string, runId: string): void {
+    let set = activeRunsByTask.get(taskId);
+    if (!set) {
+      set = new Set<string>();
+      activeRunsByTask.set(taskId, set);
+    }
+    set.add(runId);
+    runTaskIndex.set(runId, taskId);
+  }
+
+  function unregisterActiveRun(taskId: string, runId: string): void {
+    const set = activeRunsByTask.get(taskId);
+    if (set) {
+      set.delete(runId);
+      if (set.size === 0) {
+        activeRunsByTask.delete(taskId);
+      }
+    }
+    runTaskIndex.delete(runId);
+    cancelledRunIds.delete(runId);
+
+    const waiters = runCompletionWaiters.get(runId);
+    if (waiters) {
+      runCompletionWaiters.delete(runId);
+      for (const resolve of waiters) {
+        resolve();
+      }
+    }
+  }
+
+  function getTaskActiveRunIds(taskId: string): string[] {
+    const set = activeRunsByTask.get(taskId);
+    return set ? Array.from(set) : [];
+  }
+
+  function waitForRunExit(runId: string, timeoutMs: number): Promise<void> {
+    if (!runTaskIndex.has(runId)) {
+      return Promise.resolve();
+    }
+    return new Promise((resolve) => {
+      let set = runCompletionWaiters.get(runId);
+      if (!set) {
+        set = new Set<() => void>();
+        runCompletionWaiters.set(runId, set);
+      }
+      const done = () => {
+        clearTimeout(timer);
+        const current = runCompletionWaiters.get(runId);
+        current?.delete(done);
+        if (current && current.size === 0) {
+          runCompletionWaiters.delete(runId);
+        }
+        resolve();
+      };
+      const timer = setTimeout(done, timeoutMs);
+      timer.unref?.();
+      set.add(done);
+    });
+  }
+
+  async function refreshTaskDiffStats(task: Task): Promise<Task> {
+    if (!fs.existsSync(task.worktreePath)) {
+      return task;
+    }
+    try {
+      const diff = await getWorktreeDiff(task.worktreePath);
+      const changedFilesCount = diff.files.length;
+      if (
+        diff.totalAdded !== task.diffAdded ||
+        diff.totalRemoved !== task.diffRemoved ||
+        changedFilesCount !== task.changedFilesCount
+      ) {
+        const updated = store.updateTask(task.id, {
+          diffAdded: diff.totalAdded,
+          diffRemoved: diff.totalRemoved,
+          changedFilesCount,
+        });
+        if (updated) {
+          broadcast({ type: 'task.updated', task: updated });
+          return updated;
+        }
+      }
+    } catch {
+      // Best-effort diff refresh.
+    }
+    return task;
+  }
+
+  function requireProject(projectId: string) {
+    const project = store.getProject(projectId);
+    if (!project) {
+      throw new RpcError('NOT_FOUND', `Project not found: ${projectId}`);
+    }
+    return project;
+  }
+
+  function requireTask(taskId: string) {
+    const task = store.getTask(taskId);
+    if (!task) {
+      throw new RpcError('NOT_FOUND', `Task not found: ${taskId}`);
+    }
+    return task;
+  }
+
+  async function detectClisCached(rescan = false): Promise<DetectedCli[]> {
+    if (!rescan && cachedClis) {
+      return cachedClis;
+    }
+    if (pendingCliScan) {
+      return pendingCliScan;
+    }
+    const overrides = store.getSettings().cliOverrides;
+    pendingCliScan = detectInstalledClis(overrides)
+      .then((clis) => {
+        cachedClis = clis;
+        broadcast({ type: 'cli.detected', clis });
+        return clis;
+      })
+      .finally(() => {
+        pendingCliScan = null;
+      });
+    return pendingCliScan;
+  }
+
+  function startAuthorRun(params: RpcMethodMap['task.run']['params']): RunRecord {
+    const task = requireTask(params.taskId);
+    if (getTaskActiveRunIds(task.id).length > 0) {
+      throw new RpcError('CONFLICT', 'Task already has an active run.');
+    }
+    if (!fs.existsSync(task.worktreePath)) {
+      throw new RpcError('WORKTREE_MISSING', `Working directory does not exist: ${task.worktreePath}`);
+    }
+
+    const provider: ProviderId = params.provider ?? task.provider;
+    const adapter = getAdapter(provider);
+    const settings = store.getSettings();
+    const switchingProvider = provider !== task.provider;
+    const resumeSessionId = !switchingProvider && adapter.supportsResume ? task.sessionId : undefined;
+
+    const spec = adapter.buildRunSpec({
+      cwd: task.worktreePath,
+      prompt: params.prompt,
+      sessionId: resumeSessionId,
+      permissionMode: params.permissionMode,
+    });
+
+    const resolved = resolveExecutable(spec.binName, settings.cliOverrides[provider]);
+    if (!resolved) {
+      throw new RpcError(
+        'CLI_NOT_FOUND',
+        `Executable for "${spec.binName}" not found. Check PATH or CLI overrides in settings.`,
+      );
+    }
+
+    const run = store.createRun({
+      taskId: task.id,
+      kind: 'author',
+      provider,
+      prompt: params.prompt,
+      status: 'running',
+      sessionId: resumeSessionId,
+    });
+
+    const updatedTask = store.updateTask(task.id, {
+      status: 'running',
+      ...(switchingProvider ? { provider, sessionId: null } : {}),
+    });
+    broadcast({ type: 'run.updated', run });
+    if (updatedTask) {
+      broadcast({ type: 'task.updated', task: updatedTask });
+    }
+
+    registerActiveRun(task.id, run.id);
+
+    let seq = 0;
+    let capturedSessionId: string | undefined = resumeSessionId;
+    let costUsd: number | undefined;
+    let durationMs: number | undefined;
+    let sawFatalError = false;
+    let emittedCompleted = false;
+    let finalized = false;
+
+    const parser = adapter.createParser({
+      runId: run.id,
+      taskId: task.id,
+      provider,
+      nextSeq: () => ++seq,
+    });
+
+    const emitEvent = (event: AgentEvent) => {
+      try {
+        store.runLog.append(run.id, event);
+      } catch {
+        // Ignore log append error if task/run was deleted during shutdown.
+      }
+      broadcast({ type: 'agent.event', event });
+
+      if (event.type === 'session.started') {
+        capturedSessionId = event.sessionId;
+        const t = store.updateTask(task.id, { sessionId: event.sessionId });
+        const r = store.updateRun(run.id, { sessionId: event.sessionId });
+        if (r) broadcast({ type: 'run.updated', run: r });
+        if (t) broadcast({ type: 'task.updated', task: t });
+      } else if (event.type === 'usage.reported') {
+        if (event.costUsd !== undefined) costUsd = event.costUsd;
+        if (event.durationMs !== undefined) durationMs = event.durationMs;
+      } else if (event.type === 'error' && event.severity === 'fatal') {
+        sawFatalError = true;
+      } else if (event.type === 'run.completed') {
+        emittedCompleted = true;
+        if (event.sessionId) {
+          capturedSessionId = event.sessionId;
+        }
+      }
+    };
+
+    const finalize = async (
+      exitCode: number | null,
+      signal: NodeJS.Signals | null,
+      spawnError?: Error,
+    ) => {
+      if (finalized) return;
+      finalized = true;
+
+      const wasCancelled = cancelledRunIds.has(run.id);
+
+      for (const evt of parser.flush()) {
+        emitEvent(evt);
+      }
+
+      if (spawnError) {
+        sawFatalError = true;
+        emitEvent({
+          seq: ++seq,
+          ts: new Date().toISOString(),
+          runId: run.id,
+          taskId: task.id,
+          provider,
+          type: 'error',
+          severity: 'fatal',
+          message: spawnError.message,
+        });
+      }
+
+      const finalStatus: RunRecord['status'] = wasCancelled
+        ? 'cancelled'
+        : !spawnError && exitCode === 0 && !sawFatalError
+          ? 'success'
+          : 'error';
+
+      if (!emittedCompleted) {
+        emitEvent({
+          seq: ++seq,
+          ts: new Date().toISOString(),
+          runId: run.id,
+          taskId: task.id,
+          provider,
+          type: 'run.completed',
+          status: finalStatus === 'success' ? 'success' : finalStatus === 'cancelled' ? 'cancelled' : 'error',
+          exitCode,
+          ...(signal ? { signal } : {}),
+          ...(capturedSessionId ? { sessionId: capturedSessionId } : {}),
+        });
+      }
+
+      const completedAt = new Date().toISOString();
+      const updatedRun = store.updateRun(run.id, {
+        status: finalStatus,
+        exitCode,
+        sessionId: capturedSessionId ?? null,
+        costUsd: costUsd ?? null,
+        durationMs: durationMs ?? null,
+        completedAt,
+      });
+      if (updatedRun) {
+        broadcast({ type: 'run.updated', run: updatedRun });
+      }
+
+      const currentTask = store.getTask(task.id);
+      if (currentTask) {
+        let diffAdded = currentTask.diffAdded;
+        let diffRemoved = currentTask.diffRemoved;
+        let changedFilesCount = currentTask.changedFilesCount;
+        if (fs.existsSync(currentTask.worktreePath)) {
+          try {
+            const diff = await getWorktreeDiff(currentTask.worktreePath);
+            diffAdded = diff.totalAdded;
+            diffRemoved = diff.totalRemoved;
+            changedFilesCount = diff.files.length;
+          } catch {
+            // Keep prior diff stats if diff computation fails.
+          }
+        }
+
+        const nextTaskStatus: TaskStatus = finalStatus === 'error' ? 'error' : 'waiting';
+        const finalTask = store.updateTask(task.id, {
+          status: nextTaskStatus,
+          ...(capturedSessionId ? { sessionId: capturedSessionId } : {}),
+          diffAdded,
+          diffRemoved,
+          changedFilesCount,
+        });
+        if (finalTask) {
+          broadcast({ type: 'task.updated', task: finalTask });
+        }
+      }
+
+      unregisterActiveRun(task.id, run.id);
+    };
+
+    try {
+      processManager.start({
+        runId: run.id,
+        command: resolved.command,
+        args: [...resolved.prefixArgs, ...spec.args],
+        cwd: task.worktreePath,
+        stdinPrompt: spec.stdinPrompt,
+        env: spec.env,
+        onStdoutLine: (line) => {
+          for (const evt of parser.pushLine(line)) {
+            emitEvent(evt);
+          }
+        },
+        onStderrLine: (line) => {
+          emitEvent({
+            seq: ++seq,
+            ts: new Date().toISOString(),
+            runId: run.id,
+            taskId: task.id,
+            provider,
+            type: 'stderr.line',
+            line,
+          });
+        },
+        onClose: (code, signal) => {
+          void finalize(code, signal);
+        },
+        onError: (err) => {
+          void finalize(null, null, err);
+        },
+      });
+    } catch (err) {
+      const error = err instanceof Error ? err : new Error(String(err));
+      void finalize(null, null, error);
+      throw new RpcError('SPAWN_FAILED', error.message);
+    }
+
+    return run;
+  }
+
+  async function runVerification(
+    params: RpcMethodMap['task.verify']['params'],
+  ): Promise<RpcMethodMap['task.verify']['result']> {
+    const task = requireTask(params.taskId);
+    if (getTaskActiveRunIds(task.id).length > 0) {
+      throw new RpcError('CONFLICT', 'Task already has an active run.');
+    }
+    if (!fs.existsSync(task.worktreePath)) {
+      throw new RpcError('WORKTREE_MISSING', `Working directory does not exist: ${task.worktreePath}`);
+    }
+
+    const verifierProvider = params.verifierProvider;
+    const adapter = getAdapter(verifierProvider);
+    if (!adapter.supportsVerify) {
+      throw new RpcError(
+        'VERIFY_UNSUPPORTED',
+        `Provider "${verifierProvider}" does not support read-only verification.`,
+      );
+    }
+
+    const preDiff = await getWorktreeDiff(task.worktreePath);
+    const authorRuns = store.listRuns(task.id).filter((r) => r.kind === 'author');
+    const originalPrompt = authorRuns[authorRuns.length - 1]?.prompt ?? task.title;
+    const verifyPrompt = buildVerifyPrompt({
+      taskTitle: task.title,
+      originalPrompt,
+      diff: preDiff,
+      includeTests: params.includeTests,
+    });
+
+    const spec = adapter.buildVerifySpec({
+      cwd: task.worktreePath,
+      prompt: verifyPrompt,
+      schemaJson: VERIFICATION_JSON_SCHEMA,
+    });
+
+    const settings = store.getSettings();
+    const resolved = resolveExecutable(spec.binName, settings.cliOverrides[verifierProvider]);
+    if (!resolved) {
+      throw new RpcError(
+        'CLI_NOT_FOUND',
+        `Executable for "${spec.binName}" not found. Check PATH or CLI overrides in settings.`,
+      );
+    }
+
+    const run = store.createRun({
+      taskId: task.id,
+      kind: 'verify',
+      provider: verifierProvider,
+      prompt: verifyPrompt,
+      status: 'running',
+    });
+
+    const runningTask = store.updateTask(task.id, { status: 'running' });
+    broadcast({ type: 'run.updated', run });
+    if (runningTask) {
+      broadcast({ type: 'task.updated', task: runningTask });
+    }
+
+    registerActiveRun(task.id, run.id);
+
+    let seq = 0;
+    let costUsd: number | undefined;
+    let durationMs: number | undefined;
+    let sawFatalError = false;
+    let emittedCompleted = false;
+    let finalTextFromCompleted: string | undefined;
+    const completedTexts: string[] = [];
+    const deltaByMessage = new Map<string, string>();
+
+    const parser = adapter.createParser({
+      runId: run.id,
+      taskId: task.id,
+      provider: verifierProvider,
+      nextSeq: () => ++seq,
+    });
+
+    const emitEvent = (event: AgentEvent) => {
+      try {
+        store.runLog.append(run.id, event);
+      } catch {
+        // Ignore log append error if task/run was deleted during shutdown.
+      }
+      broadcast({ type: 'agent.event', event });
+
+      if (event.type === 'text.delta' && !event.parentCallId) {
+        const prev = deltaByMessage.get(event.messageId) ?? '';
+        deltaByMessage.set(event.messageId, prev + event.delta);
+      } else if (event.type === 'text.completed' && !event.parentCallId) {
+        if (event.text.trim()) {
+          completedTexts.push(event.text);
+        }
+      } else if (event.type === 'usage.reported') {
+        if (event.costUsd !== undefined) costUsd = event.costUsd;
+        if (event.durationMs !== undefined) durationMs = event.durationMs;
+      } else if (event.type === 'error' && event.severity === 'fatal') {
+        sawFatalError = true;
+      } else if (event.type === 'run.completed') {
+        emittedCompleted = true;
+        if (event.finalText?.trim()) {
+          finalTextFromCompleted = event.finalText;
+        }
+      }
+    };
+
+    return new Promise<RpcMethodMap['task.verify']['result']>((resolve, reject) => {
+      let finalized = false;
+
+      const finalize = async (
+        exitCode: number | null,
+        signal: NodeJS.Signals | null,
+        spawnError?: Error,
+      ) => {
+        if (finalized) return;
+        finalized = true;
+
+        const wasCancelled = cancelledRunIds.has(run.id);
+
+        for (const evt of parser.flush()) {
+          emitEvent(evt);
+        }
+
+        if (spawnError) {
+          sawFatalError = true;
+          emitEvent({
+            seq: ++seq,
+            ts: new Date().toISOString(),
+            runId: run.id,
+            taskId: task.id,
+            provider: verifierProvider,
+            type: 'error',
+            severity: 'fatal',
+            message: spawnError.message,
+          });
+        }
+
+        const finalStatus: RunRecord['status'] = wasCancelled
+          ? 'cancelled'
+          : !spawnError && exitCode === 0 && !sawFatalError
+            ? 'success'
+            : 'error';
+
+        if (!emittedCompleted) {
+          emitEvent({
+            seq: ++seq,
+            ts: new Date().toISOString(),
+            runId: run.id,
+            taskId: task.id,
+            provider: verifierProvider,
+            type: 'run.completed',
+            status:
+              finalStatus === 'success'
+                ? 'success'
+                : finalStatus === 'cancelled'
+                  ? 'cancelled'
+                  : 'error',
+            exitCode,
+            ...(signal ? { signal } : {}),
+          });
+        }
+
+        const completedAt = new Date().toISOString();
+        const updatedRun =
+          store.updateRun(run.id, {
+            status: finalStatus,
+            exitCode,
+            costUsd: costUsd ?? null,
+            durationMs: durationMs ?? null,
+            completedAt,
+          }) ?? run;
+        broadcast({ type: 'run.updated', run: updatedRun });
+
+        let postDiff = preDiff;
+        let mutatedWorktree = false;
+        const currentTask = store.getTask(task.id);
+        if (currentTask && fs.existsSync(currentTask.worktreePath)) {
+          try {
+            postDiff = await getWorktreeDiff(currentTask.worktreePath);
+            mutatedWorktree = postDiff.fingerprint !== preDiff.fingerprint;
+          } catch {
+            mutatedWorktree = false;
+          }
+        }
+
+        let verification: VerificationRecord | undefined;
+        if (currentTask && finalStatus === 'success') {
+          const rawText =
+            finalTextFromCompleted ??
+            (completedTexts.length > 0
+              ? completedTexts.join('\n')
+              : Array.from(deltaByMessage.values()).join('\n'));
+          const parsed = parseVerifyOutput(rawText);
+
+          verification = store.createVerification({
+            taskId: currentTask.id,
+            runId: updatedRun.id,
+            authorProvider: currentTask.provider,
+            verifierProvider,
+            verdict: parsed.verdict,
+            summary: parsed.summary,
+            issues: parsed.issues,
+            mutatedWorktree,
+          });
+          broadcast({ type: 'verify.completed', verification });
+
+          const finalTask = store.updateTask(currentTask.id, {
+            status: verdictToTaskStatus(parsed.verdict),
+            latestVerifyVerdict: parsed.verdict,
+            diffAdded: postDiff.totalAdded,
+            diffRemoved: postDiff.totalRemoved,
+            changedFilesCount: postDiff.files.length,
+          });
+          if (finalTask) {
+            broadcast({ type: 'task.updated', task: finalTask });
+          }
+        } else if (currentTask) {
+          const finalTask = store.updateTask(currentTask.id, {
+            status: finalStatus === 'cancelled' ? 'waiting' : 'error',
+            diffAdded: postDiff.totalAdded,
+            diffRemoved: postDiff.totalRemoved,
+            changedFilesCount: postDiff.files.length,
+          });
+          if (finalTask) {
+            broadcast({ type: 'task.updated', task: finalTask });
+          }
+        }
+
+        unregisterActiveRun(task.id, run.id);
+        resolve(verification ? { run: updatedRun, verification } : { run: updatedRun });
+      };
+
+      try {
+        processManager.start({
+          runId: run.id,
+          command: resolved.command,
+          args: [...resolved.prefixArgs, ...spec.args],
+          cwd: task.worktreePath,
+          stdinPrompt: spec.stdinPrompt,
+          env: spec.env,
+          onStdoutLine: (line) => {
+            for (const evt of parser.pushLine(line)) {
+              emitEvent(evt);
+            }
+          },
+          onStderrLine: (line) => {
+            emitEvent({
+              seq: ++seq,
+              ts: new Date().toISOString(),
+              runId: run.id,
+              taskId: task.id,
+              provider: verifierProvider,
+              type: 'stderr.line',
+              line,
+            });
+          },
+          onClose: (code, signal) => {
+            void finalize(code, signal);
+          },
+          onError: (err) => {
+            void finalize(null, null, err);
+          },
+        });
+      } catch (err) {
+        const error = err instanceof Error ? err : new Error(String(err));
+        void finalize(null, null, error).then(() => {
+          reject(new RpcError('SPAWN_FAILED', error.message));
+        });
+      }
+    });
+  }
+
+  async function cancelTaskRuns(taskId: string, runId?: string): Promise<boolean> {
+    if (runId) {
+      if (runTaskIndex.get(runId) !== taskId) {
+        return false;
+      }
+      cancelledRunIds.add(runId);
+      const cancelled = processManager.cancel(runId);
+      if (!cancelled) {
+        cancelledRunIds.delete(runId);
+      }
+      return cancelled;
+    }
+
+    const activeIds = getTaskActiveRunIds(taskId);
+    let cancelledAny = false;
+    for (const id of activeIds) {
+      cancelledRunIds.add(id);
+      if (processManager.cancel(id)) {
+        cancelledAny = true;
+      } else {
+        cancelledRunIds.delete(id);
+      }
+    }
+    return cancelledAny;
+  }
+
+  async function dispatchRpc<M extends RpcMethod>(
+    method: M,
+    params: RpcMethodMap[M]['params'],
+  ): Promise<RpcMethodMap[M]['result']> {
+    switch (method) {
+      case 'health': {
+        return {
+          ok: true,
+          version: DAEMON_VERSION,
+          nodeVersion: process.version,
+          pid: process.pid,
+          staveHome: store.staveHome,
+        } as RpcMethodMap[M]['result'];
+      }
+
+      case 'cli.detect': {
+        const p = params as RpcMethodMap['cli.detect']['params'];
+        return (await detectClisCached(Boolean(p.rescan))) as RpcMethodMap[M]['result'];
+      }
+
+      case 'project.list': {
+        return store.listProjects() as RpcMethodMap[M]['result'];
+      }
+
+      case 'project.add': {
+        const p = params as RpcMethodMap['project.add']['params'];
+        const inspected = await inspectRepo(p.path);
+        return store.addProject(inspected) as RpcMethodMap[M]['result'];
+      }
+
+      case 'project.remove': {
+        const p = params as RpcMethodMap['project.remove']['params'];
+        const tasks = store.listTasks(p.projectId);
+        for (const task of tasks) {
+          await cancelTaskRuns(task.id);
+        }
+        store.removeProject(p.projectId);
+        return { ok: true } as RpcMethodMap[M]['result'];
+      }
+
+      case 'task.list': {
+        const p = params as RpcMethodMap['task.list']['params'];
+        return store.listTasks(p.projectId) as RpcMethodMap[M]['result'];
+      }
+
+      case 'task.create': {
+        const p = params as RpcMethodMap['task.create']['params'];
+        const project = requireProject(p.projectId);
+        const useWorktree = p.useWorktree ?? true;
+        const baseBranch = p.baseBranch?.trim() || project.baseBranch;
+        const settings = store.getSettings();
+
+        let worktreePath = project.path;
+        let branchName = baseBranch;
+        if (useWorktree) {
+          const wt = await createWorktree(
+            project.path,
+            p.title,
+            baseBranch,
+            settings.worktreeRoot,
+            store.staveHome,
+          );
+          worktreePath = wt.worktreePath;
+          branchName = wt.branchName;
+        }
+
+        const task = store.createTask({
+          projectId: project.id,
+          title: p.title,
+          provider: p.provider,
+          branchName,
+          worktreePath,
+          baseBranch,
+          useWorktree,
+        });
+        broadcast({ type: 'task.updated', task });
+        return task as RpcMethodMap[M]['result'];
+      }
+
+      case 'task.rename': {
+        const p = params as RpcMethodMap['task.rename']['params'];
+        requireTask(p.taskId);
+        const updated = store.updateTask(p.taskId, { title: p.title });
+        if (!updated) {
+          throw new RpcError('NOT_FOUND', `Task not found: ${p.taskId}`);
+        }
+        broadcast({ type: 'task.updated', task: updated });
+        return updated as RpcMethodMap[M]['result'];
+      }
+
+      case 'task.run': {
+        const p = params as RpcMethodMap['task.run']['params'];
+        return startAuthorRun(p) as RpcMethodMap[M]['result'];
+      }
+
+      case 'task.cancel': {
+        const p = params as RpcMethodMap['task.cancel']['params'];
+        requireTask(p.taskId);
+        const cancelled = await cancelTaskRuns(p.taskId, p.runId);
+        return { cancelled } as RpcMethodMap[M]['result'];
+      }
+
+      case 'task.diff': {
+        const p = params as RpcMethodMap['task.diff']['params'];
+        const task = requireTask(p.taskId);
+        const diff = await getWorktreeDiff(task.worktreePath);
+        const changedFilesCount = diff.files.length;
+        if (
+          diff.totalAdded !== task.diffAdded ||
+          diff.totalRemoved !== task.diffRemoved ||
+          changedFilesCount !== task.changedFilesCount
+        ) {
+          const updated = store.updateTask(task.id, {
+            diffAdded: diff.totalAdded,
+            diffRemoved: diff.totalRemoved,
+            changedFilesCount,
+          });
+          if (updated) {
+            broadcast({ type: 'task.updated', task: updated });
+          }
+        }
+        return diff as RpcMethodMap[M]['result'];
+      }
+
+      case 'task.commit': {
+        const p = params as RpcMethodMap['task.commit']['params'];
+        const task = requireTask(p.taskId);
+        const result = await commitWorktree(task.worktreePath, p.message);
+        await refreshTaskDiffStats(task);
+        return result as RpcMethodMap[M]['result'];
+      }
+
+      case 'task.merge': {
+        const p = params as RpcMethodMap['task.merge']['params'];
+        const task = requireTask(p.taskId);
+        const project = requireProject(task.projectId);
+        const strategy = p.strategy ?? 'squash';
+
+        if (!task.useWorktree) {
+          return {
+            ok: false,
+            strategy,
+            conflictDetails: 'Task is not running in a dedicated worktree.',
+          } as RpcMethodMap[M]['result'];
+        }
+        if (getTaskActiveRunIds(task.id).length > 0) {
+          throw new RpcError('CONFLICT', 'Cancel active runs before merging this task.');
+        }
+
+        const result = await mergeWorktree(
+          project.path,
+          task.worktreePath,
+          task.branchName,
+          task.baseBranch,
+          strategy,
+          p.message,
+          p.commitFirst ?? true,
+        );
+
+        if (result.ok) {
+          await removeWorktree(project.path, task.worktreePath, task.branchName, true);
+          const updated = store.updateTask(task.id, {
+            status: 'settled',
+            diffAdded: 0,
+            diffRemoved: 0,
+            changedFilesCount: 0,
+          });
+          if (updated) {
+            broadcast({ type: 'task.updated', task: updated });
+          }
+        }
+        return result as RpcMethodMap[M]['result'];
+      }
+
+      case 'task.discard': {
+        const p = params as RpcMethodMap['task.discard']['params'];
+        const task = requireTask(p.taskId);
+        const project = store.getProject(task.projectId);
+        const activeIds = getTaskActiveRunIds(task.id);
+        await cancelTaskRuns(task.id);
+        if (activeIds.length > 0) {
+          await Promise.all(activeIds.map((id) => waitForRunExit(id, DISCARD_CANCEL_WAIT_MS)));
+        }
+        if (task.useWorktree && project) {
+          await removeWorktree(project.path, task.worktreePath, task.branchName, true);
+        }
+        store.deleteTask(task.id);
+        return { ok: true } as RpcMethodMap[M]['result'];
+      }
+
+      case 'task.verify': {
+        const p = params as RpcMethodMap['task.verify']['params'];
+        return (await runVerification(p)) as RpcMethodMap[M]['result'];
+      }
+
+      case 'verification.list': {
+        const p = params as RpcMethodMap['verification.list']['params'];
+        return store.listVerifications(p.taskId) as RpcMethodMap[M]['result'];
+      }
+
+      case 'run.list': {
+        const p = params as RpcMethodMap['run.list']['params'];
+        return store.listRuns(p.taskId) as RpcMethodMap[M]['result'];
+      }
+
+      case 'run.events': {
+        const p = params as RpcMethodMap['run.events']['params'];
+        return store.runLog.read(p.runId) as RpcMethodMap[M]['result'];
+      }
+
+      case 'settings.get': {
+        return store.getSettings() as RpcMethodMap[M]['result'];
+      }
+
+      case 'settings.update': {
+        const p = params as RpcMethodMap['settings.update']['params'];
+        const updated = store.updateSettings(p);
+        if (p.cliOverrides !== undefined) {
+          cachedClis = null;
+        }
+        return updated as RpcMethodMap[M]['result'];
+      }
+
+      default: {
+        throw new RpcError('METHOD_NOT_FOUND', `Unknown RPC method: ${String(method)}`, 404);
+      }
+    }
+  }
+
+  const server = http.createServer(async (req, res) => {
+    const origin = typeof req.headers.origin === 'string' ? req.headers.origin : undefined;
+    if (origin && !isAllowedOrigin(origin)) {
+      sendJson(res, 403, {
+        id: '',
+        ok: false,
+        error: { code: 'FORBIDDEN_ORIGIN', message: 'Origin is not allowed.' },
+      });
+      return;
+    }
+
+    setCorsHeaders(req, res);
+
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204);
+      res.end();
+      return;
+    }
+
+    const reqUrl = new URL(req.url ?? '/', 'http://127.0.0.1');
+
+    if (req.method === 'GET' && reqUrl.pathname === '/health') {
+      sendJson(res, 200, {
+        ok: true,
+        version: DAEMON_VERSION,
+        nodeVersion: process.version,
+        pid: process.pid,
+        staveHome: store.staveHome,
+      });
+      return;
+    }
+
+    if (req.method === 'POST' && reqUrl.pathname === '/rpc') {
+      const bearer = extractBearerToken(req.headers.authorization);
+      if (!constantTimeTokenMatch(bearer, token)) {
+        sendJson(res, 401, {
+          id: '',
+          ok: false,
+          error: { code: 'UNAUTHORIZED', message: 'Invalid or missing bearer token.' },
+        } satisfies RpcResponse);
+        return;
+      }
+
+      let requestId = '';
+      try {
+        const body = await readJsonBody(req);
+        if (!body || typeof body !== 'object' || Array.isArray(body)) {
+          throw new RpcError('INVALID_REQUEST', 'RPC payload must be a JSON object.', 400);
+        }
+
+        const record = body as { id?: unknown; method?: unknown; params?: unknown };
+        requestId = typeof record.id === 'string' ? record.id : '';
+
+        if (typeof record.method !== 'string' || !Object.hasOwn(RpcParamSchemas, record.method)) {
+          throw new RpcError(
+            'METHOD_NOT_FOUND',
+            `Unknown RPC method: ${String(record.method ?? '')}`,
+            404,
+          );
+        }
+
+        const method = record.method as RpcMethod;
+        const schema = RpcParamSchemas[method];
+        const rawParams = record.params === undefined ? {} : record.params;
+        const parsed = schema.safeParse(rawParams);
+        if (!parsed.success) {
+          throw new RpcError(
+            'INVALID_PARAMS',
+            `Invalid params for ${method}: ${parsed.error.message}`,
+            400,
+          );
+        }
+
+        const result = await dispatchRpc(method, parsed.data as RpcMethodMap[typeof method]['params']);
+        sendJson(res, 200, {
+          id: requestId,
+          ok: true,
+          result,
+        } satisfies RpcResponse);
+      } catch (err) {
+        if (err instanceof RpcError) {
+          sendJson(res, err.httpStatus, {
+            id: requestId,
+            ok: false,
+            error: { code: err.code, message: err.message },
+          } satisfies RpcResponse);
+          return;
+        }
+        const message = err instanceof Error ? err.message : String(err);
+        sendJson(res, 200, {
+          id: requestId,
+          ok: false,
+          error: { code: 'INTERNAL_ERROR', message },
+        } satisfies RpcResponse);
+      }
+      return;
+    }
+
+    sendJson(res, 404, {
+      id: '',
+      ok: false,
+      error: { code: 'NOT_FOUND', message: 'Route not found.' },
+    });
+  });
+
+  server.on('upgrade', (req, socket, head) => {
+    const origin = typeof req.headers.origin === 'string' ? req.headers.origin : undefined;
+    if (origin && !isAllowedOrigin(origin)) {
+      socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+      socket.destroy();
+      return;
+    }
+
+    let reqUrl: URL;
+    try {
+      reqUrl = new URL(req.url ?? '/', 'http://127.0.0.1');
+    } catch {
+      socket.write('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
+      socket.destroy();
+      return;
+    }
+
+    if (reqUrl.pathname !== '/ws') {
+      socket.write('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
+      socket.destroy();
+      return;
+    }
+
+    const queryToken = reqUrl.searchParams.get('token');
+    if (!constantTimeTokenMatch(queryToken, token)) {
+      socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
+      socket.destroy();
+      return;
+    }
+
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      wss.emit('connection', ws, req);
+    });
+  });
+
+  wss.on('connection', (ws) => {
+    clients.add(ws);
+    ws.on('close', () => {
+      clients.delete(ws);
+    });
+    ws.on('error', () => {
+      clients.delete(ws);
+    });
+  });
+
+  await new Promise<void>((resolve, reject) => {
+    const onError = (err: Error) => {
+      server.off('listening', onListening);
+      reject(err);
+    };
+    const onListening = () => {
+      server.off('error', onError);
+      resolve();
+    };
+    server.once('error', onError);
+    server.once('listening', onListening);
+    server.listen(listenPort, '127.0.0.1');
+  });
+
+  const addr = server.address();
+  if (!addr || typeof addr === 'string') {
+    throw new Error('Failed to determine bound daemon port.');
+  }
+
+  const close = (): Promise<void> => {
+    if (closePromise) return closePromise;
+    closePromise = (async () => {
+      processManager.cancelAll();
+      const activeIds = Array.from(runTaskIndex.keys());
+      if (activeIds.length > 0) {
+        await Promise.all(activeIds.map((id) => waitForRunExit(id, DISCARD_CANCEL_WAIT_MS)));
+      }
+
+      for (const client of clients) {
+        try {
+          client.close(1001, 'Daemon shutting down');
+        } catch {
+          // ignore
+        }
+      }
+      clients.clear();
+
+      await new Promise<void>((resolve) => {
+        wss.close(() => resolve());
+      });
+
+      await new Promise<void>((resolve) => {
+        server.close(() => resolve());
+      });
+
+      store.close();
+    })();
+    return closePromise;
+  };
+
+  return {
+    port: addr.port,
+    token,
+    close,
+  };
+}

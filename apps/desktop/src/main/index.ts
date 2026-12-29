@@ -1,0 +1,429 @@
+import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  shell,
+  utilityProcess,
+  type UtilityProcess,
+} from 'electron';
+
+interface BootstrapInfo {
+  port: number;
+  token: string;
+  platform: NodeJS.Platform;
+}
+
+const mainDir = path.dirname(fileURLToPath(import.meta.url));
+
+const THEME_COLORS = {
+  light: { bg: '#F7F5F0', overlay: '#F7F5F0', symbol: '#57524B' },
+  dark: { bg: '#121315', overlay: '#121315', symbol: '#A6A29A' },
+} as const;
+
+let mainWindow: BrowserWindow | null = null;
+let daemonProcess: UtilityProcess | null = null;
+let bootstrap: BootstrapInfo | null = null;
+let currentTheme: 'light' | 'dark' = 'light';
+let isQuitting = false;
+
+function resolveDaemonEntry(): string {
+  const candidates = [
+    path.resolve(mainDir, '../../../../packages/daemon/dist/index.js'),
+    path.resolve(mainDir, '../../../../packages/daemon/dist/index.mjs'),
+    path.resolve(mainDir, '../../../packages/daemon/dist/index.js'),
+    path.resolve(mainDir, '../../../packages/daemon/dist/index.mjs'),
+    path.resolve(process.resourcesPath, 'daemon/index.js'),
+    path.resolve(process.resourcesPath, 'daemon/index.mjs'),
+  ];
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  throw new Error(
+    `Could not locate built @stave/daemon entry. Checked:\n${candidates.join('\n')}`
+  );
+}
+
+function resolvePreloadPath(): string {
+  const cjsPath = path.join(mainDir, '../preload/index.cjs');
+  if (fs.existsSync(cjsPath)) {
+    return cjsPath;
+  }
+  return path.join(mainDir, '../preload/index.js');
+}
+
+async function startDaemon(): Promise<BootstrapInfo> {
+  const envPort = process.env.STAVE_DAEMON_PORT;
+  const envToken = process.env.STAVE_DAEMON_TOKEN;
+  if (envPort && envToken) {
+    const parsedPort = Number.parseInt(envPort, 10);
+    if (Number.isFinite(parsedPort) && parsedPort > 0) {
+      return { port: parsedPort, token: envToken, platform: process.platform };
+    }
+  }
+
+  const token = crypto.randomBytes(24).toString('hex');
+  const daemonEntry = resolveDaemonEntry();
+
+  return new Promise<BootstrapInfo>((resolve, reject) => {
+    let settled = false;
+    let stdoutBuffer = '';
+    const stderrLines: string[] = [];
+
+    const child = utilityProcess.fork(daemonEntry, [], {
+      stdio: 'pipe',
+      serviceName: 'stave-daemon',
+      env: {
+        ...process.env,
+        STAVE_PORT: '0',
+        STAVE_TOKEN: token,
+      },
+    });
+    daemonProcess = child;
+
+    const timeout = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      const tail = stderrLines.slice(-10).join('\n');
+      reject(
+        new Error(
+          `Timed out waiting for stave daemon to report READY (15s).${tail ? `\n\n${tail}` : ''}`
+        )
+      );
+    }, 15_000);
+
+    const handleLine = (rawLine: string) => {
+      const line = rawLine.trim();
+      if (!line.startsWith('READY ')) return;
+      const jsonPart = line.slice('READY '.length).trim();
+      try {
+        const parsed = JSON.parse(jsonPart) as { port?: number; token?: string };
+        if (typeof parsed.port === 'number' && parsed.port > 0) {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timeout);
+          resolve({
+            port: parsed.port,
+            token: typeof parsed.token === 'string' && parsed.token ? parsed.token : token,
+            platform: process.platform,
+          });
+        }
+      } catch (err) {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timeout);
+          reject(new Error(`Malformed READY payload from daemon: ${String(err)}`));
+        }
+      }
+    };
+
+    child.stdout?.on('data', (chunk: Buffer | string) => {
+      stdoutBuffer += chunk.toString();
+      const lines = stdoutBuffer.split(/\r?\n/);
+      stdoutBuffer = lines.pop() ?? '';
+      for (const line of lines) {
+        handleLine(line);
+      }
+    });
+
+    child.stderr?.on('data', (chunk: Buffer | string) => {
+      const text = chunk.toString();
+      for (const line of text.split(/\r?\n/)) {
+        if (line.trim()) {
+          stderrLines.push(line);
+          if (stderrLines.length > 40) {
+            stderrLines.shift();
+          }
+        }
+      }
+    });
+
+    child.on('exit', (code) => {
+      if (daemonProcess === child) {
+        daemonProcess = null;
+      }
+      if (!settled) {
+        settled = true;
+        clearTimeout(timeout);
+        const tail = stderrLines.slice(-12).join('\n');
+        reject(
+          new Error(
+            `Stave daemon exited unexpectedly with code ${code ?? 'unknown'}.${tail ? `\n\n${tail}` : ''}`
+          )
+        );
+      } else if (!isQuitting) {
+        dialog.showErrorBox(
+          'Stave daemon stopped',
+          `The local daemon process exited with code ${code ?? 'unknown'}. Restart Stave to continue.`
+        );
+      }
+    });
+  });
+}
+
+function stopDaemon(): void {
+  if (daemonProcess) {
+    try {
+      daemonProcess.kill();
+    } catch {
+      // Process may have already exited.
+    }
+    daemonProcess = null;
+  }
+}
+
+function applyWindowTheme(theme: 'light' | 'dark'): void {
+  currentTheme = theme;
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const palette = THEME_COLORS[theme];
+  mainWindow.setBackgroundColor(palette.bg);
+  if (process.platform === 'win32') {
+    try {
+      mainWindow.setTitleBarOverlay({
+        color: palette.overlay,
+        symbolColor: palette.symbol,
+        height: 40,
+      });
+    } catch {
+      // Ignore if platform rejects overlay updates.
+    }
+  }
+}
+
+function createWindow(): BrowserWindow {
+  const palette = THEME_COLORS[currentTheme];
+  const win = new BrowserWindow({
+    width: 1320,
+    height: 840,
+    minWidth: 960,
+    minHeight: 640,
+    show: false,
+    title: 'stave',
+    titleBarStyle: 'hidden',
+    autoHideMenuBar: true,
+    backgroundColor: palette.bg,
+    ...(process.platform === 'win32'
+      ? {
+          titleBarOverlay: {
+            color: palette.overlay,
+            symbolColor: palette.symbol,
+            height: 40,
+          },
+        }
+      : {}),
+    ...(process.platform === 'darwin'
+      ? {
+          trafficLightPosition: { x: 14, y: 13 },
+        }
+      : {}),
+    webPreferences: {
+      preload: resolvePreloadPath(),
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+
+  win.once('ready-to-show', () => {
+    win.show();
+  });
+
+  win.on('focus', () => {
+    if (process.platform === 'win32') {
+      win.flashFrame(false);
+    }
+    if (process.platform === 'darwin') {
+      app.setBadgeCount(0);
+    }
+  });
+
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('https://') || url.startsWith('http://')) {
+      void shell.openExternal(url);
+    }
+    return { action: 'deny' };
+  });
+
+  win.on('closed', () => {
+    if (mainWindow === win) {
+      mainWindow = null;
+    }
+  });
+
+  const devUrl = process.env.ELECTRON_RENDERER_URL;
+  if (devUrl) {
+    void win.loadURL(devUrl);
+  } else {
+    void win.loadFile(path.join(mainDir, '../renderer/index.html'));
+  }
+
+  mainWindow = win;
+  return win;
+}
+
+function spawnDetached(command: string, args: string[], cwd?: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    try {
+      const child = spawn(command, args, {
+        cwd: cwd && fs.existsSync(cwd) ? cwd : undefined,
+        detached: true,
+        shell: false,
+        windowsHide: true,
+        stdio: 'ignore',
+      });
+      child.once('error', () => resolve(false));
+      child.once('spawn', () => {
+        child.unref();
+        resolve(true);
+      });
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+function registerIpcHandlers(): void {
+  ipcMain.handle('stave:getBootstrap', () => {
+    if (!bootstrap) {
+      throw new Error('Daemon bootstrap is not ready yet.');
+    }
+    return bootstrap;
+  });
+
+  ipcMain.handle('stave:setTheme', (_event, theme: unknown) => {
+    if (theme === 'light' || theme === 'dark') {
+      applyWindowTheme(theme);
+    }
+    return { ok: true };
+  });
+
+  ipcMain.handle('stave:pickDirectory', async () => {
+    const targetWindow = mainWindow ?? BrowserWindow.getFocusedWindow();
+    const options: Electron.OpenDialogOptions = {
+      title: 'Open Git repository',
+      properties: ['openDirectory'],
+    };
+    const result = targetWindow
+      ? await dialog.showOpenDialog(targetWindow, options)
+      : await dialog.showOpenDialog(options);
+    if (result.canceled || result.filePaths.length === 0) {
+      return null;
+    }
+    return result.filePaths[0] ?? null;
+  });
+
+  ipcMain.handle('stave:openPath', async (_event, targetPath: unknown) => {
+    if (typeof targetPath !== 'string' || !targetPath.trim()) {
+      return 'Invalid path';
+    }
+    return shell.openPath(targetPath);
+  });
+
+  ipcMain.handle(
+    'stave:openInEditor',
+    async (_event, targetPath: unknown, editor: unknown) => {
+      if (typeof targetPath !== 'string' || !targetPath.trim()) {
+        return { ok: false, error: 'Invalid path' };
+      }
+      const preferred = editor === 'cursor' ? 'cursor' : 'code';
+      const fallback = preferred === 'cursor' ? 'code' : 'cursor';
+      if (await spawnDetached(preferred, [targetPath])) {
+        return { ok: true, editor: preferred };
+      }
+      if (await spawnDetached(fallback, [targetPath])) {
+        return { ok: true, editor: fallback };
+      }
+      if (process.platform === 'win32') {
+        const ext = '.cmd';
+        if (await spawnDetached(`${preferred}${ext}`, [targetPath])) {
+          return { ok: true, editor: preferred };
+        }
+      }
+      return { ok: false, error: `Could not launch ${preferred} or ${fallback}.` };
+    }
+  );
+
+  ipcMain.handle('stave:openInTerminal', async (_event, cwd: unknown) => {
+    if (typeof cwd !== 'string' || !cwd.trim() || !fs.existsSync(cwd)) {
+      return { ok: false, error: 'Directory does not exist.' };
+    }
+    if (process.platform === 'win32') {
+      if (await spawnDetached('wt.exe', ['-d', cwd])) {
+        return { ok: true };
+      }
+      if (await spawnDetached('cmd.exe', ['/c', 'start', 'cmd.exe', '/k', `cd /d "${cwd}"`], cwd)) {
+        return { ok: true };
+      }
+      return { ok: false, error: 'Could not launch terminal.' };
+    }
+    if (process.platform === 'darwin') {
+      if (await spawnDetached('open', ['-a', 'Terminal', cwd])) {
+        return { ok: true };
+      }
+      return { ok: false, error: 'Could not launch Terminal.app.' };
+    }
+    const linuxTerminals: Array<[string, string[]]> = [
+      ['x-terminal-emulator', ['--working-directory', cwd]],
+      ['gnome-terminal', ['--working-directory', cwd]],
+      ['konsole', ['--workdir', cwd]],
+      ['xterm', []],
+    ];
+    for (const [cmd, args] of linuxTerminals) {
+      if (await spawnDetached(cmd, args, cwd)) {
+        return { ok: true };
+      }
+    }
+    return { ok: false, error: 'No supported terminal emulator found.' };
+  });
+
+  ipcMain.handle('stave:setAttention', (_event, count: unknown) => {
+    const badge = typeof count === 'number' && Number.isFinite(count) && count > 0 ? Math.floor(count) : 0;
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isFocused()) {
+      if (process.platform === 'win32') {
+        mainWindow.flashFrame(badge > 0);
+      }
+      if (process.platform === 'darwin') {
+        app.setBadgeCount(badge);
+      }
+    } else if (process.platform === 'darwin' && badge === 0) {
+      app.setBadgeCount(0);
+    }
+    return { ok: true };
+  });
+}
+
+app.on('before-quit', () => {
+  isQuitting = true;
+  stopDaemon();
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') {
+    app.quit();
+  }
+});
+
+app.on('activate', () => {
+  if (BrowserWindow.getAllWindows().length === 0 && bootstrap) {
+    createWindow();
+  }
+});
+
+void app.whenReady().then(async () => {
+  registerIpcHandlers();
+  try {
+    bootstrap = await startDaemon();
+    createWindow();
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    dialog.showErrorBox('Failed to start Stave', message);
+    app.quit();
+  }
+});

@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<title>stave — design prototype</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+:root, [data-theme="light"] {
+  color-scheme: light;
+  --bg-canvas:#F7F5F0; --bg-rail:#F0EDE6; --bg-surface:#FFFFFF; --bg-subtle:#EAE5DC;
+  --bg-hover:rgba(28,26,23,.045); --bg-active:rgba(28,26,23,.075);
+  --border-hairline:rgba(28,26,23,.09); --border-strong:rgba(28,26,23,.17);
+  --text-primary:#1C1A17; --text-secondary:#57524B; --text-muted:#706A61;
+  --accent:#1F5685; --accent-fg:#fff;
+  --status-running:#1F5685; --status-waiting:#9E5E10; --status-waiting-border:rgba(158,94,16,.28);
+  --status-verified:#1D6B4A; --status-error:#AE362E;
+  --diff-add-bg:#EBF5EE; --diff-add-gutter:#D8ECDF; --diff-add-fg:#18583B;
+  --diff-del-bg:#FAEDEC; --diff-del-gutter:#F2D7D5; --diff-del-fg:#992C25;
+  --verify-accent:#1F6B63; --verify-surface:#EFF5F4; --verify-border:rgba(31,107,99,.22);
+  --shadow-composer:0 2px 10px -2px rgba(28,26,23,.06),0 1px 2px rgba(28,26,23,.04);
+  --shadow-popover:0 10px 28px -6px rgba(28,26,23,.12),0 2px 6px rgba(28,26,23,.05);
+  --scroll:rgba(28,26,23,.16);
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-canvas:#121315; --bg-rail:#0E0F11; --bg-surface:#181A1D; --bg-subtle:#212428;
+  --bg-hover:rgba(236,234,228,.05); --bg-active:rgba(236,234,228,.085);
+  --border-hairline:rgba(236,234,228,.08); --border-strong:rgba(236,234,228,.16);
+  --text-primary:#ECEAE4; --text-secondary:#A6A29A; --text-muted:#848078;
+  --accent:#6EA4D8; --accent-fg:#0D141C;
+  --status-running:#6EA4D8; --status-waiting:#E0A44B; --status-waiting-border:rgba(224,164,75,.28);
+  --status-verified:#52B788; --status-error:#E06C65;
+  --diff-add-bg:rgba(82,183,136,.10); --diff-add-gutter:rgba(82,183,136,.18); --diff-add-fg:#7DD3A7;
+  --diff-del-bg:rgba(224,108,101,.11); --diff-del-gutter:rgba(224,108,101,.19); --diff-del-fg:#EE948E;
+  --verify-accent:#5CB8AE; --verify-surface:#151E1E; --verify-border:rgba(92,184,174,.24);
+  --shadow-composer:0 2px 12px rgba(0,0,0,.28);
+  --shadow-popover:0 12px 32px rgba(0,0,0,.45),0 0 0 1px var(--border-hairline);
+  --scroll:rgba(236,234,228,.16);
+}
+:root { --ease-out:cubic-bezier(.23,1,.32,1); --ease-drawer:cubic-bezier(.32,.72,0,1); }
+
+* { box-sizing:border-box; margin:0; padding:0; }
+html,body { height:100%; }
+body {
+  font-family:'Plus Jakarta Sans','Segoe UI',system-ui,sans-serif; font-size:14px; line-height:22px;
+  background:var(--bg-canvas); color:var(--text-primary); overflow:hidden;
+  -webkit-font-smoothing:antialiased; letter-spacing:-.005em;
+}
+button { font:inherit; color:inherit; background:none; border:0; cursor:pointer; }
+button:focus-visible, input:focus-visible, textarea:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.mono { font-family:'JetBrains Mono','Cascadia Mono',monospace; font-variant-ligatures:none; }
+.num { font-variant-numeric:tabular-nums; }
+::-webkit-scrollbar { width:6px; height:6px; } ::-webkit-scrollbar-thumb { background:var(--scroll); border-radius:6px; } ::-webkit-scrollbar-track { background:transparent; }
+
+.pressable { transition:transform 140ms var(--ease-out), background-color 140ms var(--ease-out); }
+.pressable:active { transform:scale(.98); }
+
+.app { display:grid; grid-template-columns:240px 1fr; height:100vh; transition:grid-template-columns 200ms var(--ease-drawer); }
+.app.rail-closed { grid-template-columns:0 1fr; }
+.app.rail-closed .rail { visibility:hidden; }
+
+/* rail */
+.rail { background:var(--bg-rail); border-right:1px solid var(--border-hairline); display:flex; flex-direction:column; min-width:0; overflow:hidden; }
+.rail-top { height:44px; padding:0 10px 0 14px; display:flex; align-items:center; justify-content:space-between; flex:none; }
+.proj { display:flex; align-items:center; gap:6px; font-size:13px; font-weight:600; padding:4px 6px; margin-left:-6px; border-radius:7px; }
+.proj:hover { background:var(--bg-hover); }
+.icon-btn { width:28px; height:28px; display:grid; place-items:center; border-radius:7px; color:var(--text-secondary); }
+.icon-btn:hover { background:var(--bg-hover); color:var(--text-primary); }
+.rail-list { flex:1; overflow:auto; padding:6px 8px; }
+.section { font-size:12px; line-height:16px; font-weight:500; color:var(--text-muted); padding:12px 8px 6px; letter-spacing:.02em; display:flex; align-items:center; gap:4px; }
+.task { width:100%; text-align:left; height:48px; padding:5px 10px; border-radius:8px; display:grid; grid-template-columns:7px 1fr; column-gap:10px; align-content:center; }
+.task:hover { background:var(--bg-hover); }
+.task.active { background:var(--bg-active); }
+.dot { width:7px; height:7px; border-radius:50%; margin-top:7px; background:var(--text-muted); }
+.dot.running { background:var(--status-running); animation:breath 2s ease-in-out infinite; }
+.dot.waiting { background:var(--status-waiting); }
+.dot.verified { background:var(--status-verified); }
+.dot.error { background:var(--status-error); }
+.dot.idle { background:transparent; box-shadow:inset 0 0 0 1.5px var(--border-strong); }
+@keyframes breath { 0%,100% { opacity:1 } 50% { opacity:.38 } }
+.task-title { font-size:13px; line-height:18px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.task-meta { font-size:12px; line-height:16px; color:var(--text-muted); white-space:nowrap; }
+.task-meta .add { color:var(--status-verified); } .task-meta .del { color:var(--status-error); }
+.rail-foot { height:40px; border-top:1px solid var(--border-hairline); padding:0 8px 0 14px; display:flex; align-items:center; justify-content:space-between; flex:none; }
+.cli-ready { display:flex; align-items:center; gap:7px; font-size:12px; color:var(--text-secondary); padding:4px 6px; margin-left:-6px; border-radius:7px; }
+.cli-ready:hover { background:var(--bg-hover); }
+.cli-ready i { width:6px; height:6px; border-radius:50%; background:var(--status-verified); }
+
+/* main */
+.main { display:flex; flex-direction:column; min-width:0; position:relative; }
+.header { height:40px; flex:none; border-bottom:1px solid var(--border-hairline); display:flex; align-items:center; justify-content:space-between; padding:0 140px 0 10px; gap:12px; }
+.hl, .hr { display:flex; align-items:center; gap:10px; min-width:0; }
+.title { font-size:14px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pill { font-size:12px; line-height:16px; padding:3px 8px; border-radius:6px; background:var(--bg-subtle); color:var(--text-secondary); white-space:nowrap; }
+.author { font-size:12px; color:var(--text-muted); white-space:nowrap; }
+.seg { display:flex; background:var(--bg-subtle); padding:2px; border-radius:8px; height:28px; }
+.seg button { padding:0 12px; border-radius:6px; font-size:13px; font-weight:500; color:var(--text-secondary); display:flex; align-items:center; gap:6px; }
+.seg button.on { background:var(--bg-surface); color:var(--text-primary); box-shadow:0 0 0 1px var(--border-hairline); }
+.btn { height:28px; padding:0 11px; border-radius:7px; font-size:13px; font-weight:500; display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
+.btn.line { background:var(--bg-surface); border:1px solid var(--border-strong); }
+.btn.line:hover { background:var(--bg-canvas); }
+.btn.primary { background:var(--accent); color:var(--accent-fg); }
+.btn.primary:hover { filter:brightness(1.08); }
+.btn.ghost { color:var(--text-secondary); } .btn.ghost:hover { background:var(--bg-hover); }
+.btn.verified { background:var(--bg-surface); border:1px solid var(--verify-border); color:var(--verify-accent); }
+.btn.findings { background:var(--bg-surface); border:1px solid rgba(174,54,46,.28); color:var(--status-error); }
+.kbd { font-size:12px; color:var(--text-muted); }
+
+.banner { height:42px; flex:none; background:var(--verify-surface); border-bottom:1px solid var(--verify-border); display:flex; align-items:center; justify-content:space-between; padding:0 16px; font-size:13px; }
+.banner[hidden] { display:none; }
+.banner b { font-weight:600; color:var(--verify-accent); }
+.banner .sub { color:var(--text-secondary); }
+.banner .acts { display:flex; gap:4px; }
+
+.stage { flex:1; min-height:0; position:relative; }
+.view { position:absolute; inset:0; display:none; }
+.view.on { display:flex; flex-direction:column; }
+
+/* stream */
+.stream { flex:1; overflow:auto; }
+.col { max-width:780px; margin:0 auto; padding:24px 32px 12px; }
+.prompt { border-left:2px solid var(--border-strong); padding-left:14px; font-weight:500; margin-bottom:18px; }
+.row { display:flex; align-items:center; gap:8px; height:30px; padding:0 8px; margin:0 -8px; border-radius:6px; font-size:13px; line-height:18px; width:calc(100% + 16px); text-align:left; }
+.row:hover { background:var(--bg-hover); }
+.row .chev { width:12px; color:var(--text-muted); font-size:10px; }
+.row .verb { color:var(--text-secondary); font-weight:500; min-width:44px; }
+.row .path { font-size:12px; line-height:17px; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.row .meta { font-size:12px; color:var(--text-muted); }
+.row .meta .add { color:var(--status-verified); } .row .meta .del { color:var(--status-error); }
+.prose { margin-top:14px; } .prose p { margin-bottom:12px; }
+.code-inline { font-family:'JetBrains Mono',monospace; font-size:12px; background:var(--bg-subtle); padding:1px 5px; border-radius:4px; }
+.approval { margin-top:16px; background:var(--bg-surface); border:1px solid var(--status-waiting-border); border-left:3px solid var(--status-waiting); border-radius:10px; padding:16px; }
+.approval .t { font-size:13px; font-weight:600; margin-bottom:10px; }
+.approval .cmd { font-family:'JetBrains Mono',monospace; font-size:12.5px; line-height:20px; background:var(--bg-canvas); border-radius:7px; padding:10px 12px; margin-bottom:14px; overflow:auto; }
+.approval .btns { display:flex; gap:8px; align-items:center; }
+.composer-wrap { flex:none; padding:8px 32px 20px; }
+.composer { max-width:716px; margin:0 auto; background:var(--bg-surface); border:1px solid var(--border-strong); border-radius:12px; box-shadow:var(--shadow-composer); transition:border-color 140ms var(--ease-out); }
+.composer:focus-within { border-color:var(--accent); }
+.composer textarea { width:100%; resize:none; border:0; outline:0; background:transparent; color:inherit; font:inherit; min-height:44px; padding:12px 14px 4px; }
+.composer textarea::placeholder { color:var(--text-muted); }
+.cbar { display:flex; align-items:center; justify-content:space-between; padding:2px 10px 10px 8px; }
+.cbar .l, .cbar .r { display:flex; align-items:center; gap:4px; }
+.latest { position:absolute; right:32px; bottom:6px; }
+
+/* diff */
+.diff { flex:1; min-height:0; display:grid; grid-template-columns:220px 1fr; }
+.files { border-right:1px solid var(--border-hairline); overflow:auto; }
+.files-top { height:36px; padding:0 12px; display:flex; align-items:center; justify-content:space-between; font-size:12px; color:var(--text-muted); border-bottom:1px solid var(--border-hairline); }
+.frow { height:32px; padding:0 12px; display:flex; align-items:center; gap:8px; font-size:12.5px; width:100%; text-align:left; }
+.frow:hover { background:var(--bg-hover); } .frow.on { background:var(--bg-active); }
+.frow .st { width:12px; font-size:11px; font-weight:600; } .st.M { color:var(--status-waiting); } .st.A { color:var(--status-verified); }
+.frow .nm { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.frow .nm em { font-style:normal; color:var(--text-muted); }
+.frow .cnt { font-size:11.5px; color:var(--text-muted); }
+.dview { overflow:auto; padding:20px; display:flex; flex-direction:column; gap:16px; }
+.fcard { background:var(--bg-surface); border:1px solid var(--border-hairline); border-radius:10px; overflow:hidden; }
+.fhead { height:36px; display:flex; align-items:center; justify-content:space-between; padding:0 14px; border-bottom:1px solid var(--border-hairline); font-size:12px; position:sticky; top:0; background:var(--bg-surface); }
+.ln { display:grid; grid-template-columns:44px 44px 1fr; font-family:'JetBrains Mono',monospace; font-size:12.5px; line-height:20px; font-variant-ligatures:none; font-variant-numeric:tabular-nums; position:relative; }
+.ln .n { text-align:right; padding-right:8px; color:var(--text-muted); user-select:none; }
+.ln .c { padding:0 14px; white-space:pre; }
+.ln.add { background:var(--diff-add-bg); } .ln.add .n { background:var(--diff-add-gutter); color:var(--diff-add-fg); }
+.ln.del { background:var(--diff-del-bg); } .ln.del .n { background:var(--diff-del-gutter); color:var(--diff-del-fg); }
+.ln.hl { animation:flash 600ms var(--ease-out) 2; }
+@keyframes flash { 0% { box-shadow:inset 0 0 0 100vmax rgba(31,86,133,.16) } 100% { box-shadow:inset 0 0 0 100vmax transparent } }
+.ln .plus { position:absolute; left:4px; top:1px; width:18px; height:18px; border-radius:5px; background:var(--accent); color:var(--accent-fg); font-size:13px; line-height:18px; text-align:center; opacity:0; }
+@media (hover:hover) and (pointer:fine) { .ln:hover .plus { opacity:1; } }
+.merge { height:52px; flex:none; border-top:1px solid var(--border-hairline); background:var(--bg-surface); display:flex; align-items:center; justify-content:space-between; padding:0 16px; gap:12px; }
+.merge input { height:30px; flex:1; min-width:200px; max-width:420px; border:1px solid var(--border-strong); border-radius:7px; background:var(--bg-canvas); padding:0 10px; font:inherit; font-size:13px; color:inherit; }
+.merge .l, .merge .r { display:flex; align-items:center; gap:10px; }
+.merge .l { flex:1; min-width:0; }
+.discard { position:relative; overflow:hidden; color:var(--status-error); }
+.discard::before { content:""; position:absolute; inset:0; background:rgba(174,54,46,.16); clip-path:inset(0 100% 0 0); transition:clip-path 180ms var(--ease-out); }
+.discard:active::before { clip-path:inset(0 0 0 0); transition:clip-path 1.4s linear; }
+.discard span { position:relative; }
+
+/* popover + drawer */
+.pop { position:absolute; z-index:30; background:var(--bg-surface); border:1px solid var(--border-hairline); border-radius:10px; box-shadow:var(--shadow-popover); padding:6px; min-width:236px; opacity:0; transform:scale(.96); pointer-events:none; transition:opacity 160ms var(--ease-out), transform 160ms var(--ease-out); transform-origin:top right; }
+.pop.on { opacity:1; transform:scale(1); pointer-events:auto; }
+.pop .lbl { font-size:12px; color:var(--text-muted); padding:6px 10px 4px; }
+.pop button.item { width:100%; text-align:left; padding:7px 10px; border-radius:7px; font-size:13px; display:flex; justify-content:space-between; gap:12px; }
+.pop button.item:hover { background:var(--bg-hover); }
+.pop .item small { color:var(--text-muted); font-size:12px; }
+.pop hr { border:0; border-top:1px solid var(--border-hairline); margin:6px 0; }
+.drawer { position:absolute; top:40px; right:0; bottom:0; width:360px; background:var(--bg-surface); border-left:1px solid var(--border-hairline); box-shadow:var(--shadow-popover); transform:translateX(100%); transition:transform 200ms var(--ease-drawer); z-index:20; display:flex; flex-direction:column; }
+.drawer.on { transform:translateX(0); }
+.dh { padding:16px; background:var(--verify-surface); border-left:3px solid var(--verify-accent); border-bottom:1px solid var(--verify-border); }
+.dh .t { font-weight:600; font-size:14px; } .dh p { font-size:13px; line-height:19px; color:var(--text-secondary); margin-top:6px; }
+.fl { flex:1; overflow:auto; padding:12px; display:flex; flex-direction:column; gap:10px; }
+.finding { border:1px solid var(--border-hairline); border-radius:10px; padding:12px; }
+.sev { font-size:12px; font-weight:600; } .sev.bug { color:var(--status-error); } .sev.edge { color:var(--status-waiting); }
+.finding h4 { font-size:13px; font-weight:600; line-height:19px; margin:4px 0; }
+.finding p { font-size:13px; line-height:19px; color:var(--text-secondary); }
+.finding .jump { font-family:'JetBrains Mono',monospace; font-size:12px; color:var(--accent); margin:8px 0 6px; display:block; }
+.finding .jump:hover { text-decoration:underline; }
+.toast { position:absolute; left:50%; bottom:24px; transform:translate(-50%,8px); background:var(--text-primary); color:var(--bg-canvas); font-size:13px; padding:8px 14px; border-radius:8px; opacity:0; transition:opacity 200ms var(--ease-out), transform 200ms var(--ease-out); pointer-events:none; z-index:40; }
+.toast.on { opacity:1; transform:translate(-50%,0); }
+.rail-hint { flex:none; padding:8px 14px; font-size:12px; line-height:16px; color:var(--text-muted); }\n.tip-old { position:fixed; left:50%; bottom:2px; transform:translateX(-50%); font-size:12px; line-height:16px; color:var(--text-muted); z-index:5; pointer-events:none; white-space:nowrap; }
+@media (prefers-reduced-motion:reduce) { .dot.running { animation:none; } .drawer, .pop { transition:opacity 120ms; } }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <aside class="rail">
+    <div class="rail-top">
+      <button class="proj pressable" id="projBtn">acme-api <span style="color:var(--text-muted);font-size:10px">▾</span></button>
+      <button class="icon-btn pressable" title="New task (Ctrl+N)" id="newTask">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M7 2v10M2 7h10"/></svg>
+      </button>
+    </div>
+    <div class="rail-list" id="railList"></div>
+    <div class="rail-hint">Ctrl+1 Stream · Ctrl+2 Diff<br>Ctrl+B rail · Ctrl+Shift+V verify</div>
+    <div class="rail-foot">
+      <button class="cli-ready" id="cliBtn"><i></i> 4 CLIs ready</button>
+      <div style="display:flex;gap:2px">
+        <button class="icon-btn pressable" id="themeBtn" title="Toggle theme">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M13.5 9.5A5.5 5.5 0 0 1 6.5 2.5a5.5 5.5 0 1 0 7 7z"/></svg>
+        </button>
+        <button class="icon-btn pressable" title="Settings">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M12.6 3.4l-1.4 1.4M4.8 11.2l-1.4 1.4"/></svg>
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="header">
+      <div class="hl">
+        <button class="icon-btn pressable" id="railBtn" title="Toggle sidebar (Ctrl+B)">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="M6 3v10"/></svg>
+        </button>
+        <span class="title" id="title"></span>
+        <span class="pill mono" id="branch"></span>
+        <span class="author" id="author"></span>
+      </div>
+      <div class="hr">
+        <div class="seg">
+          <button id="tabStream" class="on">Stream</button>
+          <button id="tabDiff">Diff <span class="num" id="diffCount" style="color:var(--text-muted)">4</span></button>
+        </div>
+        <button class="btn line pressable" id="verifyBtn">Verify with… <span style="color:var(--text-muted);font-size:10px">▾</span></button>
+      </div>
+    </header>
+
+    <div class="banner" id="banner" hidden>
+      <div><b id="bnTitle">Reviewed by Codex</b> <span class="sub" id="bnSub"></span></div>
+      <div class="acts">
+        <button class="btn ghost pressable" id="bnInspect">Inspect findings ▸</button>
+        <button class="btn ghost pressable" id="bnRe">Re-verify</button>
+      </div>
+    </div>
+
+    <div class="stage">
+      <section class="view on" id="vStream">
+        <div class="stream" id="stream"><div class="col" id="streamCol"></div></div>
+        <div class="composer-wrap">
+          <div class="composer">
+            <textarea rows="1" placeholder="Follow up, or drop a file…"></textarea>
+            <div class="cbar">
+              <div class="l">
+                <button class="btn ghost pressable">Claude Code <span style="font-size:10px;color:var(--text-muted)">▾</span></button>
+                <button class="btn ghost pressable"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="4.5" cy="3.5" r="1.6"/><circle cx="4.5" cy="12.5" r="1.6"/><circle cx="11.5" cy="6" r="1.6"/><path d="M4.5 5.1v5.8M11.5 7.6c0 2.4-3 2-7 3.2"/></svg> Isolated worktree</button>
+              </div>
+              <div class="r"><span class="kbd">Ctrl+↵</span><button class="btn primary pressable">Send</button></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="view" id="vDiff">
+        <div class="diff">
+          <div class="files">
+            <div class="files-top"><span class="num">4 files · <span style="color:var(--status-verified)">+42</span> <span style="color:var(--status-error)">−11</span></span><span>Unified</span></div>
+            <button class="frow on mono"><span class="st M">M</span><span class="nm">refresh.ts <em>src/auth</em></span><span class="cnt">+28 −7</span></button>
+            <button class="frow mono"><span class="st A">A</span><span class="nm">refresh.test.ts <em>src/auth</em></span><span class="cnt">+14</span></button>
+            <button class="frow mono"><span class="st M">M</span><span class="nm">client.ts <em>src/api</em></span><span class="cnt">+3 −2</span></button>
+            <button class="frow mono"><span class="st M">M</span><span class="nm">package.json</span><span class="cnt">+1 −2</span></button>
+          </div>
+          <div class="dview" id="dview">
+            <div class="fcard">
+              <div class="fhead mono"><span>src/auth/refresh.ts</span><span class="num" style="color:var(--text-muted)">+28 −7</span></div>
+              <div id="lines"></div>
+            </div>
+          </div>
+        </div>
+        <div class="merge">
+          <div class="l"><input placeholder="Commit message…" value="fix(auth): serialize concurrent token refresh" /><span class="mono" style="font-size:12px;color:var(--text-muted)">wt/fix-auth → main</span></div>
+          <div class="r">
+            <button class="btn ghost discard pressable"><span>Hold to discard</span></button>
+            <button class="btn primary pressable" id="mergeBtn">Commit &amp; Merge</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="pop" id="verifyPop" style="top:44px;right:14px">
+      <div class="lbl">Independent reviewer</div>
+      <button class="item pressable" data-cli="Codex">Codex <small>read-only</small></button>
+      <button class="item pressable" data-cli="Gemini CLI">Gemini CLI <small>read-only</small></button>
+      <button class="item pressable" data-cli="OpenCode">OpenCode <small>read-only</small></button>
+      <button class="item" style="opacity:.55;cursor:default">Claude Code <small>(Author)</small></button>
+      <hr /><div class="lbl">Scope: Uncommitted diff</div>
+    </div>
+
+    <div class="pop" id="cliPop" style="left:12px;bottom:46px;transform-origin:bottom left;position:fixed">
+      <div class="lbl">Detected on this machine</div>
+      <button class="item"><span>Claude Code</span><small class="mono">2.1.335</small></button>
+      <button class="item"><span>Codex</span><small class="mono">0.167.0</small></button>
+      <button class="item"><span>Gemini CLI</span><small class="mono">0.68.0</small></button>
+      <button class="item"><span>OpenCode</span><small class="mono">2.2.5</small></button>
+      <hr /><button class="item pressable"><span>Rescan</span><small></small></button>
+    </div>
+
+    <aside class="drawer" id="drawer">
+      <div class="dh"><div class="t" id="dTitle">Reviewed by Codex</div><p id="dSum"></p></div>
+      <div class="fl">
+        <div class="finding">
+          <span class="sev bug">Bug</span>
+          <h4>Mutex is never released when refresh throws</h4>
+          <p>If the refresh request rejects, the in-flight promise stays cached and every later 401 waits forever.</p>
+          <a class="jump" data-line="84">src/auth/refresh.ts:84</a>
+          <button class="btn line pressable" data-send>Send to author</button>
+        </div>
+        <div class="finding">
+          <span class="sev edge">Edge case</span>
+          <h4>No test for two tabs expiring at the same second</h4>
+          <p>The new test covers parallel calls in one process, not the cross-tab case from the task.</p>
+          <a class="jump" data-line="31">src/auth/refresh.test.ts:31</a>
+          <button class="btn line pressable" data-send>Send to author</button>
+        </div>
+      </div>
+    </aside>
+    <div class="toast" id="toast"></div>
+  </main>
+</div>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const state = { task: 0, tab: 'stream', verify: { 0: null }, theme: 'light' };
+
+const tasks = [
+  { title: 'Fix token refresh race', cli: 'Claude Code', short: 'Claude', branch: 'wt/fix-auth', dot: 'idle', meta: '<span class="add">+42</span> <span class="del">−11</span>', group: 'active' },
+  { title: 'Add CSV export', cli: 'Codex', short: 'Codex', branch: 'wt/csv-export', dot: 'running', meta: 'running', group: 'active' },
+  { title: 'Audit RLS policies', cli: 'Gemini CLI', short: 'Gemini', branch: 'wt/rls-audit', dot: 'waiting', meta: 'waiting', group: 'active' },
+  { title: 'Rename billing hooks', cli: 'Claude Code', short: 'Claude', branch: 'wt/billing', dot: 'verified', meta: 'merged', group: 'settled' },
+  { title: 'Upgrade zod to v4', cli: 'Codex', short: 'Codex', branch: 'wt/zod-4', dot: 'verified', meta: 'merged', group: 'settled' },
+  { title: 'Trim bundle size', cli: 'OpenCode', short: 'OpenCode', branch: 'wt/bundle', dot: 'verified', meta: 'merged', group: 'settled' },
+];
+
+const streams = [
+`<div class="prompt">Fix the race condition when two tabs refresh the JWT simultaneously and add a regression test.</div>
+ <button class="row"><span class="chev">▸</span><span class="verb">Explored</span><span class="path mono">3 files</span></button>
+ <button class="row"><span class="chev">▸</span><span class="verb">Edit</span><span class="path mono">src/auth/refresh.ts</span><span class="meta num"><span class="add">+28</span> <span class="del">−7</span></span></button>
+ <button class="row"><span class="chev">▸</span><span class="verb">Edit</span><span class="path mono">src/auth/refresh.test.ts</span><span class="meta num"><span class="add">+14</span> <span class="del">−4</span></span></button>
+ <button class="row"><span class="chev">▸</span><span class="verb">Run</span><span class="path mono">npm test -- refresh.test.ts</span><span class="meta num">1.4s · exit 0</span></button>
+ <div class="prose"><p>I serialized concurrent refresh calls with an in-flight promise in <span class="code-inline">src/auth/refresh.ts</span>, so parallel 401 responses share a single refresh request instead of racing each other.</p><p>I added a regression test that fires five refreshes at once and asserts the token endpoint is hit exactly once.</p></div>`,
+`<div class="prompt">Add a CSV export button to the invoices table. Respect the active filters.</div>
+ <button class="row"><span class="chev">▸</span><span class="verb">Explored</span><span class="path mono">6 files</span></button>
+ <button class="row"><span class="chev">▸</span><span class="verb">Edit</span><span class="path mono">src/invoices/InvoiceTable.tsx</span><span class="meta num"><span class="add">+19</span> <span class="del">−2</span></span></button>
+ <button class="row"><span class="chev">▸</span><span class="verb">Edit</span><span class="path mono">src/invoices/exportCsv.ts</span><span class="meta num"><span class="add">+37</span></span></button>
+ <div class="prose"><p>Wiring the export to the current filter state now…</p></div>`,
+`<div class="prompt">Audit the RLS policies on every table that stores customer data.</div>
+ <button class="row"><span class="chev">▸</span><span class="verb">Explored</span><span class="path mono">11 files</span></button>
+ <button class="row"><span class="chev">▸</span><span class="verb">Search</span><span class="path mono">create policy</span><span class="meta num">23 matches</span></button>
+ <div class="prose"><p>Two tables have no policy at all. I want to run a read-only query against the local database to confirm before I change anything.</p></div>
+ <div class="approval"><div class="t">Approval required · Command execution</div>
+ <div class="cmd">psql "$LOCAL_DB_URL" -c "select tablename from pg_tables where rowsecurity = false;"</div>
+ <div class="btns"><button class="btn primary pressable">Allow once</button><button class="btn line pressable">Allow for task</button><button class="btn ghost pressable">Deny</button><span class="kbd" style="margin-left:auto">↵ · ⇧↵ · Esc</span></div></div>`,
+`<div class="prompt">Rename the billing hooks to match the new naming scheme.</div>
+ <button class="row"><span class="chev">▸</span><span class="verb">Edit</span><span class="path mono">12 files</span><span class="meta num"><span class="add">+48</span> <span class="del">−48</span></span></button>
+ <div class="prose"><p>Done and merged into <span class="code-inline">main</span>.</p></div>`,
+];
+streams[4] = streams[3].replace('billing hooks', 'zod to v4'); streams[5] = streams[3].replace('billing hooks', 'bundle');
+
+const diffLines = [
+  ['', 78, 78, "  const refresh = async () => {"],
+  ['del', 79, '', "-   const res = await fetch('/auth/refresh', { method: 'POST' });"],
+  ['add', '', 79, "+   if (inFlight) return inFlight;"],
+  ['add', '', 80, "+   inFlight = (async () => {"],
+  ['add', '', 81, "+     const res = await fetch('/auth/refresh', { method: 'POST' });"],
+  ['add', '', 82, "+     if (!res.ok) throw new Error('refresh failed');"],
+  ['add', '', 83, "+     return (await res.json()).accessToken;"],
+  ['add', '', 84, "+   })();"],
+  ['add', '', 85, "+   return inFlight;"],
+  ['', 85, 86, "  };"],
+  ['', 86, 87, ""],
+  ['del', 87, '', "-   return token;"],
+  ['add', '', 88, "+   export const getToken = () => refresh();"],
+];
+
+function renderRail() {
+  const mk = (t, i) => `<button class="task pressable ${i === state.task ? 'active' : ''}" data-i="${i}"><span class="dot ${t.dot}"></span><span><div class="task-title">${t.title}</div><div class="task-meta num">${t.short} · ${t.meta}</div></span></button>`;
+  const act = tasks.map((t, i) => [t, i]).filter(([t]) => t.group === 'active').map(([t, i]) => mk(t, i)).join('');
+  const set = tasks.map((t, i) => [t, i]).filter(([t]) => t.group === 'settled').map(([t, i]) => mk(t, i)).join('');
+  $('#railList').innerHTML = `<div class="section">ACTIVE</div>${act}<div class="section">SETTLED (3) ▸</div>${set}`;
+  $('#railList').querySelectorAll('.task').forEach(b => b.onclick = () => { state.task = +b.dataset.i; render(); });
+}
+
+function renderDiff() {
+  $('#lines').innerHTML = diffLines.map(([k, a, b, c]) => {
+    const key = b || a;
+    return `<div class="ln ${k}" data-ln="${key}"><span class="plus">+</span><span class="n">${a}</span><span class="n">${b}</span><span class="c">${c.replace(/</g, '&lt;')}</span></div>`;
+  }).join('');
+}
+
+function render() {
+  const t = tasks[state.task];
+  $('#title').textContent = t.title; $('#branch').textContent = t.branch; $('#branch').className = 'pill mono';
+  $('#author').textContent = t.cli;
+  $('#streamCol').innerHTML = streams[state.task];
+  renderRail();
+  const v = state.verify[state.task];
+  const btn = $('#verifyBtn');
+  if (v) {
+    btn.className = 'btn findings pressable'; btn.textContent = `2 findings · ${v}`;
+    $('#banner').hidden = false;
+    $('#bnTitle').textContent = `Reviewed by ${v}`;
+    $('#bnSub').textContent = `· Author: ${t.cli} · 2 findings · 1 bug, 1 edge case`;
+    $('#dTitle').textContent = `Reviewed by ${v}`;
+    $('#dSum').textContent = 'The race is fixed for the happy path, but a failed refresh can deadlock later requests.';
+  } else {
+    btn.className = 'btn line pressable'; btn.innerHTML = 'Verify with… <span style="color:var(--text-muted);font-size:10px">▾</span>';
+    $('#banner').hidden = true;
+  }
+  $('#diffCount').style.display = state.task === 0 ? '' : 'none';
+}
+
+function setTab(tab) {
+  state.tab = tab;
+  $('#vStream').classList.toggle('on', tab === 'stream'); $('#vDiff').classList.toggle('on', tab === 'diff');
+  $('#tabStream').classList.toggle('on', tab === 'stream'); $('#tabDiff').classList.toggle('on', tab === 'diff');
+}
+function pop(el, on) { el.classList.toggle('on', on); }
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 1800); }
+function closeAll() { pop($('#verifyPop'), false); pop($('#cliPop'), false); $('#drawer').classList.remove('on'); }
+
+$('#tabStream').onclick = () => setTab('stream');
+$('#tabDiff').onclick = () => setTab('diff');
+$('#railBtn').onclick = () => $('#app').classList.toggle('rail-closed');
+$('#themeBtn').onclick = () => { state.theme = state.theme === 'light' ? 'dark' : 'light'; document.documentElement.dataset.theme = state.theme; };
+$('#cliBtn').onclick = e => { e.stopPropagation(); pop($('#cliPop'), !$('#cliPop').classList.contains('on')); };
+$('#verifyBtn').onclick = e => {
+  e.stopPropagation();
+  if (state.verify[state.task]) { $('#drawer').classList.toggle('on'); return; }
+  pop($('#verifyPop'), !$('#verifyPop').classList.contains('on'));
+};
+$('#bnInspect').onclick = () => $('#drawer').classList.add('on');
+$('#bnRe').onclick = () => { state.verify[state.task] = null; render(); $('#drawer').classList.remove('on'); toast('Pick a reviewer to verify again'); };
+document.querySelectorAll('#verifyPop [data-cli]').forEach(b => b.onclick = () => {
+  pop($('#verifyPop'), false);
+  $('#verifyBtn').textContent = 'Reviewing…';
+  setTimeout(() => { state.verify[state.task] = b.dataset.cli; render(); toast(`${b.dataset.cli} finished a read-only review`); }, 900);
+});
+document.querySelectorAll('[data-send]').forEach(b => b.onclick = () => { toast('Finding added to the author composer'); $('#drawer').classList.remove('on'); setTab('stream'); $('.composer textarea').value = 'Fix finding from review in src/auth/refresh.ts:84 — release the in-flight promise when refresh throws.'; });
+document.querySelectorAll('.jump').forEach(a => a.onclick = () => {
+  $('#drawer').classList.remove('on'); setTab('diff');
+  const ln = $(`.ln[data-ln="${a.dataset.line}"]`) || $('.ln[data-ln="84"]');
+  ln.scrollIntoView({ block: 'center' }); ln.classList.remove('hl'); void ln.offsetWidth; ln.classList.add('hl');
+});
+$('#mergeBtn').onclick = () => toast('Merged wt/fix-auth into main (prototype)');
+$('#newTask').onclick = () => toast('New task opens a centered composer (not in prototype)');
+document.addEventListener('click', e => { if (!e.target.closest('.pop')) { pop($('#verifyPop'), false); pop($('#cliPop'), false); } });
+document.addEventListener('keydown', e => {
+  const mod = e.ctrlKey || e.metaKey;
+  if (e.key === 'Escape') closeAll();
+  if (mod && e.key === '1') { e.preventDefault(); setTab('stream'); }
+  if (mod && e.key === '2') { e.preventDefault(); setTab('diff'); }
+  if (mod && e.key.toLowerCase() === 'b') { e.preventDefault(); $('#railBtn').click(); }
+  if (mod && e.shiftKey && e.key.toLowerCase() === 'v') { e.preventDefault(); $('#verifyBtn').click(); }
+});
+renderDiff(); render();
+const q = new URLSearchParams(location.search);
+if (q.get('theme') === 'dark') { state.theme = 'dark'; document.documentElement.dataset.theme = 'dark'; }
+if (q.get('tab') === 'diff') setTab('diff');
+if (q.get('task')) { state.task = +q.get('task'); render(); }
+if (q.get('verified')) { state.verify[state.task] = 'Codex'; render(); if (q.get('drawer')) $('#drawer').classList.add('on'); }
+</script>
+</body>
+</html>

@@ -1,0 +1,248 @@
+@import "tailwindcss";
+@import "@fontsource-variable/plus-jakarta-sans";
+@import "@fontsource-variable/jetbrains-mono";
+@import "./tokens.css";
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  * {
+    box-sizing: border-box;
+    border-color: var(--border);
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font-family: inherit;
+    color: inherit;
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: var(--font-mono);
+    font-variant-ligatures: none;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.no-ligatures {
+  font-variant-ligatures: none;
+}
+
+.app-drag {
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+.app-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/* Thin overlay scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb);
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-thumb-hover);
+}
+
+/* Tactile button press */
+.stave-press {
+  transition:
+    transform var(--dur-press) var(--ease-out),
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease,
+    opacity 140ms ease;
+}
+
+.stave-press:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Origin-aware popovers */
+.stave-popover {
+  transform-origin: var(--popover-origin, top right);
+  opacity: 1;
+  transform: scale(1) translateY(0);
+  transition:
+    opacity var(--dur-popover) var(--ease-out),
+    transform var(--dur-popover) var(--ease-out);
+}
+
+@starting-style {
+  .stave-popover {
+    opacity: 0;
+    transform: scale(0.96) translateY(-4px);
+  }
+}
+
+.stave-popover-up {
+  transform-origin: var(--popover-origin, bottom left);
+  opacity: 1;
+  transform: scale(1) translateY(0);
+  transition:
+    opacity var(--dur-popover) var(--ease-out),
+    transform var(--dur-popover) var(--ease-out);
+}
+
+@starting-style {
+  .stave-popover-up {
+    opacity: 0;
+    transform: scale(0.96) translateY(4px);
+  }
+}
+
+/* Right verify drawer */
+.stave-drawer {
+  transform: translateX(0);
+  opacity: 1;
+  transition:
+    transform var(--dur-panel) var(--ease-drawer),
+    opacity var(--dur-panel) var(--ease-out);
+}
+
+@starting-style {
+  .stave-drawer {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+
+/* Toast notification */
+.stave-toast {
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity 180ms var(--ease-out),
+    transform 180ms var(--ease-out);
+}
+
+@starting-style {
+  .stave-toast {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* ONLY ambient motion in the entire application */
+@keyframes stave-breath {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.38;
+  }
+}
+
+.stave-dot-running {
+  animation: stave-breath 2s ease-in-out infinite;
+}
+
+/* Hold-to-confirm destructive discard button */
+.stave-hold-btn {
+  position: relative;
+  overflow: hidden;
+}
+
+.stave-hold-btn .stave-hold-fill {
+  position: absolute;
+  inset: 0;
+  background-color: var(--status-error);
+  clip-path: inset(0 100% 0 0);
+  transition: clip-path 180ms var(--ease-out);
+  pointer-events: none;
+  opacity: 0.16;
+}
+
+.stave-hold-btn[data-holding='true'] .stave-hold-fill {
+  clip-path: inset(0 0 0 0);
+  transition: clip-path 1400ms linear;
+}
+
+/* Jump-to-line highlight wash in Diff view */
+.diff-line-jump {
+  background-color: var(--diff-highlight) !important;
+  transition: background-color 600ms var(--ease-out);
+}
+
+/* Hover-only diff gutter comment button */
+.diff-add-comment-btn {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease, background-color 120ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .diff-line-row:hover .diff-add-comment-btn,
+  .diff-line-row:focus-within .diff-add-comment-btn {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+/* Collapsible sidebar transition */
+.stave-sidebar {
+  transition:
+    transform var(--dur-panel) var(--ease-drawer),
+    opacity 160ms var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stave-dot-running {
+    animation: none;
+    opacity: 0.9;
+  }
+
+  .stave-press:active:not(:disabled),
+  .stave-popover,
+  .stave-popover-up,
+  .stave-drawer,
+  .stave-toast {
+    transform: none !important;
+  }
+}

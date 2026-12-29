@@ -1,0 +1,67 @@
+# stave
+
+A calm, open-source, cross-platform desktop orchestrator for local AI coding agents (BYOS — Bring Your Own Subscription).
+
+`stave` sits one layer above your existing CLI coding agents (`claude`, `codex`, `gemini`, `opencode`, `copilot`). It never sells API tokens or replaces agent loops: every task runs inside an isolated Git worktree using your already-authenticated local CLIs, with a quiet Warm Paper / Quiet Ink workbench for streaming runs, reviewing diffs, and running **independent cross-agent verification**.
+
+## Architecture
+
+```text
+stave/
+├── packages/
+│   ├── protocol/    # Pure TypeScript types, Zod RPC schemas, AgentEvent contracts
+│   └── daemon/      # Pure Node 24 engine (zero Electron imports)
+│                    # - node:sqlite (DatabaseSync) + append-only JSONL run logs
+│                    # - External short-root Git worktrees + non-invasive temp-index diffs
+│                    # - Safe Windows .exe/.cmd unwrapping (no shell:true, no .ps1)
+│                    # - Loopback HTTP JSON-RPC + WebSocket with bearer-token auth
+└── apps/
+    └── desktop/     # Thin Electron + React + Tailwind v4 shell (electron-vite)
+                     # Launches @stave/daemon via utilityProcess.fork()
+```
+
+### Core Design Principles
+- **Daemon decoupled from Electron:** `packages/daemon` never imports `electron`, runs cleanly under Node 24, and communicates exclusively over authenticated loopback RPC + WebSocket.
+- **Zero `node-gyp` on Windows:** Persistence uses Node 24's built-in `node:sqlite` (`DatabaseSync`) alongside append-only JSONL event logs (`~/.stave/runs/<runId>.jsonl`).
+- **Safe Windows spawning:** Resolves `.exe` binaries and statically unwraps npm/nvm4w `.cmd` shims (`claude.cmd`, `gemini.cmd`, `opencode.cmd`, `copilot.cmd`) directly to native `.exe` or system `node.exe` + `.js` entrypoints — never `shell: true`, never `.ps1`, never `ELECTRON_RUN_AS_NODE`.
+- **Non-invasive Git worktree diffs:** Worktrees live under `~/.stave/wt/<repoHash>/<slug>` with `-c core.longpaths=true`. Diffs stage tracked + untracked changes into a temporary `GIT_INDEX_FILE` so the worktree's real `.git/index` is never mutated.
+- **Cross-Agent Verification:** Run a second CLI in strict read-only mode (`plan` / `read-only` sandbox) against the worktree's diff, validate post-run integrity via status/diff fingerprinting, inspect findings in a slide-in drawer, jump directly to `file:line`, and send findings back to the author agent.
+
+## Supported Local CLIs (BYOS)
+
+| CLI | Headless Streaming | Session Resume | Read-Only Verify |
+| --- | --- | --- | --- |
+| **Claude Code** (`claude`) | `stream-json` (partial deltas) | `--resume <id>` | `--permission-mode plan --restricted` |
+| **Codex** (`codex`) | `exec --json` | `exec resume <id>` | `-s read-only --ephemeral` |
+| **Gemini CLI** (`gemini`) | `-o stream-json` | `--resume <id>` | `--approval-mode plan` |
+| **OpenCode** (`opencode`) | `run --format json` | `--session <id>` | Omits `--auto` |
+| **Copilot CLI** (`copilot`) | `--output-format json` | `--resume=<id>` | `--plan` |
+
+## Development
+
+Requirements: **Node 24+**, **pnpm 10+**, **Git 2.38+** (for `git merge-tree --write-tree`), and at least one authenticated local CLI above.
+
+```bash
+pnpm install
+pnpm build       # Builds @stave/protocol, @stave/daemon, and @stave/desktop
+pnpm dev         # Starts Electron desktop app with built daemon
+pnpm typecheck   # Typechecks all workspace packages
+pnpm test        # Runs Vitest suite (SQLite store, Git worktrees, CLI adapters)
+```
+
+## Keyboard Shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| `Ctrl/Cmd + K` | Command palette |
+| `Ctrl/Cmd + N` | New worktree task |
+| `Ctrl/Cmd + 1` / `2` | Switch `Stream` / `Diff` |
+| `Ctrl/Cmd + Shift + V` | Quick cross-agent verify |
+| `Ctrl/Cmd + B` | Toggle left rail |
+| `Ctrl/Cmd + Enter` | Send prompt / follow-up |
+| `Alt + Up / Down` | Cycle tasks |
+| `Esc` | Close active popover, drawer, or modal |
+
+## License
+
+MIT

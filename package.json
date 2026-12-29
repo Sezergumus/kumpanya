@@ -1,0 +1,24 @@
+{
+  "name": "stave",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Calm, open-source BYOS orchestrator for local AI coding agents on isolated Git worktrees.",
+  "license": "MIT",
+  "scripts": {
+    "build:protocol": "pnpm --filter @stave/protocol build",
+    "build:daemon": "pnpm --filter @stave/daemon build",
+    "build:desktop": "pnpm --filter @stave/desktop build",
+    "build": "pnpm build:protocol && pnpm build:daemon && pnpm build:desktop",
+    "dev:daemon": "pnpm --filter @stave/daemon dev",
+    "dev": "pnpm build:protocol && pnpm build:daemon && pnpm --filter @stave/desktop dev",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm --filter @stave/daemon test"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.0",
+    "tsdown": "^0.23.13",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,224 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import type { AgentEvent } from '@stave/protocol';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { DaemonStore } from '../src/db/store.js';
+
+describe('DaemonStore', () => {
+  let tempDir: string;
+  let store: DaemonStore;
+
+  beforeEach(() => {
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), `stave-store-${crypto.randomUUID()}-`));
+    store = new DaemonStore(tempDir);
+  });
+
+  afterEach(() => {
+    store.close();
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  it('creates required directories and initializes SQLite state.db', () => {
+    expect(fs.existsSync(path.join(tempDir, 'state.db'))).toBe(true);
+    expect(fs.existsSync(path.join(tempDir, 'runs'))).toBe(true);
+    expect(fs.existsSync(path.join(tempDir, 'wt'))).toBe(true);
+  });
+
+  it('supports project CRUD and idempotent re-add by path', () => {
+    const p1 = store.addProject({ name: 'alpha', path: 'C:\\repo\\alpha', baseBranch: 'main' });
+    expect(p1.id).toMatch(/^prj_/);
+    expect(store.listProjects()).toHaveLength(1);
+
+    const p2 = store.addProject({ name: 'alpha-renamed', path: 'C:\\repo\\alpha', baseBranch: 'develop' });
+    expect(p2.id).toBe(p1.id);
+    expect(p2.name).toBe('alpha-renamed');
+    expect(p2.baseBranch).toBe('develop');
+    expect(store.listProjects()).toHaveLength(1);
+
+    expect(store.removeProject(p1.id)).toBe(true);
+    expect(store.removeProject(p1.id)).toBe(false);
+    expect(store.listProjects()).toHaveLength(0);
+  });
+
+  it('supports task, run, and verification CRUD with cascades', () => {
+    const project = store.addProject({ name: 'demo', path: 'C:\\repo\\demo', baseBranch: 'main' });
+    const task = store.createTask({
+      projectId: project.id,
+      title: 'Add auth middleware',
+      provider: 'claude',
+      branchName: 'stave/add-auth-middleware',
+      worktreePath: path.join(tempDir, 'wt', 'abcd1234', 'add-auth-middleware'),
+      baseBranch: 'main',
+      useWorktree: true,
+    });
+
+    expect(task.status).toBe('idle');
+    expect(task.useWorktree).toBe(true);
+    expect(store.listTasks(project.id)).toHaveLength(1);
+
+    const updated = store.updateTask(task.id, {
+      title: 'Refine auth middleware',
+      sessionId: 'sess_123',
+      status: 'waiting',
+      diffAdded: 42,
+      diffRemoved: 7,
+      changedFilesCount: 3,
+      latestVerifyVerdict: 'concerns',
+    });
+    expect(updated?.title).toBe('Refine auth middleware');
+    expect(updated?.sessionId).toBe('sess_123');
+    expect(updated?.diffAdded).toBe(42);
+    expect(updated?.latestVerifyVerdict).toBe('concerns');
+
+    const run = store.createRun({
+      taskId: task.id,
+      kind: 'author',
+      provider: 'claude',
+      prompt: 'Implement auth',
+    });
+    expect(run.status).toBe('running');
+
+    const completedRun = store.updateRun(run.id, {
+      status: 'success',
+      exitCode: 0,
+      costUsd: 0.05,
+      durationMs: 1200,
+      completedAt: new Date().toISOString(),
+    });
+    expect(completedRun?.status).toBe('success');
+    expect(completedRun?.exitCode).toBe(0);
+    expect(store.listRuns(task.id)).toHaveLength(1);
+
+    const verification = store.createVerification({
+      taskId: task.id,
+      runId: run.id,
+      authorProvider: 'claude',
+      verifierProvider: 'codex',
+      verdict: 'concerns',
+      summary: 'Missing edge-case check',
+      issues: [
+        {
+          severity: 'minor',
+          file: 'src/auth.ts',
+          line: 12,
+          title: 'Empty header handling',
+          detail: 'Should reject whitespace-only tokens.',
+        },
+      ],
+      mutatedWorktree: false,
+    });
+    expect(verification.mutatedWorktree).toBe(false);
+    expect(store.listVerifications(task.id)).toHaveLength(1);
+
+    const event: AgentEvent = {
+      seq: 1,
+      ts: new Date().toISOString(),
+      runId: run.id,
+      taskId: task.id,
+      provider: 'claude',
+      type: 'text.completed',
+      messageId: 'msg_1',
+      text: 'Done',
+    };
+    store.runLog.append(run.id, event);
+    const logPath = store.runLog.getLogPath(run.id);
+    expect(fs.existsSync(logPath)).toBe(true);
+
+    expect(store.deleteTask(task.id)).toBe(true);
+    expect(store.listRuns(task.id)).toHaveLength(0);
+    expect(store.listVerifications(task.id)).toHaveLength(0);
+    expect(fs.existsSync(logPath)).toBe(false);
+  });
+
+  it('appends and replays JSONL run logs safely even with truncated trailing lines', () => {
+    const runId = 'run_test-123';
+    const e1: AgentEvent = {
+      seq: 1,
+      ts: '2026-01-01T00:00:00.000Z',
+      runId,
+      taskId: 'tsk_1',
+      provider: 'codex',
+      type: 'turn.started',
+      turnIndex: 0,
+    };
+    const e2: AgentEvent = {
+      seq: 2,
+      ts: '2026-01-01T00:00:01.000Z',
+      runId,
+      taskId: 'tsk_1',
+      provider: 'codex',
+      type: 'text.delta',
+      messageId: 'm1',
+      delta: 'hello',
+    };
+
+    store.runLog.append(runId, e1);
+    store.runLog.append(runId, e2);
+    // Simulate a crash leaving a blank and truncated trailing line.
+    fs.appendFileSync(store.runLog.getLogPath(runId), '\n{"seq":3,"truncated\n', 'utf8');
+
+    const replayed = store.runLog.read(runId);
+    expect(replayed).toEqual([e1, e2]);
+    expect(store.runLog.read('run_missing')).toEqual([]);
+  });
+
+  it('rejects path traversal run IDs in JsonlRunLog', () => {
+    expect(() => store.runLog.getLogPath('../secret')).toThrow(/Invalid runId/);
+    expect(() => store.runLog.getLogPath('a/b')).toThrow(/Invalid runId/);
+  });
+
+  it('marks stale running runs and tasks on startup recovery', () => {
+    const project = store.addProject({ name: 'p', path: 'C:\\repo\\p', baseBranch: 'main' });
+    const task = store.createTask({
+      projectId: project.id,
+      title: 'Stale task',
+      provider: 'gemini',
+      branchName: 'stave/stale',
+      worktreePath: tempDir,
+      baseBranch: 'main',
+      useWorktree: false,
+      status: 'running',
+    });
+    const run = store.createRun({
+      taskId: task.id,
+      kind: 'author',
+      provider: 'gemini',
+      prompt: 'Run',
+      status: 'running',
+    });
+
+    expect(store.markStaleRunsCancelled()).toBe(1);
+    expect(store.getRun(run.id)?.status).toBe('cancelled');
+    expect(store.getTask(task.id)?.status).toBe('waiting');
+  });
+
+  it('persists and merges settings including clearing CLI overrides', () => {
+    const initial = store.getSettings();
+    expect(initial).toEqual({
+      theme: 'light',
+      defaultProvider: 'claude',
+      cliOverrides: {},
+    });
+
+    const updated = store.updateSettings({
+      theme: 'dark',
+      defaultProvider: 'codex',
+      worktreeRoot: 'D:\\stave-wt',
+      cliOverrides: { claude: 'C:\\bin\\claude.exe', codex: 'C:\\bin\\codex.exe' },
+    });
+    expect(updated.theme).toBe('dark');
+    expect(updated.defaultProvider).toBe('codex');
+    expect(updated.worktreeRoot).toBe('D:\\stave-wt');
+    expect(updated.cliOverrides.claude).toBe('C:\\bin\\claude.exe');
+
+    const cleared = store.updateSettings({
+      worktreeRoot: '',
+      cliOverrides: { claude: '' },
+    });
+    expect(cleared.worktreeRoot).toBeUndefined();
+    expect(cleared.cliOverrides.claude).toBeUndefined();
+    expect(cleared.cliOverrides.codex).toBe('C:\\bin\\codex.exe');
+  });
+});

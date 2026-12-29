@@ -1,0 +1,793 @@
+import type { AgentEvent, DiffResult } from '@stave/protocol';
+import { describe, expect, it } from 'vitest';
+import {
+  buildVerifyPrompt,
+  getAdapter,
+  listAdapters,
+  parseVerifyOutput,
+  VERIFICATION_JSON_SCHEMA,
+} from '../src/cli/adapters/index.js';
+import type { AdapterParserContext } from '../src/cli/adapters/types.js';
+import { RunProcessManager } from '../src/cli/process.js';
+import { resolveExecutable, unwrapWindowsCmd } from '../src/cli/resolve.js';
+
+function createCtx(provider: AdapterParserContext['provider']): AdapterParserContext {
+  let seq = 0;
+  return {
+    runId: 'run-1',
+    taskId: 'task-1',
+    provider,
+    nextSeq: () => ++seq,
+    now: () => '2026-12-28T00:00:00.000Z',
+  };
+}
+
+function collectLines(
+  provider: AdapterParserContext['provider'],
+  lines: string[],
+): AgentEvent[] {
+  const parser = getAdapter(provider).createParser(createCtx(provider));
+  const events: AgentEvent[] = [];
+  for (const line of lines) {
+    events.push(...parser.pushLine(line));
+  }
+  events.push(...parser.flush());
+  return events;
+}
+
+describe('unwrapWindowsCmd', () => {
+  const CLAUDE_CMD = [
+    '@ECHO off',
+    'GOTO start',
+    ':find_dp0',
+    'SET dp0=%~dp0',
+    'EXIT /b',
+    ':start',
+    'SETLOCAL',
+    'CALL :find_dp0',
+    '"%dp0%\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe"   %*',
+  ].join('\r\n');
+
+  const GEMINI_CMD = [
+    '@ECHO off',
+    'GOTO start',
+    ':find_dp0',
+    'SET dp0=%~dp0',
+    'EXIT /b',
+    ':start',
+    'SETLOCAL',
+    'CALL :find_dp0',
+    'IF EXIST "%dp0%\\node.exe" (',
+    '  SET "_prog=%dp0%\\node.exe"',
+    ') ELSE (',
+    '  SET "_prog=node"',
+    '  SET PATHEXT=%PATHEXT:;.JS;=;%',
+    ')',
+    'endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\node_modules\\@google\\gemini-cli\\bundle\\gemini.js" %*',
+  ].join('\r\n');
+
+  it('unwraps a native .exe wrapper (claude.cmd)', () => {
+    const cmdPath = 'C:\\nvm4w\\nodejs\\claude.cmd';
+    const expectedExe =
+      'C:\\nvm4w\\nodejs\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe';
+
+    const resolved = unwrapWindowsCmd(
+      cmdPath,
+      CLAUDE_CMD,
+      (p) => p === expectedExe,
+      () => null,
+    );
+
+    expect(resolved).toEqual({
+      command: expectedExe,
+      prefixArgs: [],
+      originalPath: cmdPath,
+    });
+  });
+
+  it('unwraps a node JS wrapper (gemini.cmd) preferring sibling node.exe', () => {
+    const cmdPath = 'C:\\nvm4w\\nodejs\\gemini.cmd';
+    const siblingNode = 'C:\\nvm4w\\nodejs\\node.exe';
+    const expectedJs =
+      'C:\\nvm4w\\nodejs\\node_modules\\@google\\gemini-cli\\bundle\\gemini.js';
+
+    const resolved = unwrapWindowsCmd(
+      cmdPath,
+      GEMINI_CMD,
+      (p) => p === siblingNode || p === expectedJs,
+      () => 'C:\\other\\node.exe',
+    );
+
+    expect(resolved).toEqual({
+      command: siblingNode,
+      prefixArgs: [expectedJs],
+      originalPath: cmdPath,
+    });
+  });
+
+  it('unwraps a node JS wrapper falling back to system node.exe', () => {
+    const cmdPath = 'C:\\Users\\dev\\AppData\\Roaming\\npm\\copilot.cmd';
+    const systemNode = 'C:\\Program Files\\nodejs\\node.exe';
+    const expectedJs =
+      'C:\\Users\\dev\\AppData\\Roaming\\npm\\node_modules\\@github\\copilot\\npm-loader.js';
+    const copilotCmd = GEMINI_CMD.replace(
+      '@google\\gemini-cli\\bundle\\gemini.js',
+      '@github\\copilot\\npm-loader.js',
+    );
+
+    const resolved = unwrapWindowsCmd(
+      cmdPath,
+      copilotCmd,
+      (p) => p === expectedJs || p === systemNode,
+      () => systemNode,
+    );
+
+    expect(resolved).toEqual({
+      command: systemNode,
+      prefixArgs: [expectedJs],
+      originalPath: cmdPath,
+    });
+  });
+
+  it('returns null when wrapped target file does not exist', () => {
+    const resolved = unwrapWindowsCmd(
+      'C:\\nvm4w\\nodejs\\claude.cmd',
+      CLAUDE_CMD,
+      () => false,
+      () => 'C:\\nvm4w\\nodejs\\node.exe',
+    );
+    expect(resolved).toBeNull();
+  });
+
+  it('returns null for node wrapper when no node executable is available', () => {
+    const cmdPath = 'C:\\nvm4w\\nodejs\\gemini.cmd';
+    const expectedJs =
+      'C:\\nvm4w\\nodejs\\node_modules\\@google\\gemini-cli\\bundle\\gemini.js';
+
+    const resolved = unwrapWindowsCmd(
+      cmdPath,
+      GEMINI_CMD,
+      (p) => p === expectedJs,
+      () => null,
+    );
+    expect(resolved).toBeNull();
+  });
+
+  it('handles quoted absolute .exe path without %dp0%', () => {
+    const cmdPath = 'C:\\shims\\tool.cmd';
+    const exePath = 'C:\\Program Files\\Tool\\tool.exe';
+    const contents = '@echo off\r\n"C:\\Program Files\\Tool\\tool.exe" %*\r\n';
+
+    const resolved = unwrapWindowsCmd(
+      cmdPath,
+      contents,
+      (p) => p === exePath,
+      () => null,
+    );
+    expect(resolved).toEqual({
+      command: exePath,
+      prefixArgs: [],
+      originalPath: cmdPath,
+    });
+  });
+  it.runIf(process.platform === 'win32')('rejects .ps1 override paths on Windows', () => {
+    expect(resolveExecutable('claude', 'C:\\nvm4w\\nodejs\\claude.ps1')).toBeNull();
+  });
+});
+
+describe('adapters registry', () => {
+  it('registers all 5 providers', () => {
+    const ids = listAdapters().map((a) => a.id);
+    expect(ids).toEqual(['claude', 'codex', 'gemini', 'opencode', 'copilot']);
+  });
+});
+
+describe('claude adapter', () => {
+  const adapter = getAdapter('claude');
+
+  it('builds run and verify specs with stdinPrompt and read-only verify flags', () => {
+    const runSpec = adapter.buildRunSpec({
+      cwd: 'C:\\repo',
+      prompt: 'Fix the bug',
+      permissionMode: 'auto',
+      sessionId: 'sess-42',
+    });
+    expect(runSpec.binName).toBe('claude');
+    expect(runSpec.stdinPrompt).toBe('Fix the bug');
+    expect(runSpec.args).toContain('--include-partial-messages');
+    expect(runSpec.args).toContain('--permission-prompts');
+    expect(runSpec.args).toContain('none');
+    expect(runSpec.args).toContain('acceptEdits');
+    expect(runSpec.args).toContain('--resume');
+    expect(runSpec.args).toContain('sess-42');
+
+    const verifySpec = adapter.buildVerifySpec({
+      cwd: 'C:\\repo',
+      prompt: 'Verify diff',
+      schemaJson: '{"type":"object"}',
+    });
+    expect(verifySpec.stdinPrompt).toBe('Verify diff');
+    expect(verifySpec.args).toContain('--permission-mode');
+    expect(verifySpec.args).toContain('plan');
+    expect(verifySpec.args).toContain('--restricted');
+    expect(verifySpec.args).toContain('--no-session-persistence');
+    expect(verifySpec.args).toContain('--json-schema');
+    expect(verifySpec.args).toContain('{"type":"object"}');
+  });
+
+  it('deduplicates streamed deltas against assistant message, pairs tools, and reports cost', () => {
+    const events = collectLines('claude', [
+      'non-json startup banner',
+      JSON.stringify({
+        type: 'system',
+        subtype: 'init',
+        session_id: 'claude-sess-1',
+        model: 'claude-sonnet-4-6',
+        cwd: 'C:\\repo',
+      }),
+      JSON.stringify({
+        type: 'stream_event',
+        event: {
+          type: 'message_start',
+          message: { id: 'msg-1' },
+        },
+      }),
+      JSON.stringify({
+        type: 'stream_event',
+        event: {
+          type: 'content_block_start',
+          index: 0,
+          content_block: { type: 'text', text: '' },
+        },
+      }),
+      JSON.stringify({
+        type: 'stream_event',
+        event: {
+          type: 'content_block_delta',
+          index: 0,
+          delta: { type: 'text_delta', text: 'Hello ' },
+        },
+      }),
+      JSON.stringify({
+        type: 'stream_event',
+        event: {
+          type: 'content_block_delta',
+          index: 0,
+          delta: { type: 'text_delta', text: 'world!' },
+        },
+      }),
+      JSON.stringify({
+        type: 'assistant',
+        message: {
+          id: 'msg-1',
+          content: [
+            { type: 'text', text: 'Hello world!' },
+            {
+              type: 'tool_use',
+              id: 'toolu_1',
+              name: 'Bash',
+              input: { command: 'echo hi' },
+            },
+          ],
+        },
+      }),
+      JSON.stringify({
+        type: 'user',
+        message: {
+          content: [
+            {
+              type: 'tool_result',
+              tool_use_id: 'toolu_1',
+              content: 'hi',
+              is_error: false,
+            },
+          ],
+        },
+      }),
+      JSON.stringify({
+        type: 'result',
+        subtype: 'success',
+        session_id: 'claude-sess-1',
+        result: 'Hello world!',
+        is_error: false,
+        total_cost_usd: 0.042,
+        duration_ms: 1500,
+        usage: {
+          input_tokens: 120,
+          cache_read_input_tokens: 30,
+          output_tokens: 45,
+        },
+      }),
+    ]);
+
+    expect(events.some((e) => e.type === 'stderr.line')).toBe(true);
+    expect(events.find((e) => e.type === 'session.started')).toMatchObject({
+      sessionId: 'claude-sess-1',
+      model: 'claude-sonnet-4-6',
+    });
+
+    const deltas = events
+      .filter((e): e is Extract<AgentEvent, { type: 'text.delta' }> => e.type === 'text.delta')
+      .map((e) => e.delta);
+    // Must only contain the streamed chunks, NOT a duplicate full assistant text!
+    expect(deltas).toEqual(['Hello ', 'world!']);
+
+    const completedTexts = events.filter(
+      (e): e is Extract<AgentEvent, { type: 'text.completed' }> => e.type === 'text.completed',
+    );
+    expect(completedTexts).toHaveLength(1);
+    expect(completedTexts[0]?.text).toBe('Hello world!');
+
+    expect(events.find((e) => e.type === 'tool.started')).toMatchObject({
+      callId: 'toolu_1',
+      toolName: 'Bash',
+      kind: 'shell',
+    });
+    expect(events.find((e) => e.type === 'tool.completed')).toMatchObject({
+      callId: 'toolu_1',
+      toolName: 'Bash',
+      status: 'ok',
+      output: 'hi',
+    });
+    expect(events.find((e) => e.type === 'usage.reported')).toMatchObject({
+      inputTokens: 120,
+      cachedInputTokens: 30,
+      outputTokens: 45,
+      costUsd: 0.042,
+      durationMs: 1500,
+    });
+    expect(events.find((e) => e.type === 'run.completed')).toMatchObject({
+      status: 'success',
+      exitCode: 0,
+      finalText: 'Hello world!',
+      sessionId: 'claude-sess-1',
+    });
+  });
+});
+
+describe('codex adapter', () => {
+  const adapter = getAdapter('codex');
+
+  it('never uses removed --full-auto flag and handles resume/verify specs properly', () => {
+    const freshSpec = adapter.buildRunSpec({
+      cwd: 'C:\\repo',
+      prompt: 'Implement feature',
+      permissionMode: 'default',
+    });
+    expect(freshSpec.args).not.toContain('--full-auto');
+    expect(freshSpec.args).toContain('-C');
+    expect(freshSpec.args).toContain('-s');
+    expect(freshSpec.args).toContain('workspace-write');
+    expect(freshSpec.args).toContain('--approve-for-me');
+    expect(freshSpec.args[freshSpec.args.length - 1]).toBe('-');
+    expect(freshSpec.stdinPrompt).toBe('Implement feature');
+
+    const resumeSpec = adapter.buildRunSpec({
+      cwd: 'C:\\repo',
+      prompt: 'Follow up',
+      sessionId: 'thread-99',
+      permissionMode: 'plan',
+    });
+    expect(resumeSpec.args).not.toContain('--full-auto');
+    expect(resumeSpec.args).not.toContain('-C');
+    expect(resumeSpec.args).not.toContain('-s');
+    expect(resumeSpec.args).toContain('resume');
+    expect(resumeSpec.args).toContain('thread-99');
+    expect(resumeSpec.args).toContain('sandbox_mode="read-only"');
+
+    const verifySpec = adapter.buildVerifySpec({
+      cwd: 'C:\\repo',
+      prompt: 'Review changes',
+    });
+    expect(verifySpec.args).not.toContain('--full-auto');
+    expect(verifySpec.args).toContain('read-only');
+    expect(verifySpec.args).toContain('--ephemeral');
+  });
+
+  it('parses thread, command_execution, file_change, agent_message, and turn.completed', () => {
+    const events = collectLines('codex', [
+      JSON.stringify({ type: 'thread.started', thread_id: 'thread-123' }),
+      JSON.stringify({ type: 'turn.started' }),
+      JSON.stringify({
+        type: 'item.started',
+        item: {
+          id: 'cmd-1',
+          type: 'command_execution',
+          command: 'git status',
+          status: 'in_progress',
+        },
+      }),
+      JSON.stringify({
+        type: 'item.completed',
+        item: {
+          id: 'cmd-1',
+          type: 'command_execution',
+          command: 'git status',
+          aggregated_output: 'clean',
+          exit_code: 0,
+          status: 'completed',
+        },
+      }),
+      JSON.stringify({
+        type: 'item.completed',
+        item: {
+          id: 'fc-1',
+          type: 'file_change',
+          changes: [{ path: 'src/index.ts', kind: 'update' }],
+          status: 'completed',
+        },
+      }),
+      JSON.stringify({
+        type: 'item.completed',
+        item: {
+          id: 'msg-1',
+          type: 'agent_message',
+          text: 'All done.',
+        },
+      }),
+      JSON.stringify({
+        type: 'turn.completed',
+        usage: {
+          input_tokens: 500,
+          cached_input_tokens: 200,
+          output_tokens: 80,
+        },
+      }),
+    ]);
+
+    expect(events.find((e) => e.type === 'session.started')).toMatchObject({
+      sessionId: 'thread-123',
+    });
+    expect(events.find((e) => e.type === 'turn.started')).toMatchObject({
+      turnIndex: 0,
+    });
+    expect(
+      events.find((e) => e.type === 'tool.completed' && e.callId === 'cmd-1'),
+    ).toMatchObject({
+      toolName: 'shell',
+      status: 'ok',
+      output: 'clean',
+      exitCode: 0,
+    });
+    expect(
+      events.find((e) => e.type === 'tool.completed' && e.callId === 'fc-1'),
+    ).toMatchObject({
+      toolName: 'file_change',
+      status: 'ok',
+      changedFiles: [{ path: 'src/index.ts', kind: 'update' }],
+    });
+    expect(events.find((e) => e.type === 'text.completed')).toMatchObject({
+      messageId: 'msg-1',
+      text: 'All done.',
+    });
+    expect(events.find((e) => e.type === 'usage.reported')).toMatchObject({
+      inputTokens: 500,
+      cachedInputTokens: 200,
+      outputTokens: 80,
+    });
+  });
+});
+
+describe('gemini adapter', () => {
+  const adapter = getAdapter('gemini');
+
+  it('maps permission modes and uses plan mode for verification', () => {
+    expect(
+      adapter.buildRunSpec({ cwd: '.', prompt: 'hi', permissionMode: 'default' }).args,
+    ).toContain('auto_edit');
+    expect(
+      adapter.buildRunSpec({ cwd: '.', prompt: 'hi', permissionMode: 'auto' }).args,
+    ).toContain('yolo');
+    expect(
+      adapter.buildRunSpec({ cwd: '.', prompt: 'hi', permissionMode: 'plan' }).args,
+    ).toContain('plan');
+    expect(adapter.buildVerifySpec({ cwd: '.', prompt: 'verify' }).args).toContain('plan');
+  });
+
+  it('parses tool_name/parameters, assistant deltas, ignores user echo, and maps stats', () => {
+    const events = collectLines('gemini', [
+      JSON.stringify({ type: 'init', session_id: 'gem-1', model: 'gemini-2.5-pro' }),
+      JSON.stringify({ type: 'message', role: 'user', content: 'echoed user prompt' }),
+      JSON.stringify({
+        type: 'tool_use',
+        tool_name: 'read_file',
+        tool_id: 'gt-1',
+        parameters: { path: 'src/app.ts' },
+      }),
+      JSON.stringify({
+        type: 'tool_result',
+        tool_id: 'gt-1',
+        status: 'success',
+        output: 'export const ok = true;',
+      }),
+      JSON.stringify({
+        type: 'message',
+        role: 'assistant',
+        content: 'Looks ',
+        delta: true,
+      }),
+      JSON.stringify({
+        type: 'message',
+        role: 'assistant',
+        content: 'good.',
+        delta: true,
+      }),
+      JSON.stringify({
+        type: 'result',
+        status: 'success',
+        stats: {
+          input_tokens: 300,
+          cached: 150,
+          output_tokens: 40,
+          duration_ms: 920,
+        },
+      }),
+    ]);
+
+    expect(
+      events.some(
+        (e) =>
+          (e.type === 'text.delta' && e.delta.includes('echoed user prompt')) ||
+          (e.type === 'text.completed' && e.text.includes('echoed user prompt')),
+      ),
+    ).toBe(false);
+
+    expect(events.find((e) => e.type === 'tool.started')).toMatchObject({
+      callId: 'gt-1',
+      toolName: 'read_file',
+      kind: 'file_read',
+      input: { path: 'src/app.ts' },
+    });
+    expect(events.find((e) => e.type === 'tool.completed')).toMatchObject({
+      callId: 'gt-1',
+      toolName: 'read_file',
+      status: 'ok',
+      output: 'export const ok = true;',
+    });
+
+    const deltas = events
+      .filter((e): e is Extract<AgentEvent, { type: 'text.delta' }> => e.type === 'text.delta')
+      .map((e) => e.delta);
+    expect(deltas).toEqual(['Looks ', 'good.']);
+
+    expect(events.find((e) => e.type === 'text.completed')).toMatchObject({
+      text: 'Looks good.',
+    });
+    expect(events.find((e) => e.type === 'usage.reported')).toMatchObject({
+      inputTokens: 300,
+      cachedInputTokens: 150,
+      outputTokens: 40,
+      durationMs: 920,
+    });
+    expect(events.find((e) => e.type === 'run.completed')).toMatchObject({
+      status: 'success',
+      finalText: 'Looks good.',
+      sessionId: 'gem-1',
+    });
+  });
+});
+
+describe('opencode & copilot adapters', () => {
+  it('omits --auto for opencode verify and omits --allow-all-tools for copilot verify', () => {
+    const oc = getAdapter('opencode');
+    expect(oc.buildRunSpec({ cwd: '.', prompt: 'hi' }).args).toContain('--auto');
+    expect(oc.buildVerifySpec({ cwd: '.', prompt: 'verify' }).args).not.toContain('--auto');
+
+    const cp = getAdapter('copilot');
+    expect(cp.buildRunSpec({ cwd: '.', prompt: 'hi' }).args).toContain('--allow-all-tools');
+    const cpVerify = cp.buildVerifySpec({ cwd: '.', prompt: 'verify' }).args;
+    expect(cpVerify).toContain('--plan');
+    expect(cpVerify).not.toContain('--allow-all-tools');
+  });
+
+  it('parses opencode and copilot JSON events with stderr fallback', () => {
+    const ocEvents = collectLines('opencode', [
+      'plain log',
+      JSON.stringify({ type: 'step_start', sessionID: 'oc-1' }),
+      JSON.stringify({
+        type: 'tool_use',
+        sessionID: 'oc-1',
+        part: {
+          callID: 'c1',
+          tool: 'bash',
+          state: { status: 'completed', input: { command: 'ls' }, output: 'README.md' },
+        },
+      }),
+      JSON.stringify({
+        type: 'text',
+        sessionID: 'oc-1',
+        part: { id: 't1', text: 'Done' },
+      }),
+      JSON.stringify({
+        type: 'step_finish',
+        sessionID: 'oc-1',
+        part: { tokens: { input: 50, output: 10, cache: { read: 5 } }, cost: 0.01 },
+      }),
+    ]);
+    expect(ocEvents.some((e) => e.type === 'stderr.line')).toBe(true);
+    expect(ocEvents.find((e) => e.type === 'session.started')).toMatchObject({
+      sessionId: 'oc-1',
+    });
+    expect(ocEvents.find((e) => e.type === 'tool.completed')).toMatchObject({
+      callId: 'c1',
+      status: 'ok',
+    });
+    expect(ocEvents.find((e) => e.type === 'usage.reported')).toMatchObject({
+      inputTokens: 50,
+      outputTokens: 10,
+      cachedInputTokens: 5,
+      costUsd: 0.01,
+    });
+
+    const cpEvents = collectLines('copilot', [
+      JSON.stringify({ type: 'session.start', data: { sessionId: 'cp-1' } }),
+      JSON.stringify({
+        type: 'tool.execution_start',
+        data: { toolCallId: 'tc-1', toolName: 'shell', arguments: { cmd: 'pwd' } },
+      }),
+      JSON.stringify({
+        type: 'tool.execution_complete',
+        data: { toolCallId: 'tc-1', success: true, result: '/repo' },
+      }),
+      JSON.stringify({
+        type: 'assistant.message',
+        data: { messageId: 'cm-1', content: 'Verified.' },
+      }),
+    ]);
+    expect(cpEvents.find((e) => e.type === 'session.started')).toMatchObject({
+      sessionId: 'cp-1',
+    });
+    expect(cpEvents.find((e) => e.type === 'tool.started')).toMatchObject({
+      callId: 'tc-1',
+      toolName: 'shell',
+    });
+    expect(cpEvents.find((e) => e.type === 'tool.completed')).toMatchObject({
+      callId: 'tc-1',
+      status: 'ok',
+      output: '/repo',
+    });
+    expect(cpEvents.find((e) => e.type === 'text.completed')).toMatchObject({
+      text: 'Verified.',
+    });
+  });
+});
+
+describe('verify-prompt', () => {
+  it('exposes valid JSON schema string', () => {
+    const schema = JSON.parse(VERIFICATION_JSON_SCHEMA) as { required: string[] };
+    expect(schema.required).toEqual(['verdict', 'summary', 'issues']);
+  });
+
+  it('filters lockfiles and binary diffs and enforces the 100KB patch cap', () => {
+    const largeBody = '+' + 'x'.repeat(110 * 1024);
+    const diff: DiffResult = {
+      files: [
+        { path: 'src/small.ts', status: 'M', added: 1, removed: 0, binary: false },
+        { path: 'pnpm-lock.yaml', status: 'M', added: 500, removed: 20, binary: false },
+        { path: 'assets/logo.png', status: 'A', added: 0, removed: 0, binary: true },
+        { path: 'src/huge.ts', status: 'A', added: 1, removed: 0, binary: false },
+      ],
+      patch: [
+        'diff --git a/src/small.ts b/src/small.ts',
+        '+export const a = 1;',
+        'diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml',
+        '+lockfile-entry: true',
+        'diff --git a/assets/logo.png b/assets/logo.png',
+        'Binary files /dev/null and b/assets/logo.png differ',
+        'diff --git a/src/huge.ts b/src/huge.ts',
+        largeBody,
+      ].join('\n'),
+      totalAdded: 502,
+      totalRemoved: 20,
+      fingerprint: 'fp-1',
+    };
+
+    const prompt = buildVerifyPrompt({
+      taskTitle: 'Add helper',
+      originalPrompt: 'Add export a',
+      diff,
+      includeTests: false,
+    });
+
+    expect(prompt).toContain('+export const a = 1;');
+    expect(prompt).not.toContain('+lockfile-entry: true');
+    expect(prompt).not.toContain('x'.repeat(1000));
+    expect(prompt).toContain('Omitted lockfiles (1): pnpm-lock.yaml');
+    expect(prompt).toContain('Omitted binary files (1): assets/logo.png');
+    expect(prompt).toContain('Omitted due to 100KB diff cap (1): src/huge.ts');
+  });
+
+  it('parses raw JSON, fenced JSON, embedded JSON, and falls back gracefully', () => {
+    const valid = {
+      verdict: 'pass' as const,
+      summary: 'Everything looks solid.',
+      issues: [],
+    };
+
+    expect(parseVerifyOutput(JSON.stringify(valid))).toEqual(valid);
+
+    expect(
+      parseVerifyOutput(`Here is my review:\n\`\`\`json\n${JSON.stringify(valid)}\n\`\`\`\nDone.`),
+    ).toEqual(valid);
+
+    const withIssues = {
+      verdict: 'fail' as const,
+      summary: 'Found a bug.',
+      issues: [
+        {
+          severity: 'blocker' as const,
+          file: 'src/a.ts',
+          line: 12,
+          title: 'Null deref',
+          detail: 'Checks missing before dereferencing value.',
+        },
+      ],
+    };
+    expect(
+      parseVerifyOutput(`Note: {not json} -> ${JSON.stringify(withIssues)}`),
+    ).toEqual(withIssues);
+
+    const fallback = parseVerifyOutput('Sorry, I could not format JSON.');
+    expect(fallback).toEqual({
+      verdict: 'concerns',
+      summary: 'Sorry, I could not format JSON.',
+      issues: [],
+    });
+
+    expect(parseVerifyOutput('   ').summary).toBe('Verifier returned unparseable output.');
+  });
+});
+
+describe('RunProcessManager', () => {
+  it('strips ELECTRON_RUN_AS_NODE, buffers UTF-8 lines, delivers stdin, and flushes trailing line', async () => {
+    const manager = new RunProcessManager();
+    const stdoutLines: string[] = [];
+    const stderrLines: string[] = [];
+
+    const script = [
+      'let data = "";',
+      'process.stdin.setEncoding("utf8");',
+      'process.stdin.on("data", (c) => data += c);',
+      'process.stdin.on("end", () => {',
+      '  process.stdout.write(JSON.stringify({ prompt: data, electron: process.env.ELECTRON_RUN_AS_NODE ?? null, noColor: process.env.NO_COLOR }) + "\\r\\n");',
+      '  process.stdout.write("trailing-partial");',
+      '});',
+    ].join('');
+
+    const prevElectron = process.env['ELECTRON_RUN_AS_NODE'];
+    process.env['ELECTRON_RUN_AS_NODE'] = '1';
+
+    try {
+      const code = await new Promise<number | null>((resolve, reject) => {
+        manager.start({
+          runId: 'proc-test-1',
+          command: process.execPath,
+          args: ['-e', script],
+          cwd: process.cwd(),
+          stdinPrompt: 'hello 🌍',
+          onStdoutLine: (l) => stdoutLines.push(l),
+          onStderrLine: (l) => stderrLines.push(l),
+          onClose: (exitCode) => resolve(exitCode),
+          onError: reject,
+        });
+      });
+
+      expect(code).toBe(0);
+      expect(stderrLines).toEqual([]);
+      expect(stdoutLines).toHaveLength(2);
+      expect(JSON.parse(stdoutLines[0]!)).toEqual({
+        prompt: 'hello 🌍',
+        electron: null,
+        noColor: '1',
+      });
+      expect(stdoutLines[1]).toBe('trailing-partial');
+      expect(manager.isRunning('proc-test-1')).toBe(false);
+    } finally {
+      if (prevElectron === undefined) {
+        delete process.env['ELECTRON_RUN_AS_NODE'];
+      } else {
+        process.env['ELECTRON_RUN_AS_NODE'] = prevElectron;
+      }
+    }
+  });
+});

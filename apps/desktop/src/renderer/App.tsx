@@ -1,0 +1,1085 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, RefreshCw, X } from 'lucide-react';
+import {
+  PROVIDER_ORDER,
+  PROVIDER_SHORT_LABELS,
+  type AgentEvent,
+  type AppSettings,
+  type DaemonWsMessage,
+  type DetectedCli,
+  type DiffResult,
+  type MergeStrategy,
+  type Project,
+  type ProviderId,
+  type RunRecord,
+  type Task,
+  type VerificationIssue,
+  type VerificationRecord,
+} from '@stave/protocol';
+import { DaemonClient, detectPlatform, getDaemonBootstrap } from './lib/client';
+import { isPrimaryMod } from './lib/shortcuts';
+import type { StavePlatform } from './env';
+import { BrandMark } from './components/BrandMark';
+import { TitleBar } from './components/TitleBar';
+import { Sidebar } from './components/Sidebar';
+import { VerifyBanner } from './components/VerifyBanner';
+import { VerifyDrawer } from './components/VerifyDrawer';
+import { StreamView } from './components/StreamView';
+import { DiffView, type JumpTarget } from './components/DiffView';
+import { CommandPalette } from './components/CommandPalette';
+import { SettingsModal } from './components/SettingsModal';
+import { NewTaskEmptyState, NoProjectEmptyState } from './components/EmptyStates';
+
+interface ToastItem {
+  id: number;
+  message: string;
+}
+
+const DEFAULT_SETTINGS: AppSettings = {
+  theme: 'light',
+  defaultProvider: 'claude',
+  cliOverrides: {},
+};
+
+function deriveTaskTitle(prompt: string): string {
+  const firstLine = prompt.split(/\r?\n/)[0]?.trim() ?? 'New task';
+  if (firstLine.length <= 64) return firstLine;
+  return `${firstLine.slice(0, 61).trimEnd()}…`;
+}
+
+function upsertById<T extends { id: string }>(list: T[], item: T, prepend = false): T[] {
+  const idx = list.findIndex((x) => x.id === item.id);
+  if (idx === -1) {
+    return prepend ? [item, ...list] : [...list, item];
+  }
+  const next = list.slice();
+  next[idx] = item;
+  return next;
+}
+
+function formatIssueNote(issue: VerificationIssue): string {
+  const loc = issue.file ? `${issue.file}${issue.line ? `:${issue.line}` : ''}` : '';
+  const header = `[${issue.severity}] ${issue.title}${loc ? ` (${loc})` : ''}`;
+  const fix = issue.suggestedFix ? `\nSuggested fix: ${issue.suggestedFix}` : '';
+  return `${header}\n${issue.detail}${fix}`;
+}
+
+export function App() {
+  const [platform, setPlatform] = useState<StavePlatform>(() => detectPlatform());
+  const [client, setClient] = useState<DaemonClient | null>(null);
+  const [booting, setBooting] = useState(true);
+  const [bootError, setBootError] = useState<string | null>(null);
+  const [wsConnected, setWsConnected] = useState(true);
+  const [hasConnectedOnce, setHasConnectedOnce] = useState(false);
+
+  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+  const [clis, setClis] = useState<DetectedCli[]>([]);
+  const [rescanning, setRescanning] = useState(false);
+
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
+
+  const [runsByTask, setRunsByTask] = useState<Record<string, RunRecord[]>>({});
+  const [eventsByRun, setEventsByRun] = useState<Record<string, AgentEvent[]>>({});
+  const [diffByTask, setDiffByTask] = useState<Record<string, DiffResult | null>>({});
+  const [diffLoading, setDiffLoading] = useState(false);
+  const [diffError, setDiffError] = useState<string | null>(null);
+  const [verificationsByTask, setVerificationsByTask] = useState<
+    Record<string, VerificationRecord[]>
+  >({});
+  const [verifyRunningByTask, setVerifyRunningByTask] = useState<Record<string, boolean>>({});
+
+  const [activeView, setActiveView] = useState<'stream' | 'diff'>('stream');
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [verifyDrawerOpen, setVerifyDrawerOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  const [newTaskProvider, setNewTaskProvider] = useState<ProviderId>('claude');
+  const [newTaskUseWorktree, setNewTaskUseWorktree] = useState(true);
+  const [taskComposerProvider, setTaskComposerProvider] = useState<ProviderId>('claude');
+  const [queuedNotesByTask, setQueuedNotesByTask] = useState<Record<string, string>>({});
+  const [jumpTarget, setJumpTarget] = useState<JumpTarget | null>(null);
+
+  const [projectBusy, setProjectBusy] = useState(false);
+  const [projectError, setProjectError] = useState<string | null>(null);
+  const [creatingTask, setCreatingTask] = useState(false);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  const toastIdRef = useRef(0);
+  const jumpNonceRef = useRef(0);
+  const composerRef = useRef<HTMLTextAreaElement | null>(null);
+  const activeTaskIdRef = useRef<string | null>(null);
+  activeTaskIdRef.current = activeTaskId;
+
+  const notify = useCallback((message: string) => {
+    toastIdRef.current += 1;
+    const id = toastIdRef.current;
+    setToasts((prev) => [...prev.slice(-2), { id, message }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3200);
+  }, []);
+
+  // Apply theme to document root & native window chrome
+  useEffect(() => {
+    document.documentElement.dataset.theme = settings.theme;
+    void window.staveHost?.setTheme(settings.theme);
+  }, [settings.theme]);
+
+  const activeProject = useMemo(
+    () => projects.find((p) => p.id === activeProjectId) ?? null,
+    [projects, activeProjectId]
+  );
+
+  const projectTasks = useMemo(
+    () => (activeProjectId ? tasks.filter((t) => t.projectId === activeProjectId) : []),
+    [tasks, activeProjectId]
+  );
+
+  const activeTask = useMemo(
+    () => tasks.find((t) => t.id === activeTaskId) ?? null,
+    [tasks, activeTaskId]
+  );
+
+  const activeRuns = useMemo(
+    () => (activeTaskId ? runsByTask[activeTaskId] ?? [] : []),
+    [runsByTask, activeTaskId]
+  );
+
+  const activeVerifications = useMemo(
+    () => (activeTaskId ? verificationsByTask[activeTaskId] ?? [] : []),
+    [verificationsByTask, activeTaskId]
+  );
+
+  const latestVerification = activeVerifications.length > 0
+    ? activeVerifications[activeVerifications.length - 1] ?? null
+    : null;
+
+  useEffect(() => {
+    if (activeTask) {
+      setTaskComposerProvider(activeTask.provider);
+    }
+  }, [activeTask?.id, activeTask?.provider]);
+
+  // Update window attention badge for waiting/error tasks
+  useEffect(() => {
+    const count = tasks.filter((t) => t.status === 'waiting' || t.status === 'error').length;
+    void window.staveHost?.setAttention(count);
+  }, [tasks]);
+
+  const loadDiff = useCallback(
+    async (c: DaemonClient, taskId: string, silent = false) => {
+      if (!silent) {
+        setDiffLoading(true);
+        setDiffError(null);
+      }
+      try {
+        const result = await c.rpc('task.diff', { taskId });
+        setDiffByTask((prev) => ({ ...prev, [taskId]: result }));
+        setDiffError(null);
+      } catch (err) {
+        if (!silent) {
+          setDiffError(err instanceof Error ? err.message : String(err));
+        }
+      } finally {
+        if (!silent) {
+          setDiffLoading(false);
+        }
+      }
+    },
+    []
+  );
+
+  const loadTaskDetails = useCallback(
+    async (c: DaemonClient, taskId: string) => {
+      try {
+        const [runs, verifications] = await Promise.all([
+          c.rpc('run.list', { taskId }),
+          c.rpc('verification.list', { taskId }),
+        ]);
+        setRunsByTask((prev) => ({ ...prev, [taskId]: runs }));
+        setVerificationsByTask((prev) => ({ ...prev, [taskId]: verifications }));
+
+        const eventPairs = await Promise.all(
+          runs.map(async (run) => {
+            try {
+              const evs = await c.rpc('run.events', { runId: run.id });
+              return [run.id, evs] as const;
+            } catch {
+              return [run.id, [] as AgentEvent[]] as const;
+            }
+          })
+        );
+        setEventsByRun((prev) => {
+          const next = { ...prev };
+          for (const [runId, evs] of eventPairs) {
+            next[runId] = evs;
+          }
+          return next;
+        });
+      } catch (err) {
+        notify(err instanceof Error ? err.message : 'Failed to load task history');
+      }
+    },
+    [notify]
+  );
+
+  const refreshTasks = useCallback(async (c: DaemonClient) => {
+    try {
+      const allTasks = await c.rpc('task.list', {});
+      setTasks(allTasks);
+      return allTasks;
+    } catch {
+      return [];
+    }
+  }, []);
+
+  const connectAndHydrate = useCallback(async () => {
+    setBooting(true);
+    setBootError(null);
+    let nextClient: DaemonClient | null = null;
+    try {
+      const bootstrap = await getDaemonBootstrap();
+      setPlatform(bootstrap.platform);
+      nextClient = new DaemonClient(bootstrap);
+
+      const [loadedSettings, loadedClis, loadedProjects, loadedTasks] = await Promise.all([
+        nextClient.rpc('settings.get', {}),
+        nextClient.rpc('cli.detect', {}),
+        nextClient.rpc('project.list', {}),
+        nextClient.rpc('task.list', {}),
+      ]);
+
+      setSettings(loadedSettings);
+      setNewTaskProvider(loadedSettings.defaultProvider);
+      setClis(loadedClis);
+      setProjects(loadedProjects);
+      setTasks(loadedTasks);
+
+      // Default to first installed CLI if configured default isn't installed
+      const defaultInstalled = loadedClis.some(
+        (c) => c.id === loadedSettings.defaultProvider && c.installed
+      );
+      if (!defaultInstalled) {
+        const firstInstalled = PROVIDER_ORDER.find((id) =>
+          loadedClis.some((c) => c.id === id && c.installed)
+        );
+        if (firstInstalled) {
+          setNewTaskProvider(firstInstalled);
+        }
+      }
+
+      if (loadedProjects.length > 0) {
+        const sorted = [...loadedProjects].sort((a, b) =>
+          b.lastOpenedAt.localeCompare(a.lastOpenedAt)
+        );
+        const initialProject = sorted[0]!;
+        setActiveProjectId(initialProject.id);
+        const firstActiveTask = loadedTasks.find(
+          (t) => t.projectId === initialProject.id && t.status !== 'settled'
+        );
+        if (firstActiveTask) {
+          setActiveTaskId(firstActiveTask.id);
+          void loadTaskDetails(nextClient, firstActiveTask.id);
+        }
+      }
+
+      setClient(nextClient);
+      nextClient.connect();
+    } catch (err) {
+      nextClient?.disconnect();
+      setBootError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBooting(false);
+    }
+  }, [loadTaskDetails]);
+
+  useEffect(() => {
+    void connectAndHydrate();
+  }, [connectAndHydrate]);
+
+  // WebSocket subscriptions
+  useEffect(() => {
+    if (!client) return;
+
+    const unsubConn = client.onConnectionChange((connected) => {
+      setWsConnected(connected);
+      if (connected) {
+        setHasConnectedOnce(true);
+      }
+    });
+
+    const unsubMsg = client.onMessage((msg: DaemonWsMessage) => {
+      switch (msg.type) {
+        case 'agent.event': {
+          const ev = msg.event;
+          setEventsByRun((prev) => {
+            const existing = prev[ev.runId] ?? [];
+            if (existing.some((e) => e.seq === ev.seq)) return prev;
+            return { ...prev, [ev.runId]: [...existing, ev] };
+          });
+          break;
+        }
+        case 'task.updated': {
+          setTasks((prev) => upsertById(prev, msg.task, true));
+          break;
+        }
+        case 'run.updated': {
+          const run = msg.run;
+          setRunsByTask((prev) => {
+            const list = prev[run.taskId] ?? [];
+            return { ...prev, [run.taskId]: upsertById(list, run) };
+          });
+          if (run.kind === 'verify' && run.status !== 'running') {
+            setVerifyRunningByTask((prev) => ({ ...prev, [run.taskId]: false }));
+          }
+          if (run.kind === 'author' && run.status !== 'running') {
+            if (activeTaskIdRef.current === run.taskId) {
+              void loadDiff(client, run.taskId, true);
+            }
+          }
+          break;
+        }
+        case 'verify.completed': {
+          const v = msg.verification;
+          setVerificationsByTask((prev) => {
+            const list = prev[v.taskId] ?? [];
+            return { ...prev, [v.taskId]: upsertById(list, v) };
+          });
+          setVerifyRunningByTask((prev) => ({ ...prev, [v.taskId]: false }));
+          if (activeTaskIdRef.current === v.taskId) {
+            setVerifyDrawerOpen(true);
+          }
+          notify(
+            `Reviewed by ${PROVIDER_SHORT_LABELS[v.verifierProvider]} · ${
+              v.issues.length === 0
+                ? 'no issues'
+                : `${v.issues.length} ${v.issues.length === 1 ? 'finding' : 'findings'}`
+            }`
+          );
+          break;
+        }
+        case 'cli.detected': {
+          setClis(msg.clis);
+          break;
+        }
+      }
+    });
+
+    return () => {
+      unsubConn();
+      unsubMsg();
+      client.disconnect();
+    };
+  }, [client, loadDiff, notify]);
+
+  const handleSelectProject = useCallback(
+    (projectId: string) => {
+      setActiveProjectId(projectId);
+      setVerifyDrawerOpen(false);
+      setActiveView('stream');
+      const nextTask = tasks.find((t) => t.projectId === projectId && t.status !== 'settled');
+      if (nextTask && client) {
+        setActiveTaskId(nextTask.id);
+        void loadTaskDetails(client, nextTask.id);
+      } else {
+        setActiveTaskId(null);
+      }
+    },
+    [tasks, client, loadTaskDetails]
+  );
+
+  const handleSelectTask = useCallback(
+    (taskId: string) => {
+      const target = tasks.find((t) => t.id === taskId);
+      if (target && target.projectId !== activeProjectId) {
+        setActiveProjectId(target.projectId);
+      }
+      setActiveTaskId(taskId);
+      setVerifyDrawerOpen(false);
+      if (client) {
+        void loadTaskDetails(client, taskId);
+        if (activeView === 'diff') {
+          void loadDiff(client, taskId);
+        }
+      }
+    },
+    [tasks, activeProjectId, client, loadTaskDetails, loadDiff, activeView]
+  );
+
+  const handleOpenProjectPath = useCallback(
+    async (repoPath: string) => {
+      if (!client) return;
+      setProjectBusy(true);
+      setProjectError(null);
+      try {
+        const project = await client.rpc('project.add', { path: repoPath });
+        setProjects((prev) => upsertById(prev, project, true));
+        setActiveProjectId(project.id);
+        const allTasks = await refreshTasks(client);
+        const existing = allTasks.find(
+          (t) => t.projectId === project.id && t.status !== 'settled'
+        );
+        setActiveTaskId(existing?.id ?? null);
+        if (existing) {
+          void loadTaskDetails(client, existing.id);
+        }
+        setActiveView('stream');
+        notify(`Opened ${project.name}`);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setProjectError(msg);
+        notify(msg);
+      } finally {
+        setProjectBusy(false);
+      }
+    },
+    [client, refreshTasks, loadTaskDetails, notify]
+  );
+
+  const handlePickDirectory = useCallback(async () => {
+    if (!window.staveHost?.pickDirectory) return;
+    const picked = await window.staveHost.pickDirectory();
+    if (picked) {
+      await handleOpenProjectPath(picked);
+    }
+  }, [handleOpenProjectPath]);
+
+  const handleNewTask = useCallback(() => {
+    setActiveTaskId(null);
+    setVerifyDrawerOpen(false);
+    setActiveView('stream');
+  }, []);
+
+  const handleStartNewTask = useCallback(
+    async (prompt: string) => {
+      if (!client || !activeProject) return;
+      setCreatingTask(true);
+      try {
+        const task = await client.rpc('task.create', {
+          projectId: activeProject.id,
+          title: deriveTaskTitle(prompt),
+          provider: newTaskProvider,
+          useWorktree: newTaskUseWorktree,
+          baseBranch: activeProject.baseBranch,
+        });
+        setTasks((prev) => upsertById(prev, task, true));
+        setActiveTaskId(task.id);
+        setActiveView('stream');
+        setTaskComposerProvider(task.provider);
+
+        const run = await client.rpc('task.run', {
+          taskId: task.id,
+          prompt,
+          provider: newTaskProvider,
+        });
+        setRunsByTask((prev) => ({
+          ...prev,
+          [task.id]: upsertById(prev[task.id] ?? [], run),
+        }));
+      } catch (err) {
+        notify(err instanceof Error ? err.message : 'Failed to start task');
+      } finally {
+        setCreatingTask(false);
+      }
+    },
+    [client, activeProject, newTaskProvider, newTaskUseWorktree, notify]
+  );
+
+  const handleSendMessage = useCallback(
+    async (prompt: string, provider: ProviderId, permissionMode?: 'default' | 'auto' | 'plan') => {
+      if (!client || !activeTask) return;
+      try {
+        const run = await client.rpc('task.run', {
+          taskId: activeTask.id,
+          prompt,
+          provider,
+          permissionMode,
+        });
+        setRunsByTask((prev) => ({
+          ...prev,
+          [activeTask.id]: upsertById(prev[activeTask.id] ?? [], run),
+        }));
+      } catch (err) {
+        notify(err instanceof Error ? err.message : 'Failed to send message');
+      }
+    },
+    [client, activeTask, notify]
+  );
+
+  const handleStopRun = useCallback(async () => {
+    if (!client || !activeTask) return;
+    try {
+      const running = (runsByTask[activeTask.id] ?? []).find((r) => r.status === 'running');
+      await client.rpc('task.cancel', { taskId: activeTask.id, runId: running?.id });
+      notify('Stopping run…');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Failed to stop run');
+    }
+  }, [client, activeTask, runsByTask, notify]);
+
+  const handleRenameTask = useCallback(
+    async (taskId: string, title: string) => {
+      if (!client) return;
+      try {
+        const updated = await client.rpc('task.rename', { taskId, title });
+        setTasks((prev) => upsertById(prev, updated));
+      } catch (err) {
+        notify(err instanceof Error ? err.message : 'Failed to rename task');
+      }
+    },
+    [client, notify]
+  );
+
+  const handleViewChange = useCallback(
+    (view: 'stream' | 'diff') => {
+      setActiveView(view);
+      if (view === 'diff' && client && activeTaskId) {
+        void loadDiff(client, activeTaskId);
+      }
+    },
+    [client, activeTaskId, loadDiff]
+  );
+
+  const handleRunVerify = useCallback(
+    async (verifierProvider: ProviderId, includeTests: boolean) => {
+      if (!client || !activeTask) return;
+      setVerifyRunningByTask((prev) => ({ ...prev, [activeTask.id]: true }));
+      try {
+        const result = await client.rpc('task.verify', {
+          taskId: activeTask.id,
+          verifierProvider,
+          includeTests,
+        });
+        setRunsByTask((prev) => ({
+          ...prev,
+          [activeTask.id]: upsertById(prev[activeTask.id] ?? [], result.run),
+        }));
+        if (result.verification) {
+          const verification = result.verification;
+          setVerificationsByTask((prev) => ({
+            ...prev,
+            [activeTask.id]: upsertById(prev[activeTask.id] ?? [], verification),
+          }));
+          setVerifyRunningByTask((prev) => ({ ...prev, [activeTask.id]: false }));
+          setVerifyDrawerOpen(true);
+        }
+      } catch (err) {
+        setVerifyRunningByTask((prev) => ({ ...prev, [activeTask.id]: false }));
+        notify(err instanceof Error ? err.message : 'Verification failed');
+      }
+    },
+    [client, activeTask, notify]
+  );
+
+  const handleQuickVerify = useCallback(() => {
+    if (!activeTask) return;
+    if (activeTask.status === 'running' || verifyRunningByTask[activeTask.id]) return;
+    const independent = PROVIDER_ORDER.find(
+      (id) => id !== activeTask.provider && clis.some((c) => c.id === id && c.installed)
+    );
+    const fallback = PROVIDER_ORDER.find((id) =>
+      clis.some((c) => c.id === id && c.installed)
+    );
+    const chosen = independent ?? fallback;
+    if (!chosen) {
+      notify('No installed CLI available for verification');
+      return;
+    }
+    void handleRunVerify(chosen, false);
+  }, [activeTask, verifyRunningByTask, clis, handleRunVerify, notify]);
+
+  const handleQueueNote = useCallback(
+    (note: string, switchToStream = false) => {
+      if (!activeTaskId) return;
+      setQueuedNotesByTask((prev) => {
+        const existing = prev[activeTaskId]?.trim();
+        return {
+          ...prev,
+          [activeTaskId]: existing ? `${existing}\n\n${note}` : note,
+        };
+      });
+      if (switchToStream) {
+        setActiveView('stream');
+        window.setTimeout(() => composerRef.current?.focus(), 60);
+      }
+      notify('Queued note for author composer');
+    },
+    [activeTaskId, notify]
+  );
+
+  const handleJumpToLocation = useCallback(
+    (file: string, line?: number) => {
+      if (!activeTaskId) return;
+      jumpNonceRef.current += 1;
+      setJumpTarget({ file, line, nonce: jumpNonceRef.current });
+      setActiveView('diff');
+      if (client) {
+        void loadDiff(client, activeTaskId, true);
+      }
+    },
+    [activeTaskId, client, loadDiff]
+  );
+
+  const handleCommitAndMerge = useCallback(
+    async (message: string, strategy: MergeStrategy) => {
+      if (!client || !activeTask) return;
+      const result = await client.rpc('task.merge', {
+        taskId: activeTask.id,
+        message,
+        strategy,
+        commitFirst: true,
+      });
+      if (!result.ok) {
+        throw new Error(result.conflictDetails ?? `Merge (${strategy}) failed`);
+      }
+      await refreshTasks(client);
+      await loadDiff(client, activeTask.id, true);
+      notify(
+        `Merged to ${activeTask.baseBranch}${result.commitHash ? ` (${result.commitHash.slice(0, 7)})` : ''}`
+      );
+    },
+    [client, activeTask, refreshTasks, loadDiff, notify]
+  );
+
+  const handleCommitOnly = useCallback(
+    async (message: string) => {
+      if (!client || !activeTask) return;
+      const result = await client.rpc('task.commit', {
+        taskId: activeTask.id,
+        message,
+      });
+      await refreshTasks(client);
+      await loadDiff(client, activeTask.id, true);
+      notify(`Committed ${result.commitHash.slice(0, 7)} to ${activeTask.branchName}`);
+    },
+    [client, activeTask, refreshTasks, loadDiff, notify]
+  );
+
+  const handleDiscardWorktree = useCallback(async () => {
+    if (!client || !activeTask) return;
+    await client.rpc('task.discard', { taskId: activeTask.id });
+    const allTasks = await refreshTasks(client);
+    setDiffByTask((prev) => ({ ...prev, [activeTask.id]: null }));
+    const nextActive = allTasks.find(
+      (t) => t.projectId === activeProjectId && t.status !== 'settled' && t.id !== activeTask.id
+    );
+    setActiveTaskId(nextActive?.id ?? null);
+    setActiveView('stream');
+    notify('Worktree discarded');
+  }, [client, activeTask, activeProjectId, refreshTasks, notify]);
+
+  const handleRescanClis = useCallback(async () => {
+    if (!client) return;
+    setRescanning(true);
+    try {
+      const detected = await client.rpc('cli.detect', { rescan: true });
+      setClis(detected);
+      const count = detected.filter((c) => c.installed).length;
+      notify(`Detected ${count} local ${count === 1 ? 'CLI' : 'CLIs'}`);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'CLI scan failed');
+    } finally {
+      setRescanning(false);
+    }
+  }, [client, notify]);
+
+  const handleSaveSettings = useCallback(
+    async (patch: Partial<AppSettings>) => {
+      if (!client) return;
+      const updated = await client.rpc('settings.update', patch);
+      setSettings(updated);
+      notify('Settings saved');
+    },
+    [client, notify]
+  );
+
+  const handleToggleTheme = useCallback(() => {
+    const nextTheme = settings.theme === 'light' ? 'dark' : 'light';
+    setSettings((prev) => ({ ...prev, theme: nextTheme }));
+    if (client) {
+      void client.rpc('settings.update', { theme: nextTheme }).catch(() => {
+        // Keep local theme even if persistence fails momentarily.
+      });
+    }
+  }, [settings.theme, client]);
+
+  // Global keyboard shortcuts
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const mod = isPrimaryMod(e, platform);
+      const key = e.key.toLowerCase();
+
+      if (mod && key === 'k') {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        if (paletteOpen) {
+          e.preventDefault();
+          setPaletteOpen(false);
+        } else if (settingsOpen) {
+          e.preventDefault();
+          setSettingsOpen(false);
+        } else if (verifyDrawerOpen) {
+          e.preventDefault();
+          setVerifyDrawerOpen(false);
+        }
+        return;
+      }
+
+      if (mod && key === 'n') {
+        e.preventDefault();
+        if (activeProject) handleNewTask();
+        return;
+      }
+
+      if (mod && key === 'b') {
+        e.preventDefault();
+        setSidebarOpen((v) => !v);
+        return;
+      }
+
+      if (mod && key === '1' && activeTask) {
+        e.preventDefault();
+        handleViewChange('stream');
+        return;
+      }
+
+      if (mod && key === '2' && activeTask) {
+        e.preventDefault();
+        handleViewChange('diff');
+        return;
+      }
+
+      if (mod && e.shiftKey && key === 'v' && activeTask) {
+        e.preventDefault();
+        handleQuickVerify();
+        return;
+      }
+
+      if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && projectTasks.length > 0) {
+        e.preventDefault();
+        const idx = projectTasks.findIndex((t) => t.id === activeTaskId);
+        const delta = e.key === 'ArrowDown' ? 1 : -1;
+        const nextIdx =
+          idx === -1
+            ? 0
+            : (idx + delta + projectTasks.length) % projectTasks.length;
+        const next = projectTasks[nextIdx];
+        if (next) handleSelectTask(next.id);
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    platform,
+    paletteOpen,
+    settingsOpen,
+    verifyDrawerOpen,
+    activeProject,
+    activeTask,
+    activeTaskId,
+    projectTasks,
+    handleNewTask,
+    handleViewChange,
+    handleQuickVerify,
+    handleSelectTask,
+  ]);
+
+  if (booting) {
+    return (
+      <div
+        className="flex h-screen w-screen flex-col items-center justify-center gap-3"
+        style={{ backgroundColor: 'var(--bg-canvas)' }}
+      >
+        <BrandMark size={28} withWordmark />
+        <div className="text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
+          Connecting to local daemon…
+        </div>
+      </div>
+    );
+  }
+
+  if (bootError || !client) {
+    return (
+      <div
+        className="flex h-screen w-screen items-center justify-center p-6"
+        style={{ backgroundColor: 'var(--bg-canvas)' }}
+      >
+        <div className="w-full max-w-[420px]">
+          <BrandMark size={28} withWordmark />
+          <h1
+            className="mt-4 text-[18px] font-semibold tracking-[-0.02em]"
+            style={{ color: 'var(--text-primary)' }}
+          >
+            Could not connect to Stave daemon
+          </h1>
+          <p
+            className="mt-2 text-[13px] leading-[1.55]"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            {bootError ?? 'The daemon connection was not initialized.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => void connectAndHydrate()}
+            className="stave-press mt-5 inline-flex h-9 items-center gap-2 rounded-[8px] px-4 text-[13px] font-medium text-white"
+            style={{ backgroundColor: 'var(--accent)' }}
+          >
+            <RefreshCw size={14} strokeWidth={1.7} />
+            <span>Retry connection</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const canPickDirectory = Boolean(window.staveHost?.pickDirectory);
+  const activeVerifyRunning = Boolean(activeTask && verifyRunningByTask[activeTask.id]);
+
+  return (
+    <div
+      className="relative flex h-screen w-screen overflow-hidden"
+      style={{ backgroundColor: 'var(--bg-canvas)', color: 'var(--text-primary)' }}
+    >
+      {/* Left sidebar */}
+      <Sidebar
+        open={sidebarOpen}
+        projects={projects}
+        activeProject={activeProject}
+        tasks={projectTasks}
+        activeTaskId={activeTaskId}
+        clis={clis}
+        theme={settings.theme}
+        canPickDirectory={canPickDirectory}
+        onSelectProject={handleSelectProject}
+        onPickDirectory={() => void handlePickDirectory()}
+        onOpenProjectPath={(p) => void handleOpenProjectPath(p)}
+        onNewTask={handleNewTask}
+        onSelectTask={handleSelectTask}
+        onRescanClis={() => void handleRescanClis()}
+        onToggleTheme={handleToggleTheme}
+        onOpenSettings={() => setSettingsOpen(true)}
+        rescanning={rescanning}
+      />
+
+      {/* Main workbench */}
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <TitleBar
+          platform={platform}
+          sidebarOpen={sidebarOpen}
+          onToggleSidebar={() => setSidebarOpen((v) => !v)}
+          task={activeTask}
+          activeView={activeView}
+          onViewChange={handleViewChange}
+          onRenameTask={(id, title) => void handleRenameTask(id, title)}
+          clis={clis}
+          latestVerification={latestVerification}
+          verifyRunning={activeVerifyRunning}
+          onRunVerify={(verifier, includeTests) => void handleRunVerify(verifier, includeTests)}
+          onToggleVerifyDrawer={() => setVerifyDrawerOpen((v) => !v)}
+          onOpenInEditor={
+            window.staveHost?.openInEditor
+              ? (targetPath) => {
+                  void window.staveHost?.openInEditor(targetPath, 'code').then((res) => {
+                    if (!res.ok) notify(res.error ?? 'Could not open editor');
+                  });
+                }
+              : undefined
+          }
+          onOpenInTerminal={
+            window.staveHost?.openInTerminal
+              ? (cwd) => {
+                  void window.staveHost?.openInTerminal(cwd).then((res) => {
+                    if (!res.ok) notify(res.error ?? 'Could not open terminal');
+                  });
+                }
+              : undefined
+          }
+          onRevealFolder={
+            window.staveHost?.openPath
+              ? (targetPath) => {
+                  void window.staveHost?.openPath(targetPath);
+                }
+              : undefined
+          }
+          onNotify={notify}
+        />
+
+        {hasConnectedOnce && !wsConnected && (
+          <div
+            className="flex h-8 shrink-0 items-center justify-center gap-2 border-b px-4 text-[12px]"
+            style={{
+              backgroundColor: 'var(--bg-subtle)',
+              borderColor: 'var(--border)',
+              color: 'var(--status-waiting)',
+            }}
+          >
+            <AlertTriangle size={12.5} strokeWidth={1.8} />
+            <span>Reconnecting to local daemon…</span>
+          </div>
+        )}
+
+        {activeTask && latestVerification && (
+          <VerifyBanner
+            verification={latestVerification}
+            verifyRunning={activeVerifyRunning}
+            onInspect={() => setVerifyDrawerOpen(true)}
+            onReverify={() =>
+              void handleRunVerify(latestVerification.verifierProvider, false)
+            }
+          />
+        )}
+
+        <div className="relative flex min-h-0 flex-1 overflow-hidden">
+          <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+            {!activeProject ? (
+              <NoProjectEmptyState
+                clis={clis}
+                canPickDirectory={canPickDirectory}
+                onPickDirectory={() => void handlePickDirectory()}
+                onOpenPath={(p) => void handleOpenProjectPath(p)}
+                loading={projectBusy}
+                error={projectError}
+              />
+            ) : !activeTask ? (
+              <NewTaskEmptyState
+                platform={platform}
+                baseBranch={activeProject.baseBranch}
+                provider={newTaskProvider}
+                useWorktree={newTaskUseWorktree}
+                clis={clis}
+                onProviderChange={setNewTaskProvider}
+                onWorktreeChange={setNewTaskUseWorktree}
+                onStartTask={(prompt) => void handleStartNewTask(prompt)}
+                busy={creatingTask}
+              />
+            ) : activeView === 'stream' ? (
+              <StreamView
+                platform={platform}
+                task={activeTask}
+                runs={activeRuns}
+                eventsByRun={eventsByRun}
+                clis={clis}
+                selectedProvider={taskComposerProvider}
+                onProviderChange={setTaskComposerProvider}
+                queuedNote={queuedNotesByTask[activeTask.id] ?? null}
+                onClearQueuedNote={() =>
+                  setQueuedNotesByTask((prev) => {
+                    const next = { ...prev };
+                    delete next[activeTask.id];
+                    return next;
+                  })
+                }
+                onSendMessage={(prompt, provider) => void handleSendMessage(prompt, provider)}
+                onStopRun={() => void handleStopRun()}
+                onOpenDiff={() => handleViewChange('diff')}
+                onRetryAutoMode={(prompt) =>
+                  void handleSendMessage(prompt, taskComposerProvider, 'auto')
+                }
+                composerRef={composerRef}
+                onNotify={notify}
+              />
+            ) : (
+              <DiffView
+                task={activeTask}
+                diff={diffByTask[activeTask.id] ?? null}
+                loading={diffLoading}
+                error={diffError}
+                jumpTarget={jumpTarget}
+                onRefresh={() => void loadDiff(client, activeTask.id)}
+                onReturnToStream={() => handleViewChange('stream')}
+                onQueueLineComment={(note) => handleQueueNote(note, false)}
+                onCommitAndMerge={handleCommitAndMerge}
+                onCommitOnly={handleCommitOnly}
+                onDiscardWorktree={handleDiscardWorktree}
+                onNotify={notify}
+              />
+            )}
+          </main>
+
+          <VerifyDrawer
+            open={Boolean(activeTask && verifyDrawerOpen && latestVerification)}
+            verification={latestVerification}
+            authorProviderLabel={
+              activeTask ? PROVIDER_SHORT_LABELS[activeTask.provider] : 'Author'
+            }
+            onClose={() => setVerifyDrawerOpen(false)}
+            onJumpToLocation={handleJumpToLocation}
+            onSendToAuthor={(issue) => handleQueueNote(formatIssueNote(issue), true)}
+            onSendAllToAuthor={() => {
+              if (!latestVerification || latestVerification.issues.length === 0) return;
+              const combined = latestVerification.issues.map(formatIssueNote).join('\n\n---\n\n');
+              handleQueueNote(combined, true);
+            }}
+          />
+        </div>
+      </div>
+
+      {/* Command Palette (Ctrl/Cmd+K) */}
+      <CommandPalette
+        open={paletteOpen}
+        platform={platform}
+        theme={settings.theme}
+        projects={projects}
+        tasks={tasks}
+        hasActiveTask={Boolean(activeTask)}
+        onClose={() => setPaletteOpen(false)}
+        onNewTask={handleNewTask}
+        onSelectTask={handleSelectTask}
+        onSelectProject={handleSelectProject}
+        onSwitchView={handleViewChange}
+        onVerify={handleQuickVerify}
+        onToggleTheme={handleToggleTheme}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onRescanClis={() => void handleRescanClis()}
+      />
+
+      {/* Settings Modal */}
+      <SettingsModal
+        open={settingsOpen}
+        settings={settings}
+        clis={clis}
+        onClose={() => setSettingsOpen(false)}
+        onSave={handleSaveSettings}
+        onRescanClis={() => void handleRescanClis()}
+        rescanning={rescanning}
+      />
+
+      {/* Calm toast stack */}
+      {toasts.length > 0 && (
+        <div className="pointer-events-none fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 flex-col items-center gap-2">
+          {toasts.map((toast) => (
+            <div
+              key={toast.id}
+              className="stave-toast pointer-events-auto flex items-center gap-2 rounded-[8px] border px-3.5 py-2 text-[12.5px] font-medium"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-strong)',
+                color: 'var(--text-primary)',
+                boxShadow: 'var(--shadow-popover)',
+              }}
+            >
+              <span>{toast.message}</span>
+              <button
+                type="button"
+                onClick={() => setToasts((prev) => prev.filter((t) => t.id !== toast.id))}
+                aria-label="Dismiss notification"
+                className="inline-flex h-4 w-4 items-center justify-center rounded opacity-60 hover:opacity-100"
+              >
+                <X size={11.5} strokeWidth={2} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
