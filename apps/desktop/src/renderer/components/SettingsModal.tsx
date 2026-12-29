@@ -49,16 +49,16 @@ export function SettingsModal({
   const handleSave = async () => {
     setSaving(true);
     try {
-      const cleanedOverrides: Record<string, string> = {};
+      // Empty strings tell the daemon to clear a previously saved value.
+      const nextOverrides: Partial<Record<ProviderId, string>> = {};
       for (const id of PROVIDER_ORDER) {
-        const val = cliOverrides[id]?.trim();
-        if (val) cleanedOverrides[id] = val;
+        nextOverrides[id] = cliOverrides[id]?.trim() ?? '';
       }
       await onSave({
         theme,
         defaultProvider,
-        worktreeRoot: worktreeRoot.trim() || undefined,
-        cliOverrides: cleanedOverrides as Partial<Record<ProviderId, string>>,
+        worktreeRoot: worktreeRoot.trim(),
+        cliOverrides: nextOverrides,
       });
       onClose();
     } finally {

@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { AgentEvent } from '@pergel/protocol';
+import { RpcParamSchemas, type AgentEvent } from '@pergel/protocol';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DaemonStore } from '../src/db/store.js';
 
@@ -220,6 +220,26 @@ describe('DaemonStore', () => {
     expect(cleared.worktreeRoot).toBeUndefined();
     expect(cleared.cliOverrides.claude).toBeUndefined();
     expect(cleared.cliOverrides.codex).toBe('C:\\bin\\codex.exe');
+  });
+
+  it('accepts partial provider maps from the settings form and clears blank values', () => {
+    store.updateSettings({
+      worktreeRoot: 'D:\\pergel-wt',
+      cliOverrides: { claude: 'C:\\bin\\claude.exe' },
+    });
+
+    const schema = RpcParamSchemas['settings.update'];
+    expect(schema.safeParse({ theme: 'dark', cliOverrides: {} }).success).toBe(true);
+    expect(schema.safeParse({ defaultModels: { codex: 'some-model' } }).success).toBe(true);
+    expect(schema.safeParse({ cliOverrides: { unknown: 'x' } }).success).toBe(false);
+
+    const patch = schema.parse({
+      worktreeRoot: '',
+      cliOverrides: { claude: '', codex: 'C:\\bin\\codex.exe' },
+    });
+    const saved = store.updateSettings(patch);
+    expect(saved.worktreeRoot).toBeUndefined();
+    expect(saved.cliOverrides).toEqual({ codex: 'C:\\bin\\codex.exe' });
   });
 
   it('supports no-project chat tasks, bot CRUD with BOT.md sync, and commit verifications', () => {

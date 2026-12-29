@@ -213,8 +213,8 @@ export const RpcParamSchemas = {
   'settings.update': z.object({
     theme: z.enum(['light', 'dark']).optional(),
     defaultProvider: ProviderIdSchema.optional(),
-    defaultModels: z.record(ProviderIdSchema, z.string()).optional(),
+    defaultModels: z.partialRecord(ProviderIdSchema, z.string()).optional(),
     worktreeRoot: z.string().optional(),
-    cliOverrides: z.record(ProviderIdSchema, z.string()).optional(),
+    cliOverrides: z.partialRecord(ProviderIdSchema, z.string()).optional(),
   }),
 } as const;
