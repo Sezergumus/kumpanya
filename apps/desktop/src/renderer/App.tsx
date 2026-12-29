@@ -1622,7 +1622,6 @@ export function App() {
         activeBotId={activeBotId}
         recentlyFinishedTaskIds={recentlyFinishedTaskIds}
         clis={clis}
-        theme={settings.theme}
         canPickDirectory={canPickDirectory}
         onToggleSidebar={() => setSidebarOpen((v) => !v)}
         onOpenPalette={() => setPaletteOpen(true)}
@@ -1647,7 +1646,6 @@ export function App() {
         onEditBot={openEditBotPage}
         onSelectTask={handleSelectTask}
         onRescanClis={() => void handleRescanClis()}
-        onToggleTheme={handleToggleTheme}
         onOpenSettings={() => setSettingsOpen(true)}
         rescanning={rescanning}
       />

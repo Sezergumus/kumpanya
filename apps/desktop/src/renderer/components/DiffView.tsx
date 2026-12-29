@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   ChevronDown,
@@ -234,12 +235,54 @@ export function DiffView({
   const [highlightedLineId, setHighlightedLineId] = useState<string | null>(null);
   const [commitMsg, setCommitMsg] = useState(task.title);
   const [mergeMenuOpen, setMergeMenuOpen] = useState(false);
+  const [mergePos, setMergePos] = useState<{ right: number; bottom: number; width: number } | null>(
+    null,
+  );
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const fileCardRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const lineRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const mergeBtnRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!mergeMenuOpen) {
+      setMergePos(null);
+      return;
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setMergeMenuOpen(false);
+        mergeBtnRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [mergeMenuOpen]);
+
+  useLayoutEffect(() => {
+    if (!mergeMenuOpen) return;
+    const updatePosition = () => {
+      const el = mergeBtnRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const width = Math.min(244, vw - 20);
+      const right = Math.max(10, Math.min(vw - rect.right, vw - width - 10));
+      const bottom = Math.max(10, vh - rect.top + 6);
+      setMergePos({ right, bottom, width });
+    };
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [mergeMenuOpen]);
 
   useEffect(() => {
     setCommitMsg(task.title);
@@ -870,23 +913,27 @@ export function DiffView({
 
       {/* Bottom dock */}
       <div
-        className="flex shrink-0 flex-wrap items-center gap-2 border-t px-3 py-[9px]"
+        data-diff-footer=""
+        className="flex shrink-0 flex-nowrap items-center gap-2 border-t px-3 py-[9px]"
         style={{
           backgroundColor: 'var(--bg)',
           borderColor: 'var(--ln)',
         }}
       >
         {findingsPlacement.totalOpen > 0 ? (
-          <span
-            className="inline-flex shrink-0 items-center gap-1.5 text-[13px]"
-            style={{ color: 'var(--am)' }}
-          >
-            <AlertTriangle size={14} strokeWidth={1.7} />
-            <span>
-              {findingsPlacement.totalOpen} open{' '}
-              {findingsPlacement.totalOpen === 1 ? 'issue' : 'issues'}
+          <>
+            <span
+              className="inline-flex shrink-0 items-center gap-1.5 text-[13px]"
+              style={{ color: 'var(--am)' }}
+            >
+              <AlertTriangle size={14} strokeWidth={1.7} />
+              <span>
+                {findingsPlacement.totalOpen} open{' '}
+                {findingsPlacement.totalOpen === 1 ? 'issue' : 'issues'}
+              </span>
             </span>
-          </span>
+            <span className="flex-1" />
+          </>
         ) : (
           <input
             type="text"
@@ -895,7 +942,7 @@ export function DiffView({
             onChange={(e) => setCommitMsg(e.target.value)}
             placeholder="Commit message…"
             aria-label="Commit message"
-            className="h-[30px] min-w-[140px] flex-1 rounded-[7px] border px-2.5 text-[13px] outline-none placeholder:text-[var(--fa)] focus:border-[var(--ac)] disabled:opacity-50"
+            className="h-[30px] min-w-[120px] flex-1 rounded-[7px] border px-2.5 text-[13px] outline-none placeholder:text-[var(--fa)] focus:border-[var(--ac)] disabled:opacity-50"
             style={{
               backgroundColor: 'var(--in)',
               borderColor: 'var(--l2)',
@@ -903,8 +950,6 @@ export function DiffView({
             }}
           />
         )}
-
-        <span className="flex-1" />
 
         {!isSettled && task.useWorktree && (
           <>
@@ -935,7 +980,7 @@ export function DiffView({
           {busyAction === 'commit' ? 'Committing…' : 'Commit'}
         </Button>
 
-        <div className="relative inline-flex">
+        <div className="relative inline-flex shrink-0">
           <Button
             variant="primary"
             disabled={isSettled || busyAction !== null || !hasChanges || !commitMsg.trim()}
@@ -946,82 +991,95 @@ export function DiffView({
             <span>{busyAction === 'merge' ? 'Merging…' : 'Merge'}</span>
           </Button>
           <Button
+            ref={mergeBtnRef}
             variant="primary"
             disabled={isSettled || busyAction !== null || !hasChanges}
             onClick={() => setMergeMenuOpen((v) => !v)}
             aria-label="More merge options"
+            aria-expanded={mergeMenuOpen}
             style={{ padding: 0 }}
             className="w-[26px] rounded-l-none border-l border-white/25"
           >
             <ChevronDown size={13} strokeWidth={1.8} />
           </Button>
 
-          {mergeMenuOpen && (
-            <>
-              <div className="fixed inset-0 z-30" onClick={() => setMergeMenuOpen(false)} />
-              <div
-                className="pergel-popover-up absolute right-0 bottom-full z-40 mb-1.5 w-60 rounded-[11px] border p-1"
-                style={
-                  {
-                    '--popover-origin': 'bottom right',
-                    backgroundColor: 'var(--in)',
-                    borderColor: 'var(--l2)',
-                    boxShadow: 'var(--shadow-popover)',
-                  } as React.CSSProperties
-                }
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMergeMenuOpen(false);
-                    void runCommitOnly();
-                  }}
-                  className="flex w-full items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[var(--hv)]"
-                  style={{ color: 'var(--ink)' }}
+          {mergeMenuOpen &&
+            mergePos &&
+            createPortal(
+              <>
+                <div className="fixed inset-0 z-[70]" onClick={() => setMergeMenuOpen(false)} />
+                <div
+                  role="menu"
+                  className="pergel-popover-up fixed z-[80] rounded-[11px] border p-1"
+                  style={
+                    {
+                      right: `${mergePos.right}px`,
+                      bottom: `${mergePos.bottom}px`,
+                      width: `${mergePos.width}px`,
+                      '--popover-origin': 'bottom right',
+                      backgroundColor: 'var(--in)',
+                      borderColor: 'var(--l2)',
+                      boxShadow: 'var(--shadow-popover)',
+                    } as React.CSSProperties
+                  }
                 >
-                  <GitCommitHorizontal size={14} strokeWidth={1.6} style={{ color: 'var(--mu)' }} />
-                  <span>Commit to branch only</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMergeMenuOpen(false);
-                    void runMerge('rebase');
-                  }}
-                  className="flex w-full items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[var(--hv)]"
-                  style={{ color: 'var(--ink)' }}
-                >
-                  <GitMerge size={14} strokeWidth={1.6} style={{ color: 'var(--mu)' }} />
-                  <span>Rebase onto {task.baseBranch}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMergeMenuOpen(false);
-                    void runMerge('merge');
-                  }}
-                  className="flex w-full items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[var(--hv)]"
-                  style={{ color: 'var(--ink)' }}
-                >
-                  <GitMerge size={14} strokeWidth={1.6} style={{ color: 'var(--mu)' }} />
-                  <span>Merge commit</span>
-                </button>
-                <div className="my-1 border-t" style={{ borderColor: 'var(--ln)' }} />
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMergeMenuOpen(false);
-                    void handleCopyMergeCmd();
-                  }}
-                  className="flex w-full items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[var(--hv)]"
-                  style={{ color: 'var(--ink)' }}
-                >
-                  <Copy size={13.5} strokeWidth={1.6} style={{ color: 'var(--mu)' }} />
-                  <span>Copy git merge command</span>
-                </button>
-              </div>
-            </>
-          )}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMergeMenuOpen(false);
+                      void runCommitOnly();
+                    }}
+                    className="flex w-full items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[var(--hv)]"
+                    style={{ color: 'var(--ink)' }}
+                  >
+                    <GitCommitHorizontal size={14} strokeWidth={1.6} style={{ color: 'var(--mu)' }} />
+                    <span>Commit to branch only</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMergeMenuOpen(false);
+                      void runMerge('rebase');
+                    }}
+                    className="flex w-full items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[var(--hv)]"
+                    style={{ color: 'var(--ink)' }}
+                  >
+                    <GitMerge size={14} strokeWidth={1.6} style={{ color: 'var(--mu)' }} />
+                    <span>Rebase onto {task.baseBranch}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMergeMenuOpen(false);
+                      void runMerge('merge');
+                    }}
+                    className="flex w-full items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[var(--hv)]"
+                    style={{ color: 'var(--ink)' }}
+                  >
+                    <GitMerge size={14} strokeWidth={1.6} style={{ color: 'var(--mu)' }} />
+                    <span>Merge commit</span>
+                  </button>
+                  <div className="my-1 border-t" style={{ borderColor: 'var(--ln)' }} />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMergeMenuOpen(false);
+                      void handleCopyMergeCmd();
+                    }}
+                    className="flex w-full items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[var(--hv)]"
+                    style={{ color: 'var(--ink)' }}
+                  >
+                    <Copy size={13.5} strokeWidth={1.6} style={{ color: 'var(--mu)' }} />
+                    <span>Copy git merge command</span>
+                  </button>
+                </div>
+              </>,
+              document.body,
+            )}
         </div>
       </div>
     </aside>

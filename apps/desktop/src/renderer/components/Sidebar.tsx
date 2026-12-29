@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   CircleCheck,
   CircleDashed,
@@ -8,13 +9,11 @@ import {
   GitMerge,
   Layers,
   LoaderCircle,
-  Moon,
   PanelLeft,
   Plus,
   RefreshCw,
   Search,
   Settings,
-  Sun,
 } from 'lucide-react';
 import {
   PROVIDER_LABELS,
@@ -59,7 +58,6 @@ interface SidebarProps {
   activeBotId: string | 'new' | null;
   recentlyFinishedTaskIds: ReadonlySet<string>;
   clis: DetectedCli[];
-  theme: 'light' | 'dark';
   canPickDirectory: boolean;
   onToggleSidebar: () => void;
   onOpenPalette: () => void;
@@ -76,7 +74,6 @@ interface SidebarProps {
   onEditBot: (bot: Bot) => void;
   onSelectTask: (taskId: string) => void;
   onRescanClis: () => void;
-  onToggleTheme: () => void;
   onOpenSettings: () => void;
   rescanning?: boolean;
 }
@@ -152,7 +149,6 @@ export function Sidebar({
   activeBotId,
   recentlyFinishedTaskIds,
   clis,
-  theme,
   canPickDirectory,
   onToggleSidebar,
   onOpenPalette,
@@ -169,7 +165,6 @@ export function Sidebar({
   onEditBot,
   onSelectTask,
   onRescanClis,
-  onToggleTheme,
   onOpenSettings,
   rescanning,
 }: SidebarProps) {
@@ -178,6 +173,13 @@ export function Sidebar({
   const [showManualAdd, setShowManualAdd] = useState(false);
   const [manualPath, setManualPath] = useState('');
   const [cliPopoverOpen, setCliPopoverOpen] = useState(false);
+  const [cliPos, setCliPos] = useState<{
+    left: number;
+    bottom: number;
+    width: number;
+    maxHeight: number;
+  } | null>(null);
+  const cliBtnRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     try {
@@ -198,6 +200,32 @@ export function Sidebar({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [cliPopoverOpen, showManualAdd]);
+
+  useLayoutEffect(() => {
+    if (!cliPopoverOpen) {
+      setCliPos(null);
+      return;
+    }
+    const updatePosition = () => {
+      const el = cliBtnRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const width = Math.min(304, vw - 20);
+      const left = Math.max(10, Math.min(rect.left, vw - width - 10));
+      const bottom = Math.max(10, vh - rect.top + 6);
+      const maxHeight = Math.max(160, Math.min(420, rect.top - 16));
+      setCliPos({ left, bottom, width, maxHeight });
+    };
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [cliPopoverOpen]);
 
   const projectById = useMemo(() => {
     const map = new Map<string, Project>();
@@ -825,12 +853,15 @@ export function Sidebar({
 
         <div className="relative">
           <button
+            ref={cliBtnRef}
             type="button"
+            data-cli-popover-trigger=""
+            aria-expanded={cliPopoverOpen}
             onClick={() => setCliPopoverOpen((v) => !v)}
             title={`${readyCount} ${readyCount === 1 ? 'CLI' : 'CLIs'} ready`}
             aria-label={`${readyCount} ${readyCount === 1 ? 'CLI' : 'CLIs'} ready`}
             className="inline-flex h-[28px] items-center gap-1.5 rounded-[7px] px-1.5 text-[12px] transition-colors hover:bg-[var(--hv)]"
-            style={{ color: 'var(--mu)' }}
+            style={{ color: cliPopoverOpen ? 'var(--ink)' : 'var(--mu)', backgroundColor: cliPopoverOpen ? 'var(--hv)' : 'transparent' }}
           >
             <span
               className="inline-block h-[6px] w-[6px] rounded-full"
@@ -841,83 +872,81 @@ export function Sidebar({
             <span className="tabular-nums">{readyCount}</span>
           </button>
 
-          {cliPopoverOpen && (
-            <>
-              <div className="fixed inset-0 z-30" onClick={() => setCliPopoverOpen(false)} />
-              <div
-                className="pergel-popover-up absolute right-0 bottom-full z-40 mb-1.5 w-72 rounded-[11px] border p-2"
-                style={
-                  {
-                    '--popover-origin': 'bottom right',
-                    backgroundColor: 'var(--in)',
-                    borderColor: 'var(--l2)',
-                    boxShadow: 'var(--shadow-popover)',
-                  } as React.CSSProperties
-                }
-              >
-                <div className="mb-1.5 flex items-center justify-between px-1.5">
-                  <span className="text-[12.5px] font-[550]" style={{ color: 'var(--ink)' }}>
-                    Local coding CLIs
-                  </span>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={rescanning}
-                    onClick={onRescanClis}
-                  >
-                    <RefreshCw size={11.5} strokeWidth={1.7} className={rescanning ? 'pergel-spin' : ''} />
-                    <span>{rescanning ? 'Scanning…' : 'Rescan'}</span>
-                  </Button>
-                </div>
-                <div className="space-y-1">
-                  {PROVIDER_ORDER.map((id) => {
-                    const cli = clis.find((c) => c.id === id);
-                    const installed = Boolean(cli?.installed);
-                    return (
-                      <div
-                        key={id}
-                        className="rounded-[7px] px-2 py-1.5"
-                        style={{ backgroundColor: 'var(--pn)' }}
-                      >
-                        <div className="flex items-center justify-between text-[12px]">
-                          <span className="flex items-center gap-1.5 font-medium">
-                            <ProviderIcon provider={id} size={13} decorative />
-                            <span style={{ color: installed ? 'var(--ink)' : 'var(--fa)' }}>
-                              {PROVIDER_LABELS[id]}
+          {cliPopoverOpen &&
+            cliPos &&
+            createPortal(
+              <>
+                <div className="fixed inset-0 z-[70]" onClick={() => setCliPopoverOpen(false)} />
+                <div
+                  data-cli-popover=""
+                  role="dialog"
+                  aria-label="Local coding CLIs"
+                  className="pergel-popover-up fixed z-[80] overflow-y-auto rounded-[11px] border p-2"
+                  style={
+                    {
+                      left: `${cliPos.left}px`,
+                      bottom: `${cliPos.bottom}px`,
+                      width: `${cliPos.width}px`,
+                      maxHeight: `${cliPos.maxHeight}px`,
+                      '--popover-origin': 'bottom left',
+                      backgroundColor: 'var(--in)',
+                      borderColor: 'var(--l2)',
+                      boxShadow: 'var(--shadow-popover)',
+                    } as React.CSSProperties
+                  }
+                >
+                  <div className="mb-1.5 flex items-center justify-between px-1.5">
+                    <span className="text-[12.5px] font-[550]" style={{ color: 'var(--ink)' }}>
+                      Local coding CLIs
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={rescanning}
+                      onClick={onRescanClis}
+                    >
+                      <RefreshCw size={11.5} strokeWidth={1.7} className={rescanning ? 'pergel-spin' : ''} />
+                      <span>{rescanning ? 'Scanning…' : 'Rescan'}</span>
+                    </Button>
+                  </div>
+                  <div className="space-y-1">
+                    {PROVIDER_ORDER.map((id) => {
+                      const cli = clis.find((c) => c.id === id);
+                      const installed = Boolean(cli?.installed);
+                      return (
+                        <div
+                          key={id}
+                          className="rounded-[7px] px-2 py-1.5"
+                          style={{ backgroundColor: 'var(--pn)' }}
+                        >
+                          <div className="flex items-center justify-between text-[12px]">
+                            <span className="flex items-center gap-1.5 font-medium">
+                              <ProviderIcon provider={id} size={13} decorative />
+                              <span style={{ color: installed ? 'var(--ink)' : 'var(--fa)' }}>
+                                {PROVIDER_LABELS[id]}
+                              </span>
                             </span>
-                          </span>
-                          <span className="tabular-nums text-[11px]" style={{ color: 'var(--fa)' }}>
-                            {installed ? (cli?.version ?? 'installed') : 'missing'}
-                          </span>
-                        </div>
-                        {cli?.resolvedPath && (
-                          <div
-                            className="no-ligatures mt-0.5 truncate font-mono text-[10.5px]"
-                            style={{ color: 'var(--fa)' }}
-                          >
-                            {cli.resolvedPath}
+                            <span className="tabular-nums text-[11px]" style={{ color: 'var(--fa)' }}>
+                              {installed ? (cli?.version ?? 'installed') : 'missing'}
+                            </span>
                           </div>
-                        )}
-                      </div>
-                    );
-                  })}
+                          {cli?.resolvedPath && (
+                            <div
+                              className="no-ligatures mt-0.5 truncate font-mono text-[10.5px]"
+                              style={{ color: 'var(--fa)' }}
+                            >
+                              {cli.resolvedPath}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            </>
-          )}
+              </>,
+              document.body,
+            )}
         </div>
-
-        <IconButton
-          onClick={onToggleTheme}
-          title={theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'}
-          aria-label="Toggle theme"
-        >
-          {theme === 'light' ? (
-            <Moon size={15} strokeWidth={1.6} />
-          ) : (
-            <Sun size={15} strokeWidth={1.6} />
-          )}
-        </IconButton>
 
         {activeProjectId && (
           <IconButton

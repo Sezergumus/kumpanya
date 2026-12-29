@@ -225,7 +225,7 @@ export function ModelSelector({
         onClick={() => setOpen((v) => !v)}
         title="Select CLI provider and model"
         className={`pergel-press inline-flex items-center gap-1.5 rounded-[7px] px-2.5 hover:bg-[var(--bg-hover)] ${
-          compact ? 'h-7 text-[12px]' : 'h-9 border text-[13px]'
+          compact ? 'h-7 min-w-0 max-w-[200px] text-[12px]' : 'h-9 border text-[13px]'
         } ${fullWidth ? 'w-full justify-between' : ''}`}
         style={{
           color: 'var(--text-primary)',
@@ -239,7 +239,7 @@ export function ModelSelector({
             <>
               <span className="shrink-0 font-medium">{PROVIDER_SHORT_LABELS[provider]}</span>
               <span style={{ color: 'var(--text-muted)' }}>·</span>
-              <span className="no-ligatures max-w-[180px] truncate font-mono text-[11.5px]">
+              <span className="no-ligatures max-w-[120px] truncate font-mono text-[11.5px]">
                 {activeModelLabel}
               </span>
             </>

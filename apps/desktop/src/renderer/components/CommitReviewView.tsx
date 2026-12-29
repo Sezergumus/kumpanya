@@ -179,13 +179,13 @@ export function CommitReviewView({
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         {/* Toolbar */}
         <div
-          className="flex min-h-[48px] shrink-0 flex-wrap items-center justify-between gap-2 border-b px-4 py-2"
+          className="flex min-h-[48px] shrink-0 flex-nowrap items-center justify-between gap-3 border-b px-4 py-2"
           style={{
             backgroundColor: 'var(--bg-canvas)',
             borderColor: 'var(--border-subtle)',
           }}
         >
-          <div className="flex min-w-0 items-center gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
             <GitCommitHorizontal size={15} strokeWidth={1.6} style={{ color: 'var(--text-muted)' }} />
             {selectedCommit ? (
               <div className="min-w-0">
@@ -219,7 +219,7 @@ export function CommitReviewView({
           </div>
 
           {selectedCommit && (
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2">
               <Select
                 ariaLabel="Reviewer CLI"
                 size="sm"

@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   ArrowDown,
@@ -711,13 +712,55 @@ export function StreamView({
 }: StreamViewProps) {
   const [draft, setDraft] = useState('');
   const [permOpen, setPermOpen] = useState(false);
+  const [permPos, setPermPos] = useState<{ right: number; bottom: number; width: number } | null>(
+    null,
+  );
   const [dragging, setDragging] = useState(false);
   const [showLatest, setShowLatest] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const nearBottomRef = useRef(true);
+  const permBtnRef = useRef<HTMLButtonElement>(null);
   const fallbackTextareaRef = useRef<HTMLTextAreaElement>(null);
   const textareaRef = composerRef ?? fallbackTextareaRef;
+
+  useEffect(() => {
+    if (!permOpen) {
+      setPermPos(null);
+      return;
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setPermOpen(false);
+        permBtnRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [permOpen]);
+
+  useLayoutEffect(() => {
+    if (!permOpen) return;
+    const updatePosition = () => {
+      const el = permBtnRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const width = Math.min(248, vw - 20);
+      const right = Math.max(10, Math.min(vw - rect.right, vw - width - 10));
+      const bottom = Math.max(10, vh - rect.top + 6);
+      setPermPos({ right, bottom, width });
+    };
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [permOpen]);
 
   const blocks = useMemo<StreamRunBlock[]>(
     () => runs.map((run) => buildRunStream(run, eventsByRun[run.id] ?? [])),
@@ -1016,53 +1059,67 @@ export function StreamView({
             style={{ color: 'var(--ink)', minHeight: '46px', maxHeight: '180px' }}
           />
 
-          <div className="flex flex-wrap items-center gap-1 px-2 pb-2">
-            <ModelSelector
-              provider={selectedProvider}
-              value={selectedModel}
-              clis={clis}
-              onChange={onProviderModelChange}
-              onRefreshModels={onRefreshClis}
-              placement="up"
-            />
+          <div className="flex flex-nowrap items-center gap-1 px-2 pb-2" data-composer-toolbar="">
+            <div className="min-w-0 shrink">
+              <ModelSelector
+                provider={selectedProvider}
+                value={selectedModel}
+                clis={clis}
+                onChange={onProviderModelChange}
+                onRefreshModels={onRefreshClis}
+                placement="up"
+              />
+            </div>
 
-            <EffortSelector
-              provider={selectedProvider}
-              model={selectedModel}
-              clis={clis}
-              value={selectedEffort}
-              onChange={onEffortChange}
-              placement="up"
-            />
+            <div className="shrink-0">
+              <EffortSelector
+                provider={selectedProvider}
+                model={selectedModel}
+                clis={clis}
+                value={selectedEffort}
+                onChange={onEffortChange}
+                placement="up"
+              />
+            </div>
 
             <span className="flex-1" />
 
             {/* Permission picker */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setPermOpen((v) => !v)}
-                title={PERMISSION_MODE_DESCRIPTIONS[selectedPermission]}
-                className="pergel-btn pergel-btn-ghost h-[28px] px-2 text-[13px] font-normal"
-                style={{
-                  color:
-                    selectedPermission === 'turbo'
-                      ? 'var(--am)'
-                      : selectedPermission === 'plan'
-                        ? 'var(--ac-fg)'
-                        : 'var(--mu)',
-                }}
-              >
-                <span>{PERMISSION_MODE_LABELS[selectedPermission]}</span>
-                <ChevronDown size={13} strokeWidth={1.6} />
-              </button>
-              {permOpen && (
+            <button
+              ref={permBtnRef}
+              type="button"
+              aria-haspopup="listbox"
+              aria-expanded={permOpen}
+              onClick={() => setPermOpen((v) => !v)}
+              title={PERMISSION_MODE_DESCRIPTIONS[selectedPermission]}
+              className="pergel-btn pergel-btn-ghost h-[28px] shrink-0 whitespace-nowrap px-2 text-[13px] font-normal"
+              style={{
+                color:
+                  selectedPermission === 'turbo'
+                    ? 'var(--am)'
+                    : selectedPermission === 'plan'
+                      ? 'var(--ac-fg)'
+                      : 'var(--mu)',
+              }}
+            >
+              <span>{PERMISSION_MODE_LABELS[selectedPermission]}</span>
+              <ChevronDown size={13} strokeWidth={1.6} />
+            </button>
+
+            {permOpen &&
+              permPos &&
+              createPortal(
                 <>
-                  <div className="fixed inset-0 z-20" onClick={() => setPermOpen(false)} />
+                  <div className="fixed inset-0 z-[70]" onClick={() => setPermOpen(false)} />
                   <div
-                    className="pergel-popover-up absolute right-0 bottom-full z-30 mb-1.5 w-60 rounded-[11px] border p-1"
+                    role="listbox"
+                    aria-label="Permission mode"
+                    className="pergel-popover-up fixed z-[80] rounded-[11px] border p-1"
                     style={
                       {
+                        right: `${permPos.right}px`,
+                        bottom: `${permPos.bottom}px`,
+                        width: `${permPos.width}px`,
                         '--popover-origin': 'bottom right',
                         backgroundColor: 'var(--in)',
                         borderColor: 'var(--l2)',
@@ -1074,9 +1131,12 @@ export function StreamView({
                       <button
                         key={mode}
                         type="button"
+                        role="option"
+                        aria-selected={mode === selectedPermission}
                         onClick={() => {
                           onPermissionChange(mode);
                           setPermOpen(false);
+                          permBtnRef.current?.focus();
                         }}
                         className="w-full rounded-[7px] px-2.5 py-1.5 text-left hover:bg-[var(--hv)]"
                       >
@@ -1094,9 +1154,9 @@ export function StreamView({
                       </button>
                     ))}
                   </div>
-                </>
+                </>,
+                document.body,
               )}
-            </div>
 
             {isRunning ? (
               <Button

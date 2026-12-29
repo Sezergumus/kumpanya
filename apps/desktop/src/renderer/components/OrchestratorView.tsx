@@ -144,10 +144,10 @@ export function OrchestratorView({
               style={{ color: 'var(--text-primary)' }}
             />
             <div
-              className="flex flex-wrap items-center justify-between gap-2 border-t px-3 py-2"
+              className="flex flex-nowrap items-center justify-between gap-2 border-t px-3 py-2"
               style={{ borderColor: 'var(--border-subtle)' }}
             >
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div className="flex min-w-0 flex-nowrap items-center gap-1.5 overflow-hidden">
                 <ModelSelector
                   provider={plannerProvider}
                   value={plannerModel ?? undefined}
@@ -201,15 +201,14 @@ export function OrchestratorView({
                 Planning subtasks…
               </h2>
             </div>
-            <button
-              type="button"
+            <Button
+              variant="danger"
+              size="sm"
               onClick={() => onCancel(orchestration.id)}
-              className="pergel-press inline-flex h-7 items-center gap-1 rounded-[6px] border px-2.5 text-[12px] font-medium hover:bg-[var(--diff-del-bg)]"
-              style={{ borderColor: 'rgba(174, 54, 46, 0.3)', color: 'var(--status-error)' }}
             >
               <Square size={10.5} fill="currentColor" />
               <span>Cancel</span>
-            </button>
+            </Button>
           </div>
           <p className="mt-2 text-[13px] leading-[1.5]" style={{ color: 'var(--text-secondary)' }}>
             {PROVIDER_LABELS[orchestration.plannerProvider]}

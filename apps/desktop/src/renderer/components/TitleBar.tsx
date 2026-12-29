@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Check,
   ChevronDown,
@@ -166,8 +167,12 @@ export function TitleBar({
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState('');
   const [verifyOpen, setVerifyOpen] = useState(false);
+  const [verifyPos, setVerifyPos] = useState<{ top: number; right: number; width: number } | null>(
+    null,
+  );
   const [includeTests, setIncludeTests] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const verifyBtnRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (editingTitle) {
@@ -177,14 +182,40 @@ export function TitleBar({
   }, [editingTitle]);
 
   useEffect(() => {
-    if (!verifyOpen) return;
+    if (!verifyOpen) {
+      setVerifyPos(null);
+      return;
+    }
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.stopPropagation();
         setVerifyOpen(false);
+        verifyBtnRef.current?.focus();
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [verifyOpen]);
+
+  useLayoutEffect(() => {
+    if (!verifyOpen) return;
+    const updatePosition = () => {
+      const el = verifyBtnRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const width = Math.min(256, vw - 20);
+      const right = Math.max(10, Math.min(vw - rect.right, vw - width - 10));
+      const top = rect.bottom + 6;
+      setVerifyPos({ top, right, width });
+    };
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
   }, [verifyOpen]);
 
   const mac = isMac(platform);
@@ -368,34 +399,40 @@ export function TitleBar({
         {hasWorkspaceActions && task && (
           <div className="flex shrink-0 items-center gap-1.5">
             {/* Verify popover */}
-            <div className="relative">
-              <Button
-                variant="secondary"
-                disabled={!canVerify && !verifyRunning}
-                onClick={() => {
-                  if (canVerify) setVerifyOpen((v) => !v);
-                }}
-                title={
-                  latestVerification
-                    ? `Last reviewed by ${PROVIDER_LABELS[latestVerification.verifierProvider]}`
-                    : 'Verify uncommitted diff with another CLI'
-                }
-              >
-                <ShieldCheck
-                  size={14}
-                  strokeWidth={1.7}
-                  style={{ color: verifyRunning ? 'var(--ac-fg)' : 'var(--ink)' }}
-                />
-                <span>{verifyRunning ? 'Verifying…' : 'Verify'}</span>
-              </Button>
+            <Button
+              ref={verifyBtnRef}
+              variant="secondary"
+              disabled={!canVerify && !verifyRunning}
+              aria-expanded={verifyOpen}
+              onClick={() => {
+                if (canVerify) setVerifyOpen((v) => !v);
+              }}
+              title={
+                latestVerification
+                  ? `Last reviewed by ${PROVIDER_LABELS[latestVerification.verifierProvider]}`
+                  : 'Verify uncommitted diff with another CLI'
+              }
+            >
+              <ShieldCheck
+                size={14}
+                strokeWidth={1.7}
+                style={{ color: verifyRunning ? 'var(--ac-fg)' : 'var(--ink)' }}
+              />
+              <span>{verifyRunning ? 'Verifying…' : 'Verify'}</span>
+            </Button>
 
-              {verifyOpen && (
+            {verifyOpen &&
+              verifyPos &&
+              createPortal(
                 <>
-                  <div className="fixed inset-0 z-30" onClick={() => setVerifyOpen(false)} />
+                  <div className="fixed inset-0 z-[70]" onClick={() => setVerifyOpen(false)} />
                   <div
-                    className="pergel-popover absolute top-full right-0 z-40 mt-1.5 w-64 rounded-[11px] border p-1.5"
+                    className="pergel-popover fixed z-[80] rounded-[11px] border p-1.5"
                     style={
                       {
+                        top: `${verifyPos.top}px`,
+                        right: `${verifyPos.right}px`,
+                        width: `${verifyPos.width}px`,
                         '--popover-origin': 'top right',
                         backgroundColor: 'var(--in)',
                         borderColor: 'var(--l2)',
@@ -465,9 +502,9 @@ export function TitleBar({
                       </button>
                     </div>
                   </div>
-                </>
+                </>,
+                document.body,
               )}
-            </div>
 
             {isWorkspaceChat && rightPanelOpen && (
               <Button

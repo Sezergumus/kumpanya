@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowRight,
   FolderOpen,
@@ -115,15 +116,14 @@ export function NoProjectEmptyState({
                 color: 'var(--text-primary)',
               }}
             />
-            <button
+            <Button
               type="submit"
+              variant="secondary"
               disabled={!manualPath.trim() || loading}
-              className="pergel-press inline-flex h-9 items-center gap-1 rounded-[8px] border px-3 text-[13px] font-medium hover:bg-[var(--bg-hover)] disabled:opacity-40"
-              style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
             >
               <span>Open</span>
               <ArrowRight size={14} strokeWidth={1.6} />
-            </button>
+            </Button>
           </form>
         )}
 
@@ -211,6 +211,48 @@ export function NewTaskEmptyState({
 }: NewTaskEmptyStateProps) {
   const [prompt, setPrompt] = useState('');
   const [permOpen, setPermOpen] = useState(false);
+  const [permPos, setPermPos] = useState<{ left: number; bottom: number; width: number } | null>(
+    null,
+  );
+  const permBtnRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!permOpen) {
+      setPermPos(null);
+      return;
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setPermOpen(false);
+        permBtnRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [permOpen]);
+
+  useLayoutEffect(() => {
+    if (!permOpen) return;
+    const updatePosition = () => {
+      const el = permBtnRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const width = Math.min(248, vw - 20);
+      const left = Math.max(10, Math.min(rect.left, vw - width - 10));
+      const bottom = Math.max(10, vh - rect.top + 6);
+      setPermPos({ left, bottom, width });
+    };
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [permOpen]);
 
   const submit = () => {
     const trimmed = prompt.trim();
@@ -220,12 +262,12 @@ export function NewTaskEmptyState({
 
   return (
     <div className="flex h-full w-full flex-col items-center justify-center px-6 pb-10">
-      <div className="w-full max-w-[740px]">
+      <div className="w-full max-w-[780px]">
         <div
-          className="rounded-[12px] border"
+          className="overflow-hidden rounded-[12px] border"
           style={{
-            backgroundColor: 'var(--bg-surface)',
-            borderColor: 'var(--border)',
+            backgroundColor: 'var(--in)',
+            borderColor: 'var(--l2)',
             boxShadow: 'var(--shadow-composer)',
           }}
         >
@@ -241,134 +283,164 @@ export function NewTaskEmptyState({
             rows={4}
             autoFocus
             placeholder={`Describe a task for ${PROVIDER_LABELS[provider]}…`}
-            className="w-full resize-none bg-transparent px-4 pt-4 pb-2 text-[14px] leading-[1.55] outline-none placeholder:text-[var(--text-muted)]"
-            style={{ color: 'var(--text-primary)' }}
+            className="w-full resize-none bg-transparent px-4 pt-4 pb-2 text-[14px] leading-[1.55] outline-none placeholder:text-[var(--fa)]"
+            style={{ color: 'var(--ink)' }}
           />
 
           <div
-            className="flex flex-wrap items-center justify-between gap-2 border-t px-3 py-2"
-            style={{ borderColor: 'var(--border-subtle)' }}
+            data-new-task-toolbar=""
+            className="flex h-[44px] flex-nowrap items-center gap-1.5 border-t px-2.5"
+            style={{ borderColor: 'var(--ln)' }}
           >
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-1 overflow-hidden">
               {/* Unified CLI & Model selector */}
-              <ModelSelector
-                provider={provider}
-                value={model}
-                clis={clis}
-                onChange={onProviderModelChange}
-                onRefreshModels={onRefreshClis}
-                placement="up"
-              />
+              <div className="shrink-0">
+                <ModelSelector
+                  provider={provider}
+                  value={model}
+                  clis={clis}
+                  onChange={onProviderModelChange}
+                  onRefreshModels={onRefreshClis}
+                  placement="up"
+                />
+              </div>
 
-              <EffortSelector
-                provider={provider}
-                model={model}
-                clis={clis}
-                value={effort}
-                onChange={onEffortChange}
-                placement="up"
-              />
+              <div className="shrink-0">
+                <EffortSelector
+                  provider={provider}
+                  model={model}
+                  clis={clis}
+                  value={effort}
+                  onChange={onEffortChange}
+                  placement="up"
+                />
+              </div>
 
-              <span className="text-[12px]" style={{ color: 'var(--border-strong)' }}>
-                |
-              </span>
+              <span
+                aria-hidden="true"
+                className="mx-0.5 h-3.5 w-px shrink-0"
+                style={{ backgroundColor: 'var(--ln)' }}
+              />
 
               {/* 3-level Permission selector */}
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setPermOpen((v) => !v)}
-                  title={PERMISSION_MODE_DESCRIPTIONS[permissionMode]}
-                  className="pergel-press inline-flex h-7 items-center gap-1 rounded-[6px] px-2 text-[12px] font-medium hover:bg-[var(--bg-hover)]"
-                  style={{
-                    color:
-                      permissionMode === 'turbo'
-                        ? 'var(--status-waiting)'
-                        : permissionMode === 'plan'
-                          ? 'var(--verify-accent)'
-                          : 'var(--text-secondary)',
-                  }}
-                >
-                  <span>{PERMISSION_MODE_LABELS[permissionMode]}</span>
-                  <ChevronDown size={11.5} strokeWidth={1.6} style={{ color: 'var(--text-muted)' }} />
-                </button>
-                {permOpen && (
+              <button
+                ref={permBtnRef}
+                type="button"
+                aria-haspopup="listbox"
+                aria-expanded={permOpen}
+                onClick={() => setPermOpen((v) => !v)}
+                title={PERMISSION_MODE_DESCRIPTIONS[permissionMode]}
+                className="pergel-press inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-[6px] px-2 text-[12px] font-medium hover:bg-[var(--hv)]"
+                style={{
+                  color:
+                    permissionMode === 'turbo'
+                      ? 'var(--am)'
+                      : permissionMode === 'plan'
+                        ? 'var(--ac-fg)'
+                        : 'var(--mu)',
+                }}
+              >
+                <span>{PERMISSION_MODE_LABELS[permissionMode]}</span>
+                <ChevronDown size={11.5} strokeWidth={1.6} style={{ color: 'var(--fa)' }} />
+              </button>
+
+              {permOpen &&
+                permPos &&
+                createPortal(
                   <>
-                    <div className="fixed inset-0 z-20" onClick={() => setPermOpen(false)} />
+                    <div className="fixed inset-0 z-[70]" onClick={() => setPermOpen(false)} />
                     <div
-                      className="pergel-popover-up absolute bottom-full left-0 z-30 mb-1.5 w-60 rounded-[8px] border p-1"
-                      style={{
-                        backgroundColor: 'var(--bg-surface)',
-                        borderColor: 'var(--border)',
-                        boxShadow: 'var(--shadow-popover)',
-                      }}
+                      role="listbox"
+                      aria-label="Permission mode"
+                      className="pergel-popover-up fixed z-[80] rounded-[10px] border p-1"
+                      style={
+                        {
+                          left: `${permPos.left}px`,
+                          bottom: `${permPos.bottom}px`,
+                          width: `${permPos.width}px`,
+                          '--popover-origin': 'bottom left',
+                          backgroundColor: 'var(--in)',
+                          borderColor: 'var(--l2)',
+                          boxShadow: 'var(--shadow-popover)',
+                        } as React.CSSProperties
+                      }
                     >
                       {PERMISSION_MODE_ORDER.map((mode) => (
                         <button
                           key={mode}
                           type="button"
+                          role="option"
+                          aria-selected={mode === permissionMode}
                           onClick={() => {
                             onPermissionChange(mode);
                             setPermOpen(false);
+                            permBtnRef.current?.focus();
                           }}
-                          className="w-full rounded-[6px] px-2.5 py-1.5 text-left hover:bg-[var(--bg-hover)]"
+                          className="w-full rounded-[7px] px-2.5 py-1.5 text-left hover:bg-[var(--hv)]"
                         >
                           <div
                             className="text-[12.5px] font-medium"
                             style={{
-                              color: mode === permissionMode ? 'var(--accent)' : 'var(--text-primary)',
+                              color: mode === permissionMode ? 'var(--ac-fg)' : 'var(--ink)',
                             }}
                           >
                             {PERMISSION_MODE_LABELS[mode]}
                           </div>
-                          <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                          <div className="text-[11px]" style={{ color: 'var(--mu)' }}>
                             {PERMISSION_MODE_DESCRIPTIONS[mode]}
                           </div>
                         </button>
                       ))}
                     </div>
-                  </>
+                  </>,
+                  document.body,
                 )}
-              </div>
-
-              <span className="text-[12px]" style={{ color: 'var(--border-strong)' }}>
-                |
-              </span>
-
-              <button
-                type="button"
-                onClick={() => onWorktreeChange(!useWorktree)}
-                className="pergel-press inline-flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[12px] hover:bg-[var(--bg-hover)]"
-                style={{
-                  color: useWorktree ? 'var(--accent)' : 'var(--text-secondary)',
-                }}
-              >
-                <GitBranch size={12} strokeWidth={1.6} />
-                <span>{useWorktree ? 'Isolated worktree' : 'Current repo'}</span>
-              </button>
 
               <span
-                className="no-ligatures font-mono text-[11.5px]"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                from {baseBranch}
-              </span>
+                aria-hidden="true"
+                className="mx-0.5 h-3.5 w-px shrink-0"
+                style={{ backgroundColor: 'var(--ln)' }}
+              />
+
+              <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => onWorktreeChange(!useWorktree)}
+                  title={
+                    useWorktree
+                      ? `Isolated worktree from ${baseBranch}`
+                      : `Run directly in ${baseBranch}`
+                  }
+                  className="pergel-press inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] px-2 text-[12px] hover:bg-[var(--hv)]"
+                  style={{
+                    color: useWorktree ? 'var(--ac-fg)' : 'var(--mu)',
+                  }}
+                >
+                  <GitBranch size={12} strokeWidth={1.6} />
+                  <span>{useWorktree ? 'Worktree' : 'Current repo'}</span>
+                </button>
+
+                <span
+                  title={baseBranch}
+                  className="no-ligatures min-w-0 truncate font-mono text-[11.5px]"
+                  style={{ color: 'var(--fa)' }}
+                >
+                  from {baseBranch}
+                </span>
+              </div>
             </div>
 
-            <div className="flex items-center gap-2">
-              <span className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
-                {formatShortcut(platform, 'Mod+Enter')}
-              </span>
-              <Button
-                variant="primary"
-                size="sm"
-                disabled={!prompt.trim() || busy}
-                onClick={submit}
-              >
-                <span>Start</span>
-                <CornerDownLeft size={12} strokeWidth={1.8} />
-              </Button>
-            </div>
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={!prompt.trim() || busy}
+              title={`Start (${formatShortcut(platform, 'Mod+Enter')})`}
+              onClick={submit}
+              className="shrink-0"
+            >
+              <span>Start</span>
+              <CornerDownLeft size={12} strokeWidth={1.8} />
+            </Button>
           </div>
         </div>
 
