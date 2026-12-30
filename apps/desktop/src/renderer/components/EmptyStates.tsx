@@ -4,6 +4,7 @@ import {
   ArrowRight,
   FolderOpen,
   GitBranch,
+  GitCommitHorizontal,
   CornerDownLeft,
   ChevronDown,
   MessageSquare,
@@ -16,11 +17,13 @@ import {
   PROVIDER_ORDER,
   PROVIDER_SHORT_LABELS,
   type Bot,
+  type CommitSummary,
   type DetectedCli,
   type EffortLevel,
   type PermissionMode,
   type ProviderId,
   type SkillInfo,
+  type Task,
 } from '@pergel/protocol';
 import {
   applyComposerTrigger,
@@ -39,9 +42,12 @@ import { ComposerAddMenu } from './ComposerAddMenu';
 import { ActiveContextChips, ComposerSuggestPopover } from './ComposerSuggestPopover';
 import { useDraft } from '../lib/drafts';
 import { formatShortcut } from '../lib/shortcuts';
+import { getNeedsYouReason, getTaskBucket } from '../lib/taskGrouping';
+import { formatCompactAge } from '../lib/time';
 import type { PergelPlatform } from '../env';
 
 import { ModelSelector } from './ModelSelector';
+import { ProviderIcon } from './ProviderIcon';
 import { EffortSelector } from './EffortSelector';
 import { anchorRect } from '../lib/anchorRect';
 import type { Notify } from './Toasts';
@@ -198,16 +204,55 @@ interface NewTaskEmptyStateProps {
   onPermissionChange: (mode: PermissionMode) => void;
   onWorktreeChange: (v: boolean) => void;
   onStartTask: (prompt: string, files: readonly string[]) => void;
+  /** Unfinished tasks of this project, the most urgent first. */
+  openTasks: readonly Task[];
+  commits: readonly CommitSummary[];
+  onSelectTask: (taskId: string) => void;
+  onSelectCommit: (hash: string) => void;
   onSavePastedFile: SavePastedFile;
   onNotify: Notify;
   busy?: boolean;
 }
 
-const STARTER_PROMPTS = [
-  'Investigate a bug',
-  'Implement a feature',
-  'Review recent commits',
-] as const;
+const RECENT_ROWS = 3;
+
+function RecentRow({
+  icon,
+  label,
+  detail,
+  onClick,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  detail: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex h-[32px] w-full items-center gap-2.5 rounded-[7px] px-2.5 text-left text-[13px] transition-colors hover:bg-[var(--hv)]"
+    >
+      <span className="shrink-0" style={{ color: 'var(--fa)' }}>
+        {icon}
+      </span>
+      <span className="min-w-0 flex-1 truncate" style={{ color: 'var(--ink)' }}>
+        {label}
+      </span>
+      <span className="shrink-0 whitespace-nowrap text-[12px]" style={{ color: 'var(--fa)' }}>
+        {detail}
+      </span>
+    </button>
+  );
+}
+
+function RecentHeading({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="mt-5 mb-1 px-2.5 text-[12px] font-medium" style={{ color: 'var(--mu)' }}>
+      {children}
+    </div>
+  );
+}
 
 export function NewTaskEmptyState({
   projectId,
@@ -227,6 +272,10 @@ export function NewTaskEmptyState({
   onPermissionChange,
   onWorktreeChange,
   onStartTask,
+  openTasks,
+  commits,
+  onSelectTask,
+  onSelectCommit,
   onSavePastedFile,
   onNotify,
   busy,
@@ -617,22 +666,39 @@ export function NewTaskEmptyState({
           </div>
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-          {STARTER_PROMPTS.map((label) => (
-            <button
-              key={label}
-              type="button"
-              onClick={() => setPrompt(`${label}: `)}
-              className="pergel-press rounded-[7px] border px-3 py-1.5 text-[12.5px] transition-colors hover:bg-[var(--hv)] hover:text-[var(--ink)]"
-              style={{
-                borderColor: 'var(--border)',
-                color: 'var(--text-secondary)',
-              }}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        {openTasks.length > 0 && (
+          <>
+            <RecentHeading>Unfinished work</RecentHeading>
+            {openTasks.slice(0, RECENT_ROWS).map((task) => (
+              <RecentRow
+                key={task.id}
+                icon={<ProviderIcon provider={task.provider} size={14} decorative />}
+                label={task.title}
+                detail={
+                  getTaskBucket(task) === 'needs_you'
+                    ? getNeedsYouReason(task).label
+                    : 'Ready to review'
+                }
+                onClick={() => onSelectTask(task.id)}
+              />
+            ))}
+          </>
+        )}
+
+        {commits.length > 0 && (
+          <>
+            <RecentHeading>Recent commits</RecentHeading>
+            {commits.slice(0, RECENT_ROWS).map((commit) => (
+              <RecentRow
+                key={commit.hash}
+                icon={<GitCommitHorizontal size={14} strokeWidth={1.6} />}
+                label={commit.subject}
+                detail={formatCompactAge(commit.date)}
+                onClick={() => onSelectCommit(commit.hash)}
+              />
+            ))}
+          </>
+        )}
       </div>
     </div>
   );

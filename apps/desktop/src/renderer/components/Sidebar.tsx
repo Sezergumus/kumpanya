@@ -180,6 +180,14 @@ function BucketIcon({ bucket, size = 15 }: { bucket: TaskBucket; size?: number }
   }
 }
 
+/** Tint that lifts a waiting or failed task out of the list. */
+const NEEDS_YOU_ROW = {
+  waiting:
+    'bg-[color-mix(in_srgb,var(--am)_10%,transparent)] hover:bg-[color-mix(in_srgb,var(--am)_16%,transparent)]',
+  error:
+    'bg-[color-mix(in_srgb,var(--rd)_9%,transparent)] hover:bg-[color-mix(in_srgb,var(--rd)_15%,transparent)]',
+} as const;
+
 function DiffCounts({ added, removed }: { added: number; removed: number }) {
   if (added === 0 && removed === 0) return null;
   return (
@@ -404,6 +412,9 @@ export function Sidebar({
     const sorted = allTasks
       .filter((t) => t.kind !== 'bot')
       .sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0));
+    const needsYou = (t: Task) => getTaskBucket(t) === 'needs_you';
+    // Tasks that need an answer come first, each part by recency.
+    sorted.sort((a, b) => Number(needsYou(b)) - Number(needsYou(a)));
     return {
       nonBotTasks: sorted.filter((t) => !t.archived),
       archivedTasks: sorted.filter((t) => t.archived),
@@ -669,7 +680,7 @@ export function Sidebar({
         }}
         onContextMenu={(e) => openContextMenu(e, buildTaskMenuItems(task))}
         className={`grid w-full grid-cols-[18px_1fr_auto] items-center gap-x-[9px] gap-y-[1px] rounded-[7px] p-2 text-left transition-colors ${
-          selected ? 'bg-[var(--sl)]' : 'hover:bg-[var(--hv)]'
+          selected ? 'bg-[var(--sl)]' : reason ? NEEDS_YOU_ROW[reason.tone] : 'hover:bg-[var(--hv)]'
         }`}
       >
         <span className="grid place-items-center">
@@ -832,7 +843,7 @@ export function Sidebar({
         }}
         onContextMenu={(e) => openContextMenu(e, buildTaskMenuItems(task))}
         className={`grid w-full grid-cols-[18px_1fr_auto] items-center gap-x-[9px] gap-y-[1px] rounded-[7px] p-2 text-left transition-colors ${
-          selected ? 'bg-[var(--sl)]' : 'hover:bg-[var(--hv)]'
+          selected ? 'bg-[var(--sl)]' : reason ? NEEDS_YOU_ROW[reason.tone] : 'hover:bg-[var(--hv)]'
         }`}
       >
         <span className="grid place-items-center">

@@ -40,13 +40,17 @@ import {
   getDaemonBootstrap,
   type ConnectionStatus,
 } from './lib/client';
+import { readLastTheme, saveLastTheme } from './lib/lastTheme';
+import { getTaskBucket } from './lib/taskGrouping';
 import { clearDraft, restoreDraft } from './lib/drafts';
 import { isPrimaryMod } from './lib/shortcuts';
 import { formatVerificationToastDetail } from './lib/verification';
 import type { PergelPlatform } from './env';
 import { BrandMark } from './components/BrandMark';
 import { Button } from './components/Button';
+import { StartFrame } from './components/StartFrame';
 import { TitleBar, type MainView } from './components/TitleBar';
+import { ReviewMenu } from './components/ReviewMenu';
 import { Sidebar } from './components/Sidebar';
 import { UsageBar } from './components/UsageBar';
 import { TaskInspector } from './components/TaskInspector';
@@ -127,7 +131,10 @@ export function App() {
   const [bootError, setBootError] = useState<string | null>(null);
   const [wsStatus, setWsStatus] = useState<ConnectionStatus>('connecting');
 
-  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+  const [settings, setSettings] = useState<AppSettings>(() => ({
+    ...DEFAULT_SETTINGS,
+    theme: readLastTheme(),
+  }));
   const [clis, setClis] = useState<DetectedCli[]>([]);
   const [rescanning, setRescanning] = useState(false);
   const [cliUsage, setCliUsage] = useState<CliUsageSummary[]>([]);
@@ -145,6 +152,7 @@ export function App() {
   const [orchExecutingBusy, setOrchExecutingBusy] = useState(false);
 
   const [commits, setCommits] = useState<CommitSummary[]>([]);
+  const [recentCommits, setRecentCommits] = useState<CommitSummary[]>([]);
   const [commitsLoading, setCommitsLoading] = useState(false);
   const [selectedCommitHash, setSelectedCommitHash] = useState<string | null>(null);
   const [commitDiff, setCommitDiff] = useState<DiffResult | null>(null);
@@ -251,6 +259,7 @@ export function App() {
   // Apply theme to document root & native window chrome
   useEffect(() => {
     document.documentElement.dataset.theme = settings.theme;
+    saveLastTheme(settings.theme);
     void window.pergelHost?.setTheme(settings.theme);
   }, [settings.theme]);
 
@@ -268,6 +277,13 @@ export function App() {
         : [],
     [tasks, activeProjectId]
   );
+
+  const openTasks = useMemo(() => {
+    const rank = (t: Task) => ['needs_you', 'ready'].indexOf(getTaskBucket(t));
+    return projectTasks
+      .filter((t) => rank(t) !== -1)
+      .sort((a, b) => rank(a) - rank(b) || b.updatedAt.localeCompare(a.updatedAt));
+  }, [projectTasks]);
 
   const chatTasks = useMemo(
     () => tasks.filter((t) => t.kind === 'chat'),
@@ -1260,7 +1276,7 @@ export function App() {
   );
 
   const loadCommits = useCallback(
-    async (c: DaemonClient, projectId: string) => {
+    async (c: DaemonClient, projectId: string, wantedHash = selectedCommitHash) => {
       setCommitsLoading(true);
       setCommitError(null);
       try {
@@ -1268,8 +1284,8 @@ export function App() {
         setCommits(list);
         if (list.length > 0) {
           const nextHash =
-            selectedCommitHash && list.some((x) => x.hash === selectedCommitHash)
-              ? selectedCommitHash
+            wantedHash && list.some((x) => x.hash === wantedHash)
+              ? wantedHash
               : list[0]!.hash;
           setSelectedCommitHash(nextHash);
           void loadCommitDiff(c, projectId, nextHash);
@@ -1285,6 +1301,24 @@ export function App() {
     },
     [selectedCommitHash, loadCommitDiff]
   );
+
+  const showsNewTask = Boolean(activeProjectId) && !activeTaskId && activeView === 'stream';
+  useEffect(() => {
+    if (!client || !activeProjectId || !showsNewTask) return;
+    let stale = false;
+    setRecentCommits([]);
+    client.rpc('project.commits', { projectId: activeProjectId, limit: 3 }).then(
+      (list) => {
+        if (!stale) setRecentCommits(list);
+      },
+      () => {
+        // The list is only a shortcut. The commit reviewer reports errors.
+      },
+    );
+    return () => {
+      stale = true;
+    };
+  }, [client, activeProjectId, showsNewTask]);
 
   const handleOpenCommits = useCallback(() => {
     if (!activeProject || !client) return;
@@ -1781,19 +1815,7 @@ export function App() {
   const sidePanel = usePresence<HTMLElement>(sidePanelOpen, 'marginRight', { scope: `${activeTaskId}:${activeView}` });
   const changesOpen = isWorkspaceTask && sidePanelOpen && !activeTool;
 
-  if (booting) {
-    return (
-      <div
-        className="flex h-screen w-screen flex-col items-center justify-center gap-3"
-        style={{ backgroundColor: 'var(--bg-canvas)' }}
-      >
-        <BrandMark size={28} withWordmark />
-        <div className="text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
-          Connecting to local daemon…
-        </div>
-      </div>
-    );
-  }
+  if (booting) return <StartFrame platform={platform} />;
 
   if (bootError || !client) {
     return (
@@ -1976,8 +1998,6 @@ export function App() {
                 ? () => setChatPanelOpen((prev) => ({ ...prev, [activeTask.id]: !sidePanelOpen }))
                 : undefined
           }
-          changesOpen={changesOpen}
-          showVerify={isVisible('verify')}
           onViewChange={handleViewChange}
           onRenameTask={(id, title) => void handleRenameTask(id, title)}
           onEditBot={openEditBotPage}
@@ -2007,10 +2027,6 @@ export function App() {
                 }
               : undefined
           }
-          clis={clis}
-          latestVerification={latestVerification}
-          verifyRunning={activeVerifyRunning}
-          onRunVerify={(verifier, includeTests) => void handleRunVerify(verifier, includeTests)}
           onOpenReview={() => handleViewChange('diff')}
         />
 
@@ -2188,8 +2204,10 @@ export function App() {
                         task={activeTask}
                         actions={panelActions}
                         diff={diffByTask[activeTask.id] ?? null}
+                        clis={clis}
                         verifyRunning={activeVerifyRunning}
                         latestVerification={latestVerification}
+                        onRunVerify={(id, tests) => void handleRunVerify(id, tests)}
                         onOpenReview={(file) => {
                           if (file) {
                             handleJumpToLocation(file);
@@ -2310,6 +2328,16 @@ export function App() {
                   branchInfo={branchInfoByTask[activeTask.id] ?? null}
                   onPushBranch={(title) => setPendingPush({ taskId: activeTask.id, title })}
                   onDiscardWorktree={handleDiscardWorktree}
+                  reviewMenu={
+                    isVisible('verify') && (
+                      <ReviewMenu
+                        task={activeTask}
+                        clis={clis}
+                        running={activeVerifyRunning}
+                        onRun={(id, tests) => void handleRunVerify(id, tests)}
+                      />
+                    )
+                  }
                   onNotify={notify}
                 />
               </div>
@@ -2353,6 +2381,13 @@ export function App() {
                 onPermissionChange={setNewTaskPermission}
                 onWorktreeChange={setNewTaskUseWorktree}
                 onStartTask={(prompt, files) => void handleStartNewTask(prompt, files)}
+                openTasks={openTasks}
+                commits={recentCommits}
+                onSelectTask={handleSelectTask}
+                onSelectCommit={(hash) => {
+                  setActiveView('commits');
+                  void loadCommits(client, activeProject.id, hash);
+                }}
                 onSavePastedFile={handleSavePastedFile}
                 onNotify={notify}
                 busy={creatingTask}

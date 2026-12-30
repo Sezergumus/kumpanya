@@ -1,34 +1,19 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  Check,
   ChevronDown,
-  FileDiff,
   PanelLeft,
   PanelRight,
   Settings,
-  ShieldCheck,
 } from 'lucide-react';
-import {
-  PROVIDER_LABELS,
-  PROVIDER_ORDER,
-  type Bot,
-  type DetectedCli,
-  type Project,
-  type ProviderId,
-  type Task,
-  type VerificationRecord,
-} from '@pergel/protocol';
+import type { Bot, Project, Task } from '@pergel/protocol';
 import { isMac } from '../lib/shortcuts';
 import type { PergelPlatform } from '../env';
 import { BotAvatar, type BotAvatarMood } from './BotAvatar';
 import { Button, IconButton } from './Button';
-import { ProviderIcon } from './ProviderIcon';
-import { anchorRect } from '../lib/anchorRect';
 
 export type MainView = 'stream' | 'diff' | 'commits' | 'orchestrate' | 'bot';
 
-function WindowControls() {
+export function WindowControls() {
   const [maximized, setMaximized] = useState(false);
 
   useEffect(() => {
@@ -123,9 +108,6 @@ interface TitleBarProps {
   sidePanelOpen: boolean;
   /** Left out when this conversation has nothing to show in the side panel. */
   onToggleSidePanel?: () => void;
-  /** The changes tab is visible, so the review button belongs up here. */
-  changesOpen: boolean;
-  showVerify: boolean;
   onViewChange: (view: Exclude<MainView, 'bot'>) => void;
   onRenameTask: (taskId: string, title: string) => void;
   onEditBot: (bot: Bot) => void;
@@ -140,10 +122,6 @@ interface TitleBarProps {
     onCancel: () => void;
     onOpenChat?: () => void;
   };
-  clis: DetectedCli[];
-  latestVerification: VerificationRecord | null;
-  verifyRunning: boolean;
-  onRunVerify: (verifierProvider: ProviderId, includeTests: boolean) => void;
   onOpenReview: () => void;
 }
 
@@ -159,27 +137,15 @@ export function TitleBar({
   activeView,
   sidePanelOpen,
   onToggleSidePanel,
-  changesOpen,
-  showVerify,
   onViewChange,
   onRenameTask,
   onEditBot,
   botHeader,
-  clis,
-  latestVerification,
-  verifyRunning,
-  onRunVerify,
   onOpenReview,
 }: TitleBarProps) {
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState('');
-  const [verifyOpen, setVerifyOpen] = useState(false);
-  const [verifyPos, setVerifyPos] = useState<{ top: number; right: number; width: number } | null>(
-    null,
-  );
-  const [includeTests, setIncludeTests] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  const verifyBtnRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (editingTitle) {
@@ -187,43 +153,6 @@ export function TitleBar({
       inputRef.current?.select();
     }
   }, [editingTitle]);
-
-  useEffect(() => {
-    if (!verifyOpen) {
-      setVerifyPos(null);
-      return;
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        setVerifyOpen(false);
-        verifyBtnRef.current?.focus();
-      }
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [verifyOpen]);
-
-  useLayoutEffect(() => {
-    if (!verifyOpen) return;
-    const updatePosition = () => {
-      const el = verifyBtnRef.current;
-      if (!el) return;
-      const rect = anchorRect(el);
-      const vw = window.innerWidth;
-      const width = Math.min(256, vw - 20);
-      const right = Math.max(10, Math.min(vw - rect.right, vw - width - 10));
-      const top = rect.bottom + 6;
-      setVerifyPos({ top, right, width });
-    };
-    updatePosition();
-    window.addEventListener('resize', updatePosition);
-    window.addEventListener('scroll', updatePosition, true);
-    return () => {
-      window.removeEventListener('resize', updatePosition);
-      window.removeEventListener('scroll', updatePosition, true);
-    };
-  }, [verifyOpen]);
 
   const mac = isMac(platform);
   const leftPad = mac && !sidebarOpen ? 'pl-[76px]' : 'pl-4';
@@ -245,11 +174,6 @@ export function TitleBar({
     }
   };
 
-  const orderedReviewers = task
-    ? [...PROVIDER_ORDER.filter((id) => id !== task.provider), task.provider]
-    : [...PROVIDER_ORDER];
-
-  const canVerify = Boolean(task && task.status !== 'running' && !verifyRunning);
   const isWorkspaceChat = Boolean(
     task && task.kind === 'workspace' && activeView === 'stream',
   );
@@ -408,123 +332,19 @@ export function TitleBar({
 
         {hasWorkspaceActions && task && (
           <div className="flex shrink-0 items-center gap-1.5">
-            {/* AI review popover */}
-            {showVerify && (
+            {isWorkspaceChat && (task.diffAdded > 0 || task.diffRemoved > 0) && (
               <Button
-                ref={verifyBtnRef}
-                variant="secondary"
-                disabled={!canVerify && !verifyRunning}
-                aria-expanded={verifyOpen}
-                onClick={() => {
-                  if (canVerify) setVerifyOpen((v) => !v);
-                }}
-                title={
-                  latestVerification
-                    ? `Last reviewed by ${PROVIDER_LABELS[latestVerification.verifierProvider]}`
-                    : 'Ask another CLI to review the changes'
-                }
-              >
-                <ShieldCheck
-                  size={14}
-                  strokeWidth={1.7}
-                  style={{ color: verifyRunning ? 'var(--ac-fg)' : 'var(--ink)' }}
-                />
-                <span>{verifyRunning ? 'Reviewing…' : 'AI review'}</span>
-              </Button>
-            )}
-
-            {verifyOpen &&
-              verifyPos &&
-              createPortal(
-                <>
-                  <div className="fixed inset-0 z-[70]" onClick={() => setVerifyOpen(false)} />
-                  <div
-                    className="pergel-popover fixed z-[80] rounded-[11px] border p-1.5"
-                    style={
-                      {
-                        top: `${verifyPos.top}px`,
-                        right: `${verifyPos.right}px`,
-                        width: `${verifyPos.width}px`,
-                        backgroundColor: 'var(--in)',
-                        borderColor: 'var(--l2)',
-                        boxShadow: 'var(--shadow-popover)',
-                      } as React.CSSProperties
-                    }
-                  >
-                    <div
-                      className="px-2.5 pt-1 pb-1.5 text-[12px] font-medium"
-                      style={{ color: 'var(--mu)' }}
-                    >
-                      Review with another CLI
-                    </div>
-
-                    <div className="space-y-0.5">
-                      {orderedReviewers.map((id) => {
-                        const cli = clis.find((c) => c.id === id);
-                        const installed = Boolean(cli?.installed);
-                        const isAuthor = id === task.provider;
-                        return (
-                          <button
-                            key={id}
-                            type="button"
-                            disabled={!installed}
-                            onClick={() => {
-                              setVerifyOpen(false);
-                              onRunVerify(id, includeTests);
-                            }}
-                            className="flex w-full items-center justify-between rounded-[7px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[var(--hv)] disabled:cursor-not-allowed disabled:opacity-45"
-                            style={{ color: isAuthor ? 'var(--mu)' : 'var(--ink)' }}
-                          >
-                            <span className="flex items-center gap-2">
-                              <ProviderIcon provider={id} size={14} decorative />
-                              <span className={!isAuthor && installed ? 'font-medium' : ''}>
-                                {PROVIDER_LABELS[id]}
-                              </span>
-                            </span>
-                            <span className="text-[11.5px]" style={{ color: 'var(--fa)' }}>
-                              {!installed ? 'Missing' : isAuthor ? 'Author' : 'Independent'}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    <div
-                      className="mt-1.5 border-t pt-1.5"
-                      style={{ borderColor: 'var(--ln)' }}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setIncludeTests((v) => !v)}
-                        className="flex w-full items-center justify-between rounded-[7px] px-2.5 py-1.5 text-[12.5px] hover:bg-[var(--hv)]"
-                        style={{ color: 'var(--mu)' }}
-                      >
-                        <span>{includeTests ? 'Diff + run tests' : 'Uncommitted diff only'}</span>
-                        <span
-                          className="inline-flex h-4 w-4 items-center justify-center rounded-[4px] border"
-                          style={{
-                            borderColor: includeTests ? 'var(--ac)' : 'var(--l2)',
-                            backgroundColor: includeTests ? 'var(--ac)' : 'transparent',
-                            color: '#ffffff',
-                          }}
-                        >
-                          {includeTests && <Check size={11} strokeWidth={2.5} />}
-                        </span>
-                      </button>
-                    </div>
-                  </div>
-                </>,
-                document.body,
-              )}
-
-            {isWorkspaceChat && changesOpen && (
-              <Button
-                variant="primary"
-                disabled={task.status === 'settled'}
+                variant="ghost"
                 onClick={onOpenReview}
+                title="View changes"
+                aria-label={`View changes: ${task.diffAdded} added, ${task.diffRemoved} removed`}
+                className="tabular-nums font-mono !text-[12px]"
               >
-                <FileDiff size={14} strokeWidth={1.7} />
-                <span>View changes</span>
+                <span style={{ color: 'var(--gr)' }}>+{task.diffAdded}</span>
+                <span style={{ color: 'var(--rd)' }}>
+                  {'\u2212'}
+                  {task.diffRemoved}
+                </span>
               </Button>
             )}
           </div>

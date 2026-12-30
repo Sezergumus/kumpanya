@@ -18,6 +18,7 @@ import {
 import {
   PROVIDER_SHORT_LABELS,
   type BranchInfo,
+  type DetectedCli,
   type DiffFileStat,
   type DiffResult,
   type Task,
@@ -30,6 +31,7 @@ import {
 } from '../lib/verification';
 import { Button } from './Button';
 import { ConfirmDialog } from './ConfirmDialog';
+import { ReviewMenu, type RunReview } from './ReviewMenu';
 import { PanelActions, type PanelAction } from './SidePanel';
 import { anchorRect } from '../lib/anchorRect';
 import type { Notify } from './Toasts';
@@ -38,10 +40,12 @@ export interface TaskInspectorProps {
   task: Task;
   actions: readonly PanelAction[];
   diff: DiffResult | null;
+  clis: DetectedCli[];
   verifyRunning: boolean;
   latestVerification: VerificationRecord | null;
   onOpenReview: (file?: string) => void;
   onQuickVerify: () => void;
+  onRunVerify: RunReview;
   onDiscardWorktree: () => Promise<void>;
   branchInfo: BranchInfo | null;
   onPushBranch: (title: string) => void;
@@ -65,10 +69,12 @@ export function TaskInspector({
   task,
   actions,
   diff,
+  clis,
   verifyRunning,
   latestVerification,
   onOpenReview,
   onQuickVerify,
+  onRunVerify,
   onDiscardWorktree,
   branchInfo,
   onPushBranch,
@@ -204,6 +210,7 @@ export function TaskInspector({
       {/* Checks */}
       <div className="mt-4 mb-0.5 flex h-[28px] shrink-0 items-center justify-between px-3.5 text-[13.5px] font-[550]" style={{ color: 'var(--ink)' }}>
         <span>Checks</span>
+        <ReviewMenu compact task={task} clis={clis} running={verifyRunning} onRun={onRunVerify} />
       </div>
 
       <button

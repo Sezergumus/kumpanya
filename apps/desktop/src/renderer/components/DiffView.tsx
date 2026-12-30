@@ -61,6 +61,8 @@ export interface DiffViewProps {
   branchInfo: BranchInfo | null;
   onPushBranch: (title: string) => void;
   onDiscardWorktree: () => Promise<void>;
+  /** Left out when AI review is hidden in the settings. */
+  reviewMenu?: React.ReactNode;
   onNotify: Notify;
 }
 
@@ -236,6 +238,7 @@ export function DiffView({
   branchInfo,
   onPushBranch,
   onDiscardWorktree,
+  reviewMenu,
   onNotify,
 }: DiffViewProps) {
   const [mode, setMode] = useState<'unified' | 'split'>('unified');
@@ -550,6 +553,8 @@ export function DiffView({
             })}
           </div>
         )}
+
+        {reviewMenu}
 
         <IconButton
           onClick={onRefresh}
