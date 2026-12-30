@@ -275,6 +275,9 @@ export const RpcParamSchemas = {
   'task.queue': TaskRunSchema.extend({ now: z.boolean().optional() }),
   'task.unqueue': z.object({ taskId: z.string().min(1), messageId: z.string().min(1) }),
   'task.sendQueued': z.object({ taskId: z.string().min(1), messageId: z.string().min(1) }),
+  'task.undoPreview': z.object({ taskId: z.string().min(1), runId: z.string().min(1) }),
+  'task.undo': z.object({ taskId: z.string().min(1), runId: z.string().min(1) }),
+  'task.redo': z.object({ taskId: z.string().min(1) }),
   'task.cancel': z.object({
     taskId: z.string().min(1),
     runId: z.string().min(1).optional(),

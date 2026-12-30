@@ -49,10 +49,11 @@ import { collectCliUsage } from '../cli/usage.js';
 import { searchMessages } from '../db/search.js';
 import { DaemonStore } from '../db/store.js';
 import { Crew, type CrewSeat } from './crew.js';
-import { interruptionNote } from './interruption.js';
+import { interruptionNote, undoNote } from './interruption.js';
 import { PlanRunner } from './plan-runner.js';
 import { assignWorkers, keepGuestDistinct } from './plan-workers.js';
 import { getBranchInfo, listPullRequests, pushBranch } from '../git/github.js';
+import { changedFiles, restoreFiles, saveFiles, snapshotExists } from '../git/undo.js';
 import {
   commitWorktree,
   createWorktree,
@@ -215,6 +216,8 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   const activeRunsByTask = new Map<string, Set<string>>();
   const runTaskIndex = new Map<string, string>();
   const cancelledRunIds = new Set<string>();
+  /** Runs whose folder is being saved before their CLI starts. */
+  const startingRuns = new Set<string>();
   const launchingOrchestrations = new Set<string>();
   const runCompletionWaiters = new Map<string, Set<() => void>>();
 
@@ -772,6 +775,11 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       );
     }
 
+    // After an undo that went back to the first message there is no session that remembers it.
+    const earlier = resumeSessionId ? store.listRuns(task.id).filter((r) => r.kind === 'author') : [];
+    const undone = earlier[earlier.findLastIndex((r) => !r.undone) + 1];
+    if (undone) promptSections.push(undoNote(undone.prompt));
+
     if (interrupted) {
       const remembers = Boolean(resumeSessionId) && interrupted.sessionId === resumeSessionId;
       promptSections.push(interruptionNote(remembers ? undefined : interrupted.prompt));
@@ -861,9 +869,10 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     // A run that may edit files makes the last review out of date.
     const staleReview = permissionMode === 'plan' ? {} : { latestVerifyVerdict: null };
     const updatedTask = isDelegatedBot
-      ? store.updateTask(task.id, { status: 'running', ...staleReview })
+      ? store.updateTask(task.id, { status: 'running', undo: null, ...staleReview })
       : store.updateTask(task.id, {
           status: 'running',
+          undo: null,
           ...staleReview,
           permissionMode,
           model: model ?? null,
@@ -971,8 +980,13 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         });
       }
 
+      const before = store.getRun(run.id)?.before;
+      const after =
+        before && (await saveFiles(task.worktreePath, before).catch(() => undefined));
+
       const completedAt = new Date().toISOString();
       const updatedRun = store.updateRun(run.id, {
+        after,
         status: finalStatus,
         exitCode,
         sessionId: capturedSessionId ?? null,
@@ -1018,41 +1032,63 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       sendNextQueued(task.id, finalStatus, run.id);
     };
 
-    try {
-      processManager.start({
-        runId: run.id,
-        command: resolved.command,
-        args: [...resolved.prefixArgs, ...spec.args],
-        cwd: task.worktreePath,
-        stdinPrompt: spec.stdinPrompt,
-        env: spec.env,
-        onStdoutLine: (line) => {
-          for (const evt of parser.pushLine(line)) {
-            emitEvent(evt);
-          }
-        },
-        onStderrLine: (line) => {
-          emitEvent({
-            seq: ++seq,
-            ts: new Date().toISOString(),
-            runId: run.id,
-            taskId: task.id,
-            provider,
-            type: 'stderr.line',
-            line,
-          });
-        },
-        onClose: (code, signal) => {
-          void finalize(code, signal);
-        },
-        onError: (err) => {
-          void finalize(null, null, err);
-        },
-      });
-    } catch (err) {
-      const error = err instanceof Error ? err : new Error(String(err));
-      void finalize(null, null, error);
-      throw new RpcError('SPAWN_FAILED', error.message);
+    const start = () => {
+      try {
+        processManager.start({
+          runId: run.id,
+          command: resolved.command,
+          args: [...resolved.prefixArgs, ...spec.args],
+          cwd: task.worktreePath,
+          stdinPrompt: spec.stdinPrompt,
+          env: spec.env,
+          onStdoutLine: (line) => {
+            for (const evt of parser.pushLine(line)) {
+              emitEvent(evt);
+            }
+          },
+          onStderrLine: (line) => {
+            emitEvent({
+              seq: ++seq,
+              ts: new Date().toISOString(),
+              runId: run.id,
+              taskId: task.id,
+              provider,
+              type: 'stderr.line',
+              line,
+            });
+          },
+          onClose: (code, signal) => {
+            void finalize(code, signal);
+          },
+          onError: (err) => {
+            void finalize(null, null, err);
+          },
+        });
+      } catch (err) {
+        const error = err instanceof Error ? err : new Error(String(err));
+        void finalize(null, null, error);
+        return error;
+      }
+      return undefined;
+    };
+
+    // Jobs of a plan put their work into the result, so theirs cannot be taken back alone.
+    if (task.projectId && permissionMode !== 'plan' && !fromPlan && !plannedJob(task.id)) {
+      startingRuns.add(run.id);
+      void saveFiles(task.worktreePath)
+        .then((before) => store.updateRun(run.id, { before }))
+        // Without a snapshot the run just cannot be taken back.
+        .catch(() => undefined)
+        .then((saved) => {
+          startingRuns.delete(run.id);
+          if (closePromise) return;
+          if (saved) broadcast({ type: 'run.updated', run: saved });
+          if (cancelledRunIds.has(run.id)) void finalize(null, null);
+          else start();
+        });
+    } else {
+      const error = start();
+      if (error) throw new RpcError('SPAWN_FAILED', error.message);
     }
 
     if (task.kind === 'chat' && task.title === NEW_CHAT_TITLE) {
@@ -1906,7 +1942,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         return false;
       }
       cancelledRunIds.add(runId);
-      const cancelled = processManager.cancel(runId);
+      const cancelled = startingRuns.has(runId) || processManager.cancel(runId);
       if (!cancelled) {
         cancelledRunIds.delete(runId);
       }
@@ -1917,7 +1953,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     let cancelledAny = false;
     for (const id of activeIds) {
       cancelledRunIds.add(id);
-      if (processManager.cancel(id)) {
+      if (startingRuns.has(id) || processManager.cancel(id)) {
         cancelledAny = true;
       } else {
         cancelledRunIds.delete(id);
@@ -1938,7 +1974,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
           nodeVersion: process.version,
           pid: process.pid,
           kumpanyaHome: store.kumpanyaHome,
-          activeRuns: processManager.activeRunIds().length,
+          activeRuns: processManager.activeRunIds().length + startingRuns.size,
         } as RpcMethodMap[M]['result'];
       }
 
@@ -2361,6 +2397,24 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         return { ok: true } as RpcMethodMap[M]['result'];
       }
 
+      case 'task.undoPreview': {
+        const p = params as RpcMethodMap['task.undoPreview']['params'];
+        const { files, editedLater } = await planUndo(p.taskId, p.runId);
+        return { files, editedLater } as RpcMethodMap[M]['result'];
+      }
+
+      case 'task.undo': {
+        const p = params as RpcMethodMap['task.undo']['params'];
+        await undoRuns(p.taskId, p.runId);
+        return { ok: true } as RpcMethodMap[M]['result'];
+      }
+
+      case 'task.redo': {
+        const p = params as RpcMethodMap['task.redo']['params'];
+        await redoRuns(p.taskId);
+        return { ok: true } as RpcMethodMap[M]['result'];
+      }
+
       case 'task.cancel': {
         const p = params as RpcMethodMap['task.cancel']['params'];
         requireTask(p.taskId);
@@ -2594,6 +2648,110 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     const orch = store.getOrchestrationByTaskId(taskId);
     const job = orch?.subtasks.find((s) => s.taskId === taskId);
     return orch?.resultTaskId && job ? { orch, job } : undefined;
+  }
+
+  /** Files can only be put back while no bot is changing them. */
+  function requireQuietTask(taskId: string): Task {
+    const task = requireTask(taskId);
+    if (task.status === 'settled' || !fs.existsSync(task.worktreePath)) {
+      throw new RpcError('CONFLICT', 'The folder of this task is gone.');
+    }
+    if (plannedJob(taskId)) {
+      throw new RpcError('CONFLICT', 'The work of this job is already part of its plan.');
+    }
+    const isBusy = store
+      .listTasks()
+      .some((t) => t.worktreePath === task.worktreePath && getTaskActiveRunIds(t.id).length > 0);
+    if (isBusy) throw new RpcError('CONFLICT', 'A bot is working in this folder. Stop it first.');
+    return task;
+  }
+
+  async function planUndo(taskId: string, runId: string) {
+    const task = requireQuietTask(taskId);
+    const cwd = task.worktreePath;
+    const all = store.listRuns(taskId);
+    const from = all.findIndex((r) => r.id === runId);
+    const first = all[from];
+    if (!first?.before || first.undone) {
+      throw new RpcError('CONFLICT', 'This message cannot be taken back.');
+    }
+    const runs = all.slice(from).filter((r) => !r.undone);
+    const saved = runs.flatMap((r) => [r.before, r.after]).filter((c) => c !== undefined);
+    for (const commit of new Set(saved)) {
+      if (!(await snapshotExists(cwd, commit))) {
+        throw new RpcError('CONFLICT', 'This message is too old to take back.');
+      }
+    }
+    const now = await saveFiles(cwd);
+    const touched = new Set<string>();
+    const editors = runs.filter((r) => r.before);
+    for (const [i, run] of editors.entries()) {
+      // A run that was cut off with the app has no snapshot of its end.
+      const after = run.after ?? editors[i + 1]?.before ?? now;
+      for (const file of await changedFiles(cwd, run.before!, after)) touched.add(file);
+    }
+    const last = editors.at(-1)?.after;
+    const later = new Set(last ? await changedFiles(cwd, last, now) : []);
+    const files = (await changedFiles(cwd, now, first.before)).filter((f) => touched.has(f));
+    return {
+      task,
+      runs,
+      files,
+      editedLater: files.filter((f) => later.has(f)),
+      without: first.before,
+      with: now,
+      isStart: !all.slice(0, from).some((r) => r.kind === 'author'),
+    };
+  }
+
+  function markUndone(runs: readonly RunRecord[], undone: boolean): void {
+    for (const { id } of runs) {
+      const run = store.updateRun(id, { undone });
+      if (run) broadcast({ type: 'run.updated', run });
+    }
+  }
+
+  async function undoRuns(taskId: string, runId: string): Promise<void> {
+    const { task, runs, files, isStart, ...snapshots } = await planUndo(taskId, runId);
+    requireQuietTask(taskId);
+    await restoreFiles(task.worktreePath, snapshots.with, snapshots.without, new Set(files));
+    markUndone(runs, true);
+    const updated = store.updateTask(taskId, {
+      undo: {
+        runIds: runs.map((r) => r.id),
+        files,
+        without: snapshots.without,
+        with: snapshots.with,
+        sessionId: task.sessionId,
+      },
+      latestVerifyVerdict: null,
+      status: 'waiting',
+      // Back at the start the bot begins anew, so nothing of the undone work leaks in.
+      ...(isStart ? { sessionId: null } : {}),
+    });
+    if (updated) broadcast({ type: 'task.updated', task: updated });
+    if (task.useWorktree) await refreshTaskDiffStats(requireTask(taskId));
+  }
+
+  async function redoRuns(taskId: string): Promise<void> {
+    const task = requireQuietTask(taskId);
+    const { undo, worktreePath: cwd } = task;
+    if (!undo) throw new RpcError('CONFLICT', 'There is nothing to put back.');
+    if (!(await snapshotExists(cwd, undo.with))) {
+      throw new RpcError('CONFLICT', 'This work is too old to put back.');
+    }
+    const files = new Set(undo.files);
+    const now = await saveFiles(cwd);
+    const edited = (await changedFiles(cwd, undo.without, now)).filter((f) => files.has(f));
+    if (edited.length > 0) {
+      throw new RpcError('CONFLICT', `These files changed in the meantime: ${edited.join(', ')}`);
+    }
+    requireQuietTask(taskId);
+    await restoreFiles(cwd, now, undo.with, files);
+    markUndone(store.listRuns(taskId).filter((r) => undo.runIds.includes(r.id)), false);
+    const updated = store.updateTask(taskId, { undo: null, sessionId: undo.sessionId ?? null });
+    if (updated) broadcast({ type: 'task.updated', task: updated });
+    if (task.useWorktree) await refreshTaskDiffStats(requireTask(taskId));
   }
 
   function startQueued(taskId: string, message: QueuedMessage, interrupted?: RunRecord): void {

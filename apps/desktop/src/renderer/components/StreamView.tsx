@@ -16,6 +16,8 @@ import {
   GitBranch,
   MessagesSquare,
   LoaderCircle,
+  Redo2,
+  Undo2,
   Search,
   Square,
   Terminal,
@@ -41,6 +43,7 @@ import {
   type VerificationIssue,
   type VerificationRecord,
 } from '@kumpanya/protocol';
+import { runsToUndo } from '../lib/undo';
 import { copyToClipboard } from '../lib/client';
 import { askedName, crewToolOf } from '../lib/crew';
 import { useFlash } from '../lib/useFlash';
@@ -96,6 +99,7 @@ export interface StreamViewProps {
   guests: Bot[];
   /** This task holds the combined work of a plan. */
   isPlanResult: boolean;
+  isPlanJob: boolean;
   skills: SkillInfo[];
   runs: RunRecord[];
   eventsByRun: Record<string, AgentEvent[]>;
@@ -132,6 +136,8 @@ export interface StreamViewProps {
   onSendIssueToAuthor?: (issue: VerificationIssue) => void;
   onSendAllIssuesToAuthor?: () => void;
   onRetryAutoMode?: (prompt: string) => void;
+  onUndoRun: (runId: string) => void;
+  onRedo: () => void;
   composerRef?: React.RefObject<HTMLTextAreaElement | null>;
   onNotify: Notify;
   error?: string | null;
@@ -456,6 +462,7 @@ function RunBlockView({
   onSendIssueToAuthor,
   onSendAllIssuesToAuthor,
   onRetryAutoMode,
+  onUndo,
 }: {
   block: StreamRunBlock;
   task: Task;
@@ -470,6 +477,7 @@ function RunBlockView({
   onSendIssueToAuthor?: (issue: VerificationIssue) => void;
   onSendAllIssuesToAuthor?: () => void;
   onRetryAutoMode?: (prompt: string) => void;
+  onUndo?: () => void;
 }) {
   const { run, items, usage } = block;
   const isVerify = run.kind === 'verify';
@@ -682,7 +690,7 @@ function RunBlockView({
       {run.status !== 'running' && (
         <div
           className={`mt-2 flex flex-wrap items-center gap-1.5 text-[12px] leading-none ${
-            allText ? '-ml-[5px]' : ''
+            allText || onUndo ? '-ml-[5px]' : ''
           }`}
           style={{ color: 'var(--fa)' }}
         >
@@ -699,6 +707,21 @@ function RunBlockView({
                 <Copy size={13.5} strokeWidth={1.65} />
               )}
             </IconButton>
+          )}
+          {onUndo && (
+            <IconButton
+              size="sm"
+              onClick={onUndo}
+              title="Take back this message and its changes"
+              aria-label="Take back this message"
+            >
+              <Undo2 size={13.5} strokeWidth={1.65} />
+            </IconButton>
+          )}
+          {run.undone && (
+            <span className="inline-flex h-[24px] items-center leading-none" style={{ color: 'var(--mu)' }}>
+              Taken back
+            </span>
           )}
           {run.status === 'cancelled' && (
             <span className="inline-flex h-[24px] items-center leading-none" style={{ color: 'var(--am)' }}>
@@ -721,7 +744,7 @@ function RunBlockView({
   );
 
   return (
-    <article className="mb-7 last:mb-2">
+    <article className={`mb-7 last:mb-2 ${run.undone ? 'opacity-50' : ''}`}>
       {/* Right-aligned user message bubble */}
       <div
         className="mb-5 ml-auto w-fit max-w-[82%] rounded-[10px] px-3.5 py-[9px] text-[14.5px] leading-[1.55] whitespace-pre-wrap"
@@ -802,6 +825,7 @@ export function StreamView({
   bots,
   guests,
   isPlanResult,
+  isPlanJob,
   skills,
   runs,
   eventsByRun,
@@ -831,6 +855,8 @@ export function StreamView({
   onSendIssueToAuthor,
   onSendAllIssuesToAuthor,
   onRetryAutoMode,
+  onUndoRun,
+  onRedo,
   composerRef,
   onNotify,
   error,
@@ -983,6 +1009,11 @@ export function StreamView({
     return null;
   }, [blocks]);
 
+  // Work that is already part of a plan's result cannot be taken back alone.
+  const undoable = useMemo(
+    () => (isPlanJob ? new Set<string>() : runsToUndo(task, runs)),
+    [isPlanJob, task, runs],
+  );
   const isRunning = task.status === 'running' || runs.some((r) => r.status === 'running');
 
   const scrollSignature = useMemo(() => {
@@ -1206,8 +1237,25 @@ export function StreamView({
                 onSendIssueToAuthor={onSendIssueToAuthor}
                 onSendAllIssuesToAuthor={onSendAllIssuesToAuthor}
                 onRetryAutoMode={onRetryAutoMode}
+                onUndo={undoable.has(block.run.id) ? () => onUndoRun(block.run.id) : undefined}
               />
             ))
+          )}
+          {task.undo && !isRunning && (
+            <div
+              className="mt-4 flex items-center gap-2 rounded-[9px] border py-1.5 pr-1.5 pl-3.5 text-[13px]"
+              style={{ borderColor: 'var(--ln)', backgroundColor: 'var(--bg)', color: 'var(--mu)' }}
+            >
+              <span className="min-w-0 flex-1 truncate" title={task.undo.files.join('\n')}>
+                {task.undo.files.length === 0
+                  ? 'Taken back, no file had to change'
+                  : `Taken back with the changes in ${task.undo.files.length} ${task.undo.files.length === 1 ? 'file' : 'files'}`}
+              </span>
+              <Button size="sm" onClick={onRedo}>
+                <Redo2 size={13} strokeWidth={1.6} />
+                <span>Put back</span>
+              </Button>
+            </div>
           )}
         </div>
       </div>

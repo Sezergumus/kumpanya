@@ -47,7 +47,7 @@ import {
 import { applyLook, readLastLook, readOwnPicture, saveLastLook, THEMES } from './lib/look';
 import { hasTalk } from './lib/crew';
 import { getTaskBucket } from './lib/taskGrouping';
-import { clearDraft, prependDraft, restoreDraft } from './lib/drafts';
+import { clearDraft, prependDraft, takeFromDraft, restoreDraft } from './lib/drafts';
 import { isPrimaryMod } from './lib/shortcuts';
 import { formatVerificationSummary } from './lib/verification';
 import type { KumpanyaPlatform } from './env';
@@ -88,6 +88,7 @@ import {
   pickUnusedBotName,
 } from './components/BotAvatar';
 import { CommandPalette } from './components/CommandPalette';
+import { describeUndo } from './lib/undo';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { SettingsModal, type SettingsTab } from './components/SettingsModal';
 import { NewTaskEmptyState, NoProjectEmptyState } from './components/EmptyStates';
@@ -1742,6 +1743,60 @@ export function App() {
     };
   }, [client, activeTask, orchestrations, notify]);
 
+  const [pendingUndo, setPendingUndo] = useState<{
+    taskId: string;
+    runId: string;
+    description: string;
+  } | null>(null);
+  const [undoBusy, setUndoBusy] = useState(false);
+
+  const handleAskUndo = async (runId: string) => {
+    if (!client || !activeTask) return;
+    const taskId = activeTask.id;
+    clearError(taskId);
+    try {
+      const preview = await client.rpc('task.undoPreview', { taskId, runId });
+      const index = activeRuns.findIndex((r) => r.id === runId);
+      const hasLater = activeRuns.slice(index + 1).some((r) => r.kind === 'author' && !r.undone);
+      setPendingUndo({ taskId, runId, description: describeUndo(preview, hasLater) });
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Could not take this back', 'error', taskId);
+    }
+  };
+
+  const handleUndo = async () => {
+    if (!client || !pendingUndo) return;
+    const { taskId, runId } = pendingUndo;
+    setUndoBusy(true);
+    try {
+      await client.rpc('task.undo', { taskId, runId });
+      // The message goes back to the message box, to be sent in better words.
+      const run = activeRuns.find((r) => r.id === runId);
+      if (run) {
+        const { text, files } = splitPromptAttachments(run.prompt);
+        prependDraft(taskId, text, files);
+      }
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Could not take this back', 'error', taskId);
+    } finally {
+      setUndoBusy(false);
+      setPendingUndo(null);
+    }
+  };
+
+  const handleRedo = async () => {
+    if (!client || !activeTask) return;
+    const { id: taskId, undo } = activeTask;
+    clearError(taskId);
+    try {
+      await client.rpc('task.redo', { taskId });
+      const run = activeRuns.find((r) => r.id === undo?.runIds[0]);
+      if (run) takeFromDraft(taskId, splitPromptAttachments(run.prompt).text);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Could not put this back', 'error', taskId);
+    }
+  };
+
   const handleRetryAutoMode = useCallback(
     (prompt: string) => {
       const { text, files } = splitPromptAttachments(prompt);
@@ -2529,6 +2584,7 @@ export function App() {
                   bots={bots}
                   guests={activeGuests}
                   isPlanResult={orchestrations.some((o) => o.resultTaskId === activeTask.id)}
+                  isPlanJob={Boolean(planOfJob(orchestrations, activeTask.id))}
                   skills={skills}
                   runs={mainRuns}
                   eventsByRun={eventsByRun}
@@ -2578,6 +2634,8 @@ export function App() {
                     handleQueueNote(combined, true);
                   }}
                   onRetryAutoMode={handleRetryAutoMode}
+                  onUndoRun={(runId) => void handleAskUndo(runId)}
+                  onRedo={() => void handleRedo()}
                   composerRef={composerRef}
                   onNotify={notifyTask}
                   error={placeError}
@@ -2671,6 +2729,7 @@ export function App() {
                     bots={bots}
                     guests={activeGuests}
                     isPlanResult={orchestrations.some((o) => o.resultTaskId === activeTask.id)}
+                    isPlanJob={Boolean(planOfJob(orchestrations, activeTask.id))}
                     skills={skills}
                     runs={mainRuns}
                     eventsByRun={eventsByRun}
@@ -2720,6 +2779,8 @@ export function App() {
                       handleQueueNote(combined, true);
                     }}
                     onRetryAutoMode={handleRetryAutoMode}
+                    onUndoRun={(runId) => void handleAskUndo(runId)}
+                    onRedo={() => void handleRedo()}
                     composerRef={composerRef}
                     onNotify={notifyTask}
                     error={placeError}
@@ -2865,6 +2926,19 @@ export function App() {
         rescanning={rescanning}
       />
 
+      {pendingUndo && (
+        <ConfirmDialog
+          open
+          danger={false}
+          title="Take back this message?"
+          description={pendingUndo.description}
+          confirmLabel="Take back"
+          busyLabel="Taking back…"
+          busy={undoBusy}
+          onCancel={() => setPendingUndo(null)}
+          onConfirm={handleUndo}
+        />
+      )}
       {pushTask && (
         <ConfirmDialog
           open

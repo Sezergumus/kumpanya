@@ -62,6 +62,12 @@ export function prependDraft(key: string, text: string, files: readonly string[]
   });
 }
 
+/** Undoes `prependDraft`, unless the text was changed since. */
+export function takeFromDraft(key: string, text: string): void {
+  const current = drafts.get(key);
+  if (current?.text === text) clearDraft(key);
+}
+
 /** Puts back a message that could not be sent, unless something new was typed meanwhile. */
 export function restoreDraft(key: string, text: string, files: readonly string[]): void {
   if (!drafts.has(key)) writeDraft(key, { text, files });

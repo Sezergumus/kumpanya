@@ -23,7 +23,7 @@ async function out(cwd: string, args: string[], env: Record<string, string> = {}
 
 const treeOf = (cwd: string, commit: string) => out(cwd, ['rev-parse', `${commit}^{tree}`]);
 
-async function commitTree(cwd: string, tree: string, parents: readonly string[]): Promise<string> {
+export async function commitTree(cwd: string, tree: string, parents: readonly string[]): Promise<string> {
   const flags = [...new Set(parents)].flatMap((parent) => ['-p', parent]);
   return out(cwd, ['commit-tree', tree, ...flags, '-m', 'Kumpanya snapshot'], SNAPSHOT_AUTHOR);
 }

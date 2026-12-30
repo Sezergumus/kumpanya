@@ -22,6 +22,7 @@ import {
   type Project,
   type ProviderId,
   type QueuedMessage,
+  type TaskUndo,
   type RunRecord,
   type Task,
   type TaskKind,
@@ -107,6 +108,7 @@ interface TaskRow {
   pr_url: string | null;
   archived: number;
   queue_json: string | null;
+  undo_json: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -126,6 +128,9 @@ interface RunRow {
   exit_code: number | null;
   cost_usd: number | null;
   duration_ms: number | null;
+  before_commit: string | null;
+  after_commit: string | null;
+  undone: number;
   started_at: string;
   completed_at: string | null;
 }
@@ -338,6 +343,9 @@ function mapTask(row: TaskRow): Task {
   if (row.queue_json) {
     task.queue = JSON.parse(row.queue_json) as QueuedMessage[];
   }
+  if (row.undo_json) {
+    task.undo = JSON.parse(row.undo_json) as TaskUndo;
+  }
   return task;
 }
 
@@ -375,6 +383,9 @@ function mapRun(row: RunRow): RunRecord {
   if (row.duration_ms !== null) {
     run.durationMs = row.duration_ms;
   }
+  if (row.before_commit) run.before = row.before_commit;
+  if (row.after_commit) run.after = row.after_commit;
+  if (row.undone) run.undone = true;
   if (row.completed_at !== null) {
     run.completedAt = row.completed_at;
   }
@@ -502,6 +513,7 @@ export interface UpdateTaskPatch {
   latestVerifyVerdict?: VerificationVerdict | null;
   prUrl?: string | null;
   queue?: QueuedMessage[];
+  undo?: TaskUndo | null;
 }
 
 export interface CreateBotInput {
@@ -579,6 +591,9 @@ export interface UpdateRunPatch {
   exitCode?: number | null;
   costUsd?: number | null;
   durationMs?: number | null;
+  before?: string;
+  after?: string;
+  undone?: boolean;
   completedAt?: string | null;
 }
 
@@ -756,6 +771,10 @@ export class DaemonStore {
     this.ensureColumn('tasks', 'pr_url', 'TEXT');
     this.ensureColumn('tasks', 'archived', 'INTEGER NOT NULL DEFAULT 0');
     this.ensureColumn('tasks', 'queue_json', 'TEXT');
+    this.ensureColumn('tasks', 'undo_json', 'TEXT');
+    this.ensureColumn('runs', 'before_commit', 'TEXT');
+    this.ensureColumn('runs', 'after_commit', 'TEXT');
+    this.ensureColumn('runs', 'undone', 'INTEGER NOT NULL DEFAULT 0');
     this.ensureColumn('bots', 'schedule_json', 'TEXT');
     this.ensureColumn('bots', 'schedule_handled_at', 'TEXT');
     this.db.exec(`
@@ -1333,6 +1352,11 @@ export class DaemonStore {
       sets.push('queue_json = ?');
       values.push(queue.length > 0 ? JSON.stringify(queue) : null);
     }
+    const undo = patch.status === 'settled' ? null : patch.undo;
+    if (undo !== undefined) {
+      sets.push('undo_json = ?');
+      values.push(undo && JSON.stringify(undo));
+    }
     if (patch.prUrl !== undefined) {
       sets.push('pr_url = ?');
       values.push(patch.prUrl);
@@ -1453,6 +1477,18 @@ export class DaemonStore {
     if (patch.durationMs !== undefined) {
       sets.push('duration_ms = ?');
       values.push(patch.durationMs);
+    }
+    if (patch.before !== undefined) {
+      sets.push('before_commit = ?');
+      values.push(patch.before);
+    }
+    if (patch.after !== undefined) {
+      sets.push('after_commit = ?');
+      values.push(patch.after);
+    }
+    if (patch.undone !== undefined) {
+      sets.push('undone = ?');
+      values.push(patch.undone ? 1 : 0);
     }
     if (patch.completedAt !== undefined) {
       sets.push('completed_at = ?');

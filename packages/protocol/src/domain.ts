@@ -77,6 +77,17 @@ export interface QueuedMessage {
   permissionMode?: PermissionMode;
 }
 
+/** Work the user took back. It can come back until the next message. */
+export interface TaskUndo {
+  /** The runs that were taken back, the first one first. */
+  runIds: string[];
+  files: string[];
+  /** Snapshots of the folder without and with the work. */
+  without: string;
+  with: string;
+  sessionId?: string;
+}
+
 export interface Task {
   id: string;
   projectId: string | null;
@@ -101,6 +112,7 @@ export interface Task {
   archived?: boolean;
   /** Sent one by one, each after a run that went well. */
   queue?: QueuedMessage[];
+  undo?: TaskUndo;
   createdAt: string;
   updatedAt: string;
 }
@@ -249,6 +261,11 @@ export interface RunRecord {
   exitCode?: number | null;
   costUsd?: number;
   durationMs?: number;
+  /** Snapshots of the folder around the run. The same one when it changed no files. */
+  before?: string;
+  after?: string;
+  /** The user took its work back. */
+  undone?: boolean;
   startedAt: string;
   completedAt?: string;
 }
@@ -631,6 +648,21 @@ export interface RpcMethodMap {
   /** Sends a waiting message before all others, and stops the current run for it. */
   'task.sendQueued': {
     params: { taskId: string; messageId: string };
+    result: { ok: true };
+  };
+  /** What taking back a run and everything after it would change. */
+  'task.undoPreview': {
+    params: { taskId: string; runId: string };
+    /** `editedLater` are those that changed after the bot was done, for example by the user. */
+    result: { files: string[]; editedLater: string[] };
+  };
+  'task.undo': {
+    params: { taskId: string; runId: string };
+    result: { ok: true };
+  };
+  /** Brings back what was taken back last. */
+  'task.redo': {
+    params: { taskId: string };
     result: { ok: true };
   };
   'task.cancel': {
