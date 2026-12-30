@@ -17,6 +17,8 @@ import {
 
 import { TaskBrowser } from './browser';
 import { startBrowserMcp } from './browserMcp';
+import type { RunPlan } from '@kumpanya/protocol';
+import { DevServers } from './devServers';
 import { TaskTerminals } from './terminal';
 
 interface BootstrapInfo {
@@ -114,6 +116,8 @@ const terminals = new TaskTerminals(
   (output) => sendToWindow('kumpanya:terminalOutput', output),
   (taskId) => sendToWindow('kumpanya:terminalExit', taskId),
 );
+
+const devServers = new DevServers(terminals, (state) => sendToWindow('kumpanya:devServerState', state));
 
 async function startDaemon(): Promise<BootstrapInfo> {
   const envPort = process.env.KUMPANYA_DAEMON_PORT;
@@ -605,8 +609,28 @@ function registerIpcHandlers(): void {
     terminals.close(String(taskId)),
   );
 
-  ipcMain.handle('kumpanya:terminalCloseTask', (_event, taskId: unknown) =>
-    terminals.closeTask(String(taskId)),
+  ipcMain.handle('kumpanya:terminalCloseTask', async (_event, taskId: unknown) => {
+    await terminals.closeTask(String(taskId));
+    devServers.forget(String(taskId));
+  });
+
+  ipcMain.handle('kumpanya:devServerList', () => devServers.list());
+
+  ipcMain.handle('kumpanya:devServerStart', async (_event, taskId: unknown, plan: unknown) => {
+    const { folder, command, setup, marker } = (plan ?? {}) as Partial<RunPlan>;
+    if (typeof folder !== 'string' || typeof command !== 'string') {
+      return { ok: false, error: 'Nothing to start.' };
+    }
+    try {
+      await devServers.start(String(taskId), { folder, command, setup, marker });
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  });
+
+  ipcMain.handle('kumpanya:devServerStop', (_event, taskId: unknown) =>
+    devServers.stop(String(taskId)),
   );
 
   ipcMain.handle('kumpanya:notify', (_event, payload: unknown) => {

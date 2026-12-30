@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import type { RunPlan } from '@kumpanya/protocol';
 
 export type KumpanyaPlatform = 'win32' | 'darwin' | 'linux' | string;
 
@@ -51,6 +52,8 @@ export interface TerminalSnapshot {
   buffer: string;
   end: number;
   windowsBuild?: number;
+  /** A command that is through. Only its output is left. */
+  ended?: boolean;
 }
 
 export interface KumpanyaTerminalApi {
@@ -65,7 +68,26 @@ export interface KumpanyaTerminalApi {
   onExit: (cb: (taskId: string) => void) => () => void;
 }
 
+export interface DevServerState {
+  taskId: string;
+  /** `failed` and `stopped` keep their output until the next start. */
+  status: 'starting' | 'ready' | 'stopped' | 'failed';
+  /** Grows with every start. */
+  start: number;
+  port: number;
+  url?: string;
+}
+
+export interface KumpanyaDevServerApi {
+  list: () => Promise<DevServerState[]>;
+  /** Starts the project of a task on its own port. Stops the one that runs. */
+  start: (taskId: string, plan: RunPlan) => Promise<{ ok: boolean; error?: string }>;
+  stop: (taskId: string) => Promise<void>;
+  onState: (cb: (state: DevServerState) => void) => () => void;
+}
+
 export interface KumpanyaHostApi {
+  devServer: KumpanyaDevServerApi;
   terminal: KumpanyaTerminalApi;
   browser: KumpanyaBrowserApi;
   platform: KumpanyaPlatform;

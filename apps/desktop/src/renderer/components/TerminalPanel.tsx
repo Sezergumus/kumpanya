@@ -24,17 +24,21 @@ export function TerminalPanel({
   taskId,
   cwd,
   look,
+  onRestart,
 }: {
   taskId: string;
   cwd: string;
   /** Names the current colors. A new value makes the terminal read them again. */
   look: string;
+  /** Left out for a shell, which starts again by itself. */
+  onRestart?: () => void;
 }) {
   const api = window.kumpanyaHost?.terminal;
   const areaRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Terminal | null>(null);
   const [session, setSession] = useState(0);
   const [ended, setEnded] = useState<string | null>(null);
+  const isShell = !onRestart;
 
   useEffect(() => {
     const area = areaRef.current;
@@ -87,7 +91,7 @@ export function TerminalPanel({
         else terminal.write(output.data);
       });
       const offExit = api.onExit((id) => {
-        if (id === taskId) setEnded('The shell has ended.');
+        if (id === taskId) setEnded(isShell ? 'The shell has ended.' : 'The project has stopped.');
       });
       // Wait for the size to settle. The shell redraws its prompt on every step otherwise.
       let settle = 0;
@@ -113,6 +117,7 @@ export function TerminalPanel({
         setEnded(snapshot.error ?? 'Could not start a shell.');
         return;
       }
+      if (snapshot.ended) setEnded('The project has stopped.');
       if (snapshot.windowsBuild) {
         terminal.options.windowsPty = { backend: 'conpty', buildNumber: snapshot.windowsBuild };
       }
@@ -135,7 +140,7 @@ export function TerminalPanel({
       active = false;
       cleanup();
     };
-  }, [api, taskId, cwd, session]);
+  }, [api, taskId, cwd, session, isShell]);
 
   useEffect(() => {
     // The theme attribute is set by a parent effect, which runs after this one.
@@ -158,7 +163,7 @@ export function TerminalPanel({
           style={{ borderColor: 'var(--ln)', color: 'var(--mu)' }}
         >
           <span className="min-w-0 truncate">{ended}</span>
-          <Button variant="secondary" size="sm" onClick={() => setSession((n) => n + 1)}>
+          <Button variant="secondary" size="sm" onClick={() => (onRestart ? onRestart() : setSession((n) => n + 1))}>
             Start again
           </Button>
         </div>

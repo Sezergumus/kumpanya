@@ -11,6 +11,7 @@ import { isMac } from '../lib/shortcuts';
 import type { KumpanyaPlatform } from '../env';
 import { BotAvatar, type BotAvatarMood } from './BotAvatar';
 import { Button, IconButton } from './Button';
+import { RunButton, type RunButtonProps } from './RunButton';
 import { HeaderLine, type HeaderMessage } from './Messages';
 
 export type MainView = 'stream' | 'diff' | 'commits' | 'orchestrate' | 'bot';
@@ -126,6 +127,8 @@ interface TitleBarProps {
     onOpenChat?: () => void;
   };
   onOpenReview: () => void;
+  /** Left out where there is no project to start. */
+  run?: RunButtonProps;
   /** Title of the plan while its Atelier fills the window. */
   roomTitle?: string;
   /** Holds the buttons of the Atelier. */
@@ -152,6 +155,7 @@ export function TitleBar({
   onEditBot,
   botHeader,
   onOpenReview,
+  run,
   roomTitle,
   roomSlotRef,
   message,
@@ -360,6 +364,7 @@ export function TitleBar({
 
         {hasWorkspaceActions && task && (
           <div className="flex shrink-0 items-center gap-1.5">
+            {run && <RunButton key={task.id} {...run} />}
             {isWorkspaceChat && (task.diffAdded > 0 || task.diffRemoved > 0) && (
               <Button
                 variant="ghost"

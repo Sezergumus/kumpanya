@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron';
+import type { RunPlan } from '@kumpanya/protocol';
 
 export interface KumpanyaBootstrap {
   port: number;
@@ -49,6 +50,8 @@ export interface TerminalSnapshot {
   buffer: string;
   end: number;
   windowsBuild?: number;
+  /** A command that is through. Only its output is left. */
+  ended?: boolean;
 }
 
 export interface KumpanyaTerminalApi {
@@ -63,7 +66,26 @@ export interface KumpanyaTerminalApi {
   onExit: (cb: (taskId: string) => void) => () => void;
 }
 
+export interface DevServerState {
+  taskId: string;
+  /** `failed` and `stopped` keep their output until the next start. */
+  status: 'starting' | 'ready' | 'stopped' | 'failed';
+  /** Grows with every start. */
+  start: number;
+  port: number;
+  url?: string;
+}
+
+export interface KumpanyaDevServerApi {
+  list: () => Promise<DevServerState[]>;
+  /** Starts the project of a task on its own port. Stops the one that runs. */
+  start: (taskId: string, plan: RunPlan) => Promise<{ ok: boolean; error?: string }>;
+  stop: (taskId: string) => Promise<void>;
+  onState: (cb: (state: DevServerState) => void) => () => void;
+}
+
 export interface KumpanyaHostApi {
+  devServer: KumpanyaDevServerApi;
   terminal: KumpanyaTerminalApi;
   browser: KumpanyaBrowserApi;
   platform: NodeJS.Platform;
@@ -99,6 +121,18 @@ function subscribe<T>(channel: string, cb: (payload: T) => void): () => void {
 }
 
 const hostApi: KumpanyaHostApi = {
+  devServer: {
+    list: () => ipcRenderer.invoke('kumpanya:devServerList') as Promise<DevServerState[]>,
+    start: (taskId, plan) =>
+      ipcRenderer.invoke('kumpanya:devServerStart', taskId, plan) as Promise<{
+        ok: boolean;
+        error?: string;
+      }>,
+    stop: async (taskId) => {
+      await ipcRenderer.invoke('kumpanya:devServerStop', taskId);
+    },
+    onState: (cb) => subscribe('kumpanya:devServerState', cb),
+  },
   terminal: {
     open: (taskId, cwd, cols, rows) =>
       ipcRenderer.invoke('kumpanya:terminalOpen', taskId, cwd, cols, rows) as Promise<TerminalSnapshot>,

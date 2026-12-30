@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Globe, LayoutList, MessagesSquare, Plus, SquareTerminal, X } from 'lucide-react';
+import { Globe, LayoutList, MessagesSquare, Play, Plus, SquareTerminal, X } from 'lucide-react';
 import type { SideTabs, ToolKind, ToolTab } from '../lib/sideTabs';
 import { IconButton } from './Button';
 import { ContextMenu } from './ContextMenu';
 import { anchorRect } from '../lib/anchorRect';
 
-const TOOL_ICONS = { browser: Globe, terminal: SquareTerminal, talk: MessagesSquare };
+const TOOL_ICONS = { browser: Globe, terminal: SquareTerminal, talk: MessagesSquare, run: Play };
 
 /** The one panel on the right: an overview, plus the pages and shells opened from it. */
 export function SidePanel({

@@ -28,8 +28,29 @@ export interface Project {
   name: string;
   path: string;
   baseBranch: string;
+  /** How the project starts. Missing until the user has set it up. */
+  run?: ProjectRun;
   createdAt: string;
   lastOpenedAt: string;
+}
+
+export interface ProjectRun {
+  /** Starts the project. `{port}` stands for the port of the task, which is also in PORT. */
+  command: string;
+  /** Runs once in a new worktree, before the first start. */
+  setup: string;
+  /** Files Git ignores that a new worktree needs, relative to the project. */
+  copy: string[];
+}
+
+/** What to start in the folder of a task. */
+export interface RunPlan {
+  folder: string;
+  command: string;
+  /** Only when it did not run here yet. */
+  setup?: string;
+  /** An empty file that says the setup went well. */
+  marker?: string;
 }
 
 export interface CommitSummary {
@@ -456,6 +477,14 @@ export interface RpcMethodMap {
     params: { projectId: string };
     result: { ok: true };
   };
+  'project.suggestRun': {
+    params: { projectId: string };
+    result: ProjectRun;
+  };
+  'project.setRun': {
+    params: { projectId: string; run: ProjectRun };
+    result: Project;
+  };
   'project.commits': {
     params: { projectId: string; limit?: number };
     result: CommitSummary[];
@@ -664,6 +693,11 @@ export interface RpcMethodMap {
   'task.redo': {
     params: { taskId: string };
     result: { ok: true };
+  };
+  /** Gets the folder of a task ready for starting the project in it. */
+  'task.prepareRun': {
+    params: { taskId: string };
+    result: RunPlan;
   };
   'task.cancel': {
     params: { taskId: string; runId?: string };

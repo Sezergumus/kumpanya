@@ -13,6 +13,8 @@ interface Session {
   /** Characters produced so far. Tells the renderer which output it already has. */
   end: number;
   exited: Promise<void>;
+  /** Set for a command. Its output stays until the next one. */
+  command?: { onExit: (code: number, stopped: boolean) => void; stopped?: boolean; ended?: boolean };
 }
 
 export interface TerminalOutput {
@@ -29,6 +31,8 @@ export interface TerminalSnapshot {
   end: number;
   /** Lets xterm wrap lines the way this Windows version does. */
   windowsBuild?: number;
+  /** A command that is through. Only its output is left. */
+  ended?: boolean;
 }
 
 function shellCommand(): { file: string; args: string[] } {
@@ -43,6 +47,14 @@ function shellEnv(): Record<string, string> {
     if (value !== undefined && !/^(KUMPANYA|ELECTRON)_/i.test(key)) env[key] = value;
   }
   return env;
+}
+
+/** A string is one command line for Windows, passed on without further quoting. */
+function commandInShell(command: string): { file: string; args: string[] | string } {
+  if (process.platform === 'win32') {
+    return { file: process.env.ComSpec || 'cmd.exe', args: `/d /s /c "${command}"` };
+  }
+  return { file: process.env.SHELL || '/bin/sh', args: ['-l', '-c', command] };
 }
 
 function toSize(value: number, fallback: number): number {
@@ -81,22 +93,49 @@ export class TaskTerminals {
       fresh,
       buffer: session.buffer,
       end: session.end,
+      ...(session.command?.ended ? { ended: true } : {}),
       ...(process.platform === 'win32' ? { windowsBuild: Number(os.release().split('.')[2]) } : {}),
     };
   }
 
-  private async start(taskId: string, cwd: string, cols: number, rows: number): Promise<Session> {
+  /** Runs a command in place of a shell. Resolves once it has started. */
+  async run(
+    id: string,
+    cwd: string,
+    command: string,
+    env: Record<string, string>,
+    onExit: (code: number, stopped: boolean) => void,
+  ): Promise<void> {
+    await this.start(id, cwd, 100, 30, { ...commandInShell(command), env, onExit });
+  }
+
+  getOutput(id: string): string {
+    return this.sessions.get(id)?.buffer ?? '';
+  }
+
+  private async start(
+    taskId: string,
+    cwd: string,
+    cols: number,
+    rows: number,
+    command?: {
+      file: string;
+      args: string[] | string;
+      env: Record<string, string>;
+      onExit: (code: number, stopped: boolean) => void;
+    },
+  ): Promise<Session> {
     const folder = cwd || os.homedir();
     if (!fs.existsSync(folder)) throw new Error('The folder of this task no longer exists.');
     // Loaded on first use, so a missing native build cannot stop the app from starting.
     const { spawn } = await import('node-pty');
-    const { file, args } = shellCommand();
+    const { file, args } = command ?? shellCommand();
     const pty = spawn(file, args, {
       name: 'xterm-256color',
       cols: toSize(cols, 80),
       rows: toSize(rows, 24),
       cwd: folder,
-      env: shellEnv(),
+      env: { ...shellEnv(), ...command?.env },
     });
     let markExited = () => {};
     const session: Session = {
@@ -106,6 +145,7 @@ export class TaskTerminals {
       exited: new Promise((resolve) => {
         markExited = resolve;
       }),
+      ...(command ? { command: { onExit: command.onExit } } : {}),
     };
     this.sessions.set(taskId, session);
     pty.onData((data) => {
@@ -118,20 +158,31 @@ export class TaskTerminals {
       }
       this.onOutput({ taskId, data, end: session.end });
     });
-    pty.onExit(() => {
-      if (this.sessions.get(taskId) === session) this.sessions.delete(taskId);
+    pty.onExit(({ exitCode }) => {
+      if (session.command) {
+        session.command.ended = true;
+        session.command.onExit(exitCode, Boolean(session.command.stopped));
+      } else if (this.sessions.get(taskId) === session) {
+        this.sessions.delete(taskId);
+      }
       markExited();
       this.onExit(taskId);
     });
     return session;
   }
 
+  /** The session, unless only its output is left. */
+  private getLive(taskId: string): Session | undefined {
+    const session = this.sessions.get(taskId);
+    return session?.command?.ended ? undefined : session;
+  }
+
   write(taskId: string, data: string): void {
-    this.sessions.get(taskId)?.pty.write(data);
+    this.getLive(taskId)?.pty.write(data);
   }
 
   resize(taskId: string, cols: number, rows: number): void {
-    const pty = this.sessions.get(taskId)?.pty;
+    const pty = this.getLive(taskId)?.pty;
     if (!pty) return;
     const nextCols = toSize(cols, pty.cols);
     const nextRows = toSize(rows, pty.rows);
@@ -140,8 +191,9 @@ export class TaskTerminals {
 
   /** Resolves once the shell is gone, because Windows cannot delete a folder a shell is in. */
   async close(taskId: string): Promise<void> {
-    const session = this.sessions.get(taskId);
+    const session = this.getLive(taskId);
     if (!session) return;
+    if (session.command) session.command.stopped = true;
     if (process.platform === 'win32') {
       // Ends programs started from the shell too, such as a dev server.
       execFile('taskkill', ['/pid', String(session.pty.pid), '/T', '/F'], { windowsHide: true }, () => {});
@@ -158,6 +210,7 @@ export class TaskTerminals {
   async closeTask(taskId: string): Promise<void> {
     const ids = [...this.sessions.keys()].filter((id) => id.startsWith(`${taskId}~`));
     await Promise.all(ids.map((id) => this.close(id)));
+    for (const id of ids) this.sessions.delete(id);
   }
 
   async closeAll(): Promise<void> {

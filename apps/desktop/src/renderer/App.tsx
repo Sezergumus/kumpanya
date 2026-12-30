@@ -31,6 +31,7 @@ import {
   type Orchestration,
   type PermissionMode,
   type Project,
+  type ProjectRun,
   type ProviderId,
   type RunRecord,
   type SkillInfo,
@@ -71,6 +72,9 @@ import { hasPlanStarted, readPlanView, savePlanView, type PlanView } from './lib
 import { useSideTabs, type ToolKind } from './lib/sideTabs';
 import { TerminalPanel } from './components/TerminalPanel';
 import { PanelActions, SidePanel, type PanelAction } from './components/SidePanel';
+import { useDevServers } from './lib/devServers';
+import { RunSettingsDialog } from './components/RunSettingsDialog';
+import type { RunButtonProps } from './components/RunButton';
 import { useFlash } from './lib/useFlash';
 import { usePresence } from './lib/usePresence';
 import {
@@ -216,7 +220,19 @@ export function App() {
   };
   const [rightPanelOpen, setRightPanelOpen] = useState(true);
   const sideTabs = useSideTabs();
-  const { showAgentTab, closeTerminals } = sideTabs;
+  const { showAgentTab, closeTerminals, show: showTool } = sideTabs;
+  const showDevPage = useCallback(
+    async (taskId: string, url: string) => {
+      // An empty page would take the keyboard from the message box.
+      await window.kumpanyaHost?.browser.navigate(taskId, url);
+      showTool(taskId, 'browser');
+    },
+    [showTool],
+  );
+  const devServers = useDevServers(showDevPage);
+  const [preparingRun, setPreparingRun] = useState<string | null>(null);
+  /** The task whose run settings are open. */
+  const [runSettingsFor, setRunSettingsFor] = useState<string | null>(null);
   /** Chats and bots open their side panel one by one, since most never need it. */
   const [chatPanelOpen, setChatPanelOpen] = useState<Record<string, boolean>>({});
   const [isWideForSplit, setIsWideForSplit] = useState(() =>
@@ -2198,6 +2214,51 @@ export function App() {
     handleSelectTask,
   ]);
 
+  const handleStartProject = async (task: Task) => {
+    const host = window.kumpanyaHost;
+    if (!client || !host) return;
+    if (!projects.find((p) => p.id === task.projectId)?.run) {
+      setRunSettingsFor(task.id);
+      return;
+    }
+    clearError(task.id);
+    setPreparingRun(task.id);
+    try {
+      const plan = await client.rpc('task.prepareRun', { taskId: task.id });
+      const result = await host.devServer.start(task.id, plan);
+      if (!result.ok) throw new Error(result.error);
+      sideTabs.show(task.id, 'run');
+      setRightPanelOpen(true);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Could not start the project', 'error', task.id);
+    } finally {
+      setPreparingRun(null);
+    }
+  };
+
+  const runSettingsTask = tasks.find((t) => t.id === runSettingsFor);
+  const runSettingsProject = projects.find((p) => p.id === runSettingsTask?.projectId);
+  // The new command has to be in the list of projects before it can start.
+  const [startAfterSave, setStartAfterSave] = useState<Task | null>(null);
+  useEffect(() => {
+    if (!startAfterSave) return;
+    setStartAfterSave(null);
+    void handleStartProject(startAfterSave);
+  });
+  const handleSaveRun = async (run: ProjectRun, start: boolean): Promise<string | null> => {
+    if (!client || !runSettingsTask?.projectId) return 'Not connected yet';
+    try {
+      const projectId = runSettingsTask.projectId;
+      const updated = await client.rpc('project.setRun', { projectId, run });
+      setProjects((prev) => upsertById(prev, updated));
+      setRunSettingsFor(null);
+      if (start) setStartAfterSave(runSettingsTask);
+      return null;
+    } catch (err) {
+      return err instanceof Error ? err.message : 'Could not save';
+    }
+  };
+
   const isWorkspaceTask = activeTask?.kind === 'workspace';
   const hasTools = Boolean(window.kumpanyaHost?.browser);
   const taskTabs = sideTabs.get(activeTask?.id ?? '');
@@ -2243,6 +2304,26 @@ export function App() {
     );
   }
 
+  const runButton: RunButtonProps | undefined =
+    activeTask && isWorkspaceTask && activeTask.status !== 'settled' && window.kumpanyaHost?.devServer
+      ? {
+          state: devServers[activeTask.id],
+          busy: preparingRun === activeTask.id,
+          onStart: () => void handleStartProject(activeTask),
+          onStop: () => void window.kumpanyaHost?.devServer.stop(activeTask.id),
+          onShowPage: (url) => {
+            void showDevPage(activeTask.id, url);
+            setActiveView('stream');
+            setRightPanelOpen(true);
+          },
+          onShowOutput: () => {
+            sideTabs.show(activeTask.id, 'run');
+            setActiveView('stream');
+            setRightPanelOpen(true);
+          },
+          onOpenSettings: () => setRunSettingsFor(activeTask.id),
+        }
+      : undefined;
   const canPickDirectory = Boolean(window.kumpanyaHost?.pickDirectory);
   const panelActions: PanelAction[] = [];
   if (activeTask) {
@@ -2464,6 +2545,7 @@ export function App() {
               : undefined
           }
           onOpenReview={() => handleViewChange('diff')}
+          run={runButton}
           roomTitle={atelierPlan?.title}
           roomSlotRef={setRoomSlot}
           message={headerMessage?.place === place ? headerMessage : null}
@@ -2663,6 +2745,14 @@ export function App() {
                         taskId={activeTool.id}
                         cwd={activeTask.worktreePath}
                         look={`${settings.theme} ${settings.themeOptions.accent}`}
+                      />
+                    ) : activeTool?.kind === 'run' ? (
+                      <TerminalPanel
+                        key={`${activeTool.id} ${devServers[activeTask.id]?.start}`}
+                        taskId={activeTool.id}
+                        cwd={activeTask.worktreePath}
+                        look={`${settings.theme} ${settings.themeOptions.accent}`}
+                        onRestart={() => void handleStartProject(activeTask)}
                       />
                     ) : !isWorkspaceTask ? (
                       <PanelActions actions={panelActions} />
@@ -2940,6 +3030,15 @@ export function App() {
           busy={undoBusy}
           onCancel={() => setPendingUndo(null)}
           onConfirm={handleUndo}
+        />
+      )}
+      {runSettingsProject && (
+        <RunSettingsDialog
+          key={runSettingsFor}
+          project={runSettingsProject}
+          onSuggest={() => client.rpc('project.suggestRun', { projectId: runSettingsProject.id })}
+          onSave={handleSaveRun}
+          onClose={() => setRunSettingsFor(null)}
         />
       )}
       {pushTask && (

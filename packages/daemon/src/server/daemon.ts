@@ -53,6 +53,7 @@ import { Crew, type CrewSeat } from './crew.js';
 import { interruptionNote, undoNote } from './interruption.js';
 import { PlanRunner } from './plan-runner.js';
 import { assignWorkers, keepGuestDistinct } from './plan-workers.js';
+import { prepareRun, suggestRun } from '../git/project-run.js';
 import { getBranchInfo, listPullRequests, pushBranch } from '../git/github.js';
 import { changedFiles, restoreFiles, saveFiles, snapshotExists } from '../git/undo.js';
 import {
@@ -2027,6 +2028,25 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         }
         store.removeProject(p.projectId);
         return { ok: true } as RpcMethodMap[M]['result'];
+      }
+
+      case 'project.suggestRun': {
+        const p = params as RpcMethodMap['project.suggestRun']['params'];
+        return (await suggestRun(requireProject(p.projectId).path)) as RpcMethodMap[M]['result'];
+      }
+
+      case 'project.setRun': {
+        const p = params as RpcMethodMap['project.setRun']['params'];
+        requireProject(p.projectId);
+        return store.setProjectRun(p.projectId, p.run) as RpcMethodMap[M]['result'];
+      }
+
+      case 'task.prepareRun': {
+        const p = params as RpcMethodMap['task.prepareRun']['params'];
+        const task = requireTask(p.taskId);
+        const project = task.projectId ? requireProject(task.projectId) : undefined;
+        if (!project?.run) throw new RpcError('NOT_SET_UP', 'Say first how this project starts.');
+        return (await prepareRun(task, project.path, project.run)) as RpcMethodMap[M]['result'];
       }
 
       case 'project.commits': {

@@ -20,6 +20,7 @@ import {
   type PlanMessage,
   type PermissionMode,
   type Project,
+  type ProjectRun,
   type ProviderId,
   type QueuedMessage,
   type TaskUndo,
@@ -62,6 +63,7 @@ interface ProjectRow {
   name: string;
   path: string;
   base_branch: string;
+  run_json: string | null;
   created_at: string;
   last_opened_at: string;
 }
@@ -295,6 +297,7 @@ function mapProject(row: ProjectRow): Project {
     name: row.name,
     path: row.path,
     baseBranch: row.base_branch,
+    ...(row.run_json ? { run: JSON.parse(row.run_json) as ProjectRun } : {}),
     createdAt: row.created_at,
     lastOpenedAt: row.last_opened_at,
   };
@@ -768,6 +771,7 @@ export class DaemonStore {
     this.ensureColumn('orchestrations', 'messages_json', 'TEXT');
     this.ensureColumn('orchestrations', 'result_task_id', 'TEXT');
     this.ensureColumn('orchestrations', 'result_commit', 'TEXT');
+    this.ensureColumn('projects', 'run_json', 'TEXT');
     this.ensureColumn('tasks', 'pr_url', 'TEXT');
     this.ensureColumn('tasks', 'archived', 'INTEGER NOT NULL DEFAULT 0');
     this.ensureColumn('tasks', 'queue_json', 'TEXT');
@@ -1203,6 +1207,13 @@ export class DaemonStore {
     );
     stmt.run(id, input.name, input.path, input.baseBranch, now, now);
     return this.getProject(id)!;
+  }
+
+  public setProjectRun(projectId: string, run: ProjectRun): Project | undefined {
+    this.db
+      .prepare('UPDATE projects SET run_json = ? WHERE id = ?')
+      .run(JSON.stringify(run), projectId);
+    return this.getProject(projectId);
   }
 
   public removeProject(projectId: string): boolean {

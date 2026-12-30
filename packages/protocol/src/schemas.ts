@@ -142,6 +142,15 @@ export const RpcParamSchemas = {
   'project.list': z.object({}).strict(),
   'project.add': z.object({ path: z.string().min(1) }),
   'project.remove': z.object({ projectId: z.string().min(1) }),
+  'project.suggestRun': z.object({ projectId: z.string().min(1) }),
+  'project.setRun': z.object({
+    projectId: z.string().min(1),
+    run: z.object({
+      command: z.string().trim().min(1).max(1000),
+      setup: z.string().trim().max(1000),
+      copy: z.array(z.string().trim().min(1).max(500)).max(50),
+    }),
+  }),
   'project.commits': z.object({
     projectId: z.string().min(1),
     limit: z.number().int().min(1).max(200).optional(),
@@ -299,6 +308,7 @@ export const RpcParamSchemas = {
   }),
   'task.branchInfo': z.object({ taskId: z.string().min(1) }),
   'task.push': z.object({ taskId: z.string().min(1), title: z.string().min(1).max(250) }),
+  'task.prepareRun': z.object({ taskId: z.string().min(1) }),
   'pullRequest.list': z.object({}).strict(),
   'attachment.save': z.object({
     name: z.string().min(1).max(255),

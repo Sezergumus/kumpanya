@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 
-export type ToolKind = 'browser' | 'terminal' | 'talk';
+export type ToolKind = 'browser' | 'terminal' | 'talk' | 'run';
 
 export interface ToolTab {
   /** Also names the page or shell in the main process. An agent's page uses the bare task id. */
@@ -20,11 +20,15 @@ const LABELS: Record<ToolKind, string> = {
   browser: 'Browser',
   terminal: 'Terminal',
   talk: 'Crew talk',
+  run: 'Output',
 };
 
 function addTool(current: SideTabs, taskId: string, kind: ToolKind): SideTabs {
   let number = 1;
-  const idFor = (n: number) => (kind === 'browser' && n === 1 ? taskId : `${taskId}~${kind}${n}`);
+  const idFor = (n: number) => {
+    if (kind === 'run') return `${taskId}~run`;
+    return kind === 'browser' && n === 1 ? taskId : `${taskId}~${kind}${n}`;
+  };
   while (current.tools.some((tool) => tool.id === idFor(number))) number += 1;
   const label = number === 1 ? LABELS[kind] : `${LABELS[kind]} ${number}`;
   const tool: ToolTab = { id: idFor(number), kind, label };
@@ -92,7 +96,7 @@ export function useSideTabs() {
     async (taskId: string) => {
       await window.kumpanyaHost?.terminal.closeTask(taskId);
       update(taskId, (current) => {
-        const tools = current.tools.filter((tool) => tool.kind !== 'terminal');
+        const tools = current.tools.filter((tool) => tool.kind !== 'terminal' && tool.kind !== 'run');
         const kept = tools.some((tool) => tool.id === current.active);
         return { tools, active: kept ? current.active : null };
       });
