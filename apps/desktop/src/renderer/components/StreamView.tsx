@@ -59,6 +59,7 @@ import {
   tokenizePrompt,
   type ComposerTrigger,
 } from '../lib/mentions';
+import { useDraft } from '../lib/drafts';
 import { formatCompactAge } from '../lib/time';
 import { formatVerificationCardTitle } from '../lib/verification';
 import type { PergelPlatform } from '../env';
@@ -776,7 +777,7 @@ export function StreamView({
   composerRef,
   onNotify,
 }: StreamViewProps) {
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useDraft(task.id);
   const [cursorPos, setCursorPos] = useState(0);
   const [suggestDismissed, setSuggestDismissed] = useState(false);
   const [suggestIdx, setSuggestIdx] = useState(0);
@@ -949,6 +950,7 @@ export function StreamView({
 
   useEffect(() => {
     scrollToBottom('auto');
+    setCursorPos(0);
   }, [task.id, scrollToBottom]);
 
   useEffect(() => {
@@ -1202,9 +1204,6 @@ export function StreamView({
             </span>
           )}
           <span className="flex-1" />
-          <Button variant="secondary" size="sm" onClick={() => onOpenDiff()}>
-            Review
-          </Button>
           {onQuickVerify && (
             <Button
               variant="secondary"
@@ -1216,7 +1215,7 @@ export function StreamView({
             </Button>
           )}
           <Button variant="primary" size="sm" onClick={() => onOpenDiff()}>
-            Merge
+            Review changes
           </Button>
         </div>
       )}

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import {
   Check,
   ChevronDown,
-  GitMerge,
+  FileDiff,
   PanelLeft,
   PanelRight,
   Settings,
@@ -139,7 +139,7 @@ interface TitleBarProps {
   latestVerification: VerificationRecord | null;
   verifyRunning: boolean;
   onRunVerify: (verifierProvider: ProviderId, includeTests: boolean) => void;
-  onOpenMerge: () => void;
+  onOpenReview: () => void;
 }
 
 export function TitleBar({
@@ -162,7 +162,7 @@ export function TitleBar({
   latestVerification,
   verifyRunning,
   onRunVerify,
-  onOpenMerge,
+  onOpenReview,
 }: TitleBarProps) {
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState('');
@@ -510,10 +510,10 @@ export function TitleBar({
               <Button
                 variant="primary"
                 disabled={task.status === 'settled'}
-                onClick={onOpenMerge}
+                onClick={onOpenReview}
               >
-                <GitMerge size={14} strokeWidth={1.7} />
-                <span>Merge</span>
+                <FileDiff size={14} strokeWidth={1.7} />
+                <span>Review changes</span>
               </Button>
             )}
 

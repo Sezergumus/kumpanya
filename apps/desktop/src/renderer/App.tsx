@@ -29,6 +29,7 @@ import {
   getDaemonBootstrap,
   type ConnectionStatus,
 } from './lib/client';
+import { clearDraft } from './lib/drafts';
 import { isPrimaryMod } from './lib/shortcuts';
 import { formatVerificationToastDetail } from './lib/verification';
 import type { PergelPlatform } from './env';
@@ -175,6 +176,8 @@ export function App() {
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const activeTaskIdRef = useRef<string | null>(null);
   activeTaskIdRef.current = activeTaskId;
+  const tasksRef = useRef<Task[]>([]);
+  tasksRef.current = tasks;
 
   useEffect(() => {
     const timers = happyTimersRef.current;
@@ -559,7 +562,7 @@ export function App() {
           }
           if (run.kind === 'author' && run.status !== 'running') {
             if (activeTaskIdRef.current === runTaskId) {
-              const t = tasks.find((x) => x.id === runTaskId);
+              const t = tasksRef.current.find((x) => x.id === runTaskId);
               if (t && t.kind === 'workspace' && t.projectId) {
                 void loadDiff(client, runTaskId, true);
               }
@@ -734,6 +737,7 @@ export function App() {
           useWorktree: newTaskUseWorktree,
           baseBranch: activeProject.baseBranch,
         });
+        clearDraft(`new:${activeProject.id}`);
         setTasks((prev) => upsertById(prev, task, true));
         setActiveTaskId(task.id);
         setActiveView('stream');
@@ -1561,6 +1565,7 @@ export function App() {
       if (mod && key === 'n') {
         e.preventDefault();
         if (activeProject) handleNewTask();
+        else void handleNewChat();
         return;
       }
 
@@ -1612,6 +1617,7 @@ export function App() {
     activeTaskId,
     projectTasks,
     handleNewTask,
+    handleNewChat,
     handleViewChange,
     handleQuickVerify,
     handleSelectTask,
@@ -1789,7 +1795,7 @@ export function App() {
           latestVerification={latestVerification}
           verifyRunning={activeVerifyRunning}
           onRunVerify={(verifier, includeTests) => void handleRunVerify(verifier, includeTests)}
-          onOpenMerge={() => handleViewChange('diff')}
+          onOpenReview={() => handleViewChange('diff')}
         />
 
         {wsStatus === 'disconnected' && (
@@ -2073,6 +2079,7 @@ export function App() {
               />
             ) : (
               <NewTaskEmptyState
+                projectId={activeProject.id}
                 platform={platform}
                 baseBranch={activeProject.baseBranch}
                 provider={newTaskProvider}

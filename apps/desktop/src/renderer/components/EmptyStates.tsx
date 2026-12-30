@@ -34,6 +34,7 @@ import {
 import { BrandMark } from './BrandMark';
 import { Button } from './Button';
 import { ActiveContextChips, ComposerSuggestPopover } from './ComposerSuggestPopover';
+import { useDraft } from '../lib/drafts';
 import { formatShortcut } from '../lib/shortcuts';
 import type { PergelPlatform } from '../env';
 
@@ -175,6 +176,7 @@ export function NoProjectEmptyState({
 }
 
 interface NewTaskEmptyStateProps {
+  projectId: string;
   platform: PergelPlatform;
   baseBranch: string;
   provider: ProviderId;
@@ -201,6 +203,7 @@ const STARTER_PROMPTS = [
 ] as const;
 
 export function NewTaskEmptyState({
+  projectId,
   platform,
   baseBranch,
   provider,
@@ -219,7 +222,7 @@ export function NewTaskEmptyState({
   onStartTask,
   busy,
 }: NewTaskEmptyStateProps) {
-  const [prompt, setPrompt] = useState('');
+  const [prompt, setPrompt] = useDraft(`new:${projectId}`);
   const [cursorPos, setCursorPos] = useState(0);
   const [suggestDismissed, setSuggestDismissed] = useState(false);
   const [suggestIdx, setSuggestIdx] = useState(0);
