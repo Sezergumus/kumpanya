@@ -3,6 +3,7 @@ import { AlertTriangle, RefreshCw, X } from 'lucide-react';
 import {
   PROVIDER_ORDER,
   PROVIDER_SHORT_LABELS,
+  splitPromptAttachments,
   type AgentEvent,
   type AppSettings,
   type Bot,
@@ -29,7 +30,7 @@ import {
   getDaemonBootstrap,
   type ConnectionStatus,
 } from './lib/client';
-import { clearDraft } from './lib/drafts';
+import { clearDraft, restoreDraft } from './lib/drafts';
 import { isPrimaryMod } from './lib/shortcuts';
 import { formatVerificationToastDetail } from './lib/verification';
 import type { PergelPlatform } from './env';
@@ -723,9 +724,10 @@ export function App() {
   }, []);
 
   const handleStartNewTask = useCallback(
-    async (prompt: string) => {
+    async (prompt: string, files: readonly string[]) => {
       if (!client || !activeProject) return;
       setCreatingTask(true);
+      let createdTaskId: string | null = null;
       try {
         const task = await client.rpc('task.create', {
           projectId: activeProject.id,
@@ -738,6 +740,7 @@ export function App() {
           useWorktree: newTaskUseWorktree,
           baseBranch: activeProject.baseBranch,
         });
+        createdTaskId = task.id;
         clearDraft(`new:${activeProject.id}`);
         setTasks((prev) => upsertById(prev, task, true));
         setActiveTaskId(task.id);
@@ -754,12 +757,14 @@ export function App() {
           model: newTaskModel ?? undefined,
           effort: newTaskEffort ?? undefined,
           permissionMode: newTaskPermission,
+          attachments: [...files],
         });
         setRunsByTask((prev) => ({
           ...prev,
           [task.id]: upsertById(prev[task.id] ?? [], run),
         }));
       } catch (err) {
+        if (createdTaskId) restoreDraft(createdTaskId, prompt, files);
         notify(err instanceof Error ? err.message : 'Failed to start task');
       } finally {
         setCreatingTask(false);
@@ -1289,7 +1294,12 @@ export function App() {
   );
 
   const handleSendMessage = useCallback(
-    async (prompt: string, provider: ProviderId, permissionMode?: PermissionMode) => {
+    async (
+      prompt: string,
+      provider: ProviderId,
+      files: readonly string[] = [],
+      permissionMode?: PermissionMode,
+    ) => {
       if (!client || !activeTask) return;
       try {
         const run = await client.rpc('task.run', {
@@ -1299,16 +1309,34 @@ export function App() {
           model: taskComposerModel ?? undefined,
           effort: taskComposerEffort ?? undefined,
           permissionMode: permissionMode ?? taskComposerPermission,
+          attachments: [...files],
         });
         setRunsByTask((prev) => ({
           ...prev,
           [activeTask.id]: upsertById(prev[activeTask.id] ?? [], run),
         }));
       } catch (err) {
+        restoreDraft(activeTask.id, prompt, files);
         notify(err instanceof Error ? err.message : 'Failed to send message');
       }
     },
     [client, activeTask, taskComposerModel, taskComposerEffort, taskComposerPermission, notify]
+  );
+
+  const handleRetryAutoMode = useCallback(
+    (prompt: string) => {
+      const { text, files } = splitPromptAttachments(prompt);
+      void handleSendMessage(text, taskComposerProvider, files, 'turbo');
+    },
+    [handleSendMessage, taskComposerProvider],
+  );
+
+  const handleSavePastedFile = useCallback(
+    async (name: string, dataBase64: string) => {
+      if (!client) throw new Error('Not connected to the daemon');
+      return (await client.rpc('attachment.save', { name, dataBase64 })).path;
+    },
+    [client],
   );
 
   const handleStopRun = useCallback(async () => {
@@ -1924,7 +1952,10 @@ export function App() {
                       return next;
                     })
                   }
-                  onSendMessage={(prompt, provider) => void handleSendMessage(prompt, provider)}
+                  onSendMessage={(prompt, provider, files) =>
+                    void handleSendMessage(prompt, provider, files)
+                  }
+                  onSavePastedFile={handleSavePastedFile}
                   onStopRun={() => void handleStopRun()}
                   onOpenDiff={(file, line) => {
                     if (file) {
@@ -1940,9 +1971,7 @@ export function App() {
                     const combined = latestVerification.issues.map(formatIssueNote).join('\n\n---\n\n');
                     handleQueueNote(combined, true);
                   }}
-                  onRetryAutoMode={(prompt) =>
-                    void handleSendMessage(prompt, taskComposerProvider, 'turbo')
-                  }
+                  onRetryAutoMode={handleRetryAutoMode}
                   composerRef={composerRef}
                   onNotify={notify}
                 />
@@ -2027,7 +2056,10 @@ export function App() {
                         return next;
                       })
                     }
-                    onSendMessage={(prompt, provider) => void handleSendMessage(prompt, provider)}
+                    onSendMessage={(prompt, provider, files) =>
+                    void handleSendMessage(prompt, provider, files)
+                  }
+                  onSavePastedFile={handleSavePastedFile}
                     onStopRun={() => void handleStopRun()}
                     onOpenDiff={(file, line) => {
                       if (file) {
@@ -2043,9 +2075,7 @@ export function App() {
                       const combined = latestVerification.issues.map(formatIssueNote).join('\n\n---\n\n');
                       handleQueueNote(combined, true);
                     }}
-                    onRetryAutoMode={(prompt) =>
-                      void handleSendMessage(prompt, taskComposerProvider, 'turbo')
-                    }
+                    onRetryAutoMode={handleRetryAutoMode}
                     composerRef={composerRef}
                     onNotify={notify}
                   />
@@ -2107,7 +2137,9 @@ export function App() {
                 onEffortChange={setNewTaskEffort}
                 onPermissionChange={setNewTaskPermission}
                 onWorktreeChange={setNewTaskUseWorktree}
-                onStartTask={(prompt) => void handleStartNewTask(prompt)}
+                onStartTask={(prompt, files) => void handleStartNewTask(prompt, files)}
+                onSavePastedFile={handleSavePastedFile}
+                onNotify={notify}
                 busy={creatingTask}
               />
             )}

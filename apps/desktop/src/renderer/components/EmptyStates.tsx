@@ -31,6 +31,7 @@ import {
   getBotMentionToken,
   type ComposerTrigger,
 } from '../lib/mentions';
+import { AttachButton, AttachmentChips, useAttachments, type SavePastedFile } from './Attachments';
 import { BrandMark } from './BrandMark';
 import { Button } from './Button';
 import { ActiveContextChips, ComposerSuggestPopover } from './ComposerSuggestPopover';
@@ -192,7 +193,9 @@ interface NewTaskEmptyStateProps {
   onEffortChange: (effort: EffortLevel | null) => void;
   onPermissionChange: (mode: PermissionMode) => void;
   onWorktreeChange: (v: boolean) => void;
-  onStartTask: (prompt: string) => void;
+  onStartTask: (prompt: string, files: readonly string[]) => void;
+  onSavePastedFile: SavePastedFile;
+  onNotify: (msg: string) => void;
   busy?: boolean;
 }
 
@@ -220,9 +223,12 @@ export function NewTaskEmptyState({
   onPermissionChange,
   onWorktreeChange,
   onStartTask,
+  onSavePastedFile,
+  onNotify,
   busy,
 }: NewTaskEmptyStateProps) {
   const [prompt, setPrompt] = useDraft(`new:${projectId}`);
+  const attachments = useAttachments(`new:${projectId}`, onSavePastedFile, onNotify);
   const [cursorPos, setCursorPos] = useState(0);
   const [suggestDismissed, setSuggestDismissed] = useState(false);
   const [suggestIdx, setSuggestIdx] = useState(0);
@@ -335,7 +341,7 @@ export function NewTaskEmptyState({
   const submit = () => {
     const trimmed = prompt.trim();
     if (!trimmed || busy) return;
-    onStartTask(trimmed);
+    onStartTask(trimmed, attachments.files);
   };
 
   return (
@@ -343,6 +349,12 @@ export function NewTaskEmptyState({
       <div className="w-full max-w-[780px]">
         <div
           ref={composerCardRef}
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            if (e.dataTransfer.files.length === 0) return;
+            e.preventDefault();
+            void attachments.addFiles(Array.from(e.dataTransfer.files));
+          }}
           className="overflow-hidden rounded-[12px] border"
           style={{
             backgroundColor: 'var(--in)',
@@ -352,8 +364,15 @@ export function NewTaskEmptyState({
         >
           <ActiveContextChips bots={activeMentions.bots} skills={activeMentions.skills} />
 
+          <AttachmentChips
+            files={attachments.files}
+            onRemove={attachments.remove}
+            className="px-3.5 pt-3"
+          />
+
           <textarea
             ref={textareaRef}
+            onPaste={attachments.onPaste}
             value={prompt}
             onChange={(e) => {
               setPrompt(e.target.value);
@@ -426,6 +445,8 @@ export function NewTaskEmptyState({
             style={{ borderColor: 'var(--ln)' }}
           >
             <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-1 overflow-hidden">
+              <AttachButton onFiles={(files) => void attachments.addFiles(files)} />
+
               {/* Unified CLI & Model selector */}
               <div className="shrink-0">
                 <ModelSelector

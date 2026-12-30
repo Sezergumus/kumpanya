@@ -26,6 +26,7 @@ import {
   PERMISSION_MODE_LABELS,
   PERMISSION_MODE_ORDER,
   PROVIDER_SHORT_LABELS,
+  splitPromptAttachments,
   type AgentEvent,
   type Bot,
   type DetectedCli,
@@ -59,10 +60,11 @@ import {
   tokenizePrompt,
   type ComposerTrigger,
 } from '../lib/mentions';
-import { useDraft } from '../lib/drafts';
+import { clearDraft, useDraft } from '../lib/drafts';
 import { formatCompactAge } from '../lib/time';
 import { formatVerificationCardTitle } from '../lib/verification';
 import type { PergelPlatform } from '../env';
+import { AttachButton, AttachmentChips, useAttachments, type SavePastedFile } from './Attachments';
 import { BotAvatar, type BotAvatarMood } from './BotAvatar';
 import { Button, IconButton } from './Button';
 import { ActiveContextChips, ComposerSuggestPopover } from './ComposerSuggestPopover';
@@ -94,7 +96,8 @@ export interface StreamViewProps {
   onPermissionChange: (mode: PermissionMode) => void;
   queuedNote: string | null;
   onClearQueuedNote: () => void;
-  onSendMessage: (prompt: string, provider: ProviderId) => void;
+  onSendMessage: (prompt: string, provider: ProviderId, files: readonly string[]) => void;
+  onSavePastedFile: SavePastedFile;
   onStopRun: () => void;
   onOpenDiff: (file?: string, line?: number) => void;
   onQuickVerify?: () => void;
@@ -488,9 +491,10 @@ function RunBlockView({
   const hasChangedFiles = task.changedFilesCount > 0 || task.diffAdded > 0 || task.diffRemoved > 0;
   const isBotThread = task.kind === 'bot' && Boolean(activeBot);
   const runBot = (run.botId ? bots.find((b) => b.id === run.botId) : undefined) ?? (isBotThread ? activeBot ?? undefined : undefined);
+  const sent = useMemo(() => splitPromptAttachments(run.prompt), [run.prompt]);
   const promptSegments = useMemo(
-    () => tokenizePrompt(run.prompt, bots, skills),
-    [run.prompt, bots, skills],
+    () => tokenizePrompt(sent.text, bots, skills),
+    [sent.text, bots, skills],
   );
   const runBotMood: BotAvatarMood =
     run.status === 'running'
@@ -709,6 +713,7 @@ function RunBlockView({
           }
           return <React.Fragment key={`t_${idx}`}>{seg.text}</React.Fragment>;
         })}
+        <AttachmentChips files={sent.files} className="mt-2" />
       </div>
 
       {/* Assistant message — with bot avatar/name/role header for bot threads or @bot replies */}
@@ -768,6 +773,7 @@ export function StreamView({
   queuedNote,
   onClearQueuedNote,
   onSendMessage,
+  onSavePastedFile,
   onStopRun,
   onOpenDiff,
   onQuickVerify,
@@ -778,6 +784,7 @@ export function StreamView({
   onNotify,
 }: StreamViewProps) {
   const [draft, setDraft] = useDraft(task.id);
+  const attachments = useAttachments(task.id, onSavePastedFile, onNotify);
   const [cursorPos, setCursorPos] = useState(0);
   const [suggestDismissed, setSuggestDismissed] = useState(false);
   const [suggestIdx, setSuggestIdx] = useState(0);
@@ -975,43 +982,37 @@ export function StreamView({
     setShowLatest(!near && el.scrollHeight > el.clientHeight + 120);
   };
 
-  const canSend = Boolean(draft.trim() || (queuedNote && queuedNote.trim()));
+  const canSend = Boolean(
+    draft.trim() || queuedNote?.trim() || attachments.files.length > 0,
+  );
 
   const submit = () => {
     if (isRunning) return;
     const body = draft.trim();
     const note = queuedNote?.trim() ?? '';
-    if (!body && !note) return;
+    if (!canSend) return;
 
-    const combined = note ? (body ? `${note}\n\n${body}` : note) : body;
-    setDraft('');
+    const combined = [note, body].filter(Boolean).join('\n\n') || 'Look at the attached files.';
+    clearDraft(task.id);
     if (note) onClearQueuedNote();
     nearBottomRef.current = true;
-    onSendMessage(combined, selectedProvider);
+    onSendMessage(combined, selectedProvider, attachments.files);
   };
 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setDragging(false);
 
-    const inserted: string[] = [];
-    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      for (const file of Array.from(e.dataTransfer.files)) {
-        const fullPath = window.pergelHost?.getPathForFile(file) || file.name;
-        inserted.push(/\s/.test(fullPath) ? `"${fullPath}"` : fullPath);
-      }
-    } else {
-      const plain = e.dataTransfer.getData('text/plain').trim();
-      if (plain) inserted.push(plain);
+    textareaRef.current?.focus();
+    if (e.dataTransfer.files.length > 0) {
+      void attachments.addFiles(Array.from(e.dataTransfer.files));
+      return;
     }
-
-    if (inserted.length === 0) return;
-    const token = inserted.join(' ');
+    const token = e.dataTransfer.getData('text/plain').trim();
+    if (!token) return;
     setDraft((prev) =>
       prev ? `${prev}${prev.endsWith(' ') || prev.endsWith('\n') ? '' : ' '}${token} ` : `${token} `,
     );
-    textareaRef.current?.focus();
-    onNotify(`Inserted ${inserted.length === 1 ? 'path' : `${inserted.length} paths`}`);
   };
 
   const hasChanges = task.changedFilesCount > 0 || task.diffAdded > 0 || task.diffRemoved > 0;
@@ -1275,8 +1276,15 @@ export function StreamView({
             </div>
           )}
 
+          <AttachmentChips
+            files={attachments.files}
+            onRemove={attachments.remove}
+            className="px-3.5 pt-3"
+          />
+
           <textarea
             ref={textareaRef}
+            onPaste={attachments.onPaste}
             rows={1}
             value={draft}
             onChange={(e) => {
@@ -1348,6 +1356,8 @@ export function StreamView({
           )}
 
           <div className="flex flex-nowrap items-center gap-1 px-2.5 pb-2" data-composer-toolbar="">
+            <AttachButton onFiles={(files) => void attachments.addFiles(files)} />
+
             <IconButton
               title="Mention a bot (@)"
               aria-label="Mention a bot"
