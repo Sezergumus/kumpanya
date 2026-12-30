@@ -11,6 +11,7 @@ import {
   PERMISSION_MODE_ORDER,
   type Bot,
   type BotAvatar as BotAvatarData,
+  type BotSchedule,
   type DetectedCli,
   type EffortLevel,
   type PermissionMode,
@@ -22,6 +23,7 @@ import { Button } from './Button';
 import { ConfirmDialog } from './ConfirmDialog';
 import { EffortSelector, getSupportedEfforts } from './EffortSelector';
 import { ModelSelector } from './ModelSelector';
+import { ScheduleEditor } from './ScheduleEditor';
 import { Select } from './Select';
 
 export interface BotFormValues {
@@ -34,6 +36,7 @@ export interface BotFormValues {
   permissionMode: PermissionMode;
   projectId: string | null;
   avatar: BotAvatarData;
+  schedule: BotSchedule | null;
 }
 
 export interface BotPageProps {
@@ -166,6 +169,11 @@ export function BotPage({
               style={{ color: 'var(--ink)' }}
             />
           </div>
+
+          <ScheduleEditor
+            schedule={draft.schedule}
+            onChange={(schedule) => onChangeDraft({ ...draft, schedule })}
+          />
 
           {error && (
             <p className="mt-3 text-[13px]" style={{ color: 'var(--rd)' }}>

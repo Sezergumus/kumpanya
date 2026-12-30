@@ -53,6 +53,7 @@ import { Button, IconButton } from './Button';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { ProviderIcon } from './ProviderIcon';
+import { formatNextRun } from './ScheduleEditor';
 
 type SidebarGroupBy = 'status' | 'project';
 
@@ -1191,12 +1192,13 @@ export function Sidebar({
                   activeView !== 'orchestrate' &&
                   activeView !== 'bot');
               const mood = getBotAvatarMood(botTask, recentlyFinishedTaskIds.has(bot.taskId));
+              const nextRun = formatNextRun(bot.schedule);
               const showLabel = status.tone === 'error' || status.tone === 'waiting';
               return (
                 <button
                   key={bot.id}
                   type="button"
-                  title={status.label}
+                  title={nextRun ? `${status.label}. Next start: ${nextRun}` : status.label}
                   onClick={() => onSelectTask(bot.taskId)}
                   onContextMenu={(e) => openContextMenu(e, buildBotMenuItems(bot))}
                   className={`flex h-[34px] w-full min-w-0 items-center gap-2 rounded-[7px] px-2 text-left text-[13px] transition-colors ${

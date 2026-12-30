@@ -85,6 +85,21 @@ function upsertById<T extends { id: string }>(list: T[], item: T, prepend = fals
   return next;
 }
 
+function toBotForm(bot: Bot): BotFormValues {
+  return {
+    name: bot.name,
+    role: bot.role,
+    instructions: bot.instructions,
+    provider: bot.provider,
+    model: bot.model ?? null,
+    effort: bot.effort ?? null,
+    permissionMode: bot.permissionMode,
+    projectId: bot.projectId,
+    avatar: bot.avatar,
+    schedule: bot.schedule ?? null,
+  };
+}
+
 function formatIssueNote(issue: VerificationIssue): string {
   const loc = issue.file ? `${issue.file}${issue.line ? `:${issue.line}` : ''}` : '';
   const header = `[${issue.severity}] ${issue.title}${loc ? ` (${loc})` : ''}`;
@@ -841,6 +856,7 @@ export function App() {
       permissionMode: 'plan',
       projectId: null,
       avatar: pickRandomBotAvatar(),
+      schedule: null,
     });
     setActiveView('bot');
   }, [bots, settings.defaultProvider]);
@@ -848,17 +864,7 @@ export function App() {
   const openEditBotPage = useCallback((bot: Bot) => {
     setActiveBotId(bot.id);
     setBotError(null);
-    setBotDraft({
-      name: bot.name,
-      role: bot.role,
-      instructions: bot.instructions,
-      provider: bot.provider,
-      model: bot.model ?? null,
-      effort: bot.effort ?? null,
-      permissionMode: bot.permissionMode,
-      projectId: bot.projectId,
-      avatar: bot.avatar,
-    });
+    setBotDraft(toBotForm(bot));
     setActiveView('bot');
   }, []);
 
@@ -893,6 +899,7 @@ export function App() {
       (botDraft.effort ?? null) !== (editingBot.effort ?? null) ||
       botDraft.permissionMode !== editingBot.permissionMode ||
       botDraft.projectId !== editingBot.projectId ||
+      JSON.stringify(botDraft.schedule) !== JSON.stringify(editingBot.schedule ?? null) ||
       botDraft.avatar.body !== editingBot.avatar.body ||
       botDraft.avatar.eyes !== editingBot.avatar.eyes ||
       botDraft.avatar.head !== editingBot.avatar.head ||
@@ -924,19 +931,10 @@ export function App() {
             permissionMode: values.permissionMode,
             projectId: values.projectId,
             avatar: values.avatar,
+            schedule: values.schedule,
           });
           setBots((prev) => upsertById(prev, updated));
-          setBotDraft({
-            name: updated.name,
-            role: updated.role,
-            instructions: updated.instructions,
-            provider: updated.provider,
-            model: updated.model ?? null,
-            effort: updated.effort ?? null,
-            permissionMode: updated.permissionMode,
-            projectId: updated.projectId,
-            avatar: updated.avatar,
-          });
+          setBotDraft(toBotForm(updated));
           notify(`Updated ${updated.name}`);
         } else {
           const created = await client.rpc('bot.create', {
@@ -949,21 +947,12 @@ export function App() {
             permissionMode: values.permissionMode,
             projectId: values.projectId,
             avatar: values.avatar,
+            schedule: values.schedule,
           });
           setBots((prev) => upsertById(prev, created));
           await refreshTasks(client);
           setActiveBotId(created.id);
-          setBotDraft({
-            name: created.name,
-            role: created.role,
-            instructions: created.instructions,
-            provider: created.provider,
-            model: created.model ?? null,
-            effort: created.effort ?? null,
-            permissionMode: created.permissionMode,
-            projectId: created.projectId,
-            avatar: created.avatar,
-          });
+          setBotDraft(toBotForm(created));
           notify(`Created bot ${created.name}`);
         }
       } catch (err) {
