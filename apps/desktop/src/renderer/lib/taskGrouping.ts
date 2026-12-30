@@ -38,6 +38,16 @@ export function getTaskBucket(task: Task): TaskBucket {
   return 'idle';
 }
 
+/** Why a task sits in the "Needs you" group, in the same priority order as getTaskBucket. */
+export function getNeedsYouReason(task: Task): { label: string; tone: 'error' | 'waiting' } {
+  if (task.latestVerifyVerdict === 'fail') return { label: 'Review failed', tone: 'error' };
+  if (task.status === 'error') return { label: 'Run failed', tone: 'error' };
+  if (task.latestVerifyVerdict === 'concerns') {
+    return { label: 'Review raised concerns', tone: 'waiting' };
+  }
+  return { label: 'Waiting for your reply', tone: 'waiting' };
+}
+
 export function getLatestAuthorRun(runs: readonly RunRecord[] | undefined): RunRecord | undefined {
   if (!runs || runs.length === 0) return undefined;
   for (let i = runs.length - 1; i >= 0; i -= 1) {

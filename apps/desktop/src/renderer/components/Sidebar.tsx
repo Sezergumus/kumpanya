@@ -1,13 +1,18 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  Bot as BotIcon,
+  ChevronDown,
+  ChevronRight,
   CircleCheck,
   CircleDashed,
   CircleDot,
   FolderOpen,
+  GitBranch,
   GitCommitHorizontal,
   GitMerge,
   Layers,
+  ListFilter,
   LoaderCircle,
   MessageSquare,
   PanelLeft,
@@ -33,9 +38,12 @@ import type { PergelPlatform } from '../env';
 import {
   getBotStatusInfo,
   getLatestAuthorRun,
+  getNeedsYouReason,
   getTaskBucket,
+  type BotStatusTone,
   type TaskBucket,
 } from '../lib/taskGrouping';
+import { formatShortcut } from '../lib/shortcuts';
 import { formatCompactAge } from '../lib/time';
 import { BotAvatar, getBotAvatarMood } from './BotAvatar';
 import { BrandMark } from './BrandMark';
@@ -47,6 +55,9 @@ import { ProviderIcon } from './ProviderIcon';
 type SidebarGroupBy = 'status' | 'project';
 
 const GROUP_STORAGE_KEY = 'pergel.sidebarGroupBy';
+const BOTS_COLLAPSED_KEY = 'pergel.sidebarBotsCollapsed';
+const DONE_COLLAPSED_KEY = 'pergel.sidebarDoneCollapsed';
+const VISIBLE_BOTS = 4;
 
 interface SidebarProps {
   open: boolean;
@@ -100,6 +111,42 @@ function readStoredGroupBy(): SidebarGroupBy {
   return 'status';
 }
 
+function useStoredFlag(key: string, fallback: boolean): [boolean, () => void] {
+  const [value, setValue] = useState(() => {
+    try {
+      const raw = window.localStorage.getItem(key);
+      return raw === null ? fallback : raw === '1';
+    } catch {
+      return fallback;
+    }
+  });
+  const toggle = () => {
+    setValue(!value);
+    try {
+      window.localStorage.setItem(key, value ? '0' : '1');
+    } catch {
+      // ignore storage errors
+    }
+  };
+  return [value, toggle];
+}
+
+const BOT_TONE_COLOR: Record<BotStatusTone, string> = {
+  error: 'var(--rd)',
+  waiting: 'var(--am)',
+  running: 'var(--ac-fg)',
+  ok: 'var(--gr)',
+  muted: 'var(--fa)',
+};
+
+const BOT_TONE_ORDER: Record<BotStatusTone, number> = {
+  error: 0,
+  waiting: 1,
+  running: 2,
+  ok: 3,
+  muted: 3,
+};
+
 function BucketIcon({ bucket, size = 15 }: { bucket: TaskBucket; size?: number }) {
   switch (bucket) {
     case 'needs_you':
@@ -134,6 +181,44 @@ function DiffCounts({ added, removed }: { added: number; removed: number }) {
         </span>
       )}
     </span>
+  );
+}
+
+function CollapsibleHeader({
+  label,
+  count,
+  collapsed,
+  onToggle,
+  action,
+  className = 'mt-2.5',
+}: {
+  label: string;
+  count: number;
+  collapsed: boolean;
+  onToggle: () => void;
+  action?: React.ReactNode;
+  className?: string;
+}) {
+  const Chevron = collapsed ? ChevronRight : ChevronDown;
+  return (
+    <div className={`flex h-[30px] shrink-0 items-center pr-1 ${className}`}>
+      <button
+        type="button"
+        aria-expanded={!collapsed}
+        onClick={onToggle}
+        className="flex h-[26px] min-w-0 flex-1 items-center gap-[7px] rounded-[6px] pl-2 text-left text-[13px] font-[550] transition-colors hover:bg-[var(--hv)]"
+        style={{ color: 'var(--ink)' }}
+      >
+        <Chevron size={15} strokeWidth={1.7} style={{ color: 'var(--mu)' }} />
+        <span>{label}</span>
+        {count > 0 && (
+          <span className="tabular-nums font-normal" style={{ color: 'var(--fa)' }}>
+            {count}
+          </span>
+        )}
+      </button>
+      {action}
+    </div>
   );
 }
 
@@ -187,6 +272,8 @@ export function Sidebar({
   rescanning,
 }: SidebarProps) {
   const [groupBy, setGroupBy] = useState<SidebarGroupBy>(readStoredGroupBy);
+  const [botsCollapsed, toggleBotsCollapsed] = useStoredFlag(BOTS_COLLAPSED_KEY, false);
+  const [doneCollapsed, toggleDoneCollapsed] = useStoredFlag(DONE_COLLAPSED_KEY, true);
   const [showAllBots, setShowAllBots] = useState(false);
   const [showManualAdd, setShowManualAdd] = useState(false);
   const [manualPath, setManualPath] = useState('');
@@ -271,30 +358,32 @@ export function Sidebar({
     return map;
   }, [allTasks]);
 
+  // Bots that failed or wait for an answer come first, then running ones, then by recency.
   const sortedBots = useMemo(() => {
-    return [...bots].sort((a, b) => {
-      const ta = taskById.get(a.taskId);
-      const tb = taskById.get(b.taskId);
-      const aRun = ta?.status === 'running' ? 1 : 0;
-      const bRun = tb?.status === 'running' ? 1 : 0;
-      if (aRun !== bRun) return bRun - aRun;
-      const aTime = Math.max(Date.parse(a.updatedAt) || 0, Date.parse(ta?.updatedAt ?? '') || 0);
-      const bTime = Math.max(Date.parse(b.updatedAt) || 0, Date.parse(tb?.updatedAt ?? '') || 0);
-      return bTime - aTime;
-    });
-  }, [bots, taskById]);
+    return bots
+      .map((bot) => {
+        const task = taskById.get(bot.taskId);
+        const status = getBotStatusInfo(task, getLatestAuthorRun(runsByTask[bot.taskId]));
+        const time = Math.max(Date.parse(bot.updatedAt) || 0, Date.parse(task?.updatedAt ?? '') || 0);
+        return { bot, task, status, time };
+      })
+      .sort(
+        (a, b) =>
+          BOT_TONE_ORDER[a.status.tone] - BOT_TONE_ORDER[b.status.tone] || b.time - a.time,
+      );
+  }, [bots, taskById, runsByTask]);
 
   const visibleBots = useMemo(() => {
     if (showAllBots) return sortedBots;
-    return sortedBots.filter((bot, idx) => {
-      if (idx < 3) return true;
+    return sortedBots.filter(({ bot }, idx) => {
+      if (idx < VISIBLE_BOTS) return true;
       if (activeView === 'bot' && activeBotId === bot.id) return true;
       if (activeTaskId && bot.taskId === activeTaskId) return true;
       return false;
     });
   }, [sortedBots, showAllBots, activeView, activeBotId, activeTaskId]);
 
-  // Workspace and no-project chat tasks (bots live in the top Bots section).
+  // Workspace and no-project chat tasks (bots have their own section).
   const nonBotTasks = useMemo(
     () =>
       allTasks
@@ -328,6 +417,76 @@ export function Sidebar({
     setCliPopoverOpen(false);
     setContextMenu({ x: e.clientX, y: e.clientY, items });
   };
+
+  const openMenuBelow = (e: React.MouseEvent<HTMLElement>, items: ContextMenuItem[]) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    setCliPopoverOpen(false);
+    setContextMenu({ x: rect.left, y: rect.bottom + 5, items });
+  };
+
+  const activeProject = activeProjectId ? projectById.get(activeProjectId) : undefined;
+
+  const newMenuItems: ContextMenuItem[] = [
+    ...(activeProject
+      ? [
+          {
+            id: 'new-task',
+            label: `Task in ${activeProject.name}`,
+            icon: <GitBranch size={14} strokeWidth={1.6} />,
+            shortcut: formatShortcut(platform, 'Mod+N'),
+            onSelect: onNewTask,
+          },
+        ]
+      : []),
+    {
+      id: 'new-chat',
+      label: 'Chat without a project',
+      icon: <MessageSquare size={14} strokeWidth={1.6} />,
+      ...(activeProject ? {} : { shortcut: formatShortcut(platform, 'Mod+N') }),
+      onSelect: onNewChat,
+    },
+    ...(activeProject
+      ? [
+          {
+            id: 'new-plan',
+            label: 'Plan with several agents',
+            icon: <Layers size={14} strokeWidth={1.6} />,
+            onSelect: () => onOpenOrchestrateForProject(activeProject.id),
+          },
+        ]
+      : []),
+    {
+      id: 'new-bot',
+      label: 'Bot',
+      icon: <BotIcon size={14} strokeWidth={1.6} />,
+      onSelect: onNewBot,
+    },
+    { type: 'separator', id: 'sep-repo' },
+    {
+      id: 'open-repo',
+      label: 'Open repository…',
+      icon: <FolderOpen size={14} strokeWidth={1.6} />,
+      onSelect: () => {
+        if (canPickDirectory) onPickDirectory();
+        else setShowManualAdd(true);
+      },
+    },
+  ];
+
+  const listMenuItems: ContextMenuItem[] = [
+    {
+      id: 'group-status',
+      label: 'Group by status',
+      checked: groupBy === 'status',
+      onSelect: () => setGroupBy('status'),
+    },
+    {
+      id: 'group-project',
+      label: 'Group by project',
+      checked: groupBy === 'project',
+      onSelect: () => setGroupBy('project'),
+    },
+  ];
 
   const commitTaskRename = (task: Task) => {
     const next = renameDraft.trim();
@@ -448,6 +607,7 @@ export function Sidebar({
         ? 'Chat'
         : (task.projectId ? projectById.get(task.projectId)?.name : undefined) ?? 'Chat';
     const age = formatCompactAge(task.updatedAt);
+    const reason = getTaskBucket(task) === 'needs_you' ? getNeedsYouReason(task) : null;
 
     return (
       <button
@@ -513,14 +673,89 @@ export function Sidebar({
           </span>
         )}
         <span className="col-start-2 col-end-4 flex items-center gap-1.5 text-[12px]" style={{ color: 'var(--mu)' }}>
-          <span className="truncate">{projectLabel}</span>
-          {task.status === 'error' && (
-            <span className="shrink-0" style={{ color: 'var(--rd)' }}>
-              Failed
+          {reason ? (
+            <span
+              className="truncate"
+              title={projectLabel}
+              style={{ color: reason.tone === 'error' ? 'var(--rd)' : 'var(--am)' }}
+            >
+              {reason.label}
             </span>
+          ) : (
+            <span className="truncate">{projectLabel}</span>
           )}
           <span className="flex-1" />
           <DiffCounts added={task.diffAdded} removed={task.diffRemoved} />
+        </span>
+      </button>
+    );
+  };
+
+  const renderOrchestrationRow = (orc: Orchestration) => {
+    const done = orc.subtasks.filter((s) => s.status === 'done').length;
+    const selected =
+      activeView === 'orchestrate' && activeOrchestrationId === orc.id;
+    return (
+      <button
+        key={orc.id}
+        type="button"
+        onClick={() => onSelectOrchestration(orc.id)}
+        onContextMenu={(e) => {
+          const menuItems: ContextMenuItem[] = [
+            {
+              id: 'open-plan',
+              label: 'Open plan',
+              icon: <Layers size={14} strokeWidth={1.6} />,
+              onSelect: () => onSelectOrchestration(orc.id),
+            },
+          ];
+          if (onDeleteOrchestration) {
+            menuItems.push(
+              { type: 'separator', id: 'sep-orch-del' },
+              {
+                id: 'delete-plan',
+                label: 'Delete plan',
+                icon: <Trash2 size={14} strokeWidth={1.6} />,
+                danger: true,
+                onSelect: () => {
+                  setPendingDelete({
+                    title: 'Delete plan?',
+                    description: `Are you sure you want to delete "${orc.title}"? This action cannot be undone.`,
+                    confirmLabel: 'Delete plan',
+                    onConfirm: () => onDeleteOrchestration(orc.id),
+                  });
+                },
+              },
+            );
+          }
+          openContextMenu(e, menuItems);
+        }}
+        className={`flex h-[34px] w-full items-center gap-2 rounded-[7px] px-2 text-left transition-colors ${
+          selected ? 'bg-[var(--sl)]' : 'hover:bg-[var(--hv)]'
+        }`}
+      >
+        <Layers
+          size={14}
+          strokeWidth={1.6}
+          className="shrink-0"
+          style={{
+            color:
+              orc.status === 'running' || orc.status === 'planning'
+                ? 'var(--ac-fg)'
+                : orc.status === 'completed'
+                  ? 'var(--gr)'
+                  : 'var(--mu)',
+          }}
+        />
+        <span className="min-w-0 flex-1 truncate text-[13px] font-medium" style={{ color: 'var(--ink)' }}>
+          {orc.title}
+        </span>
+        <span className="tabular-nums shrink-0 text-[12px]" style={{ color: 'var(--fa)' }}>
+          {orc.status === 'awaiting_approval'
+            ? 'plan'
+            : orc.status === 'planning'
+              ? '…'
+              : `${done}/${orc.subtasks.length}`}
         </span>
       </button>
     );
@@ -533,6 +768,7 @@ export function Sidebar({
       activeView !== 'orchestrate' &&
       activeView !== 'bot';
     const bucket = getTaskBucket(task);
+    const reason = bucket === 'needs_you' ? getNeedsYouReason(task) : null;
     const isRenaming = renamingTaskId === task.id;
     const age = formatCompactAge(task.updatedAt);
 
@@ -584,24 +820,21 @@ export function Sidebar({
             {task.title}
           </span>
         )}
-        {bucket === 'needs_you' ? (
-          <span
-            className="whitespace-nowrap text-[12px]"
-            style={{ color: task.status === 'error' ? 'var(--rd)' : 'var(--am)' }}
-          >
-            {task.status === 'error' ? 'Failed' : 'Needs you'}
-          </span>
-        ) : (
-          <span
-            className="tabular-nums whitespace-nowrap text-[12px]"
-            style={{ color: 'var(--fa)' }}
-          >
-            {age}
-          </span>
-        )}
+        <span className="tabular-nums whitespace-nowrap text-[12px]" style={{ color: 'var(--fa)' }}>
+          {age}
+        </span>
         <span className="col-start-2 col-end-4 flex items-center gap-1.5 text-[12px]" style={{ color: 'var(--mu)' }}>
           <ProviderIcon provider={task.provider} size={13} decorative />
-          <span className="truncate">{PROVIDER_LABELS[task.provider]}</span>
+          {reason ? (
+            <span
+              className="truncate"
+              style={{ color: reason.tone === 'error' ? 'var(--rd)' : 'var(--am)' }}
+            >
+              {reason.label}
+            </span>
+          ) : (
+            <span className="truncate">{PROVIDER_LABELS[task.provider]}</span>
+          )}
           <span className="flex-1" />
           <DiffCounts added={task.diffAdded} removed={task.diffRemoved} />
         </span>
@@ -643,176 +876,60 @@ export function Sidebar({
         </IconButton>
       </div>
 
-      {/* Primary action */}
-      <div className="shrink-0 px-3 pb-1">
+      {/* New menu + list options */}
+      <div className="flex shrink-0 items-center gap-1.5 px-3 pb-1">
         <Button
           variant="secondary"
           fullWidth
-          onClick={() => {
-            if (activeProjectId) {
-              onNewTask();
-            } else {
-              onNewChat();
-            }
-          }}
+          className="min-w-0 !shrink !justify-start"
+          aria-haspopup="menu"
+          onClick={(e) => openMenuBelow(e, newMenuItems)}
         >
           <Plus size={15} strokeWidth={1.7} />
-          <span>{activeProjectId ? 'New task' : 'New chat'}</span>
-        </Button>
-      </div>
-
-      {/* Bots section */}
-      <div className="max-h-[42%] shrink-0 overflow-x-hidden overflow-y-auto px-2 pb-1.5">
-        <div className="mt-2 flex h-[30px] items-center gap-[7px] pr-1 pl-2 text-[13px] font-[550]" style={{ color: 'var(--ink)' }}>
-          <span>Bots</span>
-          {bots.length > 0 && (
-            <span className="tabular-nums font-normal" style={{ color: 'var(--fa)' }}>
-              {bots.length}
-            </span>
-          )}
+          <span>New</span>
           <span className="flex-1" />
-          <IconButton
-            size="sm"
-            onClick={onNewBot}
-            title="New bot"
-            aria-label="New bot"
-          >
-            <Plus size={15} strokeWidth={1.7} />
-          </IconButton>
-        </div>
-
-        {sortedBots.length === 0 ? (
-          <button
-            type="button"
-            onClick={onNewBot}
-            className="flex h-[32px] w-full items-center gap-2 rounded-[7px] px-2 text-left text-[12.5px] transition-colors hover:bg-[var(--hv)]"
-            style={{ color: 'var(--fa)' }}
-          >
-            <Plus size={13.5} strokeWidth={1.6} />
-            <span>Create a bot</span>
-          </button>
-        ) : (
-          <div>
-            {visibleBots.map((bot) => {
-              const botTask = taskById.get(bot.taskId);
-              const selected =
-                (activeView === 'bot' && activeBotId === bot.id) ||
-                (bot.taskId === activeTaskId &&
-                  activeView !== 'commits' &&
-                  activeView !== 'orchestrate' &&
-                  activeView !== 'bot');
-              const mood = getBotAvatarMood(botTask, recentlyFinishedTaskIds.has(bot.taskId));
-              const latestAuthorRun = getLatestAuthorRun(runsByTask[bot.taskId]);
-              const statusInfo = getBotStatusInfo(botTask, latestAuthorRun);
-              const age = botTask ? formatCompactAge(botTask.updatedAt) : '';
-
-              return (
-                <button
-                  key={bot.id}
-                  type="button"
-                  onClick={() => onEditBot(bot)}
-                  onContextMenu={(e) => openContextMenu(e, buildBotMenuItems(bot))}
-                  className={`grid w-full min-w-0 grid-cols-[34px_minmax(0,1fr)_auto] items-center gap-x-[10px] overflow-hidden rounded-[7px] px-2 py-[6px] text-left leading-[1.35] transition-colors ${
-                    selected ? 'bg-[var(--sl)]' : 'hover:bg-[var(--hv)]'
-                  }`}
-                >
-                  <span className="row-span-2">
-                    <BotAvatar avatar={bot.avatar} size={34} mood={mood} />
-                  </span>
-                  <span className="flex min-w-0 items-center gap-1.5 overflow-hidden">
-                    <span
-                      title={bot.name}
-                      className="min-w-0 truncate text-[13.5px] font-medium"
-                      style={{ color: 'var(--ink)' }}
-                    >
-                      {bot.name}
-                    </span>
-                    {bot.role && (
-                      <span
-                        title={bot.role}
-                        className="min-w-0 shrink-[2] truncate text-[12.5px]"
-                        style={{ color: 'var(--mu)' }}
-                      >
-                        {bot.role}
-                      </span>
-                    )}
-                  </span>
-                  <span className="shrink-0 text-[12px]" style={{ color: 'var(--fa)' }}>
-                    {statusInfo.isRunning ? (
-                      <LoaderCircle
-                        size={13}
-                        strokeWidth={1.8}
-                        className="pergel-spin"
-                        style={{ color: 'var(--ac-fg)' }}
-                      />
-                    ) : (
-                      age
-                    )}
-                  </span>
-                  <span
-                    className="col-start-2 col-end-4 truncate text-[12.5px]"
-                    style={{
-                      color:
-                        statusInfo.tone === 'error'
-                          ? 'var(--rd)'
-                          : statusInfo.tone === 'waiting'
-                            ? 'var(--am)'
-                            : statusInfo.tone === 'running'
-                              ? 'var(--ac-fg)'
-                              : statusInfo.tone === 'ok'
-                                ? 'var(--gr)'
-                                : 'var(--mu)',
-                    }}
-                  >
-                    {statusInfo.label}
-                  </span>
-                </button>
-              );
-            })}
-
-            {(hiddenBotsCount > 0 || (showAllBots && sortedBots.length > 3)) && (
-              <button
-                type="button"
-                onClick={() => setShowAllBots((v) => !v)}
-                className="w-full rounded-[7px] py-[5px] pr-2 pl-[52px] text-left text-[12.5px] transition-colors hover:bg-[var(--hv)]"
-                style={{ color: 'var(--fa)' }}
-              >
-                {showAllBots ? 'Show less' : `Show ${hiddenBotsCount} more`}
-              </button>
-            )}
-          </div>
-        )}
+          <ChevronDown size={13} strokeWidth={1.7} style={{ color: 'var(--fa)' }} />
+        </Button>
+        <IconButton
+          title="List options"
+          aria-label="List options"
+          aria-haspopup="menu"
+          onClick={(e) => openMenuBelow(e, listMenuItems)}
+        >
+          <ListFilter size={15} strokeWidth={1.7} />
+        </IconButton>
       </div>
 
-      {/* Status / Project switch */}
-      <div
-        className="mx-3 mt-1.5 flex shrink-0 rounded-[7px] p-[2px]"
-        role="group"
-        aria-label="Group tasks by"
-        style={{ backgroundColor: 'var(--sl)' }}
-      >
-        {(['status', 'project'] as const).map((mode) => {
-          const active = groupBy === mode;
-          return (
-            <button
-              key={mode}
-              type="button"
-              aria-pressed={active}
-              onClick={() => setGroupBy(mode)}
-              className={`h-[24px] flex-1 rounded-[5px] text-center text-[13px] transition-colors ${
-                active ? 'bg-[var(--bb)]' : 'hover:bg-[var(--hv)] hover:text-[var(--ink)]'
-              }`}
-              style={{
-                color: active ? 'var(--ink)' : 'var(--mu)',
-                fontWeight: active ? 500 : 400,
-                boxShadow: active ? 'var(--shadow-seg)' : 'none',
-              }}
-            >
-              {mode === 'status' ? 'Status' : 'Project'}
-            </button>
-          );
-        })}
-      </div>
+      {showManualAdd && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const trimmed = manualPath.trim();
+            if (!trimmed) return;
+            onOpenProjectPath(trimmed);
+            setManualPath('');
+            setShowManualAdd(false);
+          }}
+          className="flex shrink-0 items-center gap-1 px-3 pt-1"
+        >
+          <input
+            type="text"
+            autoFocus
+            value={manualPath}
+            onChange={(e) => setManualPath(e.target.value)}
+            placeholder="C:\path\to\repo"
+            className="no-ligatures h-7 min-w-0 flex-1 rounded-[6px] border px-2 font-mono text-[11.5px] outline-none focus:border-[var(--ac)]"
+            style={{
+              backgroundColor: 'var(--in)',
+              borderColor: 'var(--l2)',
+              color: 'var(--ink)',
+            }}
+          />
+          <Button type="submit" variant="primary" size="sm" disabled={!manualPath.trim()}>
+            Add
+          </Button>
+        </form>
+      )}
 
       {/* Grouped tasks list */}
       <nav className="flex-1 overflow-y-auto px-2 pt-1 pb-3">
@@ -821,6 +938,21 @@ export function Sidebar({
             {STATUS_GROUP_META.map(({ id, label }) => {
               const items = groupedByStatus[id];
               if (items.length === 0) return null;
+              if (id === 'done') {
+                return (
+                  <div key={id}>
+                    <CollapsibleHeader
+                      label={label}
+                      count={items.length}
+                      collapsed={doneCollapsed}
+                      onToggle={toggleDoneCollapsed}
+                    />
+                    {!doneCollapsed && (
+                      <div className="space-y-0.5">{items.map(renderStatusTaskRow)}</div>
+                    )}
+                  </div>
+                );
+              }
               return (
                 <div key={id}>
                   <div
@@ -838,7 +970,23 @@ export function Sidebar({
               );
             })}
 
-            {nonBotTasks.length === 0 && (
+            {orchestrations.length > 0 && (
+              <div>
+                <div
+                  className="mt-2.5 flex h-[30px] items-center gap-[7px] pr-1 pl-2 text-[13px] font-[550]"
+                  style={{ color: 'var(--ink)' }}
+                >
+                  <Layers size={15} strokeWidth={1.6} style={{ color: 'var(--fa)' }} />
+                  <span>Plans</span>
+                  <span className="tabular-nums font-normal" style={{ color: 'var(--fa)' }}>
+                    {orchestrations.length}
+                  </span>
+                </div>
+                {orchestrations.map(renderOrchestrationRow)}
+              </div>
+            )}
+
+            {nonBotTasks.length === 0 && orchestrations.length === 0 && (
               <div className="px-2 py-4 text-[12.5px]" style={{ color: 'var(--fa)' }}>
                 No tasks yet. Start a task or open a repository.
               </div>
@@ -904,75 +1052,7 @@ export function Sidebar({
                     </div>
                   </div>
 
-                  {pOrchs.map((orc) => {
-                    const done = orc.subtasks.filter((s) => s.status === 'done').length;
-                    const selected =
-                      activeView === 'orchestrate' && activeOrchestrationId === orc.id;
-                    return (
-                      <button
-                        key={orc.id}
-                        type="button"
-                        onClick={() => onSelectOrchestration(orc.id)}
-                        onContextMenu={(e) => {
-                          const menuItems: ContextMenuItem[] = [
-                            {
-                              id: 'open-plan',
-                              label: 'Open plan',
-                              icon: <Layers size={14} strokeWidth={1.6} />,
-                              onSelect: () => onSelectOrchestration(orc.id),
-                            },
-                          ];
-                          if (onDeleteOrchestration) {
-                            menuItems.push(
-                              { type: 'separator', id: 'sep-orch-del' },
-                              {
-                                id: 'delete-plan',
-                                label: 'Delete plan',
-                                icon: <Trash2 size={14} strokeWidth={1.6} />,
-                                danger: true,
-                                onSelect: () => {
-                                  setPendingDelete({
-                                    title: 'Delete plan?',
-                                    description: `Are you sure you want to delete "${orc.title}"? This action cannot be undone.`,
-                                    confirmLabel: 'Delete plan',
-                                    onConfirm: () => onDeleteOrchestration(orc.id),
-                                  });
-                                },
-                              },
-                            );
-                          }
-                          openContextMenu(e, menuItems);
-                        }}
-                        className={`flex h-[34px] w-full items-center gap-2 rounded-[7px] px-2 text-left transition-colors ${
-                          selected ? 'bg-[var(--sl)]' : 'hover:bg-[var(--hv)]'
-                        }`}
-                      >
-                        <Layers
-                          size={14}
-                          strokeWidth={1.6}
-                          className="shrink-0"
-                          style={{
-                            color:
-                              orc.status === 'running' || orc.status === 'planning'
-                                ? 'var(--ac-fg)'
-                                : orc.status === 'completed'
-                                  ? 'var(--gr)'
-                                  : 'var(--mu)',
-                          }}
-                        />
-                        <span className="min-w-0 flex-1 truncate text-[13px] font-medium" style={{ color: 'var(--ink)' }}>
-                          {orc.title}
-                        </span>
-                        <span className="tabular-nums shrink-0 text-[12px]" style={{ color: 'var(--fa)' }}>
-                          {orc.status === 'awaiting_approval'
-                            ? 'plan'
-                            : orc.status === 'planning'
-                              ? '…'
-                              : `${done}/${orc.subtasks.length}`}
-                        </span>
-                      </button>
-                    );
-                  })}
+                  {pOrchs.map(renderOrchestrationRow)}
 
                   <div className="space-y-0.5">{pTasks.map(renderProjectTaskRow)}</div>
 
@@ -1014,56 +1094,95 @@ export function Sidebar({
                 <div className="space-y-0.5">{chatTasks.map(renderProjectTaskRow)}</div>
               )}
             </div>
-
-            {/* Open repository */}
-            <div className="mt-3">
-              <button
-                type="button"
-                onClick={() => {
-                  if (canPickDirectory) onPickDirectory();
-                  else setShowManualAdd((v) => !v);
-                }}
-                className="flex h-[32px] w-full items-center gap-2 rounded-[7px] px-2 text-left text-[12.5px] transition-colors hover:bg-[var(--hv)]"
-                style={{ color: 'var(--mu)' }}
-              >
-                <FolderOpen size={14} strokeWidth={1.6} />
-                <span className="truncate">Open repository…</span>
-              </button>
-
-              {!canPickDirectory && showManualAdd && (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const trimmed = manualPath.trim();
-                    if (!trimmed) return;
-                    onOpenProjectPath(trimmed);
-                    setManualPath('');
-                    setShowManualAdd(false);
-                  }}
-                  className="mt-1.5 flex items-center gap-1 px-1"
-                >
-                  <input
-                    type="text"
-                    autoFocus
-                    value={manualPath}
-                    onChange={(e) => setManualPath(e.target.value)}
-                    placeholder="C:\path\to\repo"
-                    className="no-ligatures h-7 min-w-0 flex-1 rounded-[6px] border px-2 font-mono text-[11.5px] outline-none focus:border-[var(--ac)]"
-                    style={{
-                      backgroundColor: 'var(--in)',
-                      borderColor: 'var(--l2)',
-                      color: 'var(--ink)',
-                    }}
-                  />
-                  <Button type="submit" variant="primary" size="sm" disabled={!manualPath.trim()}>
-                    Add
-                  </Button>
-                </form>
-              )}
-            </div>
           </>
         )}
       </nav>
+
+      {/* Bots */}
+      <div
+        className="flex max-h-[40%] shrink-0 flex-col border-t px-2 pb-1.5"
+        style={{ borderColor: 'var(--ln)' }}
+      >
+        <CollapsibleHeader
+          label="Bots"
+          count={bots.length}
+          collapsed={botsCollapsed}
+          onToggle={toggleBotsCollapsed}
+          className="mt-1"
+          action={
+            <IconButton size="sm" onClick={onNewBot} title="New bot" aria-label="New bot">
+              <Plus size={15} strokeWidth={1.7} />
+            </IconButton>
+          }
+        />
+        {!botsCollapsed && (
+          <div className="min-h-0 overflow-x-hidden overflow-y-auto">
+            {sortedBots.length === 0 && (
+              <button
+                type="button"
+                onClick={onNewBot}
+                className="flex h-[32px] w-full items-center gap-2 rounded-[7px] px-2 text-left text-[12.5px] transition-colors hover:bg-[var(--hv)]"
+                style={{ color: 'var(--mu)' }}
+              >
+                <Plus size={13.5} strokeWidth={1.6} />
+                <span>Create a bot</span>
+              </button>
+            )}
+            {visibleBots.map(({ bot, task: botTask, status }) => {
+              const selected =
+                (activeView === 'bot' && activeBotId === bot.id) ||
+                (bot.taskId === activeTaskId &&
+                  activeView !== 'commits' &&
+                  activeView !== 'orchestrate' &&
+                  activeView !== 'bot');
+              const mood = getBotAvatarMood(botTask, recentlyFinishedTaskIds.has(bot.taskId));
+              const showLabel = status.tone === 'error' || status.tone === 'waiting';
+              return (
+                <button
+                  key={bot.id}
+                  type="button"
+                  title={status.label}
+                  onClick={() => onSelectTask(bot.taskId)}
+                  onContextMenu={(e) => openContextMenu(e, buildBotMenuItems(bot))}
+                  className={`flex h-[34px] w-full min-w-0 items-center gap-2 rounded-[7px] px-2 text-left text-[13px] transition-colors ${
+                    selected ? 'bg-[var(--sl)]' : 'hover:bg-[var(--hv)]'
+                  }`}
+                >
+                  <BotAvatar avatar={bot.avatar} size={26} mood={mood} />
+                  <span className="max-w-[60%] shrink-0 truncate font-medium" style={{ color: 'var(--ink)' }}>
+                    {bot.name}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate" style={{ color: 'var(--mu)' }}>
+                    {bot.role}
+                  </span>
+                  <span
+                    className="tabular-nums shrink-0 text-[12px]"
+                    style={{ color: BOT_TONE_COLOR[status.tone] }}
+                  >
+                    {status.isRunning ? (
+                      <LoaderCircle size={13} strokeWidth={1.8} className="pergel-spin" />
+                    ) : showLabel ? (
+                      status.label
+                    ) : (
+                      formatCompactAge(botTask?.updatedAt)
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+            {(hiddenBotsCount > 0 || (showAllBots && sortedBots.length > VISIBLE_BOTS)) && (
+              <button
+                type="button"
+                onClick={() => setShowAllBots((v) => !v)}
+                className="w-full rounded-[7px] py-[5px] pr-2 pl-[42px] text-left text-[12.5px] transition-colors hover:bg-[var(--hv)]"
+                style={{ color: 'var(--mu)' }}
+              >
+                {showAllBots ? 'Show less' : `Show ${hiddenBotsCount} more`}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
 
       {/* Sidebar footer */}
       <div
@@ -1180,17 +1299,6 @@ export function Sidebar({
               document.body,
             )}
         </div>
-
-        {activeProjectId && (
-          <IconButton
-            onClick={() => onOpenOrchestrateForProject(activeProjectId)}
-            title="Orchestrate"
-            aria-label="Orchestrate"
-            active={activeView === 'orchestrate'}
-          >
-            <Layers size={15} strokeWidth={1.6} />
-          </IconButton>
-        )}
       </div>
 
       {contextMenu && (

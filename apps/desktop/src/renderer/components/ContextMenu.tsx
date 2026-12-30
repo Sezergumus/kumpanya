@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Check } from 'lucide-react';
 
 export type ContextMenuItem =
   | { type: 'separator'; id: string }
@@ -8,6 +9,8 @@ export type ContextMenuItem =
       id: string;
       label: string;
       description?: string;
+      shortcut?: string;
+      checked?: boolean;
       icon?: React.ReactNode;
       danger?: boolean;
       disabled?: boolean;
@@ -157,7 +160,8 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
             <button
               key={item.id}
               type="button"
-              role="menuitem"
+              role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+              aria-checked={item.checked}
               disabled={item.disabled}
               onMouseEnter={() => {
                 if (!item.disabled) setHighlightedId(item.id);
@@ -195,6 +199,14 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
                   </span>
                 )}
               </span>
+              {item.shortcut && (
+                <span className="shrink-0 text-[12px]" style={{ color: 'var(--fa)' }}>
+                  {item.shortcut}
+                </span>
+              )}
+              {item.checked && (
+                <Check size={13.5} strokeWidth={1.8} className="shrink-0" style={{ color: 'var(--mu)' }} />
+              )}
             </button>
           );
         })}
