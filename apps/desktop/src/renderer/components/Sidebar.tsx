@@ -17,7 +17,6 @@ import {
   ListFilter,
   LoaderCircle,
   MessageSquare,
-  Palette,
   PanelLeft,
   Pencil,
   Plus,
@@ -1267,9 +1266,6 @@ export function Sidebar({
         {isVisible('usageBar') && (
           <UsageButton usage={usage} loading={usageLoading} onRefresh={onRefreshUsage} />
         )}
-        <IconButton onClick={() => onOpenSettings('appearance')} title="Themes" aria-label="Themes">
-          <Palette size={16} strokeWidth={1.7} />
-        </IconButton>
         <PullRequestsButton
           projects={projects}
           tasks={allTasks}
