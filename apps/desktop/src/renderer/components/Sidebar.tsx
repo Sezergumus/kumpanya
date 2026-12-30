@@ -49,7 +49,6 @@ import {
 import { formatShortcut } from '../lib/shortcuts';
 import { formatCompactAge } from '../lib/time';
 import { BotAvatar, getBotAvatarMood } from './BotAvatar';
-import { BrandMark } from './BrandMark';
 import { Button, IconButton } from './Button';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
@@ -910,7 +909,7 @@ export function Sidebar({
           platform === 'darwin' ? 'pl-[76px]' : 'pl-4'
         }`}
       >
-        <BrandMark size={18} withWordmark />
+        <span className="text-[14px] font-semibold tracking-[-0.02em] select-none">Pergel</span>
         <span className="flex-1" />
         <IconButton
           onClick={onOpenPalette}
