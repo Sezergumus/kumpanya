@@ -198,4 +198,45 @@ describe('daemon server', () => {
     expect(filePathOrigin.opened).toBe(false);
     expect(filePathOrigin.statusCode).toBe(403);
   });
+
+  it('deletes a no-project chat task on task.discard and broadcasts task.deleted', async () => {
+    daemon = await startDaemon({ pergelHome: home });
+    const ws = new WebSocket(`ws://127.0.0.1:${daemon.port}/ws?token=${encodeURIComponent(daemon.token)}`);
+    const received: Array<{ type: string; taskId?: string }> = [];
+    await new Promise<void>((resolve, reject) => {
+      ws.once('open', () => resolve());
+      ws.once('error', reject);
+    });
+    ws.on('message', (data) => {
+      try {
+        received.push(JSON.parse(String(data)) as { type: string; taskId?: string });
+      } catch {
+        // ignore
+      }
+    });
+
+    try {
+      const chat = await rpc('task.create', {
+        projectId: null,
+        kind: 'chat',
+        title: 'Disposable chat',
+        provider: 'claude',
+        useWorktree: false,
+      });
+
+      const res = await rpc('task.discard', { taskId: chat.id });
+      expect(res).toEqual({ ok: true });
+
+      const tasks = await rpc('task.list', {});
+      expect(tasks.some((t) => t.id === chat.id)).toBe(false);
+
+      const deadline = Date.now() + 2000;
+      while (Date.now() < deadline && !received.some((m) => m.type === 'task.deleted' && m.taskId === chat.id)) {
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      expect(received.some((m) => m.type === 'task.deleted' && m.taskId === chat.id)).toBe(true);
+    } finally {
+      ws.close();
+    }
+  });
 });

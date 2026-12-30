@@ -2020,10 +2020,11 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         if (activeIds.length > 0) {
           await Promise.all(activeIds.map((id) => waitForRunExit(id, DISCARD_CANCEL_WAIT_MS)));
         }
-        if (task.useWorktree && project) {
+        if (task.useWorktree && project && task.status !== 'settled') {
           await removeWorktree(project.path, task.worktreePath, task.branchName, true);
         }
         store.deleteTask(task.id);
+        broadcast({ type: 'task.deleted', taskId: task.id });
         return { ok: true } as RpcMethodMap[M]['result'];
       }
 

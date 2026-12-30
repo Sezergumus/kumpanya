@@ -456,6 +456,7 @@ export interface RpcResponse<T = unknown> {
 export type DaemonWsMessage =
   | { type: 'agent.event'; event: AgentEvent }
   | { type: 'task.updated'; task: Task }
+  | { type: 'task.deleted'; taskId: string }
   | { type: 'run.updated'; run: RunRecord }
   | { type: 'verify.completed'; verification: VerificationRecord }
   | { type: 'bot.updated'; bot: Bot }
