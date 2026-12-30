@@ -2,6 +2,8 @@ import {
   getOpenQuestion,
   INTERRUPTION_START,
   guestAsBot,
+  REVIEW_FAILED_START,
+  TESTS_FAILED_START,
   splitPromptAttachments,
   type AgentEvent,
   type Bot,
@@ -126,6 +128,13 @@ export function buildPlanTalk(
           text,
           taskId: job.taskId ?? undefined,
           job: isAsk ? undefined : job.title,
+        });
+      } else if (run.prompt.startsWith(TESTS_FAILED_START) || run.prompt.startsWith(REVIEW_FAILED_START)) {
+        const what = run.prompt.startsWith(TESTS_FAILED_START) ? 'The tests failed' : 'The review found problems';
+        add(run.startedAt, {
+          type: 'note',
+          id: `${run.id}:f`,
+          text: `${what} in ${job.title}, ${bot?.name ?? 'the bot'} fixes it`,
         });
       } else if (run.prompt.startsWith(job.prompt)) {
         add(run.startedAt, {

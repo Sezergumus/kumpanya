@@ -9,6 +9,8 @@ export interface ParsedVerificationOutput {
   verdict: VerificationVerdict;
   summary: string;
   issues: VerificationIssue[];
+  /** Set when the answer was not in the asked form, so nobody can say what it found. */
+  isUnreadable?: boolean;
 }
 
 export interface BuildVerifyPromptInput {
@@ -313,5 +315,6 @@ export function parseVerifyOutput(rawText: string): ParsedVerificationOutput {
     verdict: 'concerns',
     summary: trimmed.slice(0, 800) || 'Verifier returned unparseable output.',
     issues: [],
+    isUnreadable: true,
   };
 }

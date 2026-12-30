@@ -156,6 +156,14 @@ export const RpcParamSchemas = {
   'project.add': z.object({ path: z.string().min(1) }),
   'project.remove': z.object({ projectId: z.string().min(1) }),
   'project.suggestRun': z.object({ projectId: z.string().min(1) }),
+  'project.suggestChecks': z.object({ projectId: z.string().min(1) }),
+  'project.setChecks': z.object({
+    projectId: z.string().min(1),
+    checks: z.object({
+      test: z.string().trim().max(1000),
+      setup: z.string().trim().max(1000),
+    }),
+  }),
   'project.setRun': z.object({
     projectId: z.string().min(1),
     run: z.object({
@@ -373,6 +381,7 @@ export const RpcParamSchemas = {
     botTalk: z.boolean().optional(),
     maxParallelJobs: z.number().int().min(1).max(MAX_PARALLEL_JOBS).optional(),
     planApproval: z.enum(PLAN_APPROVALS).optional(),
+    reviewJobs: z.boolean().optional(),
     autoTitles: z.boolean().optional(),
     hiddenParts: z.array(z.enum(UI_PARTS)).optional(),
   }),

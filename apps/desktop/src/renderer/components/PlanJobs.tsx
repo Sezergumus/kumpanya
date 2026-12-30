@@ -21,6 +21,7 @@ import {
   type ProviderId,
   type Task,
 } from '@kumpanya/protocol';
+import { describeWork } from '../lib/planStages';
 import { BotAvatar } from './BotAvatar';
 import { Button } from './Button';
 import { Collapse } from './Collapse';
@@ -113,7 +114,7 @@ export function PlanJobs({
       if (openBefore.length > 0) return `After ${names(openBefore)}`;
       return isRunning ? 'Waiting for its turn' : '';
     }
-    return { running: 'Working', waiting: 'Asks you', done: 'Done', error: 'Failed', cancelled: 'Stopped' }[sub.status];
+    return { running: describeWork(sub), waiting: 'Asks you', done: 'Done', error: 'Failed', cancelled: 'Stopped' }[sub.status];
   };
 
   return (

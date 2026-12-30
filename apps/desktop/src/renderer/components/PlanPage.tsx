@@ -22,6 +22,7 @@ import {
   type Orchestration,
   type OrchestrationSubtask,
   type Project,
+  type ProjectChecks,
   type RunRecord,
   type Task,
 } from '@kumpanya/protocol';
@@ -31,7 +32,9 @@ import { usePresence } from '../lib/usePresence';
 import { Atelier } from './Atelier';
 import { Button, IconButton } from './Button';
 import { PlanChat } from './PlanChat';
+import { PlanChecks } from './PlanChecks';
 import { PlanJobs, type UpdateJob } from './PlanJobs';
+import { PlanProgress } from './PlanProgress';
 
 const CHAT_KEY = 'kumpanya.planChat';
 
@@ -49,6 +52,11 @@ interface PlanPageProps {
   onUpdateSubtask: UpdateJob;
   onKeepGuest: (orchestrationId: string, guestId: string) => Promise<void>;
   onExecute: (orchestrationId: string) => void;
+  /** Another CLI reads the work of each job. */
+  reviews: boolean;
+  onSuggestChecks: (projectId: string) => Promise<ProjectChecks | null>;
+  /** Resolves to false when it could not be saved. */
+  onSaveChecks: (projectId: string, checks: ProjectChecks) => Promise<boolean>;
   onCancel: (orchestrationId: string) => void;
   onDelete: (orchestrationId: string) => void;
   /** Writes to the bots of the plan. Resolves to false when it could not be sent. */
@@ -129,6 +137,9 @@ export function PlanPage({
   onUpdateSubtask,
   onKeepGuest,
   onExecute,
+  reviews,
+  onSuggestChecks,
+  onSaveChecks,
   onCancel,
   onDelete,
   onSendMessage,
@@ -166,6 +177,27 @@ export function PlanPage({
   }, [inAtelier, chatOpen, onNeedRoom]);
 
   const isApproval = orchestration.status === 'awaiting_approval';
+  // Null until a guess for a new project has arrived.
+  const [checks, setChecks] = useState<ProjectChecks | null>(project.checks ?? null);
+  const [editsChecks, setEditsChecks] = useState(false);
+  const needsGuess = isApproval && !project.checks;
+  useEffect(() => {
+    if (!needsGuess) return;
+    let isCurrent = true;
+    void onSuggestChecks(project.id)
+      .then((guess) => isCurrent && setChecks((known) => known ?? guess))
+      .catch(() => {});
+    return () => {
+      isCurrent = false;
+    };
+  }, [needsGuess, project.id, onSuggestChecks]);
+  const start = async () => {
+    const isSaved =
+      !checks ||
+      (checks.test === project.checks?.test && checks.setup === project.checks.setup) ||
+      (await onSaveChecks(project.id, checks));
+    if (isSaved) onExecute(orchestration.id);
+  };
   const isRunning = orchestration.status === 'running';
   const result = tasks.find((t) => t.id === orchestration.resultTaskId);
   const isMerged = result?.status === 'settled';
@@ -374,9 +406,23 @@ export function PlanPage({
         />
       </div>
       {isApproval && <ApprovalNote plan={orchestration} />}
+      {isApproval && checks && (
+        <PlanChecks
+          checks={checks}
+          isNew={!project.checks}
+          isEditing={editsChecks}
+          reviews={reviews}
+          onEdit={() => setEditsChecks(true)}
+          onChange={(next) => {
+            // An emptied field must not close the form.
+            setEditsChecks(true);
+            setChecks(next);
+          }}
+        />
+      )}
       {isApproval && (
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          <Button variant="primary" disabled={executingBusy} onClick={() => onExecute(orchestration.id)}>
+          <Button variant="primary" disabled={executingBusy} onClick={() => void start()}>
             <Play size={12} fill="currentColor" />
             <span>
               {executingBusy
@@ -408,7 +454,10 @@ export function PlanPage({
           </>,
           roomSlot,
         )}
-      <PlanChat {...chatProps} open planBlock={planBlock} onRevise={(text) => onRevise(orchestration.id, text)} />
+      <div className="flex min-w-0 flex-1 flex-col">
+        {hasStarted && <PlanProgress plan={orchestration} bots={bots} />}
+        <PlanChat {...chatProps} open planBlock={planBlock} onRevise={(text) => onRevise(orchestration.id, text)} />
+      </div>
     </div>
   );
 }

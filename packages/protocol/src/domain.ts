@@ -31,6 +31,8 @@ export interface Project {
   baseBranch: string;
   /** How the project starts. Missing until the user has set it up. */
   run?: ProjectRun;
+  /** How the jobs of plans are tested. Missing until the user has agreed to the commands. */
+  checks?: ProjectChecks;
   createdAt: string;
   lastOpenedAt: string;
 }
@@ -42,6 +44,14 @@ export interface ProjectRun {
   setup: string;
   /** Files Git ignores that a new worktree needs, relative to the project. */
   copy: string[];
+}
+
+/** Commands the app runs by itself on the work of a job. */
+export interface ProjectChecks {
+  /** Empty when the project has no tests. */
+  test: string;
+  /** Runs once in a new worktree, before its first test. */
+  setup: string;
 }
 
 /** What to start in the folder of a task. */
@@ -215,6 +225,27 @@ export interface JobQuestion {
   accept?: string;
   /** Areas the accepting answer allows. */
   risks?: RiskArea[];
+  /** The state of the files that the accepting answer lets through without further checks. */
+  work?: string;
+}
+
+export interface CheckResult {
+  state: 'passed' | 'failed' | 'skipped';
+  /** Why it was skipped, or what the reviewer said. */
+  note?: string;
+}
+
+/** Tests and review of a job. Its work joins the result only after both. */
+export interface JobChecks {
+  /** What happens right now, or where it was when the plan stopped. */
+  stage?: 'test' | 'review' | 'fix';
+  tests?: CheckResult;
+  review?: CheckResult;
+  /** How often each failed since the user last decided about this job. */
+  testFails: number;
+  reviewFails: number;
+  /** The state of the files that passed. The same files are never checked twice. */
+  passedWork?: string;
 }
 
 /** A bot the planner made for one plan. It joins the crew only when the user adds it. */
@@ -249,6 +280,7 @@ export interface OrchestrationSubtask {
   risks?: RiskArea[];
   /** More areas, which the user allowed after the work was done. */
   allowedRisks?: RiskArea[];
+  checks?: JobChecks;
   /** What the folder held before this job changed it. */
   base?: string;
   /** Runs the plan started. Others in the same task come from the user writing there. */
@@ -271,6 +303,9 @@ export function getOpenQuestion(job: OrchestrationSubtask): JobQuestion | undefi
 
 /** How a prompt starts when a bot was stopped to read a message. */
 export const INTERRUPTION_START = 'The user interrupted your last step';
+/** How prompts start that send a bot back to its work after a check. */
+export const TESTS_FAILED_START = 'The app ran the tests on your work and they failed';
+export const REVIEW_FAILED_START = 'Another model reviewed your work and found problems';
 
 /** What the user wrote to the bots of a running plan. */
 export interface PlanMessage {
@@ -458,6 +493,8 @@ export interface AppSettings {
   /** How many jobs of plans may run at the same time. The rest wait. */
   maxParallelJobs: number;
   planApproval: PlanApproval;
+  /** Let another CLI review the work of every job in a plan. */
+  reviewJobs: boolean;
   /** Let a small model name new chats. */
   autoTitles: boolean;
   hiddenParts: UiPart[];
@@ -567,6 +604,14 @@ export interface RpcMethodMap {
   };
   'project.setRun': {
     params: { projectId: string; run: ProjectRun };
+    result: Project;
+  };
+  'project.suggestChecks': {
+    params: { projectId: string };
+    result: ProjectChecks;
+  };
+  'project.setChecks': {
+    params: { projectId: string; checks: ProjectChecks };
     result: Project;
   };
   'project.commits': {

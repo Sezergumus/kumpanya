@@ -21,7 +21,8 @@ async function out(cwd: string, args: string[], env: Record<string, string> = {}
   return (await runGit(args, { cwd, env })).stdout.trim();
 }
 
-const treeOf = (cwd: string, commit: string) => out(cwd, ['rev-parse', `${commit}^{tree}`]);
+/** The same for the same files, unlike a snapshot, which also has a time. */
+export const treeOf = (cwd: string, commit: string) => out(cwd, ['rev-parse', `${commit}^{tree}`]);
 
 export async function commitTree(cwd: string, tree: string, parents: readonly string[]): Promise<string> {
   const flags = [...new Set(parents)].flatMap((parent) => ['-p', parent]);
@@ -80,6 +81,14 @@ export async function combineSnapshots(
 export async function showSnapshot(cwd: string, commit: string): Promise<void> {
   await runGit(['add', '-A'], { cwd });
   await runGit(['read-tree', '--reset', '-u', commit], { cwd });
+}
+
+/** Takes back what a check left in a folder, such as reports or a changed lock file. */
+export async function restoreWork(cwd: string, work: string): Promise<void> {
+  const now = await takeSnapshot(cwd, [work]);
+  if (now === work) return;
+  await showSnapshot(cwd, work);
+  await runGit(['reset', '-q'], { cwd });
 }
 
 /** Keeps the snapshots of a plan from being cleaned up by Git while it is open. */

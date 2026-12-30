@@ -213,6 +213,7 @@ describe('DaemonStore', () => {
       botTalk: true,
       maxParallelJobs: 4,
       planApproval: 'big',
+      reviewJobs: true,
       autoTitles: true,
       hiddenParts: [],
     });

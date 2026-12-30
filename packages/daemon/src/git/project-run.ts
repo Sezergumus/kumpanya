@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { ProjectRun, RunPlan, Task } from '@kumpanya/protocol';
+import type { ProjectChecks, ProjectRun, RunPlan, Task } from '@kumpanya/protocol';
 import { runGit } from './worktree.js';
 
 const LOCK_FILES: [file: string, manager: string][] = [
@@ -61,6 +61,43 @@ export async function suggestRun(folder: string): Promise<ProjectRun> {
   return run;
 }
 
+/** A first guess at how a project is tested. Nothing of it runs before the user agrees. */
+export async function suggestChecks(folder: string, run?: ProjectRun): Promise<ProjectChecks> {
+  const setup = (run ?? (await suggestRun(folder))).setup;
+  const has = (file: string) => fs.existsSync(path.join(folder, file));
+  if (has('package.json')) {
+    let script: unknown;
+    try {
+      script = JSON.parse(readText(path.join(folder, 'package.json')))?.scripts?.test;
+    } catch {
+      // A file nobody can read has no tests either.
+    }
+    // What npm writes into a new package is not a test.
+    if (typeof script !== 'string' || /no test specified/.test(script)) return { test: '', setup };
+    const manager = LOCK_FILES.find(([file]) => has(file))?.[1] ?? 'npm';
+    return { test: `${manager} run test`, setup };
+  }
+  if (has('Cargo.toml')) return { test: 'cargo test', setup };
+  if (has('go.mod')) return { test: 'go test ./...', setup };
+  if (has('manage.py')) return { test: 'python manage.py test', setup };
+  if (has('pytest.ini') || has('conftest.py') || /\[tool\.pytest/.test(readText(path.join(folder, 'pyproject.toml')))) {
+    return { test: 'python -m pytest', setup };
+  }
+  return { test: '', setup };
+}
+
+/** An empty file that says a setup went well here. Another command or other packages need another one. */
+export async function findSetupMarker(folder: string, setup: string): Promise<string> {
+  const key = crypto
+    .createHash('sha256')
+    .update(setup)
+    .update(readText(path.join(folder, 'package.json')))
+    .digest('hex')
+    .slice(0, 12);
+  const res = await runGit(['rev-parse', '--git-path', `kumpanya-setup-${key}`], { cwd: folder });
+  return path.resolve(folder, res.stdout.trim());
+}
+
 /** Copies files the project has and the worktree lacks. */
 async function copyFiles(from: string, to: string, files: readonly string[]): Promise<void> {
   for (const file of files) {
@@ -95,14 +132,6 @@ export async function prepareRun(task: Task, projectPath: string, run: ProjectRu
   await copyFiles(projectPath, folder, run.copy);
   if (!run.setup) return plan;
 
-  // Another command or other packages need another setup.
-  const key = crypto
-    .createHash('sha256')
-    .update(run.setup)
-    .update(readText(path.join(folder, 'package.json')))
-    .digest('hex')
-    .slice(0, 12);
-  const res = await runGit(['rev-parse', '--git-path', `kumpanya-setup-${key}`], { cwd: folder });
-  const marker = path.resolve(folder, res.stdout.trim());
+  const marker = await findSetupMarker(folder, run.setup);
   return fs.existsSync(marker) ? plan : { ...plan, setup: run.setup, marker };
 }

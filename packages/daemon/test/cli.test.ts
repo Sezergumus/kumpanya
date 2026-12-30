@@ -874,6 +874,7 @@ describe('verify-prompt', () => {
     expect(fallback).toEqual({
       verdict: 'concerns',
       summary: 'Sorry, I could not format JSON.',
+      isUnreadable: true,
       issues: [],
     });
 

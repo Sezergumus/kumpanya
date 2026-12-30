@@ -101,6 +101,18 @@ process.stdin.on('data', (d) => (input += d)).on('end', async () => {
   if (input.includes('Lead Planner')) {
     fs.writeFileSync(path.join(__dirname, 'planner.txt'), input);
     say(fs.readFileSync(path.join(__dirname, 'plan.json'), 'utf8'));
+  } else if (input.includes('code verification review')) {
+    fs.appendFileSync(path.join(__dirname, 'reviews.txt'), input + '\\n=====\\n');
+    const bad = input.includes('+sloppy');
+    const review = (text) => console.log(JSON.stringify({ type: 'item.completed', item: { id: 'm', type: 'agent_message', text } }));
+    if (fs.existsSync(path.join(__dirname, 'mumble'))) return review('I like it.');
+    review(JSON.stringify({ verdict: bad ? 'fail' : 'pass', summary: bad ? 'Not good yet.' : 'Fine.', issues: bad ? [{ severity: 'major', file: 'a.txt', title: 'Sloppy', detail: 'Write it well.' }] : [] }));
+  } else if (input.includes('they failed') || input.includes('found problems')) {
+    fs.appendFileSync(path.join(__dirname, 'fixes.txt'), input + '\\n=====\\n');
+    const next = JSON.parse(fs.readFileSync(path.join(__dirname, 'next.json'), 'utf8'));
+    fs.writeFileSync('a.txt', next.shift() + '\\n');
+    fs.writeFileSync(path.join(__dirname, 'next.json'), JSON.stringify(next));
+    say('fixed');
   } else if (input) {
     fs.appendFileSync(path.join(__dirname, 'workers.txt'), input + '\\n=====\\n');
     if (input.includes('conflict markers')) {
@@ -184,7 +196,7 @@ describe('plans', () => {
     git('commit', '--allow-empty', '-m', 'initial commit');
     daemon = await startDaemon({ kumpanyaHome: file('home') });
     const cliOverrides = { claude: cli, codex: cli, agy: cli, opencode: cli, copilot: cli };
-    await rpc('settings.update', { cliOverrides, autoTitles: false, planApproval: 'always' });
+    await rpc('settings.update', { cliOverrides, autoTitles: false, planApproval: 'always', reviewJobs: false });
     projectId = (await rpc('project.add', { path: repo })).id;
   });
 
@@ -512,6 +524,103 @@ describe('plans', () => {
     expect(runs.at(-1)?.prompt).toContain('The answer: Take them out again');
     expect(await resultFiles()).toEqual(['login.ts']);
   }, 60_000);
+
+  describe('checks', () => {
+    // The tests fail for "broken" and leave a report behind.
+    const TEST = `require('fs').writeFileSync('report.txt', 'x');
+      const bad = require('fs').existsSync('a.txt') && /broken/.test(require('fs').readFileSync('a.txt', 'utf8'));
+      if (bad) console.log('expected good, got broken');
+      process.exit(bad ? 1 : 0)`;
+    const node = `"${process.execPath}"`;
+    const start = async (first: string, next: string[], test = `${node} "${'TEST'}"`) => {
+      fs.writeFileSync(file('test.cjs'), TEST);
+      fs.writeFileSync(file('next.json'), JSON.stringify(next));
+      const checks = { test: test.replace('TEST', file('test.cjs')), setup: '' };
+      await rpc('project.setChecks', { projectId, checks });
+      await rpc('settings.update', { reviewJobs: true });
+      go('a', 'b');
+      const made = await makePlan(
+        planText([job('job-a', { prompt: `job-a WRITE a.txt ${first}` }), job('job-b', { after: [1] })]),
+      );
+      await rpc('orchestration.execute', { orchestrationId: made.id });
+      return made.id;
+    };
+    const first = async () => (await plan()).subtasks[0]!;
+    const kinds = async () => (await rpc('run.list', { taskId: (await first()).taskId! })).map((r) => r.kind);
+
+    it('sends work back once for the tests and once for the review', async () => {
+      await start('broken', ['sloppy', 'good']);
+      await finished();
+      expect((await plan()).status).toBe('completed');
+      expect((await first()).checks).toMatchObject({
+        tests: { state: 'passed' },
+        review: { state: 'passed', note: 'Fine.' },
+        testFails: 0,
+      });
+      expect((await first()).checks?.stage).toBeUndefined();
+      // No review for work whose tests fail, and another CLI than the one that wrote it.
+      expect(await kinds()).toEqual(['author', 'author', 'verify', 'author', 'verify']);
+      const reviewers = (await rpc('run.list', { taskId: (await first()).taskId! })).filter((r) => r.kind === 'verify');
+      expect(reviewers.every((r) => r.provider !== 'claude')).toBe(true);
+      const fixes = fs.readFileSync(file('fixes.txt'), 'utf8').split('=====');
+      expect(fixes[0]).toContain('expected good, got broken');
+      expect(fixes[1]).toContain('**Sloppy** (`a.txt`): Write it well.');
+      // What the tests left behind is not the work of the bot, and a job without changes needs no check.
+      expect(await resultFiles()).toEqual(['a.txt']);
+      expect((await plan()).subtasks[1]!.checks).toBeUndefined();
+    }, 60_000);
+
+    it('asks the user after two failures and lets the work through on request', async () => {
+      const orchestrationId = await start('broken', ['broken again', 'broken still', 'broken for good']);
+      const asked = async () => getOpenQuestion(await first());
+      await until(async () => Boolean(await asked()));
+      expect(await asked()).toMatchObject({ options: ['Try again', 'Leave it as it is'] });
+      expect((await asked())?.text).toContain('got broken');
+      expect((await plan()).subtasks[1]!.status).toBe('pending');
+      expect(await kinds()).toEqual(['author', 'author']);
+
+      const answer = async (text: string) => {
+        const { id } = (await asked())!;
+        await rpc('orchestration.message', { orchestrationId, text, jobIds: [(await first()).id] });
+        return id;
+      };
+      // One more answer gives the bot two more tries.
+      const before = await answer('Try again');
+      go('fixed');
+      await until(async () => Boolean(await asked()) && (await asked())!.id !== before);
+      const runs = (await kinds()).length;
+      await answer('Leave it as it is');
+      await finished();
+      expect((await plan()).status).toBe('completed');
+      expect(await kinds()).toHaveLength(runs);
+      expect(await resultFiles()).toEqual(['a.txt']);
+    }, 60_000);
+
+    it('does not blame a bot for tests that fail without it', async () => {
+      fs.writeFileSync(file('mumble'), '');
+      await start('good', [], `${node} -e "process.exit(1)"`);
+      await finished();
+      expect((await first()).checks).toMatchObject({
+        tests: { state: 'skipped', note: 'They already fail without the work of the bots' },
+        // An answer nobody can read is not a pass.
+        review: { state: 'skipped' },
+      });
+      expect(await kinds()).toEqual(['author', 'verify']);
+      expect(git('worktree', 'list')).not.toContain('test-check');
+    }, 60_000);
+
+    it('goes on with the checks, not with the job, after a stop', async () => {
+      const orchestrationId = await start('good', [], `${node} -e "setTimeout(() => {}, 20000)"`);
+      await until(async () => (await first()).checks?.stage === 'test');
+      await rpc('orchestration.cancel', { orchestrationId });
+      expect((await first()).status).toBe('cancelled');
+      await rpc('project.setChecks', { projectId, checks: { test: `${node} -e "0"`, setup: '' } });
+      await rpc('orchestration.execute', { orchestrationId });
+      await finished();
+      expect((await plan()).status).toBe('completed');
+      expect(await kinds()).toEqual(['author', 'verify']);
+    }, 60_000);
+  });
 
   it('plans from a conversation and makes the plan again for a wish of the user', async () => {
     const task = await rpc('task.create', {

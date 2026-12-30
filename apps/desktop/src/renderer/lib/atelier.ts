@@ -10,6 +10,7 @@ import {
 } from '@kumpanya/protocol';
 import { activityOf, answerOf, latestToolKind } from './crew';
 import { botsOfPlan } from './planChat';
+import { describeWork } from './planStages';
 
 /** What the screen on a desk shows. */
 export type DeskScreen = 'off' | 'code' | 'read' | 'shell' | 'web' | 'ask' | 'done' | 'failed';
@@ -105,7 +106,11 @@ export function buildRoom(
             : kind === 'web'
               ? 'web'
               : 'read';
-      const label = job.conflict ? 'Settling a conflict' : startsUpper(now || (runs.length > 0 ? 'finishing' : 'starting'));
+      const label = job.conflict
+        ? 'Settling a conflict'
+        : !run && job.checks?.stage
+          ? describeWork(job)
+          : startsUpper(now || (runs.length > 0 ? 'finishing' : 'starting'));
       return { ...desk, label, tone: 'calm', screen, mood: 'work' };
     }
     switch (job.status) {

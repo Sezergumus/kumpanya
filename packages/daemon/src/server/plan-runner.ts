@@ -4,12 +4,18 @@ import {
   getFinalText,
   getOpenQuestion,
   type JobQuestion,
+  type ProjectChecks,
   type Orchestration,
   type OrchestrationSubtask,
   type OrchestrationSubtaskStatus,
   type PlanMessage,
   type RunRecord,
   type Task,
+  type VerificationRecord,
+  REVIEW_FAILED_START,
+  TESTS_FAILED_START,
+  type CheckResult,
+  type JobChecks,
 } from '@kumpanya/protocol';
 import type { DaemonStore } from '../db/store.js';
 import {
@@ -19,13 +25,18 @@ import {
   getHead,
   openConflict,
   pinSnapshot,
+  restoreWork,
   showSnapshot,
   takeSnapshot,
+  treeOf,
 } from '../git/plan-merge.js';
 import { createWorktree, removeWorktree } from '../git/worktree.js';
 import { interruptionNote } from './interruption.js';
 import { findUnplannedRisk } from './job-risks.js';
+import { runTests } from './job-tests.js';
 
+/** After this many failures of the tests, or of the review, the user decides. */
+const MAX_CHECK_FAILS = 2;
 /** How often a bot may try to settle a conflict before the user has to look. */
 const MAX_CONFLICT_ROUNDS = 2;
 const MAX_REPORT_LENGTH = 1500;
@@ -34,6 +45,9 @@ const STAY_INSIDE =
   'Work only in this folder. Do not change anything outside it, such as a real database, a live site or a remote repository, unless the text above asks for it.';
 
 const KEEP_CHANGES = 'Keep them';
+const ACCEPT_WORK = 'Leave it as it is';
+const BROKEN_TESTS = 'They already fail without the work of the bots';
+const MAX_SHOWN_OUTPUT = 1200;
 
 type Job = OrchestrationSubtask;
 
@@ -48,6 +62,8 @@ export interface PlanHost {
   planChanged: (orch: Orchestration) => void;
   taskChanged: (task: Task) => void;
   refreshDiff: (task: Task) => Promise<Task>;
+  /** Lets another CLI read the work of a job. Null when none could. */
+  review: (job: Job, taskId: string, instructions: string) => Promise<VerificationRecord | null>;
 }
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
@@ -59,6 +75,12 @@ export class PlanRunner {
   private readonly pending = new Set<Promise<unknown>>();
   /** Jobs whose bot was stopped to read a message, not to end its work. */
   private readonly interrupted = new Set<string>();
+  /** Jobs whose work is being tested or reviewed. */
+  private readonly checking = new Map<string, AbortController>();
+  /** Tests run one after another. Several at once would slow each other down until they fail. */
+  private testTurn: Promise<unknown> = Promise.resolve();
+  /** Plans whose tests fail without any work of the bots. */
+  private readonly brokenTests = new Set<string>();
 
   constructor(private readonly host: PlanHost) {}
 
@@ -119,7 +141,12 @@ export class PlanRunner {
       orch.id,
       orch.subtasks.map((s) =>
         s.status === 'error' || s.status === 'cancelled'
-          ? { ...s, status: 'pending', error: undefined }
+          ? {
+              ...s,
+              status: 'pending',
+              error: undefined,
+              ...(s.checks ? { checks: { ...s.checks, testFails: 0, reviewFails: 0 } } : {}),
+            }
           : s,
       ),
     );
@@ -176,7 +203,7 @@ export class PlanRunner {
   private holdJob(
     planId: string,
     jobId: string,
-    question: Pick<JobQuestion, 'text' | 'options' | 'accept' | 'risks'>,
+    question: Pick<JobQuestion, 'text' | 'options' | 'accept' | 'risks' | 'work'>,
   ): void {
     const { job } = this.read(planId, jobId);
     const id = `q_${crypto.randomUUID()}`;
@@ -235,6 +262,17 @@ export class PlanRunner {
           ...(accepted.includes(s) && question.risks
             ? { allowedRisks: [...(s.allowedRisks ?? []), ...question.risks] }
             : {}),
+          // From here the bot gets its full number of tries again.
+          ...(s.checks
+            ? {
+                checks: {
+                  ...s.checks,
+                  testFails: 0,
+                  reviewFails: 0,
+                  ...(accepted.includes(s) && question.work ? { passedWork: question.work } : {}),
+                },
+              }
+            : {}),
           questions: s.questions?.map((q) =>
             q.id === question.id ? { ...q, answerId: messageId } : q,
           ),
@@ -259,7 +297,7 @@ export class PlanRunner {
         continue;
       }
       // A half settled conflict would get lost, and an open question needs its answer first.
-      if (job.conflict || getOpenQuestion(job)) continue;
+      if (job.conflict || getOpenQuestion(job) || this.checking.has(job.id)) continue;
       this.interrupted.add(job.id);
       this.host.stopRun(job.taskId);
     }
@@ -300,7 +338,18 @@ export class PlanRunner {
 
   /** The user stopped these jobs for good, also when they were just being interrupted. */
   forgetInterruptions(orch: Orchestration): void {
-    for (const job of orch.subtasks) this.interrupted.delete(job.id);
+    for (const job of orch.subtasks) {
+      this.interrupted.delete(job.id);
+      this.checking.get(job.id)?.abort();
+    }
+  }
+
+  isChecking(jobId: string): boolean {
+    return this.checking.has(jobId);
+  }
+
+  stopChecks(): void {
+    for (const check of this.checking.values()) check.abort();
   }
 
   /** Called when any run in the task of a job has ended. */
@@ -339,6 +388,10 @@ export class PlanRunner {
       }
       const task =
         earlier && fs.existsSync(earlier.worktreePath) ? earlier : await this.openTask(orch, job);
+      if (earlier === task && job.checks?.stage) {
+        // The bot was done, only its work was not checked to the end.
+        return await this.finishJob(planId, jobId, 'success');
+      }
       // The user may have stopped the plan meanwhile.
       if (this.read(planId, jobId).job.status !== 'running' || this.host.isClosing()) return;
       this.takeMessages(planId, jobId);
@@ -474,7 +527,22 @@ export class PlanRunner {
       return false;
     }
     if (this.deliver(planId, jobId)) return false;
+    // From here a message waits, so that nobody changes the files while they are checked.
+    const check = new AbortController();
+    this.checking.set(jobId, check);
+    try {
+      return await this.passes(planId, job, check.signal);
+    } catch (err) {
+      if (check.signal.aborted) return false;
+      throw err;
+    } finally {
+      this.checking.delete(jobId);
+    }
+  }
 
+  /** Checks the finished work of a job. When it does not pass, the next step has been started. */
+  private async passes(planId: string, job: Job, signal: AbortSignal): Promise<boolean> {
+    const jobId = job.id;
     const folder = this.host.store.getTask(job.taskId ?? '')?.worktreePath;
     if (!folder) throw new Error('The task of this job was deleted.');
     const head = await getHead(folder);
@@ -490,7 +558,133 @@ export class PlanRunner {
       });
       return false;
     }
-    return true;
+
+    const tree = await treeOf(folder, work);
+    if (job.checks?.passedWork === tree) return true;
+    if (tree === (await treeOf(folder, job.base ?? head))) return true;
+    const problem = await this.findProblem(planId, jobId, folder, work, signal);
+    if (signal.aborted || !this.isAtWork(planId, jobId)) return false;
+    const { checks } = this.read(planId, jobId).job;
+    if (problem === null) {
+      this.setChecks(planId, jobId, { stage: undefined, testFails: 0, reviewFails: 0, passedWork: tree });
+      return true;
+    }
+    const isReview = checks?.tests?.state !== 'failed';
+    if ((isReview ? checks?.reviewFails : checks?.testFails)! >= MAX_CHECK_FAILS) {
+      this.setChecks(planId, jobId, { stage: undefined });
+      this.holdJob(planId, jobId, {
+        text: isReview
+          ? `The review still finds problems after a second try:\n\n${problem}\n\nHow should this go on?`
+          : `The tests failed twice. The end of their output:\n\n\`\`\`\n${problem.slice(-MAX_SHOWN_OUTPUT)}\n\`\`\`\n\nHow should this go on?`,
+        options: ['Try again', ACCEPT_WORK],
+        accept: ACCEPT_WORK,
+        work: tree,
+      });
+      return false;
+    }
+    this.setChecks(planId, jobId, { stage: 'fix' });
+    const task = this.host.store.getTask(job.taskId!)!;
+    const intro = task.sessionId ? '' : `\n\nYour job in this folder was:\n${job.prompt}`;
+    this.startRun(
+      planId,
+      job,
+      task.id,
+      isReview
+        ? `${REVIEW_FAILED_START}.${intro}\n\n${problem}\n\nFix what is right about this. If a point is wrong, leave the code and say why in one sentence. Change nothing else.`
+        : `${TESTS_FAILED_START}.${intro}\n\n\`\`\`\n${problem}\n\`\`\`\n\nFix the cause. Do not remove or weaken tests to make them pass. Change nothing else.`,
+    );
+    return false;
+  }
+
+  /** Tests first, because they cost nothing, then the review. Returns what is wrong. */
+  private async findProblem(
+    planId: string,
+    jobId: string,
+    folder: string,
+    work: string,
+    signal: AbortSignal,
+  ): Promise<string | null> {
+    const { store } = this.host;
+    const { orch, job } = this.read(planId, jobId);
+    const { checks } = store.getProject(orch.projectId) ?? {};
+    this.setChecks(planId, jobId, { stage: 'test', tests: undefined, review: undefined });
+
+    let tests: CheckResult = { state: 'skipped', note: 'No test command is set for this project' };
+    if (this.brokenTests.has(planId)) tests = { state: 'skipped', note: BROKEN_TESTS };
+    else if (checks?.test) {
+      const turn = this.testTurn.then(async () => {
+        const result = await runTests(folder, checks, signal);
+        await restoreWork(folder, work);
+        if (result.ok || (await this.testsWork(orch, job, checks, signal))) return result;
+        this.brokenTests.add(planId);
+        return null;
+      });
+      this.testTurn = turn.catch(() => {});
+      const result = await turn;
+      tests = result
+        ? { state: result.ok ? 'passed' : 'failed' }
+        : { state: 'skipped', note: BROKEN_TESTS };
+      if (result && !result.ok) {
+        const { testFails = 0 } = this.read(planId, jobId).job.checks ?? {};
+        this.setChecks(planId, jobId, { tests, testFails: testFails + 1 });
+        return result.output || 'The command failed without any output.';
+      }
+    }
+    if (!store.getSettings().reviewJobs) {
+      this.setChecks(planId, jobId, { tests, review: { state: 'skipped', note: 'Turned off in the settings' } });
+      return null;
+    }
+
+    this.setChecks(planId, jobId, { tests, stage: 'review' });
+    const wishes = orch.messages.filter((m) => m.jobIds.includes(jobId)).map((m) => wordsFor(job, m));
+    const verification = await this.host
+      .review(job, job.taskId!, [job.prompt, ...wishes].join('\n\n'))
+      .catch(() => null);
+    signal.throwIfAborted();
+    await restoreWork(folder, work);
+    if (!verification) {
+      this.setChecks(planId, jobId, { review: { state: 'skipped', note: 'The reviewer could not finish' } });
+      return null;
+    }
+    const issues = verification.issues.filter((i) => ['blocker', 'major'].includes(i.severity));
+    const isBad = verification.verdict === 'fail' || issues.length > 0;
+    const { reviewFails = 0 } = this.read(planId, jobId).job.checks ?? {};
+    this.setChecks(planId, jobId, {
+      review: { state: isBad ? 'failed' : 'passed', note: verification.summary },
+      ...(isBad ? { reviewFails: reviewFails + 1 } : {}),
+    });
+    if (!isBad) return null;
+    const points = (issues.length > 0 ? issues : verification.issues).map((i) => {
+      const place = i.file ? ` (\`${i.file}${i.line ? `:${i.line}` : ''}\`)` : '';
+      return `- **${i.title}**${place}: ${i.detail}${i.suggestedFix ? ` ${i.suggestedFix}` : ''}`;
+    });
+    return [verification.summary, points.join('\n')].filter(Boolean).join('\n\n');
+  }
+
+  /** Runs the tests on what the job started from. If they fail there too, it is not the bot's fault. */
+  private async testsWork(
+    orch: Orchestration,
+    job: Job,
+    checks: ProjectChecks,
+    signal: AbortSignal,
+  ): Promise<boolean> {
+    // After the first failure this is known.
+    if ((job.checks?.testFails ?? 0) > 0 || !job.base) return true;
+    const { store } = this.host;
+    const project = store.getProject(orch.projectId)!;
+    const wt = await this.inTurn(project.id, () =>
+      createWorktree(project.path, 'test-check', job.base!, store.getSettings().worktreeRoot, store.kumpanyaHome),
+    );
+    try {
+      return (await runTests(wt.worktreePath, checks, signal)).ok;
+    } finally {
+      await this.inTurn(project.id, () => removeWorktree(project.path, wt.worktreePath, wt.branchName));
+    }
+  }
+
+  private setChecks(planId: string, jobId: string, patch: Partial<JobChecks>): void {
+    const { checks } = this.read(planId, jobId).job;
+    this.patch(planId, jobId, { checks: { testFails: 0, reviewFails: 0, ...checks, ...patch } });
   }
 
   /** False once the user stopped the job or the app closes. */
@@ -514,6 +708,7 @@ export class PlanRunner {
     // Going on without the answer would be the guess the bot did not want to make.
     if (getOpenQuestion(job)) return false;
     if (!task || this.host.isBusy(task.id) || this.host.isClosing()) return false;
+    if (this.checking.has(jobId)) return false;
     const texts = this.takeMessages(planId, jobId);
     if (texts.length === 0) return false;
     // Without a session the bot would not know what this is about.

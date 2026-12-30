@@ -31,6 +31,7 @@ import {
   type Orchestration,
   type PermissionMode,
   type Project,
+  type ProjectChecks,
   type ProjectRun,
   type ProviderId,
   type RunRecord,
@@ -121,6 +122,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   botTalk: true,
   maxParallelJobs: 4,
   planApproval: 'big',
+  reviewJobs: true,
   autoTitles: true,
   hiddenParts: [],
 };
@@ -885,6 +887,8 @@ export function App() {
             return { ...prev, [vTaskId]: upsertById(list, v) };
           });
           setVerifyRunningByTask((prev) => ({ ...prev, [vTaskId]: false }));
+          // The chat of a plan shows the reviews of its jobs.
+          if (planOfJob(orchestrationsRef.current, vTaskId)?.job.checks) break;
           notifyDesktop(vTaskId, `Review finished: ${formatVerificationSummary(v)}`);
           if (activeTaskIdRef.current === vTaskId) {
             setRightPanelOpen(true);
@@ -2331,6 +2335,22 @@ export function App() {
     }
   };
 
+  const suggestChecks = useCallback(
+    async (projectId: string) => (client ? client.rpc('project.suggestChecks', { projectId }) : null),
+    [client],
+  );
+  const handleSaveChecks = async (projectId: string, checks: ProjectChecks): Promise<boolean> => {
+    if (!client) return false;
+    try {
+      const updated = await client.rpc('project.setChecks', { projectId, checks });
+      setProjects((prev) => upsertById(prev, updated));
+      return true;
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Could not save the test command', 'error');
+      return false;
+    }
+  };
+
   const fileTasks = (
     openPlan
       ? [openPlan.resultTaskId, ...openPlan.subtasks.map((s) => s.taskId)].map((id) =>
@@ -2747,6 +2767,9 @@ export function App() {
                 }
                 onKeepGuest={handleKeepGuest}
                 onExecute={(oid) => void handleExecuteOrchestration(oid)}
+                reviews={settings.reviewJobs}
+                onSuggestChecks={suggestChecks}
+                onSaveChecks={handleSaveChecks}
                 onCancel={(oid) => void handleCancelOrchestration(oid)}
                 onDelete={(oid) => void handleDeleteOrchestration(oid)}
                 onSendMessage={handleSendPlanMessage}

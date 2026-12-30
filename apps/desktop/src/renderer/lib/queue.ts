@@ -9,7 +9,8 @@ import type { QueueRow } from '../components/QueuedMessages';
 
 /** A bot can be stopped for a message, but not between two halves of something. */
 export function canInterrupt(job: OrchestrationSubtask): boolean {
-  return !job.conflict && !getOpenQuestion(job);
+  const isChecked = job.checks?.stage === 'test' || job.checks?.stage === 'review';
+  return !job.conflict && !getOpenQuestion(job) && !(job.status === 'running' && isChecked);
 }
 
 /** The plan that passes on the messages of this task, if it is one of its jobs. */

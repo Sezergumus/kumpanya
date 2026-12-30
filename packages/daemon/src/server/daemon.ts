@@ -7,6 +7,7 @@ import {
   getApprovalReasons,
   getFinalText,
   guestAsBot,
+  PROVIDER_ORDER,
   PERMISSION_MODE_ORDER,
   DEFAULT_SCHEDULE_PROMPT,
   joinPromptAttachments,
@@ -56,7 +57,7 @@ import { interruptionNote, undoNote } from './interruption.js';
 import { PlanRunner } from './plan-runner.js';
 import { assignWorkers, keepGuestDistinct } from './plan-workers.js';
 import { handoverNote } from './handover.js';
-import { prepareRun, suggestRun } from '../git/project-run.js';
+import { prepareRun, suggestChecks, suggestRun } from '../git/project-run.js';
 import {
   describeFailedChecks,
   getBranchInfo,
@@ -216,6 +217,8 @@ function verdictToTaskStatus(verdict: VerificationRecord['verdict']): TaskStatus
   if (verdict === 'concerns') return 'waiting';
   return 'error';
 }
+
+type ReviewResult = RpcMethodMap['task.verify']['result'] & { isUnreadable?: boolean };
 
 export async function startDaemon(options: StartDaemonOptions = {}): Promise<RunningDaemon> {
   const listenPort = options.port ?? 0;
@@ -1182,7 +1185,9 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
 
   async function runVerification(
     params: RpcMethodMap['task.verify']['params'],
-  ): Promise<RpcMethodMap['task.verify']['result']> {
+    /** What was asked for, when the messages in the task do not say it. */
+    instructions?: string,
+  ): Promise<ReviewResult> {
     const task = requireTask(params.taskId);
     if (getTaskActiveRunIds(task.id).length > 0) {
       throw new RpcError('CONFLICT', 'Task already has an active run.');
@@ -1203,7 +1208,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     const preDiff = await getWorktreeDiff(task.worktreePath);
     const authorRuns = store.listRuns(task.id).filter((r) => r.kind === 'author');
     const originalPrompt =
-      planOfResult(task.id)?.goal ?? authorRuns[authorRuns.length - 1]?.prompt ?? task.title;
+      instructions ?? planOfResult(task.id)?.goal ?? authorRuns[authorRuns.length - 1]?.prompt ?? task.title;
     const verifyPrompt = buildVerifyPrompt({
       taskTitle: task.title,
       originalPrompt,
@@ -1287,7 +1292,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       }
     };
 
-    return new Promise<RpcMethodMap['task.verify']['result']>((resolve, reject) => {
+    return new Promise<ReviewResult>((resolve, reject) => {
       let finalized = false;
 
       const finalize = async (
@@ -1367,6 +1372,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         }
 
         let verification: VerificationRecord | undefined;
+        let isUnreadable = false;
         if (currentTask && finalStatus === 'success') {
           const rawText =
             finalTextFromCompleted ??
@@ -1374,6 +1380,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
               ? completedTexts.join('\n')
               : Array.from(deltaByMessage.values()).join('\n'));
           const parsed = parseVerifyOutput(rawText);
+          isUnreadable = Boolean(parsed.isUnreadable);
 
           verification = store.createVerification({
             taskId: currentTask.id,
@@ -1407,7 +1414,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
 
         unregisterActiveRun(task.id, run.id);
         sendNextQueued(task.id, finalStatus, run.id);
-        resolve(verification ? { run: updatedRun, verification } : { run: updatedRun });
+        resolve({ run: updatedRun, ...(verification ? { verification, isUnreadable } : {}) });
       };
 
       try {
@@ -1902,7 +1909,12 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         const mayStart = planApproval === 'never' || (planApproval === 'big' && isSmall);
         if (next && parsed.structured && mayStart) {
           // A plan that cannot start stays open with its button.
-          void executeOrchestration(next.id).catch(() => {});
+          void (async () => {
+            // The app runs a test command by itself only after the user has seen it once.
+            const { checks, path, run } = requireProject(projectId);
+            const isUnseen = !checks && (await suggestChecks(path, run)).test !== '';
+            if (planApproval === 'never' || !isUnseen) await executeOrchestration(next.id);
+          })().catch(() => {});
         }
       } else if (orch.subtasks.length > 0) {
         keepOldPlan(
@@ -2002,6 +2014,17 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     },
     isBusy: (taskId) => getTaskActiveRunIds(taskId).length > 0,
     stopRun: (taskId) => void cancelTaskRuns(taskId),
+    review: async (job, taskId, instructions) => {
+      const clis = await detectClisCached(false);
+      const usable = PROVIDER_ORDER.filter((id) =>
+        clis.some((cli) => cli.id === id && cli.installed && cli.supportsVerify),
+      );
+      // Another model sees more than the one that wrote it.
+      const verifierProvider = usable.find((id) => id !== job.provider) ?? usable[0];
+      if (!verifierProvider) return null;
+      const result = await runVerification({ taskId, verifierProvider }, instructions);
+      return result.isUnreadable ? null : (result.verification ?? null);
+    },
     isClosing: () => closePromise !== null,
     planChanged: (orchestration) => broadcast({ type: 'orchestration.updated', orchestration }),
     taskChanged: (task) => broadcast({ type: 'task.updated', task }),
@@ -2017,7 +2040,9 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       throw new RpcError('CONFLICT', 'This job is part of a plan. Use the result of the plan.');
     }
     const plan = planOfResult(taskId);
-    const isBusy = plan?.subtasks.some((s) => getTaskActiveRunIds(s.taskId ?? '').length > 0);
+    const isBusy = plan?.subtasks.some(
+      (s) => plans.isChecking(s.id) || getTaskActiveRunIds(s.taskId ?? '').length > 0,
+    );
     if (plan?.status === 'running' || isBusy) {
       throw new RpcError('CONFLICT', 'The plan is still working on this. Wait or stop it first.');
     }
@@ -2171,6 +2196,18 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       case 'project.suggestRun': {
         const p = params as RpcMethodMap['project.suggestRun']['params'];
         return (await suggestRun(requireProject(p.projectId).path)) as RpcMethodMap[M]['result'];
+      }
+
+      case 'project.suggestChecks': {
+        const p = params as RpcMethodMap['project.suggestChecks']['params'];
+        const project = requireProject(p.projectId);
+        return (await suggestChecks(project.path, project.run)) as RpcMethodMap[M]['result'];
+      }
+
+      case 'project.setChecks': {
+        const p = params as RpcMethodMap['project.setChecks']['params'];
+        requireProject(p.projectId);
+        return store.setProjectChecks(p.projectId, p.checks) as RpcMethodMap[M]['result'];
       }
 
       case 'project.setRun': {
@@ -3303,6 +3340,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         cancelledRunIds.add(id);
       }
       processManager.cancelAll();
+      plans.stopChecks();
       const deadline = Date.now() + DISCARD_CANCEL_WAIT_MS;
       const activeIds = Array.from(runTaskIndex.keys());
       if (activeIds.length > 0) {

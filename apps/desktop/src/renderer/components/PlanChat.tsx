@@ -230,7 +230,7 @@ export function PlanChat({
       ref={ref}
       inert={!open}
       aria-label="Plan chat"
-      className={isPage ? 'flex min-w-0 flex-1 flex-col' : 'flex w-[360px] shrink-0 flex-col border-l'}
+      className={isPage ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'flex w-[360px] shrink-0 flex-col border-l'}
       style={{ backgroundColor: isPage ? undefined : 'var(--bg)', borderColor: 'var(--ln)' }}
     >
       {!isPage && (

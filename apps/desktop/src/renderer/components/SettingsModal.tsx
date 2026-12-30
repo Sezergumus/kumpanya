@@ -68,6 +68,7 @@ export function SettingsModal({
   const [agentBrowser, setAgentBrowser] = useState(settings.agentBrowser);
   const [botTalk, setBotTalk] = useState(settings.botTalk);
   const [maxParallelJobs, setMaxParallelJobs] = useState(settings.maxParallelJobs);
+  const [reviewJobs, setReviewJobs] = useState(settings.reviewJobs);
   const [planApproval, setPlanApproval] = useState(settings.planApproval);
   const [autoTitles, setAutoTitles] = useState(settings.autoTitles);
   const [hiddenParts, setHiddenParts] = useState(settings.hiddenParts);
@@ -102,6 +103,7 @@ export function SettingsModal({
       setBotTalk(settings.botTalk);
       setMaxParallelJobs(settings.maxParallelJobs);
       setPlanApproval(settings.planApproval);
+      setReviewJobs(settings.reviewJobs);
       setAutoTitles(settings.autoTitles);
       setHiddenParts(settings.hiddenParts);
     }
@@ -144,6 +146,7 @@ export function SettingsModal({
         botTalk,
         maxParallelJobs,
         planApproval,
+        reviewJobs,
         autoTitles,
         hiddenParts,
       });
@@ -397,6 +400,21 @@ export function SettingsModal({
                       { value: 'never', label: 'Never' },
                     ]}
                   />
+                </div>
+
+                <div className="border-t" style={{ borderColor: 'var(--ln)' }} />
+
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <div className="text-[13px] font-medium" style={{ color: 'var(--ink)' }}>
+                      Review each job
+                    </div>
+                    <div className="mt-0.5 text-[12px]" style={{ color: 'var(--mu)' }}>
+                      Another CLI reads the work of every job in a plan and uses its quota. Tests run
+                      without any quota.
+                    </div>
+                  </div>
+                  <Switch label="Review each job" checked={reviewJobs} onChange={setReviewJobs} />
                 </div>
 
                 <div className="border-t" style={{ borderColor: 'var(--ln)' }} />

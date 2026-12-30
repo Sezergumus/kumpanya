@@ -22,6 +22,7 @@ import {
   type PlanRequest,
   type PermissionMode,
   type Project,
+  type ProjectChecks,
   type ProjectRun,
   type ProviderId,
   type QueuedMessage,
@@ -55,6 +56,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   botTalk: true,
   maxParallelJobs: 4,
   planApproval: 'big',
+  reviewJobs: true,
   autoTitles: true,
   hiddenParts: [],
 };
@@ -67,6 +69,7 @@ interface ProjectRow {
   path: string;
   base_branch: string;
   run_json: string | null;
+  checks_json: string | null;
   created_at: string;
   last_opened_at: string;
 }
@@ -320,6 +323,7 @@ function mapProject(row: ProjectRow): Project {
     path: row.path,
     baseBranch: row.base_branch,
     ...(row.run_json ? { run: JSON.parse(row.run_json) as ProjectRun } : {}),
+    ...(row.checks_json ? { checks: JSON.parse(row.checks_json) as ProjectChecks } : {}),
     createdAt: row.created_at,
     lastOpenedAt: row.last_opened_at,
   };
@@ -804,6 +808,7 @@ export class DaemonStore {
     this.ensureColumn('orchestrations', 'result_task_id', 'TEXT');
     this.ensureColumn('orchestrations', 'result_commit', 'TEXT');
     this.ensureColumn('projects', 'run_json', 'TEXT');
+    this.ensureColumn('projects', 'checks_json', 'TEXT');
     this.ensureColumn('tasks', 'pr_url', 'TEXT');
     this.ensureColumn('tasks', 'archived', 'INTEGER NOT NULL DEFAULT 0');
     this.ensureColumn('tasks', 'queue_json', 'TEXT');
@@ -1240,6 +1245,13 @@ export class DaemonStore {
     );
     stmt.run(id, input.name, input.path, input.baseBranch, now, now);
     return this.getProject(id)!;
+  }
+
+  public setProjectChecks(projectId: string, checks: ProjectChecks): Project | undefined {
+    this.db
+      .prepare('UPDATE projects SET checks_json = ? WHERE id = ?')
+      .run(JSON.stringify(checks), projectId);
+    return this.getProject(projectId);
   }
 
   public setProjectRun(projectId: string, run: ProjectRun): Project | undefined {
@@ -1799,6 +1811,7 @@ export class DaemonStore {
         planApproval:
           PLAN_APPROVALS.find((id) => id === parsed.planApproval) ??
           (parsed.autoStartPlans ? 'never' : DEFAULT_SETTINGS.planApproval),
+        reviewJobs: parsed.reviewJobs !== false,
         autoTitles: parsed.autoTitles !== false,
         hiddenParts: UI_PARTS.filter((part) => parsed.hiddenParts?.includes(part)),
       };
@@ -1834,6 +1847,7 @@ export class DaemonStore {
       botTalk: patch.botTalk ?? current.botTalk,
       maxParallelJobs: patch.maxParallelJobs ?? current.maxParallelJobs,
       planApproval: patch.planApproval ?? current.planApproval,
+      reviewJobs: patch.reviewJobs ?? current.reviewJobs,
       autoTitles: patch.autoTitles ?? current.autoTitles,
       hiddenParts: patch.hiddenParts ?? current.hiddenParts,
     };
