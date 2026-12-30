@@ -387,9 +387,10 @@ describe('codex adapter', () => {
       permissionMode: 'auto',
     });
     expect(freshSpec.args).not.toContain('--full-auto');
+    expect(freshSpec.args).not.toContain('-s');
+    expect(freshSpec.args).not.toContain('--sandbox');
+    expect(freshSpec.args).toContain('--skip-git-repo-check');
     expect(freshSpec.args).toContain('-C');
-    expect(freshSpec.args).toContain('-s');
-    expect(freshSpec.args).toContain('workspace-write');
     expect(freshSpec.args).toContain('--approve-for-me');
     expect(freshSpec.args[freshSpec.args.length - 1]).toBe('-');
     expect(freshSpec.stdinPrompt).toBe('Implement feature');
@@ -399,14 +400,18 @@ describe('codex adapter', () => {
       prompt: 'Full run',
       permissionMode: 'turbo',
     });
-    expect(turboSpec.args).toContain('danger-full-access');
-    expect(turboSpec.args).toContain('--approve-for-me');
+    expect(turboSpec.args).toContain('--skip-git-repo-check');
+    expect(turboSpec.args).toContain('--dangerously-bypass-approvals-and-sandbox');
+    expect(turboSpec.args).not.toContain('-s');
+    expect(turboSpec.args).not.toContain('--approve-for-me');
 
     const planSpec = adapter.buildRunSpec({
       cwd: 'C:\\repo',
       prompt: 'Read only',
       permissionMode: 'plan',
     });
+    expect(planSpec.args).toContain('--skip-git-repo-check');
+    expect(planSpec.args).toContain('-s');
     expect(planSpec.args).toContain('read-only');
     expect(planSpec.args).not.toContain('--approve-for-me');
 
@@ -419,15 +424,28 @@ describe('codex adapter', () => {
     expect(resumeSpec.args).not.toContain('--full-auto');
     expect(resumeSpec.args).not.toContain('-C');
     expect(resumeSpec.args).not.toContain('-s');
+    expect(resumeSpec.args).toContain('--skip-git-repo-check');
     expect(resumeSpec.args).toContain('resume');
     expect(resumeSpec.args).toContain('thread-99');
     expect(resumeSpec.args).toContain('sandbox_mode="read-only"');
+
+    const resumeTurboSpec = adapter.buildRunSpec({
+      cwd: 'C:\\repo',
+      prompt: 'Follow up turbo',
+      sessionId: 'thread-99',
+      permissionMode: 'turbo',
+    });
+    expect(resumeTurboSpec.args).toContain('--skip-git-repo-check');
+    expect(resumeTurboSpec.args).toContain('--dangerously-bypass-approvals-and-sandbox');
+    expect(resumeTurboSpec.args).not.toContain('-C');
+    expect(resumeTurboSpec.args).not.toContain('-s');
 
     const verifySpec = adapter.buildVerifySpec({
       cwd: 'C:\\repo',
       prompt: 'Review changes',
     });
     expect(verifySpec.args).not.toContain('--full-auto');
+    expect(verifySpec.args).toContain('--skip-git-repo-check');
     expect(verifySpec.args).toContain('read-only');
     expect(verifySpec.args).toContain('--ephemeral');
   });
@@ -528,9 +546,10 @@ describe('agy adapter', () => {
       sessionId: 'conv-1',
     });
     expect(autoSpec.binName).toBe('agy');
+    expect(autoSpec.args).not.toContain('-p');
+    expect(autoSpec.args.slice(-2)).toEqual(['--print', '-']);
     expect(autoSpec.args).toEqual(
       expect.arrayContaining([
-        '-p',
         '--output-format',
         'stream-json',
         '--mode',
@@ -554,8 +573,12 @@ describe('agy adapter', () => {
       model: 'gemini-4-carbon-high',
       schemaJson: VERIFICATION_JSON_SCHEMA,
     });
+    expect(verifySpec.args).not.toContain('-p');
+    expect(verifySpec.args.slice(-2)).toEqual(['--print', '-']);
     expect(verifySpec.args).toEqual(
       expect.arrayContaining([
+        '--output-format',
+        'stream-json',
         '--mode',
         'plan',
         '--model',
@@ -644,6 +667,19 @@ describe('agy adapter', () => {
       status: 'success',
       finalText: 'Looks good.',
       sessionId: 'agy-1',
+    });
+  });
+
+  it('reads conversation_id from top-level init event envelope', () => {
+    const events = collectLines('agy', [
+      JSON.stringify({
+        event: 'init',
+        conversation_id: 'agy-top-1',
+        init: { cwd: '.' },
+      }),
+    ]);
+    expect(events.find((e) => e.type === 'session.started')).toMatchObject({
+      sessionId: 'agy-top-1',
     });
   });
 

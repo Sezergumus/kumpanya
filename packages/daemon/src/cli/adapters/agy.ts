@@ -166,7 +166,11 @@ function createAgyParser(ctx: AdapterParserContext): AdapterParser {
 
       if (eventType === 'init') {
         const init = asRecord(obj['init']) ?? obj;
-        const sid = asString(init['conversation_id']) ?? asString(init['session_id']);
+        const sid =
+          asString(init['conversation_id']) ??
+          asString(init['session_id']) ??
+          asString(obj['conversation_id']) ??
+          asString(obj['session_id']);
         if (sid) {
           sessionId = sid;
           events.push({
@@ -359,7 +363,7 @@ export const agyAdapter: CliAdapter = {
   supportsVerify: true,
 
   buildRunSpec(opts: AdapterRunOptions): AdapterInvocationSpec {
-    const args = ['-p', '--output-format', 'stream-json', ...permissionArgs(opts.permissionMode)];
+    const args = ['--output-format', 'stream-json', ...permissionArgs(opts.permissionMode)];
     const model = opts.model?.trim();
     if (model) {
       args.push('--model', model);
@@ -370,6 +374,7 @@ export const agyAdapter: CliAdapter = {
     if (opts.sessionId) {
       args.push('--resume', opts.sessionId);
     }
+    args.push('--print', '-');
     return {
       binName: 'agy',
       args,
@@ -378,7 +383,7 @@ export const agyAdapter: CliAdapter = {
   },
 
   buildVerifySpec(opts: AdapterVerifyOptions): AdapterInvocationSpec {
-    const args = ['-p', '--output-format', 'stream-json', '--mode', 'plan'];
+    const args = ['--output-format', 'stream-json', '--mode', 'plan'];
     const model = opts.model?.trim();
     if (model) {
       args.push('--model', model);
@@ -386,6 +391,7 @@ export const agyAdapter: CliAdapter = {
     if (opts.schemaJson) {
       args.push('--json-schema', opts.schemaJson);
     }
+    args.push('--print', '-');
     return {
       binName: 'agy',
       args,

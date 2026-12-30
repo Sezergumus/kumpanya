@@ -84,6 +84,8 @@ export function buildRunStream(
   const toolsByCallId = new Map<string, ToolCallItem>();
   const usageTotals: RunUsageSummary = {};
   let hasUsage = false;
+  let hasFatalError = false;
+  const stderrLines: string[] = [];
   let lastTextItem: AssistantTextItem | null = null;
 
   for (const ev of events) {
@@ -225,7 +227,17 @@ export function buildRunStream(
         }
         break;
       }
+      case 'stderr.line': {
+        const trimmed = ev.line.trim();
+        if (trimmed) {
+          stderrLines.push(trimmed);
+        }
+        break;
+      }
       case 'error': {
+        if (ev.severity === 'fatal') {
+          hasFatalError = true;
+        }
         rawItems.push({
           type: 'error',
           id: `err_${run.id}_${ev.seq}`,
@@ -249,6 +261,17 @@ export function buildRunStream(
       default:
         break;
     }
+  }
+
+  if (run.status === 'error' && !hasFatalError && stderrLines.length > 0) {
+    const tail = stderrLines.slice(-12).join('\n');
+    const message = tail.length > 1500 ? `${tail.slice(0, 1500)}…` : tail;
+    rawItems.push({
+      type: 'error',
+      id: `stderr_${run.id}`,
+      severity: 'fatal',
+      message,
+    });
   }
 
   // Group consecutive exploration tool calls (file_read / search) when there are 2+

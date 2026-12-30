@@ -365,24 +365,23 @@ export const codexAdapter: CliAdapter = {
   supportsVerify: true,
 
   buildRunSpec(opts: AdapterRunOptions): AdapterInvocationSpec {
-    const sandbox =
-      opts.permissionMode === 'plan'
-        ? 'read-only'
-        : opts.permissionMode === 'turbo'
-          ? 'danger-full-access'
-          : 'workspace-write';
-
     const model = opts.model?.trim();
 
     if (opts.sessionId) {
-      const resumeArgs = ['exec', 'resume', '--json'];
+      const resumeArgs = ['exec', 'resume', '--json', '--skip-git-repo-check'];
       if (model) {
         resumeArgs.push('-m', model);
       }
       if (opts.effort) {
         resumeArgs.push('-c', `model_reasoning_effort="${opts.effort}"`);
       }
-      resumeArgs.push(opts.sessionId, '-c', `sandbox_mode="${sandbox}"`, '-');
+      if (opts.permissionMode === 'turbo') {
+        resumeArgs.push('--dangerously-bypass-approvals-and-sandbox');
+      } else {
+        const sandbox = opts.permissionMode === 'plan' ? 'read-only' : 'workspace-write';
+        resumeArgs.push('-c', `sandbox_mode="${sandbox}"`);
+      }
+      resumeArgs.push(opts.sessionId, '-');
       return {
         binName: 'codex',
         args: resumeArgs,
@@ -390,22 +389,20 @@ export const codexAdapter: CliAdapter = {
       };
     }
 
-    const args = [
-      'exec',
-      '--json',
-      '-C',
-      opts.cwd,
-      '-s',
-      sandbox,
-    ];
+    const args = ['exec', '--json', '--skip-git-repo-check', '-C', opts.cwd];
+    if (opts.permissionMode === 'plan') {
+      args.push('-s', 'read-only');
+    } else if (opts.permissionMode === 'turbo') {
+      args.push('--dangerously-bypass-approvals-and-sandbox');
+    } else {
+      // --approve-for-me uses workspace-write sandbox and conflicts with -s/--sandbox.
+      args.push('--approve-for-me');
+    }
     if (model) {
       args.push('-m', model);
     }
     if (opts.effort) {
       args.push('-c', `model_reasoning_effort="${opts.effort}"`);
-    }
-    if (opts.permissionMode !== 'plan') {
-      args.push('--approve-for-me');
     }
     args.push('--color', 'never', '-');
 
@@ -417,7 +414,7 @@ export const codexAdapter: CliAdapter = {
   },
 
   buildVerifySpec(opts: AdapterVerifyOptions): AdapterInvocationSpec {
-    const args = ['exec', '-C', opts.cwd, '-s', 'read-only'];
+    const args = ['exec', '--skip-git-repo-check', '-C', opts.cwd, '-s', 'read-only'];
     const model = opts.model?.trim();
     if (model) {
       args.push('-m', model);
