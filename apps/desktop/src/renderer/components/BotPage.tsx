@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Dices, Folder, Eye, FilePen, Zap } from 'lucide-react';
 import {
   BOT_AVATAR_BODIES,
@@ -19,6 +19,7 @@ import {
 } from '@pergel/protocol';
 import { BotAvatar, type BotAvatarMood } from './BotAvatar';
 import { Button } from './Button';
+import { ConfirmDialog } from './ConfirmDialog';
 import { EffortSelector, getSupportedEfforts } from './EffortSelector';
 import { ModelSelector } from './ModelSelector';
 import { Select } from './Select';
@@ -71,7 +72,11 @@ export function BotPage({
   onSurpriseMe,
   onDelete,
 }: BotPageProps) {
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+
+  useEffect(() => {
+    setDeleteDialogOpen(false);
+  }, [bot?.id]);
 
   const setPart = (key: 'body' | 'eyes' | 'head' | 'mouth', value: string) => {
     onChangeDraft({
@@ -80,14 +85,10 @@ export function BotPage({
     });
   };
 
-  const handleDeleteClick = async () => {
+  const handleConfirmDelete = async () => {
     if (!bot || !onDelete) return;
-    if (!confirmDelete) {
-      setConfirmDelete(true);
-      return;
-    }
     await onDelete(bot.id);
-    setConfirmDelete(false);
+    setDeleteDialogOpen(false);
   };
 
   const PermIcon =
@@ -374,22 +375,28 @@ export function BotPage({
             <Button
               variant="danger"
               disabled={saving}
-              onClick={() => void handleDeleteClick()}
+              onClick={() => setDeleteDialogOpen(true)}
             >
-              {confirmDelete ? 'Confirm delete' : 'Delete bot'}
+              Delete bot
             </Button>
-            {confirmDelete && (
-              <Button
-                variant="ghost"
-                disabled={saving}
-                onClick={() => setConfirmDelete(false)}
-              >
-                Cancel
-              </Button>
-            )}
           </div>
         )}
       </aside>
+
+      {bot && onDelete && (
+        <ConfirmDialog
+          open={deleteDialogOpen}
+          title="Delete bot?"
+          description={`Are you sure you want to delete "${bot.name}"? Its conversation history will also be removed.`}
+          confirmLabel="Delete bot"
+          danger
+          busy={saving}
+          onCancel={() => {
+            if (!saving) setDeleteDialogOpen(false);
+          }}
+          onConfirm={handleConfirmDelete}
+        />
+      )}
     </div>
   );
 }

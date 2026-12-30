@@ -40,6 +40,7 @@ import { formatCompactAge } from '../lib/time';
 import { BotAvatar, getBotAvatarMood } from './BotAvatar';
 import { BrandMark } from './BrandMark';
 import { Button, IconButton } from './Button';
+import { ConfirmDialog } from './ConfirmDialog';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { ProviderIcon } from './ProviderIcon';
 
@@ -195,6 +196,13 @@ export function Sidebar({
     y: number;
     items: ContextMenuItem[];
   } | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    onConfirm: () => void | Promise<void>;
+  } | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const [renamingTaskId, setRenamingTaskId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
   const [cliPos, setCliPos] = useState<{
@@ -378,8 +386,19 @@ export function Sidebar({
             : undefined,
         icon: <Trash2 size={14} strokeWidth={1.6} />,
         danger: true,
-        confirmLabel: 'Confirm delete',
-        onSelect: () => onDeleteTask(task.id),
+        onSelect: () => {
+          const isChat = task.kind === 'chat';
+          setPendingDelete({
+            title: isChat ? 'Delete chat?' : 'Delete task?',
+            description: isChat
+              ? `Are you sure you want to delete "${task.title}"? This action cannot be undone.`
+              : task.useWorktree && task.status !== 'settled'
+                ? `Are you sure you want to delete "${task.title}"? Its worktree and branch will be removed.`
+                : `Are you sure you want to delete "${task.title}"? This action cannot be undone.`,
+            confirmLabel: isChat ? 'Delete chat' : 'Delete task',
+            onConfirm: () => onDeleteTask(task.id),
+          });
+        },
       },
     );
 
@@ -405,8 +424,14 @@ export function Sidebar({
       label: 'Delete bot',
       icon: <Trash2 size={14} strokeWidth={1.6} />,
       danger: true,
-      confirmLabel: 'Confirm delete',
-      onSelect: () => onDeleteBot(bot.id),
+      onSelect: () => {
+        setPendingDelete({
+          title: 'Delete bot?',
+          description: `Are you sure you want to delete "${bot.name}"? Its conversation history will also be removed.`,
+          confirmLabel: 'Delete bot',
+          onConfirm: () => onDeleteBot(bot.id),
+        });
+      },
     },
   ];
 
@@ -905,8 +930,14 @@ export function Sidebar({
                                 label: 'Delete plan',
                                 icon: <Trash2 size={14} strokeWidth={1.6} />,
                                 danger: true,
-                                confirmLabel: 'Confirm delete',
-                                onSelect: () => onDeleteOrchestration(orc.id),
+                                onSelect: () => {
+                                  setPendingDelete({
+                                    title: 'Delete plan?',
+                                    description: `Are you sure you want to delete "${orc.title}"? This action cannot be undone.`,
+                                    confirmLabel: 'Delete plan',
+                                    onConfirm: () => onDeleteOrchestration(orc.id),
+                                  });
+                                },
                               },
                             );
                           }
@@ -1182,6 +1213,28 @@ export function Sidebar({
           onClose={() => setContextMenu(null)}
         />
       )}
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title={pendingDelete?.title ?? ''}
+        description={pendingDelete?.description ?? ''}
+        confirmLabel={pendingDelete?.confirmLabel ?? 'Delete'}
+        danger
+        busy={deleteBusy}
+        onCancel={() => {
+          if (!deleteBusy) setPendingDelete(null);
+        }}
+        onConfirm={async () => {
+          if (!pendingDelete) return;
+          setDeleteBusy(true);
+          try {
+            await pendingDelete.onConfirm();
+          } finally {
+            setDeleteBusy(false);
+            setPendingDelete(null);
+          }
+        }}
+      />
     </aside>
   );
 }

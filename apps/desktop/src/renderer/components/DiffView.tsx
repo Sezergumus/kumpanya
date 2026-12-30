@@ -29,6 +29,7 @@ import {
 } from '../lib/diff';
 import { highlightCodeLine } from '../lib/highlight';
 import { Button, IconButton } from './Button';
+import { ConfirmDialog } from './ConfirmDialog';
 import { EmptyDiffState } from './EmptyStates';
 import { ProviderIcon } from './ProviderIcon';
 
@@ -238,7 +239,7 @@ export function DiffView({
   const [mergePos, setMergePos] = useState<{ right: number; bottom: number; width: number } | null>(
     null,
   );
-  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [discardDialogOpen, setDiscardDialogOpen] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -288,7 +289,7 @@ export function DiffView({
     setCommitMsg(task.title);
     setActionError(null);
     setCommentTarget(null);
-    setConfirmDiscard(false);
+    setDiscardDialogOpen(false);
     setDismissedKeys(new Set());
   }, [task.id, task.title]);
 
@@ -446,15 +447,11 @@ export function DiffView({
   };
 
   const runDiscard = async () => {
-    if (!confirmDiscard) {
-      setConfirmDiscard(true);
-      return;
-    }
     setActionError(null);
     setBusyAction('discard');
     try {
       await onDiscardWorktree();
-      setConfirmDiscard(false);
+      setDiscardDialogOpen(false);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -952,24 +949,13 @@ export function DiffView({
         )}
 
         {!isSettled && task.useWorktree && (
-          <>
-            <Button
-              variant="danger"
-              disabled={busyAction !== null}
-              onClick={() => void runDiscard()}
-            >
-              {confirmDiscard ? 'Confirm' : 'Discard'}
-            </Button>
-            {confirmDiscard && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setConfirmDiscard(false)}
-              >
-                Cancel
-              </Button>
-            )}
-          </>
+          <Button
+            variant="danger"
+            disabled={busyAction !== null}
+            onClick={() => setDiscardDialogOpen(true)}
+          >
+            Discard
+          </Button>
         )}
 
         <Button
@@ -1082,6 +1068,19 @@ export function DiffView({
             )}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={discardDialogOpen}
+        title="Discard worktree?"
+        description={`Are you sure you want to discard "${task.title}"? Its worktree and uncommitted changes will be permanently deleted.`}
+        confirmLabel="Discard"
+        danger
+        busy={busyAction === 'discard'}
+        onCancel={() => {
+          if (busyAction !== 'discard') setDiscardDialogOpen(false);
+        }}
+        onConfirm={runDiscard}
+      />
     </aside>
   );
 }

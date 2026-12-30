@@ -10,7 +10,6 @@ export type ContextMenuItem =
       description?: string;
       icon?: React.ReactNode;
       danger?: boolean;
-      confirmLabel?: string;
       disabled?: boolean;
       onSelect: () => void | Promise<void>;
     };
@@ -32,7 +31,6 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
     ready: false,
   });
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
-  const [confirmingId, setConfirmingId] = useState<string | null>(null);
 
   const actionableItems = useMemo(
     () =>
@@ -60,15 +58,10 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
     left = Math.max(MENU_MARGIN, Math.min(left, vw - rect.width - MENU_MARGIN));
     top = Math.max(MENU_MARGIN, Math.min(top, vh - rect.height - MENU_MARGIN));
     setPos({ left, top, ready: true });
-  }, [x, y, items, confirmingId]);
+  }, [x, y, items]);
 
   const activateItem = (item: Exclude<ContextMenuItem, { type: 'separator' }>) => {
     if (item.disabled) return;
-    if (item.danger && item.confirmLabel && confirmingId !== item.id) {
-      setConfirmingId(item.id);
-      setHighlightedId(item.id);
-      return;
-    }
     onClose();
     void item.onSelect();
   };
@@ -116,7 +109,7 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
       window.removeEventListener('resize', onCloseOnScroll);
       window.removeEventListener('scroll', onCloseOnScroll, true);
     };
-  }, [actionableItems, highlightedId, confirmingId, onClose]);
+  }, [actionableItems, highlightedId, onClose]);
 
   return createPortal(
     <>
@@ -158,9 +151,7 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
             );
           }
 
-          const isConfirming = Boolean(item.danger && item.confirmLabel && confirmingId === item.id);
           const isHighlighted = highlightedId === item.id;
-          const displayLabel = isConfirming ? item.confirmLabel! : item.label;
 
           return (
             <button
@@ -174,11 +165,9 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
               onClick={() => activateItem(item)}
               className={`flex w-full cursor-pointer items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[13px] transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
                 item.danger
-                  ? isConfirming
-                    ? 'bg-[var(--ra)] font-medium'
-                    : isHighlighted
-                      ? 'bg-[var(--ra)]'
-                      : 'hover:bg-[var(--ra)]'
+                  ? isHighlighted
+                    ? 'bg-[var(--ra)]'
+                    : 'hover:bg-[var(--ra)]'
                   : isHighlighted
                     ? 'bg-[var(--hv)]'
                     : 'hover:bg-[var(--hv)]'
@@ -196,8 +185,8 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
                 </span>
               )}
               <span className="min-w-0 flex-1">
-                <span className="block truncate">{displayLabel}</span>
-                {item.description && !isConfirming && (
+                <span className="block truncate">{item.label}</span>
+                {item.description && (
                   <span
                     className="block truncate text-[11px]"
                     style={{ color: item.danger ? 'var(--rd)' : 'var(--fa)', opacity: 0.85 }}

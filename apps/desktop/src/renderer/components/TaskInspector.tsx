@@ -28,6 +28,7 @@ import {
   isCleanVerificationPass,
 } from '../lib/verification';
 import { Button } from './Button';
+import { ConfirmDialog } from './ConfirmDialog';
 
 export interface TaskInspectorProps {
   task: Task;
@@ -66,7 +67,7 @@ export function TaskInspector({
   onRevealFolder,
   onNotify,
 }: TaskInspectorProps) {
-  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [discardDialogOpen, setDiscardDialogOpen] = useState(false);
   const [discarding, setDiscarding] = useState(false);
   const [branchMenuOpen, setBranchMenuOpen] = useState(false);
   const [menuPos, setMenuPos] = useState<{ left: number; bottom: number; width: number } | null>(null);
@@ -74,6 +75,7 @@ export function TaskInspector({
 
   useEffect(() => {
     setBranchMenuOpen(false);
+    setDiscardDialogOpen(false);
   }, [task.id]);
 
   useEffect(() => {
@@ -119,14 +121,10 @@ export function TaskInspector({
   const issueCount = latestVerification?.issues.length ?? 0;
 
   const handleDiscard = async () => {
-    if (!confirmDiscard) {
-      setConfirmDiscard(true);
-      return;
-    }
     setDiscarding(true);
     try {
       await onDiscardWorktree();
-      setConfirmDiscard(false);
+      setDiscardDialogOpen(false);
     } finally {
       setDiscarding(false);
     }
@@ -383,25 +381,13 @@ export function TaskInspector({
 
         <div className="flex items-center gap-2 px-3 py-2.5">
           {task.status !== 'settled' && task.useWorktree && (
-            <>
-              <Button
-                variant="danger"
-                disabled={discarding}
-                onClick={() => void handleDiscard()}
-              >
-                {confirmDiscard ? 'Confirm' : 'Discard'}
-              </Button>
-              {confirmDiscard && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={discarding}
-                  onClick={() => setConfirmDiscard(false)}
-                >
-                  Cancel
-                </Button>
-              )}
-            </>
+            <Button
+              variant="danger"
+              disabled={discarding}
+              onClick={() => setDiscardDialogOpen(true)}
+            >
+              Discard
+            </Button>
           )}
           <span className="flex-1" />
           {onOpenInEditor && (
@@ -414,6 +400,19 @@ export function TaskInspector({
           )}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={discardDialogOpen}
+        title="Discard worktree?"
+        description={`Are you sure you want to discard "${task.title}"? Its worktree and uncommitted changes will be permanently deleted.`}
+        confirmLabel="Discard"
+        danger
+        busy={discarding}
+        onCancel={() => {
+          if (!discarding) setDiscardDialogOpen(false);
+        }}
+        onConfirm={handleDiscard}
+      />
     </aside>
   );
 }
