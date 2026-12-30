@@ -54,6 +54,7 @@ import {
   type QueueHandlers,
   type QueueRow,
 } from './QueuedMessages';
+import { FileLink, useFileLinks } from '../lib/fileLinks';
 import { MarkdownProse } from '../lib/markdown';
 import {
   buildRunStream,
@@ -67,9 +68,11 @@ import {
   applyComposerTrigger,
   detectComposerTrigger,
   filterBotsForQuery,
+  filterFilesForQuery,
   filterSkillsForQuery,
   findActiveMentions,
   getBotMentionToken,
+  getFileMentionToken,
   insertTriggerChar,
   tokenizePrompt,
   type ComposerTrigger,
@@ -544,9 +547,10 @@ function RunBlockView({
   const isBotThread = task.kind === 'bot' && Boolean(activeBot);
   const runBot = (run.botId ? bots.find((b) => b.id === run.botId) : undefined) ?? (isBotThread ? activeBot ?? undefined : undefined);
   const sent = useMemo(() => splitPromptAttachments(run.prompt), [run.prompt]);
+  const links = useFileLinks();
   const promptSegments = useMemo(
-    () => tokenizePrompt(sent.text, bots, skills),
-    [sent.text, bots, skills],
+    () => tokenizePrompt(sent.text, bots, skills, links),
+    [sent.text, bots, skills, links],
   );
   const runBotMood: BotAvatarMood =
     run.status === 'running'
@@ -779,6 +783,13 @@ function RunBlockView({
                 </span>
               );
             }
+            if (seg.type === 'file') {
+              return (
+                <FileLink key={`f_${idx}`} target={seg.target}>
+                  {seg.raw}
+                </FileLink>
+              );
+            }
             return <React.Fragment key={`t_${idx}`}>{seg.text}</React.Fragment>;
           })}
           <AttachmentChips files={sent.files} className="mt-2" />
@@ -921,6 +932,12 @@ export function StreamView({
     [activeTrigger, bots],
   );
 
+  const links = useFileLinks();
+  const filteredFiles = useMemo(
+    () => (activeTrigger?.kind === 'bot' ? filterFilesForQuery(links, activeTrigger.query) : []),
+    [activeTrigger, links],
+  );
+
   const filteredSkills = useMemo(
     () => (activeTrigger?.kind === 'skill' ? filterSkillsForQuery(skills, activeTrigger.query) : []),
     [activeTrigger, skills],
@@ -937,13 +954,9 @@ export function StreamView({
     setSuggestDismissed(false);
   }, [detectedTrigger?.kind, detectedTrigger?.start, detectedTrigger?.query]);
 
-  const handleSelectBotSuggestion = (bot: Bot) => {
+  const handleSelectMention = (token: string) => {
     if (!activeTrigger) return;
-    const { nextText, nextCursor } = applyComposerTrigger(
-      draft,
-      activeTrigger,
-      `@${getBotMentionToken(bot)}`,
-    );
+    const { nextText, nextCursor } = applyComposerTrigger(draft, activeTrigger, token);
     setDraft(nextText);
     setCursorPos(nextCursor);
     setSuggestDismissed(false);
@@ -1223,7 +1236,7 @@ export function StreamView({
                     Ask anything with {PROVIDER_SHORT_LABELS[selectedProvider]}
                   </p>
                   <p className="mt-1 text-[13px]" style={{ color: 'var(--fa)' }}>
-                    Use @ to mention a bot or / to run an action.
+                    Use @ to mention a bot or a file, or / to run an action.
                   </p>
                   <div className="mt-4 flex flex-wrap items-center justify-center gap-1.5">
                     {['Explain a concept', 'Review a snippet', 'Brainstorm ideas'].map((label) => (
@@ -1450,7 +1463,9 @@ export function StreamView({
             onKeyDown={(e) => {
               if (activeTrigger) {
                 const count =
-                  activeTrigger.kind === 'bot' ? filteredBots.length : filteredSkills.length;
+                  activeTrigger.kind === 'bot'
+                    ? filteredBots.length + filteredFiles.length
+                    : filteredSkills.length;
                 if (e.key === 'Escape') {
                   e.preventDefault();
                   e.stopPropagation();
@@ -1470,8 +1485,11 @@ export function StreamView({
                 if (count > 0 && (e.key === 'Enter' || e.key === 'Tab')) {
                   e.preventDefault();
                   if (activeTrigger.kind === 'bot') {
-                    const target = filteredBots[Math.min(suggestIdx, count - 1)];
-                    if (target) handleSelectBotSuggestion(target);
+                    const at = Math.min(suggestIdx, count - 1);
+                    const bot = filteredBots[at];
+                    const file = filteredFiles[at - filteredBots.length];
+                    if (bot) handleSelectMention(`@${getBotMentionToken(bot)}`);
+                    else if (file) handleSelectMention(getFileMentionToken(file));
                   } else {
                     const target = filteredSkills[Math.min(suggestIdx, count - 1)];
                     if (target) handleSelectSkillSuggestion(target);
@@ -1487,7 +1505,7 @@ export function StreamView({
             placeholder={
               queuedNote
                 ? 'Add instructions, or send the note…'
-                : 'Write a message… (@ for bots, / for actions)'
+                : 'Write a message… (@ for bots and files, / for actions)'
             }
             aria-label="Message"
             className="block w-full resize-none bg-transparent px-4 pt-3 pb-1.5 text-[14.5px] leading-[1.5] outline-none placeholder:text-[var(--fa)]"
@@ -1498,11 +1516,13 @@ export function StreamView({
             <ComposerSuggestPopover
               kind={activeTrigger.kind}
               bots={filteredBots}
+              files={filteredFiles}
               skills={filteredSkills}
               activeIndex={suggestIdx}
               anchorRef={composerCardRef}
               onHoverIndex={setSuggestIdx}
-              onSelectBot={handleSelectBotSuggestion}
+              onSelectBot={(bot) => handleSelectMention(`@${getBotMentionToken(bot)}`)}
+              onSelectFile={(file) => handleSelectMention(getFileMentionToken(file))}
               onSelectSkill={handleSelectSkillSuggestion}
               onClose={() => setSuggestDismissed(true)}
             />

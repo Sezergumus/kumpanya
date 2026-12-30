@@ -27,14 +27,17 @@ import {
   type SkillInfo,
   type Task,
 } from '@kumpanya/protocol';
+import { useFileLinks } from '../lib/fileLinks';
 import {
   applyComposerTrigger,
   detectComposerTrigger,
   filterBotsForQuery,
+  filterFilesForQuery,
   filterSkillsForQuery,
   findActiveMentions,
   insertTriggerChar,
   getBotMentionToken,
+  getFileMentionToken,
   type ComposerTrigger,
 } from '../lib/mentions';
 import { AttachmentChips, useAttachments, type SavePastedFile } from './Attachments';
@@ -323,6 +326,12 @@ export function NewTaskEmptyState({
     [activeTrigger, bots],
   );
 
+  const links = useFileLinks();
+  const filteredFiles = useMemo(
+    () => (activeTrigger?.kind === 'bot' ? filterFilesForQuery(links, activeTrigger.query) : []),
+    [activeTrigger, links],
+  );
+
   const filteredSkills = useMemo(
     () => (activeTrigger?.kind === 'skill' ? filterSkillsForQuery(skills, activeTrigger.query) : []),
     [activeTrigger, skills],
@@ -351,13 +360,9 @@ export function NewTaskEmptyState({
     });
   };
 
-  const handleSelectBotSuggestion = (bot: Bot) => {
+  const handleSelectMention = (token: string) => {
     if (!activeTrigger) return;
-    const { nextText, nextCursor } = applyComposerTrigger(
-      prompt,
-      activeTrigger,
-      `@${getBotMentionToken(bot)}`,
-    );
+    const { nextText, nextCursor } = applyComposerTrigger(prompt, activeTrigger, token);
     setPrompt(nextText);
     setCursorPos(nextCursor);
     setSuggestDismissed(false);
@@ -472,7 +477,9 @@ export function NewTaskEmptyState({
             onKeyDown={(e) => {
               if (activeTrigger) {
                 const count =
-                  activeTrigger.kind === 'bot' ? filteredBots.length : filteredSkills.length;
+                  activeTrigger.kind === 'bot'
+                    ? filteredBots.length + filteredFiles.length
+                    : filteredSkills.length;
                 if (e.key === 'Escape') {
                   e.preventDefault();
                   e.stopPropagation();
@@ -492,8 +499,11 @@ export function NewTaskEmptyState({
                 if (count > 0 && (e.key === 'Enter' || e.key === 'Tab')) {
                   e.preventDefault();
                   if (activeTrigger.kind === 'bot') {
-                    const target = filteredBots[Math.min(suggestIdx, count - 1)];
-                    if (target) handleSelectBotSuggestion(target);
+                    const at = Math.min(suggestIdx, count - 1);
+                    const bot = filteredBots[at];
+                    const file = filteredFiles[at - filteredBots.length];
+                    if (bot) handleSelectMention(`@${getBotMentionToken(bot)}`);
+                    else if (file) handleSelectMention(getFileMentionToken(file));
                   } else {
                     const target = filteredSkills[Math.min(suggestIdx, count - 1)];
                     if (target) handleSelectSkillSuggestion(target);
@@ -508,7 +518,7 @@ export function NewTaskEmptyState({
             }}
             rows={4}
             autoFocus
-            placeholder={`Describe a task for ${PROVIDER_LABELS[provider]}… (@ for bots, / for actions)`}
+            placeholder={`Describe a task for ${PROVIDER_LABELS[provider]}… (@ for bots and files, / for actions)`}
             className="w-full resize-none bg-transparent px-4 pt-4 pb-2 text-[14px] leading-[1.55] outline-none placeholder:text-[var(--fa)]"
             style={{ color: 'var(--ink)' }}
           />
@@ -517,11 +527,13 @@ export function NewTaskEmptyState({
             <ComposerSuggestPopover
               kind={activeTrigger.kind}
               bots={filteredBots}
+              files={filteredFiles}
               skills={filteredSkills}
               activeIndex={suggestIdx}
               anchorRef={composerCardRef}
               onHoverIndex={setSuggestIdx}
-              onSelectBot={handleSelectBotSuggestion}
+              onSelectBot={(bot) => handleSelectMention(`@${getBotMentionToken(bot)}`)}
+              onSelectFile={(file) => handleSelectMention(getFileMentionToken(file))}
               onSelectSkill={handleSelectSkillSuggestion}
               onClose={() => setSuggestDismissed(true)}
             />

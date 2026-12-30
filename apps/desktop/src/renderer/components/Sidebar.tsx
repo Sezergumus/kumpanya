@@ -52,6 +52,7 @@ import {
 import { formatShortcut } from '../lib/shortcuts';
 import { formatCompactAge } from '../lib/time';
 import { ArchiveButton } from './ArchiveButton';
+import { ArtifactsButton } from './ArtifactsButton';
 import { BotAvatar, getBotAvatarMood } from './BotAvatar';
 import { Button, IconButton } from './Button';
 import { RescanButton } from './RescanButton';
@@ -120,6 +121,7 @@ interface SidebarProps {
   usageLoading: boolean;
   onRefreshUsage: () => void;
   onLoadPullRequests: () => Promise<PullRequestList>;
+  onOpenArtifact: (taskId: string, path: string) => void;
   onFixChecks: (taskId: string) => void;
   rescanning?: boolean;
 }
@@ -307,6 +309,7 @@ export function Sidebar({
   usageLoading,
   onRefreshUsage,
   onLoadPullRequests,
+  onOpenArtifact,
   onFixChecks,
   rescanning,
 }: SidebarProps) {
@@ -1294,6 +1297,7 @@ export function Sidebar({
           onSelectTask={onSelectTask}
           onFixChecks={onFixChecks}
         />
+        <ArtifactsButton tasks={allTasks} projects={projects} onOpen={onOpenArtifact} />
         <ArchiveButton
           tasks={archivedTasks}
           projects={projects}

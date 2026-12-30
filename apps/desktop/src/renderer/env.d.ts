@@ -97,6 +97,9 @@ export interface KumpanyaHostApi {
   setZoom: (factor: number) => void;
   pickDirectory: () => Promise<string | null>;
   openPath: (targetPath: string) => Promise<string>;
+  showInFolder: (targetPath: string) => Promise<void>;
+  /** Gives the address under which pages and pictures in this folder can be shown. */
+  shareFolder: (root: string) => Promise<string>;
   openInEditor: (
     targetPath: string,
     editor?: 'code' | 'cursor'

@@ -24,6 +24,7 @@ import {
   type ProviderId,
   type QueuedMessage,
   type TaskUndo,
+  type Artifact,
   type RunRecord,
   type Task,
   type TaskKind,
@@ -111,6 +112,7 @@ interface TaskRow {
   archived: number;
   queue_json: string | null;
   undo_json: string | null;
+  artifacts_json: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -349,6 +351,9 @@ function mapTask(row: TaskRow): Task {
   if (row.undo_json) {
     task.undo = JSON.parse(row.undo_json) as TaskUndo;
   }
+  if (row.artifacts_json) {
+    task.artifacts = JSON.parse(row.artifacts_json) as Artifact[];
+  }
   return task;
 }
 
@@ -517,6 +522,7 @@ export interface UpdateTaskPatch {
   prUrl?: string | null;
   queue?: QueuedMessage[];
   undo?: TaskUndo | null;
+  artifacts?: Artifact[];
 }
 
 export interface CreateBotInput {
@@ -776,6 +782,7 @@ export class DaemonStore {
     this.ensureColumn('tasks', 'archived', 'INTEGER NOT NULL DEFAULT 0');
     this.ensureColumn('tasks', 'queue_json', 'TEXT');
     this.ensureColumn('tasks', 'undo_json', 'TEXT');
+    this.ensureColumn('tasks', 'artifacts_json', 'TEXT');
     this.ensureColumn('runs', 'before_commit', 'TEXT');
     this.ensureColumn('runs', 'after_commit', 'TEXT');
     this.ensureColumn('runs', 'undone', 'INTEGER NOT NULL DEFAULT 0');
@@ -1367,6 +1374,10 @@ export class DaemonStore {
     if (undo !== undefined) {
       sets.push('undo_json = ?');
       values.push(undo && JSON.stringify(undo));
+    }
+    if (patch.artifacts !== undefined) {
+      sets.push('artifacts_json = ?');
+      values.push(JSON.stringify(patch.artifacts));
     }
     if (patch.prUrl !== undefined) {
       sets.push('pr_url = ?');

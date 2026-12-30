@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { copyToClipboard } from './client';
+import { FileLink, linkFiles, useFileLinks, type FileLinks } from './fileLinks';
 
 function CodeBlock({ language, code }: { language: string; code: string }) {
   const [copied, setCopied] = useState(false);
@@ -46,20 +47,38 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
   );
 }
 
-function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
+function renderText(
+  text: string,
+  keyPrefix: string,
+  links: FileLinks | null,
+  taskId: string | undefined,
+): React.ReactNode[] {
   const nodes: React.ReactNode[] = [];
-  const pattern = /(`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*|\[([^\]]+)\]\((https?:\/\/[^)\s]+)\))/g;
+  const pattern = /(`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*|\[([^\]]+)\]\(<?([^)>\n]+)>?\))/g;
+  const plain = (part: string) => linkFiles(part, links, `${keyPrefix}_${idx}`, taskId);
   let lastIndex = 0;
   let match: RegExpExecArray | null;
   let idx = 0;
 
   while ((match = pattern.exec(text)) !== null) {
     if (match.index > lastIndex) {
-      nodes.push(text.slice(lastIndex, match.index));
+      nodes.push(...plain(text.slice(lastIndex, match.index)));
     }
     const token = match[0];
     idx += 1;
-    if (token.startsWith('`') && token.endsWith('`')) {
+    const isCode = token.startsWith('`') && token.endsWith('`');
+    const target = isCode
+      ? links?.resolve(token.slice(1, -1))
+      : match[3] && !/^https?:/i.test(match[3])
+        ? links?.resolve(decodePath(match[3]))
+        : null;
+    if (target) {
+      nodes.push(
+        <FileLink key={`${keyPrefix}_l_${idx}`} target={target} taskId={taskId} isName={isCode}>
+          {isCode ? token.slice(1, -1) : match[2]!.replaceAll('`', '')}
+        </FileLink>,
+      );
+    } else if (isCode) {
       nodes.push(
         <code
           key={`${keyPrefix}_c_${idx}`}
@@ -72,11 +91,14 @@ function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
     } else if (token.startsWith('**') && token.endsWith('**')) {
       nodes.push(
         <strong key={`${keyPrefix}_b_${idx}`} className="font-semibold">
-          {token.slice(2, -2)}
+          {plain(token.slice(2, -2))}
         </strong>
       );
     } else if (token.startsWith('*') && token.endsWith('*')) {
-      nodes.push(<em key={`${keyPrefix}_i_${idx}`}>{token.slice(1, -1)}</em>);
+      nodes.push(<em key={`${keyPrefix}_i_${idx}`}>{plain(token.slice(1, -1))}</em>);
+    } else if (match[2] && match[3] && !/^https?:\/\/\S+$/i.test(match[3])) {
+      // Neither a web address nor a file that exists.
+      nodes.push(match[2]);
     } else if (match[2] && match[3]) {
       nodes.push(
         <a
@@ -95,12 +117,33 @@ function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
   }
 
   if (lastIndex < text.length) {
-    nodes.push(text.slice(lastIndex));
+    nodes.push(...plain(text.slice(lastIndex)));
   }
   return nodes;
 }
 
-export function MarkdownProse({ content }: { content: string }) {
+function decodePath(text: string): string {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+}
+
+const TABLE_RULE_RE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+
+function splitRow(line: string): string[] {
+  return line
+    .trim()
+    .replace(/^\||(?<!\\)\|$/g, '')
+    .split(/(?<!\\)\|/)
+    .map((cell) => cell.trim().replaceAll('\\|', '|'));
+}
+
+/** `taskId` is the task the text comes from, where that is not the open one. */
+export function MarkdownProse({ content, taskId }: { content: string; taskId?: string }) {
+  const links = useFileLinks();
+  const renderInline = (text: string, keyPrefix: string) => renderText(text, keyPrefix, links, taskId);
   const blocks: React.ReactNode[] = [];
   const lines = content.replace(/\r\n/g, '\n').split('\n');
   let i = 0;
@@ -128,7 +171,7 @@ export function MarkdownProse({ content }: { content: string }) {
       continue;
     }
 
-    const headingMatch = /^(#{1,3})\s+(.+)$/.exec(line);
+    const headingMatch = /^(#{1,6})\s+(.+)$/.exec(line);
     if (headingMatch?.[1] && headingMatch[2]) {
       const level = headingMatch[1].length;
       blockIdx += 1;
@@ -144,6 +187,60 @@ export function MarkdownProse({ content }: { content: string }) {
         </div>
       );
       i += 1;
+      continue;
+    }
+
+    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) {
+      blockIdx += 1;
+      blocks.push(<hr key={`hr_${blockIdx}`} className="my-4 border-[var(--border)]" />);
+      i += 1;
+      continue;
+    }
+
+    if (line.includes('|') && TABLE_RULE_RE.test(lines[i + 1] ?? '') && (lines[i + 1] ?? '').includes('|')) {
+      const head = splitRow(line);
+      const rows: string[][] = [];
+      i += 2;
+      while (i < lines.length && (lines[i] ?? '').includes('|')) {
+        rows.push(splitRow(lines[i] ?? ''));
+        i += 1;
+      }
+      blockIdx += 1;
+      const table = `t_${blockIdx}`;
+      blocks.push(
+        <div key={table} className="my-3 overflow-x-auto">
+          <table className="border-collapse text-[13.5px] leading-[1.5]">
+            <thead>
+              <tr>
+                {head.map((cell, c) => (
+                  <th
+                    key={c}
+                    className="border-b py-1.5 pr-5 text-left font-semibold"
+                    style={{ borderColor: 'var(--border-strong)' }}
+                  >
+                    {renderInline(cell, `${table}_h${c}`)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, r) => (
+                <tr key={r}>
+                  {head.map((_, c) => (
+                    <td
+                      key={c}
+                      className="border-b py-1.5 pr-5 align-top"
+                      style={{ borderColor: 'var(--border-subtle)' }}
+                    >
+                      {renderInline(row[c] ?? '', `${table}_${r}_${c}`)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>,
+      );
       continue;
     }
 
@@ -209,10 +306,11 @@ export function MarkdownProse({ content }: { content: string }) {
       i < lines.length &&
       (lines[i] ?? '').trim() !== '' &&
       !(lines[i] ?? '').trimStart().startsWith('```') &&
-      !/^(#{1,3})\s+/.test(lines[i] ?? '') &&
+      !/^(#{1,6})\s+/.test(lines[i] ?? '') &&
       !/^\s*[-*]\s+/.test(lines[i] ?? '') &&
       !/^\s*\d+\.\s+/.test(lines[i] ?? '') &&
-      !(lines[i] ?? '').startsWith('>')
+      !(lines[i] ?? '').startsWith('>') &&
+      !((lines[i] ?? '').includes('|') && TABLE_RULE_RE.test(lines[i + 1] ?? ''))
     ) {
       paraLines.push(lines[i] ?? '');
       i += 1;

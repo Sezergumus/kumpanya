@@ -95,6 +95,9 @@ export interface KumpanyaHostApi {
   setZoom: (factor: number) => void;
   pickDirectory: () => Promise<string | null>;
   openPath: (targetPath: string) => Promise<string>;
+  showInFolder: (targetPath: string) => Promise<void>;
+  /** Gives the address under which pages and pictures in this folder can be shown. */
+  shareFolder: (root: string) => Promise<string>;
   openInEditor: (
     targetPath: string,
     editor?: 'code' | 'cursor'
@@ -174,6 +177,10 @@ const hostApi: KumpanyaHostApi = {
   setZoom: (factor) => webFrame.setZoomFactor(factor),
   pickDirectory: () => ipcRenderer.invoke('kumpanya:pickDirectory') as Promise<string | null>,
   openPath: (targetPath) => ipcRenderer.invoke('kumpanya:openPath', targetPath) as Promise<string>,
+  showInFolder: async (targetPath) => {
+    await ipcRenderer.invoke('kumpanya:showInFolder', targetPath);
+  },
+  shareFolder: (root) => ipcRenderer.invoke('kumpanya:shareFolder', root) as Promise<string>,
   openInEditor: (targetPath, editor) =>
     ipcRenderer.invoke('kumpanya:openInEditor', targetPath, editor) as Promise<{
       ok: boolean;

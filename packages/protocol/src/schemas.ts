@@ -318,6 +318,15 @@ export const RpcParamSchemas = {
     name: z.string().min(1).max(255),
     dataBase64: z.string().min(1),
   }),
+  'file.list': z.union([
+    z.object({ taskId: z.string().min(1) }),
+    z.object({ projectId: z.string().min(1) }),
+  ]),
+  'file.read': z.object({
+    taskId: z.string().min(1),
+    path: z.string().min(1).max(4096),
+    knownVersion: z.number().optional(),
+  }),
   'message.search': z.object({
     query: z.string().min(1).max(200),
     limit: z.number().int().min(1).max(50).optional(),

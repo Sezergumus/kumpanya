@@ -4,17 +4,22 @@ import { Sparkles } from 'lucide-react';
 import type { Bot, SkillInfo } from '@kumpanya/protocol';
 import type { ComposerTriggerKind } from '../lib/mentions';
 import { BotAvatar } from './BotAvatar';
+import { FileIcon } from './FileIcon';
 import { ProviderIcon } from './ProviderIcon';
+import { nameOf } from '../lib/fileLinks';
 import { anchorRect } from '../lib/anchorRect';
 
 export interface ComposerSuggestPopoverProps {
   kind: ComposerTriggerKind;
   bots: readonly Bot[];
+  /** Listed after the bots, and counted on from them in `activeIndex`. */
+  files: readonly string[];
   skills: readonly SkillInfo[];
   activeIndex: number;
   anchorRef: React.RefObject<HTMLElement | null>;
   onHoverIndex: (index: number) => void;
   onSelectBot: (bot: Bot) => void;
+  onSelectFile: (file: string) => void;
   onSelectSkill: (skill: SkillInfo) => void;
   onClose: () => void;
 }
@@ -33,11 +38,13 @@ const MAX_POPOVER_HEIGHT = 264;
 export function ComposerSuggestPopover({
   kind,
   bots,
+  files,
   skills,
   activeIndex,
   anchorRef,
   onHoverIndex,
   onSelectBot,
+  onSelectFile,
   onSelectSkill,
   onClose,
 }: ComposerSuggestPopoverProps) {
@@ -70,11 +77,11 @@ export function ComposerSuggestPopover({
     const activeEl = listRef.current?.querySelector<HTMLElement>(`[data-suggest-idx="${activeIndex}"]`);
     // Only the arrow keys may scroll the list, never the pointer resting on a cut-off row.
     if (activeEl && !activeEl.matches(':hover')) activeEl.scrollIntoView({ block: 'nearest' });
-  }, [activeIndex, kind, bots.length, skills.length]);
+  }, [activeIndex, kind, bots.length, files.length, skills.length]);
 
   if (!pos) return null;
 
-  const isEmpty = kind === 'bot' ? bots.length === 0 : skills.length === 0;
+  const isEmpty = kind === 'bot' ? bots.length + files.length === 0 : skills.length === 0;
 
   return createPortal(
     <>
@@ -83,7 +90,7 @@ export function ComposerSuggestPopover({
         ref={listRef}
         role="listbox"
         data-suggest-popover={kind}
-        aria-label={kind === 'bot' ? 'Mention a bot' : 'Run an action'}
+        aria-label={kind === 'bot' ? 'Mention a bot or file' : 'Run an action'}
         className="kumpanya-popover-up fixed z-[80] overflow-y-auto rounded-[11px] border p-1.5"
         style={
           {
@@ -97,16 +104,13 @@ export function ComposerSuggestPopover({
           } as React.CSSProperties
         }
       >
-        <div
-          className="px-2.5 pt-1 pb-1 text-[11.5px] font-medium"
-          style={{ color: 'var(--fa)' }}
-        >
-          {kind === 'bot' ? 'Mentions' : 'Actions'}
-        </div>
+        {(kind === 'skill' || bots.length > 0 || isEmpty) && (
+          <Heading>{kind === 'skill' ? 'Actions' : isEmpty ? 'Mentions' : 'Bots'}</Heading>
+        )}
 
         {isEmpty ? (
           <div className="px-2.5 py-2.5 text-[12.5px]" style={{ color: 'var(--mu)' }}>
-            {kind === 'bot' ? 'No matching bots' : 'No matching actions'}
+            {kind === 'bot' ? 'No matching bots or files' : 'No matching actions'}
           </div>
         ) : kind === 'bot' ? (
           <div className="space-y-0.5">
@@ -148,6 +152,40 @@ export function ComposerSuggestPopover({
                     </span>
                   </span>
                   <ProviderIcon provider={bot.provider} size={13.5} decorative />
+                </button>
+              );
+            })}
+            {files.length > 0 && <Heading>Files</Heading>}
+            {files.map((file, fileIdx) => {
+              const idx = bots.length + fileIdx;
+              const active = idx === activeIndex;
+              return (
+                <button
+                  key={file}
+                  type="button"
+                  role="option"
+                  title={file}
+                  data-suggest-idx={idx}
+                  aria-selected={active}
+                  onMouseEnter={() => onHoverIndex(idx)}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    onSelectFile(file);
+                  }}
+                  className={`flex w-full cursor-pointer items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[13px] transition-colors ${
+                    active ? 'bg-[var(--hv)]' : 'hover:bg-[var(--hv)]'
+                  }`}
+                >
+                  <span className="grid w-[18px] shrink-0 place-items-center" style={{ color: 'var(--mu)' }}>
+                    <FileIcon path={file} size={15} />
+                  </span>
+                  <span className="shrink-0 font-medium" style={{ color: 'var(--ink)' }}>
+                    {nameOf(file)}
+                  </span>
+                  {/* The end of a folder says more than its start. */}
+                  <span className="min-w-0 flex-1 truncate text-left text-[12px] [direction:rtl]" style={{ color: 'var(--mu)' }}>
+                    <bdi>{file.includes('/') ? file.slice(0, file.lastIndexOf('/')) : ''}</bdi>
+                  </span>
                 </button>
               );
             })}
@@ -205,6 +243,14 @@ export function ComposerSuggestPopover({
       </div>
     </>,
     document.body,
+  );
+}
+
+function Heading({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="px-2.5 pt-1 pb-1 text-[11.5px] font-medium" style={{ color: 'var(--fa)' }}>
+      {children}
+    </div>
   );
 }
 

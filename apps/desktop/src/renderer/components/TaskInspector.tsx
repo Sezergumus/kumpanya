@@ -41,6 +41,8 @@ import { CopyMenuItem } from './CopyMenuItem';
 export interface TaskInspectorProps {
   task: Task;
   actions: readonly PanelAction[];
+  /** Shown under the actions. */
+  artifacts: React.ReactNode;
   diff: DiffResult | null;
   clis: DetectedCli[];
   verifyRunning: boolean;
@@ -72,6 +74,7 @@ function FileStatusIcon({ status }: { status: DiffFileStat['status'] }) {
 export function TaskInspector({
   task,
   actions,
+  artifacts,
   diff,
   clis,
   verifyRunning,
@@ -159,6 +162,7 @@ export function TaskInspector({
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       <PanelActions actions={actions} />
+      {artifacts}
 
       {/* Files */}
       <div className="mt-3.5 mb-0.5 flex h-[28px] shrink-0 items-center justify-between px-3.5 text-[13.5px] font-[550]" style={{ color: 'var(--ink)' }}>

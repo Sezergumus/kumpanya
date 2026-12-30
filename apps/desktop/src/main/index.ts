@@ -19,6 +19,7 @@ import { TaskBrowser } from './browser';
 import { startBrowserMcp } from './browserMcp';
 import type { RunPlan } from '@kumpanya/protocol';
 import { DevServers } from './devServers';
+import { registerFileScheme, serveFiles, shareFolder } from './filePages';
 import { TaskTerminals } from './terminal';
 
 interface BootstrapInfo {
@@ -485,6 +486,15 @@ function registerIpcHandlers(): void {
     return shell.openPath(targetPath);
   });
 
+  ipcMain.handle('kumpanya:showInFolder', (_event, targetPath: unknown) => {
+    if (typeof targetPath === 'string' && targetPath.trim()) shell.showItemInFolder(targetPath);
+  });
+
+  ipcMain.handle('kumpanya:shareFolder', (_event, root: unknown) => {
+    if (typeof root !== 'string' || !path.isAbsolute(root)) throw new Error('Invalid folder');
+    return shareFolder(root);
+  });
+
   ipcMain.handle(
     'kumpanya:openInEditor',
     async (_event, targetPath: unknown, editor: unknown) => {
@@ -707,9 +717,12 @@ app.on('second-instance', () => {
   mainWindow.focus();
 });
 
+registerFileScheme();
+
 void app.whenReady().then(async () => {
   if (!hasInstanceLock) return;
   registerIpcHandlers();
+  serveFiles();
   moveOldBrowserData();
   try {
     bootstrap = await startDaemon();

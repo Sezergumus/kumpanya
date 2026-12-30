@@ -232,6 +232,25 @@
 }
 
 /* Tactile button press (legacy utility kept for non-Button controls) */
+.kumpanya-file-link {
+  display: inline;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--accent-soft);
+  color: var(--ac-fg);
+  font-weight: 500;
+  text-align: left;
+  overflow-wrap: anywhere;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  cursor: pointer;
+}
+
+.kumpanya-file-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .kumpanya-press {
   transition:
     transform var(--dur-press) var(--ease-out),

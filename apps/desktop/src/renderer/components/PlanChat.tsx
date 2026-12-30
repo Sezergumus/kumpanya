@@ -12,9 +12,12 @@ import {
   applyComposerTrigger,
   detectComposerTrigger,
   filterBotsForQuery,
+  filterFilesForQuery,
   findActiveMentions,
   getBotMentionToken,
+  getFileMentionToken,
 } from '../lib/mentions';
+import { useFileLinks } from '../lib/fileLinks';
 import { canInterrupt } from '../lib/queue';
 import { botsOfPlan, buildPlanTalk } from '../lib/planChat';
 import { BotAvatar } from './BotAvatar';
@@ -103,15 +106,15 @@ export function PlanChat({
 
   const trigger = dismissed ? null : detectComposerTrigger(draft, cursor);
   const suggested = trigger?.kind === 'bot' ? filterBotsForQuery(planBots, trigger.query) : [];
-  const activeIdx = Math.min(suggestIdx, suggested.length - 1);
+  const links = useFileLinks();
+  const suggestedFiles =
+    trigger?.kind === 'bot' ? filterFilesForQuery(links, trigger.query) : [];
+  const suggestCount = suggested.length + suggestedFiles.length;
+  const activeIdx = Math.min(suggestIdx, suggestCount - 1);
 
-  const mention = (bot: Bot) => {
+  const mention = (token: string) => {
     if (!trigger) return;
-    const { nextText, nextCursor } = applyComposerTrigger(
-      draft,
-      trigger,
-      `@${getBotMentionToken(bot)}`,
-    );
+    const { nextText, nextCursor } = applyComposerTrigger(draft, trigger, token);
     setDraft(nextText);
     setCursor(nextCursor);
     window.requestAnimationFrame(() => {
@@ -150,14 +153,21 @@ export function PlanChat({
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
-    if (suggested.length > 0) {
+    if (suggestCount > 0) {
       const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
       const pick = (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) || e.key === 'Tab';
       if (step || pick || e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
-        if (step) setSuggestIdx((activeIdx + step + suggested.length) % suggested.length);
-        else if (pick) mention(suggested[activeIdx]!);
+        if (step) setSuggestIdx((activeIdx + step + suggestCount) % suggestCount);
+        else if (pick) {
+          const bot = suggested[activeIdx];
+          mention(
+            bot
+              ? `@${getBotMentionToken(bot)}`
+              : getFileMentionToken(suggestedFiles[activeIdx - suggested.length]!),
+          );
+        }
         else setDismissed(true);
         return;
       }
@@ -259,7 +269,7 @@ export function PlanChat({
                     ? `Answer ${botOf(job.botId)?.name ?? 'the bot'} in your own words`
                     : job
                       ? `Write to ${botOf(job.botId)?.name ?? 'the bot'}`
-                      : 'Write to everyone, or @ one of them'
+                      : 'Write to everyone, or @ a bot or file'
                 }
                 className="block min-w-0 flex-1 resize-none bg-transparent px-3 py-2.5 text-[13.5px] leading-[1.5] outline-none placeholder:text-[var(--fa)]"
                 style={
@@ -298,11 +308,13 @@ export function PlanChat({
               <ComposerSuggestPopover
                 kind="bot"
                 bots={suggested}
+                files={suggestedFiles}
                 skills={[]}
                 activeIndex={activeIdx}
                 anchorRef={cardRef}
                 onHoverIndex={setSuggestIdx}
-                onSelectBot={mention}
+                onSelectBot={(bot) => mention(`@${getBotMentionToken(bot)}`)}
+                onSelectFile={(file) => mention(getFileMentionToken(file))}
                 onSelectSkill={() => {}}
                 onClose={() => setDismissed(true)}
               />

@@ -27,6 +27,7 @@ import {
   type RpcResponse,
   type QueuedMessage,
   type RunRecord,
+  type Artifact,
   type Task,
   type TaskStatus,
   type VerificationRecord,
@@ -65,6 +66,7 @@ import {
   readIssue,
   toPullRequestBody,
 } from '../git/github.js';
+import { extractFileMentions, listDocuments, listFiles, readFileIn } from '../files.js';
 import { changedFiles, restoreFiles, saveFiles, snapshotExists } from '../git/undo.js';
 import {
   commitWorktree,
@@ -89,6 +91,7 @@ const MAX_BODY_BYTES = 10 * 1024 * 1024;
 const DISCARD_CANCEL_WAIT_MS = 2000;
 const SCHEDULE_TICK_MS = 20_000;
 const TITLE_TIMEOUT_MS = 60_000;
+const MAX_ARTIFACTS = 200;
 
 export interface StartDaemonOptions {
   port?: number;
@@ -712,6 +715,32 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     return guest ? guestAsBot(guest, job) : store.getBot(job.botId);
   }
 
+  /** The artifacts of a task with the documents that came up since `before`. */
+  async function findArtifacts(
+    taskId: string,
+    runId: string,
+    before: ReadonlySet<string> | undefined,
+  ): Promise<Artifact[] | undefined> {
+    const task = store.getTask(taskId);
+    if (!task || !before || !fs.existsSync(task.worktreePath)) return undefined;
+    const now = await listDocuments(task.worktreePath).catch(() => new Set<string>());
+    const known = task.artifacts ?? [];
+    const made = [...now].filter((f) => !before.has(f) && !known.some((a) => a.path === f));
+    if (made.length === 0) return undefined;
+    const at = new Date().toISOString();
+    return [...known, ...made.map((file) => ({ path: file, runId, at }))].slice(-MAX_ARTIFACTS);
+  }
+
+  /** Where the files of a task can be. The work of a merged worktree lives on in the project. */
+  function foldersOfTask(task: Task): string[] {
+    const plan = store.getOrchestrationByTaskId(task.id);
+    const result = plan?.resultTaskId ? store.getTask(plan.resultTaskId) : undefined;
+    const project = task.projectId ? store.getProject(task.projectId) : undefined;
+    return [task.worktreePath, result?.worktreePath, project?.path].filter(
+      (dir): dir is string => Boolean(dir) && fs.existsSync(dir!),
+    );
+  }
+
   function startAuthorRun(
     params: RpcMethodMap['task.run']['params'],
     /** Set for messages of a plan. Its text is not the user's, so a bot name in it is not a call for that bot. */
@@ -811,6 +840,13 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     if (!isDelegatedBot && (switchingProvider || (adapter.supportsResume && !resumeSessionId))) {
       const note = handoverNote(store.listRuns(task.id), (id) => store.runLog.read(id));
       if (note) promptSections.push(note);
+    }
+
+    const referenced = extractFileMentions(params.prompt, task.worktreePath);
+    if (referenced.length > 0) {
+      promptSections.push(
+        `<referenced-files>\nThe user points to these files in the working directory:\n${referenced.map((f) => `- ${f}`).join('\n')}\n</referenced-files>`,
+      );
     }
 
     if (interrupted) {
@@ -919,6 +955,10 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
 
     registerActiveRun(task.id, run.id);
 
+    // What is there already is not the bot's work. Read before the CLI can write anything.
+    const documentsBefore =
+      permissionMode === 'plan' ? undefined : listDocuments(task.worktreePath).catch(() => undefined);
+
     let seq = 0;
     let capturedSessionId: string | undefined = resumeSessionId;
     let costUsd: number | undefined;
@@ -1017,6 +1057,8 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       const after =
         before && (await saveFiles(task.worktreePath, before).catch(() => undefined));
 
+      const artifacts = await findArtifacts(task.id, run.id, await documentsBefore);
+
       const completedAt = new Date().toISOString();
       const updatedRun = store.updateRun(run.id, {
         after,
@@ -1053,6 +1095,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
           diffAdded,
           diffRemoved,
           changedFilesCount,
+          artifacts,
         });
         if (finalTask) {
           broadcast({ type: 'task.updated', task: finalTask });
@@ -2651,6 +2694,26 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         const p = params as RpcMethodMap['attachment.save']['params'];
         const saved = savePastedFile(store.attachmentsDir, p.name, Buffer.from(p.dataBase64, 'base64'));
         return { path: saved } as RpcMethodMap[M]['result'];
+      }
+
+      case 'file.list': {
+        const p = params as RpcMethodMap['file.list']['params'];
+        const root =
+          'taskId' in p ? foldersOfTask(requireTask(p.taskId))[0] : requireProject(p.projectId).path;
+        return {
+          root: root ?? '',
+          files: root ? await listFiles(root) : [],
+        } as RpcMethodMap[M]['result'];
+      }
+
+      case 'file.read': {
+        const p = params as RpcMethodMap['file.read']['params'];
+        const folders = foldersOfTask(requireTask(p.taskId));
+        try {
+          return (await readFileIn(folders, p.path, p.knownVersion)) as RpcMethodMap[M]['result'];
+        } catch (err) {
+          throw new RpcError('FILE_MISSING', err instanceof Error ? err.message : String(err));
+        }
       }
 
       case 'message.search': {

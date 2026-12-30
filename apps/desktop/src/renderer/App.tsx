@@ -70,6 +70,15 @@ import { planOfJob, queueOf } from './lib/queue';
 import type { QueueHandlers } from './components/QueuedMessages';
 import { hasPlanStarted, readPlanView, savePlanView, type PlanView } from './lib/planView';
 import { useSideTabs, type ToolKind } from './lib/sideTabs';
+import {
+  FileLinksProvider,
+  useFileIndex,
+  useFileOpener,
+  type FileSource,
+  type FileTarget,
+} from './lib/fileLinks';
+import { ArtifactSection } from './components/ArtifactsButton';
+import { FilePanel } from './components/FilePanel';
 import { TerminalPanel } from './components/TerminalPanel';
 import { PanelActions, SidePanel, type PanelAction } from './components/SidePanel';
 import { usePullRequest } from './lib/pullRequests';
@@ -2285,6 +2294,52 @@ export function App() {
     }
   };
 
+  const fileTasks = (
+    openPlan
+      ? [openPlan.resultTaskId, ...openPlan.subtasks.map((s) => s.taskId)].map((id) =>
+          tasks.find((t) => t.id === id),
+        )
+      : [activeTask]
+  ).filter((t): t is Task => Boolean(t));
+  const fileSources: FileSource[] =
+    fileTasks.length > 0
+      ? fileTasks.map((t) => ({ taskId: t.id }))
+      : activeProject
+        ? [{ projectId: activeProject.id }]
+        : [];
+  const fileIndex = useFileIndex(
+    client,
+    fileSources,
+    fileTasks.map((t) => t.updatedAt).join(' '),
+    fileTasks.some((t) => t.status === 'running'),
+  );
+  const openFile = (target: FileTarget, taskId = activeTask?.id) => {
+    const task = tasks.find((t) => t.id === taskId);
+    if (!task) return;
+    if (task.id !== activeTask?.id || activeView !== 'stream') handleSelectTask(task.id);
+    setActiveView('stream');
+    sideTabs.openFile(task.id, target);
+    if (task.kind === 'workspace') setRightPanelOpen(true);
+    else setChatPanelOpen((prev) => ({ ...prev, [task.id]: true }));
+  };
+  // The result of a plan holds what its jobs made.
+  const mergedJobs = openPlan ? undefined : orchestrations.find((o) => o.resultTaskId === activeTask?.id);
+  const madeHere = [
+    ...fileTasks,
+    ...tasks.filter((t) => mergedJobs?.subtasks.some((s) => s.taskId === t.id)),
+  ].map((t) => t.artifacts ?? []);
+  const fileLinks = useFileOpener(
+    fileIndex,
+    madeHere,
+    openFile,
+  );
+  const artifacts = activeTask && (
+    <ArtifactSection
+      artifacts={fileLinks.recent.flatMap((path) => madeHere.flat().find((a) => a.path === path) ?? [])}
+      onOpen={(path) => openFile({ path })}
+    />
+  );
+
   const isWorkspaceTask = activeTask?.kind === 'workspace';
   const hasTools = Boolean(window.kumpanyaHost?.browser);
   const taskTabs = sideTabs.get(activeTask?.id ?? '');
@@ -2510,6 +2565,7 @@ export function App() {
           if (client) void loadCliUsage(client, true);
         }}
         onFixChecks={(taskId) => void handleFixChecks(taskId)}
+        onOpenArtifact={(taskId, path) => openFile({ path }, taskId)}
         onLoadPullRequests={async () => {
           if (!client) throw new Error('Not connected yet');
           return client.rpc('pullRequest.list', {});
@@ -2594,6 +2650,7 @@ export function App() {
         )}
 
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
+          <FileLinksProvider value={fileLinks}>
           <main className="flex min-w-0 flex-1 flex-col overflow-hidden [anchor-name:--conversation]">
             {activeView === 'bot' && botDraft ? (
               <BotPage
@@ -2765,6 +2822,14 @@ export function App() {
                   >
                     {activeTool?.kind === 'browser' ? (
                       <BrowserPanel key={activeTool.id} taskId={activeTool.id} onNotify={notifyTask} />
+                    ) : activeTool?.file ? (
+                      <FilePanel
+                        key={activeTool.id}
+                        client={client}
+                        taskId={activeTask.id}
+                        {...activeTool.file}
+                        onNotify={notifyTask}
+                      />
                     ) : activeTool?.kind === 'talk' ? (
                       <CrewTalk runs={activeRuns} eventsByRun={eventsByRun} bots={[...bots, ...activeGuests]} />
                     ) : activeTool?.kind === 'terminal' ? (
@@ -2783,11 +2848,15 @@ export function App() {
                         onRestart={() => void handleStartProject(activeTask)}
                       />
                     ) : !isWorkspaceTask ? (
-                      <PanelActions actions={panelActions} />
+                      <>
+                        <PanelActions actions={panelActions} />
+                        {artifacts}
+                      </>
                     ) : (
                       <TaskInspector
                         task={activeTask}
                         actions={panelActions}
+                        artifacts={artifacts}
                         diff={diffByTask[activeTask.id] ?? null}
                         clis={clis}
                         verifyRunning={activeVerifyRunning}
@@ -3008,6 +3077,7 @@ export function App() {
               />
             )}
           </main>
+          </FileLinksProvider>
         </div>
       </div>
       </div>

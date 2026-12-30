@@ -87,6 +87,7 @@ export function buildPlanTalk(
           from: botById(job.botId),
           to: 'user',
           text,
+          taskId: job.taskId ?? undefined,
           job: job.title,
           question: id === open?.id ? { jobId: job.id, options } : undefined,
         },
@@ -109,6 +110,7 @@ export function buildPlanTalk(
           from: other,
           to: bot,
           text,
+          taskId: job.taskId ?? undefined,
           job: isAsk ? undefined : job.title,
         });
       } else if (run.prompt.startsWith(job.prompt)) {
@@ -129,7 +131,11 @@ export function buildPlanTalk(
         });
       } else {
         const answer = answerOf(run, events, bot, other);
-        add(run.completedAt ?? run.startedAt, isAsk ? answer : { ...answer, job: job.title });
+        add(run.completedAt ?? run.startedAt, {
+          ...answer,
+          taskId: job.taskId ?? undefined,
+          job: isAsk ? answer.job : job.title,
+        });
       }
     }
   }

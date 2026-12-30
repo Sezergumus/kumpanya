@@ -19,6 +19,8 @@ export interface TalkMessage {
   work?: string;
   /** Title of the job in a plan it is about. */
   job?: string;
+  /** In a plan, the task it was written in. */
+  taskId?: string;
   /** Who has not read it yet and when that happens. */
   unread?: string;
   /** Set while the user can still take it back. */

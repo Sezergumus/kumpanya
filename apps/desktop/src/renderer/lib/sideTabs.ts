@@ -1,12 +1,15 @@
 import { useCallback, useState } from 'react';
+import { nameOf, type FileTarget } from './fileLinks';
 
-export type ToolKind = 'browser' | 'terminal' | 'talk' | 'run';
+export type ToolKind = 'browser' | 'terminal' | 'talk' | 'run' | 'file';
 
 export interface ToolTab {
   /** Also names the page or shell in the main process. An agent's page uses the bare task id. */
   id: string;
   kind: ToolKind;
   label: string;
+  /** Set for a file. `request` goes up each time the user opens it again. */
+  file?: FileTarget & { request: number };
 }
 
 export interface SideTabs {
@@ -21,6 +24,7 @@ const LABELS: Record<ToolKind, string> = {
   terminal: 'Terminal',
   talk: 'Crew talk',
   run: 'Output',
+  file: 'File',
 };
 
 function addTool(current: SideTabs, taskId: string, kind: ToolKind): SideTabs {
@@ -71,6 +75,21 @@ export function useSideTabs() {
     [update],
   );
 
+  const openFile = useCallback(
+    (taskId: string, target: FileTarget) =>
+      update(taskId, (current) => {
+        const id = `${taskId}~file:${target.path}`;
+        const open = current.tools.find((tool) => tool.id === id);
+        const file = { ...target, request: (open?.file?.request ?? 0) + 1 };
+        const tab: ToolTab = { id, kind: 'file', label: nameOf(target.path), file };
+        return {
+          tools: open ? current.tools.map((tool) => (tool === open ? tab : tool)) : [...current.tools, tab],
+          active: id,
+        };
+      }),
+    [update],
+  );
+
   const close = useCallback(
     (taskId: string, tool: ToolTab) => {
       if (tool.kind === 'browser') void window.kumpanyaHost?.browser.command(tool.id, 'close');
@@ -106,5 +125,5 @@ export function useSideTabs() {
 
   const get = (taskId: string): SideTabs => byTask[taskId] ?? EMPTY;
 
-  return { get, select, add, show, close, showAgentTab, closeTerminals };
+  return { get, select, add, show, openFile, close, showAgentTab, closeTerminals };
 }

@@ -109,6 +109,37 @@ export interface TaskUndo {
   sessionId?: string;
 }
 
+/** A document, page or picture that a bot made in a task. */
+export interface Artifact {
+  /** Relative to the folder of the task, with forward slashes. */
+  path: string;
+  /** The run that made it. */
+  runId: string;
+  at: string;
+}
+
+const ARTIFACT_RE = /\.(html?|md|mdx|pdf|svg|png|jpe?g|gif|webp|csv|docx|xlsx|pptx)$/i;
+
+/** Files people look at, unlike source code. */
+export function isArtifactPath(file: string): boolean {
+  return ARTIFACT_RE.test(file);
+}
+
+export interface FileContent {
+  path: string;
+  /** The folder it was found in. It differs from the task's once a worktree is merged. */
+  root: string;
+  absolutePath: string;
+  kind: 'text' | 'image' | 'binary';
+  /** Missing for pictures and other binary files. */
+  text?: string;
+  /** Only the start of the file is in `text`. */
+  truncated?: boolean;
+  size: number;
+  /** Changes whenever the file is written. */
+  version: number;
+}
+
 export interface Task {
   id: string;
   projectId: string | null;
@@ -134,6 +165,8 @@ export interface Task {
   /** Sent one by one, each after a run that went well. */
   queue?: QueuedMessage[];
   undo?: TaskUndo;
+  /** Newest last. */
+  artifacts?: Artifact[];
   createdAt: string;
   updatedAt: string;
 }
@@ -764,6 +797,16 @@ export interface RpcMethodMap {
   'attachment.save': {
     params: { name: string; dataBase64: string };
     result: { path: string };
+  };
+  /** Files of a task's folder, or of a project before its task starts. */
+  'file.list': {
+    params: { taskId: string } | { projectId: string };
+    result: { root: string; files: string[] };
+  };
+  /** Null when the file still has the known version. */
+  'file.read': {
+    params: { taskId: string; path: string; knownVersion?: number };
+    result: FileContent | null;
   };
   'message.search': {
     params: { query: string; limit?: number };

@@ -1,5 +1,7 @@
 import type { Bot, SkillInfo } from '@kumpanya/protocol';
+import { nameOf, type FileLinks, type FileTarget } from './fileLinks';
 
+/** `bot` stands for everything after an @, files included. */
 export type ComposerTriggerKind = 'bot' | 'skill';
 
 export interface ComposerTrigger {
@@ -12,13 +14,39 @@ export interface ComposerTrigger {
 export type PromptSegment =
   | { type: 'text'; text: string }
   | { type: 'bot'; raw: string; bot: Bot }
-  | { type: 'skill'; raw: string; skill: SkillInfo };
+  | { type: 'skill'; raw: string; skill: SkillInfo }
+  | { type: 'file'; raw: string; target: FileTarget };
 
 const SIMPLE_TOKEN_RE = /^[a-zA-Z0-9._-]+$/;
 const BOT_TOKEN_RE = /(^|\s)(@([a-zA-Z0-9](?:[a-zA-Z0-9._-]*[a-zA-Z0-9])?))(?=\s|$|[.,!?;:])/g;
 const SKILL_TOKEN_RE = /(^|\s)(\/([a-zA-Z0-9](?:[a-zA-Z0-9._-]*[a-zA-Z0-9])?))(?=\s|$|[.,!?;:])/g;
 const COMBINED_TOKEN_RE =
   /(^|\s)(@([a-zA-Z0-9](?:[a-zA-Z0-9._-]*[a-zA-Z0-9])?)|\/([a-zA-Z0-9](?:[a-zA-Z0-9._-]*[a-zA-Z0-9])?))(?=\s|$|[.,!?;:])/g;
+
+const FILE_TOKEN_RE = /(^|\s)@(?:"([^"\n]+)"|([^\s"]+))/g;
+const MAX_FILE_SUGGESTIONS = 20;
+
+/** How a file is written in a message. */
+export function getFileMentionToken(file: string): string {
+  return /\s/.test(file) ? `@"${file}"` : `@${file}`;
+}
+
+/** Files for what was typed after the @. Without anything typed, the newest artifacts. */
+export function filterFilesForQuery(links: FileLinks | null, query: string): string[] {
+  if (!links) return [];
+  const q = query.trim().toLowerCase().replaceAll('\\', '/');
+  if (!q) return links.recent.slice(0, 5);
+  return links.files
+    .flatMap((file) => {
+      const lower = file.toLowerCase();
+      const name = nameOf(lower);
+      const rank = name.startsWith(q) ? 0 : name.includes(q) ? 1 : lower.includes(q) ? 2 : -1;
+      return rank < 0 ? [] : [{ file, rank }];
+    })
+    .sort((a, b) => a.rank - b.rank || a.file.length - b.file.length || a.file.localeCompare(b.file))
+    .slice(0, MAX_FILE_SUGGESTIONS)
+    .map((item) => item.file);
+}
 
 export function getBotMentionToken(bot: Bot): string {
   const trimmed = bot.name.trim();
@@ -129,6 +157,29 @@ export function findActiveMentions(
 }
 
 export function tokenizePrompt(
+  text: string,
+  bots: readonly Bot[],
+  skills: readonly SkillInfo[],
+  links: FileLinks | null,
+): PromptSegment[] {
+  const segments: PromptSegment[] = [];
+  let end = 0;
+  for (const match of links ? text.matchAll(FILE_TOKEN_RE) : []) {
+    const quoted = match[2];
+    const name = quoted ?? match[3]!.replace(/[.,!?;:)]+$/, '');
+    const target = links!.resolve(name);
+    if (!target) continue;
+    const start = match.index + match[1]!.length;
+    const raw = quoted ? `@"${quoted}"` : `@${name}`;
+    if (start > end) segments.push(...tokenizeNames(text.slice(end, start), bots, skills));
+    segments.push({ type: 'file', raw, target });
+    end = start + raw.length;
+  }
+  if (end < text.length) segments.push(...tokenizeNames(text.slice(end), bots, skills));
+  return segments;
+}
+
+function tokenizeNames(
   text: string,
   bots: readonly Bot[],
   skills: readonly SkillInfo[],

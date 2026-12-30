@@ -1,11 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Globe, LayoutList, MessagesSquare, Play, Plus, SquareTerminal, X } from 'lucide-react';
+import { File, Globe, LayoutList, MessagesSquare, Play, Plus, SquareTerminal, X } from 'lucide-react';
 import type { SideTabs, ToolKind, ToolTab } from '../lib/sideTabs';
 import { IconButton } from './Button';
+import { FileIcon } from './FileIcon';
 import { ContextMenu } from './ContextMenu';
 import { anchorRect } from '../lib/anchorRect';
 
-const TOOL_ICONS = { browser: Globe, terminal: SquareTerminal, talk: MessagesSquare, run: Play };
+const TOOL_ICONS = {
+  browser: Globe,
+  terminal: SquareTerminal,
+  talk: MessagesSquare,
+  run: Play,
+  file: File,
+};
+
+const showTab = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 
 /** The one panel on the right: an overview, plus the pages and shells opened from it. */
 export function SidePanel({
@@ -81,6 +90,7 @@ export function SidePanel({
           >
             <LayoutList size={15} strokeWidth={1.7} />
           </IconButton>
+          <div className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none]">
           {tabs.tools.map((tool) => {
             const selected = tool.id === tabs.active;
             const label = titles[tool.id] || tool.label;
@@ -88,10 +98,11 @@ export function SidePanel({
             return (
               <div
                 key={tool.id}
+                ref={selected ? showTab : undefined}
                 onAuxClick={(e) => {
                   if (e.button === 1) onClose(tool);
                 }}
-                className={`flex h-[28px] max-w-[180px] min-w-0 items-center rounded-[7px] pr-1 transition-colors hover:text-[var(--ink)] ${
+                className={`flex h-[28px] max-w-[180px] min-w-[96px] items-center rounded-[7px] pr-1 transition-colors hover:text-[var(--ink)] ${
                   selected
                     ? 'bg-[var(--sl)] text-[var(--ink)]'
                     : 'text-[var(--mu)] hover:bg-[var(--hv)]'
@@ -100,11 +111,15 @@ export function SidePanel({
                 <button
                   type="button"
                   aria-pressed={selected}
-                  title={label}
+                  title={tool.file?.path ?? label}
                   onClick={() => onSelect(tool.id)}
                   className="flex h-full min-w-0 items-center gap-1.5 pr-1 pl-2 text-[13px]"
                 >
-                  <Icon size={14} strokeWidth={1.6} className="shrink-0" />
+                  {tool.file ? (
+                    <FileIcon path={tool.file.path} size={14} />
+                  ) : (
+                    <Icon size={14} strokeWidth={1.6} className="shrink-0" />
+                  )}
                   <span className="truncate">{label}</span>
                 </button>
                 <button
@@ -119,6 +134,7 @@ export function SidePanel({
               </div>
             );
           })}
+          </div>
           <IconButton
             ref={addRef}
             title="New tab"
