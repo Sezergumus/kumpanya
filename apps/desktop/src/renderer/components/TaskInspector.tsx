@@ -5,7 +5,6 @@ import {
   ChevronDown,
   CircleCheck,
   CircleDashed,
-  Copy,
   FilePen,
   FilePlus,
   FileMinus,
@@ -24,7 +23,6 @@ import {
   type Task,
   type VerificationRecord,
 } from '@kumpanya/protocol';
-import { copyToClipboard } from '../lib/client';
 import {
   formatInspectorCheckStatus,
   isCleanVerificationPass,
@@ -34,7 +32,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { ReviewMenu, type RunReview } from './ReviewMenu';
 import { PanelActions, type PanelAction } from './SidePanel';
 import { anchorRect } from '../lib/anchorRect';
-import type { Notify } from './Toasts';
+import { CopyMenuItem } from './CopyMenuItem';
 
 export interface TaskInspectorProps {
   task: Task;
@@ -52,7 +50,6 @@ export interface TaskInspectorProps {
   onOpenInEditor?: (targetPath: string) => void;
   onOpenInTerminal?: (cwd: string) => void;
   onRevealFolder?: (targetPath: string) => void;
-  onNotify: Notify;
 }
 
 function FileStatusIcon({ status }: { status: DiffFileStat['status'] }) {
@@ -81,7 +78,6 @@ export function TaskInspector({
   onOpenInEditor,
   onOpenInTerminal,
   onRevealFolder,
-  onNotify,
 }: TaskInspectorProps) {
   const [discardDialogOpen, setDiscardDialogOpen] = useState(false);
   const [discarding, setDiscarding] = useState(false);
@@ -146,12 +142,6 @@ export function TaskInspector({
     } finally {
       setDiscarding(false);
     }
-  };
-
-  const handleCopyBranchPath = async () => {
-    if (!task.worktreePath) return;
-    const ok = await copyToClipboard(task.worktreePath);
-    if (ok) onNotify('Copied worktree path');
   };
 
   return (
@@ -348,19 +338,12 @@ export function TaskInspector({
                     >
                       {task.worktreePath}
                     </div>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setBranchMenuOpen(false);
-                        void handleCopyBranchPath();
-                      }}
-                      className="mt-0.5 flex w-full items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[var(--hv)]"
-                      style={{ color: 'var(--ink)' }}
-                    >
-                      <Copy size={13.5} strokeWidth={1.6} style={{ color: 'var(--mu)' }} />
-                      <span>Copy worktree path</span>
-                    </button>
+                    <CopyMenuItem
+                      label="Copy worktree path"
+                      text={task.worktreePath}
+                      onDone={() => setBranchMenuOpen(false)}
+                      className="mt-0.5"
+                    />
                     {onOpenInTerminal && (
                       <button
                         type="button"

@@ -44,7 +44,7 @@ import { readLastTheme, saveLastTheme } from './lib/lastTheme';
 import { getTaskBucket } from './lib/taskGrouping';
 import { clearDraft, restoreDraft } from './lib/drafts';
 import { isPrimaryMod } from './lib/shortcuts';
-import { formatVerificationToastDetail } from './lib/verification';
+import { formatVerificationSummary } from './lib/verification';
 import type { KumpanyaPlatform } from './env';
 import { BrandMark } from './components/BrandMark';
 import { Button } from './components/Button';
@@ -61,8 +61,15 @@ import { OrchestratorView } from './components/OrchestratorView';
 import { useSideTabs, type ToolKind } from './lib/sideTabs';
 import { TerminalPanel } from './components/TerminalPanel';
 import { PanelActions, SidePanel, type PanelAction } from './components/SidePanel';
+import { useFlash } from './lib/useFlash';
 import { usePresence } from './lib/usePresence';
-import { Toasts, type Notify, type ToastItem } from './components/Toasts';
+import {
+  ErrorStrip,
+  NewsCards,
+  type HeaderMessage,
+  type NewsCard,
+  type Notify,
+} from './components/Messages';
 import { BrowserPanel } from './components/BrowserPanel';
 import { BotPage, type BotFormValues } from './components/BotPage';
 import {
@@ -164,6 +171,7 @@ export function App() {
 
   const [activeBotId, setActiveBotId] = useState<string | 'new' | null>(null);
   const [botDraft, setBotDraft] = useState<BotFormValues | null>(null);
+  const [botSaved, flashBotSaved] = useFlash();
   const [botSaving, setBotSaving] = useState(false);
   const [botError, setBotError] = useState<string | null>(null);
   const [recentlyFinishedTaskIds, setRecentlyFinishedTaskIds] = useState<Set<string>>(() => new Set());
@@ -221,14 +229,22 @@ export function App() {
   const [projectBusy, setProjectBusy] = useState(false);
   const [projectError, setProjectError] = useState<string | null>(null);
   const [creatingTask, setCreatingTask] = useState(false);
-  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [headerMessage, setHeaderMessage] = useState<(HeaderMessage & { place: string }) | null>(null);
+  const [errorsByPlace, setErrorsByPlace] = useState<Record<string, string>>({});
+  const [newsCards, setNewsCards] = useState<NewsCard[]>([]);
 
-  const toastIdRef = useRef(0);
+  const messageIdRef = useRef(0);
   const jumpNonceRef = useRef(0);
   const happyTimersRef = useRef<Map<string, number>>(new Map());
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const activeTaskIdRef = useRef<string | null>(null);
   activeTaskIdRef.current = activeTaskId;
+  /** The task on screen. Other pages keep the last task selected without showing it. */
+  const openTaskId = activeView === 'stream' || activeView === 'diff' ? activeTaskId : null;
+  /** What messages belong to: the open task, or the open page of a project. */
+  const place = openTaskId ?? `${activeView}:${activeProjectId}`;
+  const placeRef = useRef(place);
+  placeRef.current = place;
   const botsRef = useRef<Bot[]>([]);
   botsRef.current = bots;
   const notificationsRef = useRef(true);
@@ -246,15 +262,58 @@ export function App() {
     };
   }, []);
 
-  const notify = useCallback<Notify>((message, tone = 'success') => {
-    toastIdRef.current += 1;
-    const id = toastIdRef.current;
-    // A repeated message replaces the one still on screen.
-    setToasts((prev) => [...prev.filter((t) => t.message !== message).slice(-2), { id, message, tone }]);
+  const getTaskName = useCallback((taskId: string) => {
+    const task = tasksRef.current.find((t) => t.id === taskId);
+    return task?.botId ? botsRef.current.find((b) => b.id === task.botId)?.name : task?.title;
   }, []);
-  const removeToast = useCallback((id: number) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
+
+  const showNews = useCallback((card: Omit<NewsCard, 'id'>) => {
+    messageIdRef.current += 1;
+    const id = messageIdRef.current;
+    const key = JSON.stringify(card.target);
+    // Newer news about the same thing replaces the old.
+    setNewsCards((prev) => [
+      ...prev.filter((c) => JSON.stringify(c.target) !== key).slice(-2),
+      { ...card, id },
+    ]);
   }, []);
+  const removeNews = useCallback((id: number) => {
+    setNewsCards((prev) => prev.filter((c) => c.id !== id));
+  }, []);
+
+  const notify = useCallback<Notify>(
+    (message, tone = 'success', taskId) => {
+      const target = taskId ?? placeRef.current;
+      if (tone === 'error') setErrorsByPlace((prev) => ({ ...prev, [target]: message }));
+      if (taskId && taskId !== placeRef.current) {
+        const title = getTaskName(taskId);
+        if (title) showNews({ title, body: message, tone, target: { taskId } });
+      } else if (tone !== 'error') {
+        messageIdRef.current += 1;
+        setHeaderMessage({ id: messageIdRef.current, message, tone, place: target });
+      }
+    },
+    [getTaskName, showNews],
+  );
+  const clearHeaderMessage = useCallback(() => setHeaderMessage(null), []);
+  const clearError = useCallback((target: string) => {
+    setErrorsByPlace((prev) => {
+      if (!(target in prev)) return prev;
+      const next = { ...prev };
+      delete next[target];
+      return next;
+    });
+  }, []);
+
+  // Opening a task answers its news.
+  useEffect(() => {
+    if (!openTaskId) return;
+    setNewsCards((prev) =>
+      prev.some((c) => 'taskId' in c.target && c.target.taskId === openTaskId)
+        ? prev.filter((c) => !('taskId' in c.target && c.target.taskId === openTaskId))
+        : prev,
+    );
+  }, [openTaskId]);
 
   // Apply theme to document root & native window chrome
   useEffect(() => {
@@ -390,7 +449,7 @@ export function App() {
           return next;
         });
       } catch (err) {
-        notify(err instanceof Error ? err.message : 'Failed to load task history', 'error');
+        notify(err instanceof Error ? err.message : 'Failed to load task history', 'error', taskId);
       }
     },
     [notify]
@@ -548,10 +607,9 @@ export function App() {
 
   const notifyDesktop = useCallback((taskId: string, body: string) => {
     if (!notificationsRef.current) return;
-    const task = tasksRef.current.find((t) => t.id === taskId);
-    const title = task?.botId ? botsRef.current.find((b) => b.id === task.botId)?.name : task?.title;
+    const title = getTaskName(taskId);
     if (title) void window.kumpanyaHost?.notify({ title, body, taskId });
-  }, []);
+  }, [getTaskName]);
 
   // WebSocket subscriptions
   useEffect(() => {
@@ -581,6 +639,10 @@ export function App() {
           void window.kumpanyaHost?.browser.command(deletedId, 'closeTask');
           void window.kumpanyaHost?.terminal.closeTask(deletedId);
           setTasks((prev) => prev.filter((t) => t.id !== deletedId));
+          setNewsCards((prev) =>
+            prev.filter((c) => !('taskId' in c.target && c.target.taskId === deletedId)),
+          );
+          clearError(deletedId);
           setDiffByTask((prev) => {
             const next = { ...prev };
             delete next[deletedId];
@@ -643,8 +705,20 @@ export function App() {
             setVerifyRunningByTask((prev) => ({ ...prev, [runTaskId]: false }));
           }
           if (run.kind === 'author' && run.status !== 'running') {
-            if (run.status === 'success') notifyDesktop(runTaskId, 'Finished and ready for you');
-            else if (run.status === 'error') notifyDesktop(runTaskId, 'The run failed');
+            if (run.status === 'success' || run.status === 'error') {
+              const body =
+                run.status === 'success' ? 'Finished and ready for you' : 'The run failed';
+              notifyDesktop(runTaskId, body);
+              const title = getTaskName(runTaskId);
+              if (title && placeRef.current !== runTaskId) {
+                showNews({
+                  title,
+                  body,
+                  tone: run.status === 'success' ? 'success' : 'error',
+                  target: { taskId: runTaskId },
+                });
+              }
+            }
             if (activeTaskIdRef.current === runTaskId) {
               const t = tasksRef.current.find((x) => x.id === runTaskId);
               if (t && t.kind === 'workspace' && t.projectId) {
@@ -659,10 +733,14 @@ export function App() {
           if (v.commitHash) {
             setCommitVerification(v);
             setCommitReviewRunning(false);
-            notify(
-              `Commit reviewed by ${PROVIDER_SHORT_LABELS[v.verifierProvider]} · ${formatVerificationToastDetail(v)}`,
-              v.verdict === 'pass' ? 'success' : 'info',
-            );
+            if (v.projectId && placeRef.current !== `commits:${v.projectId}`) {
+              showNews({
+                title: v.commitSubject ?? `Commit ${v.commitHash.slice(0, 7)}`,
+                body: `Reviewed by ${PROVIDER_SHORT_LABELS[v.verifierProvider]} · ${formatVerificationSummary(v)}`,
+                tone: v.verdict === 'pass' ? 'success' : 'info',
+                target: { projectId: v.projectId, commitHash: v.commitHash },
+              });
+            }
             break;
           }
           if (!v.taskId) break;
@@ -672,13 +750,14 @@ export function App() {
             return { ...prev, [vTaskId]: upsertById(list, v) };
           });
           setVerifyRunningByTask((prev) => ({ ...prev, [vTaskId]: false }));
-          notifyDesktop(vTaskId, `Review finished: ${formatVerificationToastDetail(v)}`);
+          notifyDesktop(vTaskId, `Review finished: ${formatVerificationSummary(v)}`);
           if (activeTaskIdRef.current === vTaskId) {
             setRightPanelOpen(true);
           }
           notify(
-            `Reviewed by ${PROVIDER_SHORT_LABELS[v.verifierProvider]} · ${formatVerificationToastDetail(v)}`,
+            `Reviewed by ${PROVIDER_SHORT_LABELS[v.verifierProvider]} · ${formatVerificationSummary(v)}`,
             v.verdict === 'pass' ? 'success' : 'info',
+            vTaskId,
           );
           break;
         }
@@ -720,7 +799,7 @@ export function App() {
       unsubMsg();
       client.disconnect();
     };
-  }, [client, loadDiff, notify, notifyDesktop]);
+  }, [client, loadDiff, notify, notifyDesktop, showNews, getTaskName, clearError]);
 
   const handleSelectProject = useCallback(
     (projectId: string) => {
@@ -798,16 +877,16 @@ export function App() {
           void loadTaskDetails(client, existing.id);
         }
         setActiveView('stream');
-        notify(`Opened ${project.name}`);
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         setProjectError(msg);
-        notify(msg, 'error');
+        // The start page shows the error under its own field.
+        if (activeProjectId || activeTaskIdRef.current) notify(msg, 'error');
       } finally {
         setProjectBusy(false);
       }
     },
-    [client, refreshTasks, loadTaskDetails, notify]
+    [client, activeProjectId, refreshTasks, loadTaskDetails, notify]
   );
 
   const handlePickDirectory = useCallback(async () => {
@@ -827,6 +906,7 @@ export function App() {
     async (prompt: string, files: readonly string[]) => {
       if (!client || !activeProject) return;
       setCreatingTask(true);
+      clearError(placeRef.current);
       let createdTaskId: string | null = null;
       try {
         const task = await client.rpc('task.create', {
@@ -865,12 +945,12 @@ export function App() {
         }));
       } catch (err) {
         if (createdTaskId) restoreDraft(createdTaskId, prompt, files);
-        notify(err instanceof Error ? err.message : 'Failed to start task', 'error');
+        notify(err instanceof Error ? err.message : 'Failed to start task', 'error', createdTaskId ?? undefined);
       } finally {
         setCreatingTask(false);
       }
     },
-    [client, activeProject, newTaskProvider, newTaskModel, newTaskEffort, newTaskPermission, newTaskUseWorktree, notify]
+    [client, activeProject, newTaskProvider, newTaskModel, newTaskEffort, newTaskPermission, newTaskUseWorktree, notify, clearError]
   );
 
   const handleNewChat = useCallback(async () => {
@@ -988,7 +1068,7 @@ export function App() {
           });
           setBots((prev) => upsertById(prev, updated));
           setBotDraft(toBotForm(updated));
-          notify(`Updated ${updated.name}`);
+          flashBotSaved();
         } else {
           const created = await client.rpc('bot.create', {
             name: trimmedName,
@@ -1006,7 +1086,7 @@ export function App() {
           await refreshTasks(client);
           setActiveBotId(created.id);
           setBotDraft(toBotForm(created));
-          notify(`Created bot ${created.name}`);
+          flashBotSaved();
         }
       } catch (err) {
         setBotError(err instanceof Error ? err.message : 'Failed to save bot');
@@ -1014,7 +1094,7 @@ export function App() {
         setBotSaving(false);
       }
     },
-    [client, refreshTasks, notify]
+    [client, refreshTasks, flashBotSaved]
   );
 
   const handleDeleteBot = useCallback(
@@ -1034,14 +1114,13 @@ export function App() {
           setBotDraft(null);
           setActiveView('stream');
         }
-        notify('Bot deleted');
       } catch (err) {
         setBotError(err instanceof Error ? err.message : 'Failed to delete bot');
       } finally {
         setBotSaving(false);
       }
     },
-    [client, activeTask, activeBotId, notify]
+    [client, activeTask, activeBotId]
   );
 
   const handlePermissionChange = useCallback(
@@ -1055,7 +1134,7 @@ export function App() {
         });
         setTasks((prev) => upsertById(prev, updated));
       } catch (err) {
-        notify(err instanceof Error ? err.message : 'Failed to update permission mode', 'error');
+        notify(err instanceof Error ? err.message : 'Failed to update permission mode', 'error', activeTask.id);
       }
     },
     [client, activeTask, notify]
@@ -1090,7 +1169,7 @@ export function App() {
           setTasks((prev) => upsertById(prev, updated));
         }
       } catch (err) {
-        notify(err instanceof Error ? err.message : 'Failed to update model', 'error');
+        notify(err instanceof Error ? err.message : 'Failed to update model', 'error', activeTask.id);
       }
     },
     [client, activeTask, clis, taskComposerEffort, notify]
@@ -1108,7 +1187,7 @@ export function App() {
         });
         setTasks((prev) => upsertById(prev, updated));
       } catch (err) {
-        notify(err instanceof Error ? err.message : 'Failed to update effort', 'error');
+        notify(err instanceof Error ? err.message : 'Failed to update effort', 'error', activeTask.id);
       }
     },
     [client, activeTask, taskComposerProvider, notify]
@@ -1221,7 +1300,6 @@ export function App() {
         const updated = await client.rpc('orchestration.execute', { orchestrationId });
         setOrchestrations((prev) => upsertById(prev, updated));
         await refreshTasks(client);
-        notify(`Launched ${updated.subtasks.length} parallel workers`);
       } catch (err) {
         notify(err instanceof Error ? err.message : 'Failed to execute orchestration', 'error');
       } finally {
@@ -1236,7 +1314,6 @@ export function App() {
       if (!client) return;
       try {
         await client.rpc('orchestration.cancel', { orchestrationId });
-        notify('Orchestration cancelled');
       } catch (err) {
         notify(err instanceof Error ? err.message : 'Failed to cancel orchestration', 'error');
       }
@@ -1251,7 +1328,6 @@ export function App() {
         await client.rpc('orchestration.delete', { orchestrationId });
         setOrchestrations((prev) => prev.filter((o) => o.id !== orchestrationId));
         setActiveOrchestrationId(null);
-        notify('Plan discarded');
       } catch (err) {
         notify(err instanceof Error ? err.message : 'Failed to delete plan', 'error');
       }
@@ -1377,7 +1453,6 @@ export function App() {
           [task.id]: `From commit ${commit.shortHash} (${commit.subject}):\n${formatIssueNote(issue)}`,
         }));
         window.setTimeout(() => composerRef.current?.focus(), 60);
-        notify('Created isolated fix task');
       } catch (err) {
         notify(err instanceof Error ? err.message : 'Failed to create fix task', 'error');
       }
@@ -1393,6 +1468,7 @@ export function App() {
       permissionMode?: PermissionMode,
     ) => {
       if (!client || !activeTask) return;
+      clearError(activeTask.id);
       try {
         const run = await client.rpc('task.run', {
           taskId: activeTask.id,
@@ -1409,10 +1485,10 @@ export function App() {
         }));
       } catch (err) {
         restoreDraft(activeTask.id, prompt, files);
-        notify(err instanceof Error ? err.message : 'Failed to send message', 'error');
+        notify(err instanceof Error ? err.message : 'Failed to send message', 'error', activeTask.id);
       }
     },
-    [client, activeTask, taskComposerModel, taskComposerEffort, taskComposerPermission, notify]
+    [client, activeTask, taskComposerModel, taskComposerEffort, taskComposerPermission, notify, clearError]
   );
 
   const handleRetryAutoMode = useCallback(
@@ -1436,9 +1512,8 @@ export function App() {
     try {
       const running = (runsByTask[activeTask.id] ?? []).find((r) => r.status === 'running');
       await client.rpc('task.cancel', { taskId: activeTask.id, runId: running?.id });
-      notify('Stopping run…', 'info');
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Failed to stop run', 'error');
+      notify(err instanceof Error ? err.message : 'Failed to stop run', 'error', activeTask.id);
     }
   }, [client, activeTask, runsByTask, notify]);
 
@@ -1492,7 +1567,7 @@ export function App() {
         }
       } catch (err) {
         setVerifyRunningByTask((prev) => ({ ...prev, [activeTask.id]: false }));
-        notify(err instanceof Error ? err.message : 'AI review failed', 'error');
+        notify(err instanceof Error ? err.message : 'AI review failed', 'error', activeTask.id);
       }
     },
     [client, activeTask, notify]
@@ -1529,7 +1604,8 @@ export function App() {
         setActiveView('stream');
         window.setTimeout(() => composerRef.current?.focus(), 60);
       }
-      notify('Queued note for author composer');
+      // The message box shows the note, but it can be off screen while reading the changes.
+      if (!switchToStream) notify('Note added to your next message');
     },
     [activeTaskId, notify]
   );
@@ -1564,7 +1640,9 @@ export function App() {
       await refreshTasks(client);
       await loadDiff(client, activeTask.id, true);
       notify(
-        `Merged to ${activeTask.baseBranch}${result.commitHash ? ` (${result.commitHash.slice(0, 7)})` : ''}`
+        `Merged to ${activeTask.baseBranch}${result.commitHash ? ` (${result.commitHash.slice(0, 7)})` : ''}`,
+        'success',
+        activeTask.id,
       );
     },
     [client, activeTask, refreshTasks, loadDiff, notify]
@@ -1579,13 +1657,13 @@ export function App() {
       });
       await refreshTasks(client);
       await loadDiff(client, activeTask.id, true);
-      notify(`Committed ${result.commitHash.slice(0, 7)} to ${activeTask.branchName}`);
+      notify(`Committed ${result.commitHash.slice(0, 7)}`, 'success', activeTask.id);
     },
     [client, activeTask, refreshTasks, loadDiff, notify]
   );
 
   const handleDeleteTask = useCallback(
-    async (taskId: string, toastMessage?: string) => {
+    async (taskId: string) => {
       if (!client) return;
       const target = tasks.find((t) => t.id === taskId);
       try {
@@ -1614,9 +1692,6 @@ export function App() {
           setActiveTaskId(nextActive?.id ?? null);
           setActiveView('stream');
         }
-        notify(
-          toastMessage ?? (target?.kind === 'chat' ? 'Chat deleted' : 'Task deleted'),
-        );
       } catch (err) {
         notify(err instanceof Error ? err.message : 'Failed to delete task', 'error');
       }
@@ -1632,25 +1707,31 @@ export function App() {
   const handlePushBranch = useCallback(async () => {
     if (!client || !pendingPush) return;
     setPushBusy(true);
+    const { taskId } = pendingPush;
+    clearError(taskId);
     try {
       const result = await client.rpc('task.push', pendingPush);
       setPendingPush(null);
       if (result.prUrl) {
-        notify(`Pull request #${result.prUrl.split('/').pop()} is up to date`);
+        notify(`Pull request #${result.prUrl.split('/').pop()} is up to date`, 'success', taskId);
       } else if (result.compareUrl) {
-        notify(`Pushed. ${result.note ?? ''} Finish the pull request in your browser.`, 'info');
+        notify(
+          `Pushed. Finish the pull request in your browser.${result.note ? ` ${result.note}` : ''}`,
+          'success',
+          taskId,
+        );
         window.open(result.compareUrl, '_blank');
       } else {
-        notify('Pushed the branch to origin');
+        notify('Pushed to origin', 'success', taskId);
       }
-      await loadDiff(client, pendingPush.taskId, true);
+      await loadDiff(client, taskId, true);
     } catch (err) {
       setPendingPush(null);
-      notify(err instanceof Error ? err.message : 'Push failed', 'error');
+      notify(err instanceof Error ? err.message : 'Push failed', 'error', taskId);
     } finally {
       setPushBusy(false);
     }
-  }, [client, pendingPush, loadDiff, notify]);
+  }, [client, pendingPush, loadDiff, notify, clearError]);
 
   const handleArchiveTasks = useCallback(
     async (taskIds: string[], archived: boolean) => {
@@ -1660,8 +1741,6 @@ export function App() {
           await Promise.all(taskIds.map(closeTerminals));
         }
         await client.rpc('task.archive', { taskIds, archived });
-        const what = taskIds.length === 1 ? '' : ` ${taskIds.length} tasks`;
-        notify(`${archived ? 'Archived' : 'Unarchived'}${what}`);
       } catch (err) {
         notify(err instanceof Error ? err.message : 'Failed to archive', 'error');
       }
@@ -1682,32 +1761,38 @@ export function App() {
 
   const handleDiscardWorktree = useCallback(async () => {
     if (!activeTask) return;
-    await handleDeleteTask(activeTask.id, 'Worktree discarded');
+    await handleDeleteTask(activeTask.id);
   }, [activeTask, handleDeleteTask]);
 
-  const handleRescanClis = useCallback(async () => {
-    if (!client) return;
+  /** Resolves to the error text, or null when the scan worked. */
+  const scanClis = useCallback(async (): Promise<string | null> => {
+    if (!client) return 'Not connected to the daemon';
     setRescanning(true);
     try {
       const detected = await client.rpc('cli.detect', { rescan: true });
       setClis(detected);
-      const count = detected.filter((c) => c.installed).length;
-      notify(`Detected ${count} local ${count === 1 ? 'CLI' : 'CLIs'}`);
+      return null;
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'CLI scan failed', 'error');
+      return err instanceof Error ? err.message : 'CLI scan failed';
     } finally {
       setRescanning(false);
     }
-  }, [client, notify]);
+  }, [client]);
+
+  /** For places that cannot show the result themselves. */
+  const handleRescanClis = useCallback(async () => {
+    const failure = await scanClis();
+    if (failure) notify(failure, 'error');
+    else notify('CLI list updated');
+  }, [scanClis, notify]);
 
   const handleSaveSettings = useCallback(
     async (patch: Partial<AppSettings>) => {
       if (!client) return;
       const updated = await client.rpc('settings.update', patch);
       setSettings(updated);
-      notify('Settings saved');
     },
-    [client, notify]
+    [client]
   );
 
   const handleToggleTheme = useCallback(() => {
@@ -1897,6 +1982,26 @@ export function App() {
       }
     }
   }
+  const placeError = errorsByPlace[place] ?? null;
+  const closeError = () => clearError(place);
+  // The other pages show errors in a strip of their own.
+  const hasMessageBox =
+    (activeView === 'stream' && Boolean(activeTask || activeProject)) ||
+    (activeView === 'diff' && isWideForSplit);
+  const notifyTask: Notify = (message, tone) => notify(message, tone, activeTask?.id);
+
+  const handleOpenNews = (card: NewsCard) => {
+    removeNews(card.id);
+    if ('taskId' in card.target) {
+      handleSelectTask(card.target.taskId);
+      return;
+    }
+    const { projectId, commitHash } = card.target;
+    setActiveProjectId(projectId);
+    setActiveView('commits');
+    if (client) void loadCommits(client, projectId, commitHash);
+  };
+
   const isVisible = (part: UiPart) => !settings.hiddenParts.includes(part);
   const activeVerifyRunning = Boolean(activeTask && verifyRunningByTask[activeTask.id]);
 
@@ -1969,7 +2074,7 @@ export function App() {
               }
             : undefined
         }
-        onRescanClis={() => void handleRescanClis()}
+        onRescanClis={scanClis}
         onOpenSettings={() => setSettingsOpen(true)}
         rescanning={rescanning}
       />
@@ -2014,6 +2119,7 @@ export function App() {
                       )
                     : 'open',
                   saving: botSaving,
+                  saved: botSaved,
                   dirty: isBotDraftDirty,
                   onSave: () => void handleSaveBot(botDraft, editingBot?.id),
                   onCancel: () => {
@@ -2028,6 +2134,8 @@ export function App() {
               : undefined
           }
           onOpenReview={() => handleViewChange('diff')}
+          message={headerMessage?.place === place ? headerMessage : null}
+          onMessageDone={clearHeaderMessage}
         />
 
         {wsStatus === 'disconnected' && (
@@ -2045,7 +2153,7 @@ export function App() {
         )}
 
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
-          <main className="flex min-w-0 flex-1 flex-col overflow-hidden [anchor-name:--toasts]">
+          <main className="flex min-w-0 flex-1 flex-col overflow-hidden [anchor-name:--conversation]">
             {activeView === 'bot' && botDraft ? (
               <BotPage
                 bot={editingBot}
@@ -2176,7 +2284,9 @@ export function App() {
                   }}
                   onRetryAutoMode={handleRetryAutoMode}
                   composerRef={composerRef}
-                  onNotify={notify}
+                  onNotify={notifyTask}
+                  error={placeError}
+                  onCloseError={closeError}
                 />
                 {sidePanel.present && (
                   <SidePanel
@@ -2189,7 +2299,7 @@ export function App() {
                     onClose={(tool) => sideTabs.close(activeTask.id, tool)}
                   >
                     {activeTool?.kind === 'browser' ? (
-                      <BrowserPanel key={activeTool.id} taskId={activeTool.id} onNotify={notify} />
+                      <BrowserPanel key={activeTool.id} taskId={activeTool.id} onNotify={notifyTask} />
                     ) : activeTool?.kind === 'terminal' ? (
                       <TerminalPanel
                         key={activeTool.id}
@@ -2223,7 +2333,7 @@ export function App() {
                           window.kumpanyaHost?.openInEditor
                             ? (targetPath) => {
                                 void window.kumpanyaHost?.openInEditor(targetPath, 'code').then((res) => {
-                                  if (!res.ok) notify(res.error ?? 'Could not open editor', 'error');
+                                  if (!res.ok) notifyTask(res.error ?? 'Could not open editor', 'error');
                                 });
                               }
                             : undefined
@@ -2232,7 +2342,7 @@ export function App() {
                           window.kumpanyaHost?.openInTerminal
                             ? (cwd) => {
                                 void window.kumpanyaHost?.openInTerminal(cwd).then((res) => {
-                                  if (!res.ok) notify(res.error ?? 'Could not open terminal', 'error');
+                                  if (!res.ok) notifyTask(res.error ?? 'Could not open terminal', 'error');
                                 });
                               }
                             : undefined
@@ -2244,7 +2354,6 @@ export function App() {
                               }
                             : undefined
                         }
-                        onNotify={notify}
                       />
                     )}
                   </SidePanel>
@@ -2308,7 +2417,9 @@ export function App() {
                     }}
                     onRetryAutoMode={handleRetryAutoMode}
                     composerRef={composerRef}
-                    onNotify={notify}
+                    onNotify={notifyTask}
+                    error={placeError}
+                    onCloseError={closeError}
                   />
                 )}
                 <DiffView
@@ -2338,7 +2449,6 @@ export function App() {
                       />
                     )
                   }
-                  onNotify={notify}
                 />
               </div>
             ) : !activeProject ? (
@@ -2390,7 +2500,17 @@ export function App() {
                 }}
                 onSavePastedFile={handleSavePastedFile}
                 onNotify={notify}
+                error={placeError}
+                onCloseError={closeError}
                 busy={creatingTask}
+              />
+            )}
+            {placeError && !hasMessageBox && (
+              <ErrorStrip
+                standalone
+                message={placeError}
+                onClose={closeError}
+                className="[anchor-name:--composer]"
               />
             )}
           </main>
@@ -2447,7 +2567,7 @@ export function App() {
         clis={clis}
         onClose={() => setSettingsOpen(false)}
         onSave={handleSaveSettings}
-        onRescanClis={() => void handleRescanClis()}
+        onRescanClis={scanClis}
         rescanning={rescanning}
       />
 
@@ -2469,7 +2589,7 @@ export function App() {
         />
       )}
 
-      <Toasts toasts={toasts} onRemove={removeToast} />
+      <NewsCards cards={newsCards} onOpen={handleOpenNews} onRemove={removeNews} />
     </div>
   );
 }

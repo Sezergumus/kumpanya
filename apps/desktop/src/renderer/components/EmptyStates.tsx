@@ -50,7 +50,7 @@ import { ModelSelector } from './ModelSelector';
 import { ProviderIcon } from './ProviderIcon';
 import { EffortSelector } from './EffortSelector';
 import { anchorRect } from '../lib/anchorRect';
-import type { Notify } from './Toasts';
+import { ErrorStrip, type Notify } from './Messages';
 
 interface NoProjectEmptyStateProps {
   clis: DetectedCli[];
@@ -211,6 +211,8 @@ interface NewTaskEmptyStateProps {
   onSelectCommit: (hash: string) => void;
   onSavePastedFile: SavePastedFile;
   onNotify: Notify;
+  error?: string | null;
+  onCloseError: () => void;
   busy?: boolean;
 }
 
@@ -278,6 +280,8 @@ export function NewTaskEmptyState({
   onSelectCommit,
   onSavePastedFile,
   onNotify,
+  error,
+  onCloseError,
   busy,
 }: NewTaskEmptyStateProps) {
   const [prompt, setPrompt] = useDraft(`new:${projectId}`);
@@ -413,6 +417,7 @@ export function NewTaskEmptyState({
   return (
     <div className="flex h-full w-full flex-col items-center justify-center px-6 pb-10">
       <div className="w-full max-w-[780px]">
+        {error && <ErrorStrip message={error} onClose={onCloseError} className="mx-3" />}
         <div
           ref={composerCardRef}
           onDragOver={(e) => e.preventDefault()}

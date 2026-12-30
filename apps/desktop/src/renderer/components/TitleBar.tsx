@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Check,
   ChevronDown,
   PanelLeft,
   PanelRight,
@@ -10,6 +11,7 @@ import { isMac } from '../lib/shortcuts';
 import type { KumpanyaPlatform } from '../env';
 import { BotAvatar, type BotAvatarMood } from './BotAvatar';
 import { Button, IconButton } from './Button';
+import { HeaderLine, type HeaderMessage } from './Messages';
 
 export type MainView = 'stream' | 'diff' | 'commits' | 'orchestrate' | 'bot';
 
@@ -117,12 +119,16 @@ interface TitleBarProps {
     avatar: Bot['avatar'];
     mood: BotAvatarMood;
     saving: boolean;
+    saved: boolean;
     dirty: boolean;
     onSave: () => void;
     onCancel: () => void;
     onOpenChat?: () => void;
   };
   onOpenReview: () => void;
+  /** Shown for a few seconds in the place of the project name. */
+  message: HeaderMessage | null;
+  onMessageDone: () => void;
 }
 
 export function TitleBar({
@@ -142,6 +148,8 @@ export function TitleBar({
   onEditBot,
   botHeader,
   onOpenReview,
+  message,
+  onMessageDone,
 }: TitleBarProps) {
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState('');
@@ -233,7 +241,7 @@ export function TitleBar({
             <span className="truncate text-[13.5px] font-[550]" style={{ color: 'var(--ink)' }}>
               Commit reviewer
             </span>
-            {activeProject && (
+            {!message && activeProject && (
               <span className="truncate text-[13px]" style={{ color: 'var(--fa)' }}>
                 {activeProject.name}
               </span>
@@ -244,7 +252,7 @@ export function TitleBar({
             <span className="truncate text-[13.5px] font-[550]" style={{ color: 'var(--ink)' }}>
               Orchestrator
             </span>
-            {activeProject && (
+            {!message && activeProject && (
               <span className="truncate text-[13px]" style={{ color: 'var(--fa)' }}>
                 {activeProject.name}
               </span>
@@ -285,16 +293,18 @@ export function TitleBar({
               </button>
             )}
 
-            <span
-              className="hidden min-w-0 shrink-0 truncate text-[13px] sm:inline"
-              style={{ color: 'var(--fa)' }}
-            >
-              {task.kind === 'bot'
-                ? activeBot?.role || 'Bot'
-                : task.kind === 'chat'
-                  ? 'Chat'
-                  : activeProject?.name ?? ''}
-            </span>
+            {!message && (
+              <span
+                className="hidden min-w-0 shrink-0 truncate text-[13px] sm:inline"
+                style={{ color: 'var(--fa)' }}
+              >
+                {task.kind === 'bot'
+                  ? activeBot?.role || 'Bot'
+                  : task.kind === 'chat'
+                    ? 'Chat'
+                    : activeProject?.name ?? ''}
+              </span>
+            )}
           </div>
         ) : (
           activeProject && (
@@ -303,6 +313,7 @@ export function TitleBar({
             </span>
           )
         )}
+        {message && <HeaderLine message={message} onDone={onMessageDone} />}
       </div>
 
       {/* Right: context-aware actions + custom window controls */}
@@ -325,7 +336,18 @@ export function TitleBar({
               disabled={botHeader.saving || !botHeader.name.trim() || (!botHeader.isNew && !botHeader.dirty)}
               onClick={botHeader.onSave}
             >
-              {botHeader.saving ? 'Saving…' : botHeader.isNew ? 'Create bot' : 'Save changes'}
+              {botHeader.saved && !botHeader.saving && !botHeader.dirty ? (
+                <>
+                  <Check size={13.5} strokeWidth={2} />
+                  <span>Saved</span>
+                </>
+              ) : botHeader.saving ? (
+                'Saving…'
+              ) : botHeader.isNew ? (
+                'Create bot'
+              ) : (
+                'Save changes'
+              )}
             </Button>
           </div>
         )}

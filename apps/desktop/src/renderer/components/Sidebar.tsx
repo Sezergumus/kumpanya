@@ -20,7 +20,6 @@ import {
   PanelLeft,
   Pencil,
   Plus,
-  RefreshCw,
   Search,
   Settings,
   Terminal,
@@ -50,6 +49,7 @@ import { formatShortcut } from '../lib/shortcuts';
 import { formatCompactAge } from '../lib/time';
 import { BotAvatar, getBotAvatarMood } from './BotAvatar';
 import { Button, IconButton } from './Button';
+import { RescanButton } from './RescanButton';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { ProviderIcon } from './ProviderIcon';
@@ -107,7 +107,7 @@ interface SidebarProps {
   onDeleteOrchestration?: (orchestrationId: string) => Promise<void>;
   onOpenInTerminal?: (cwd: string) => void;
   onRevealFolder?: (targetPath: string) => void;
-  onRescanClis: () => void;
+  onRescanClis: () => Promise<string | null>;
   onOpenSettings: () => void;
   rescanning?: boolean;
 }
@@ -1331,19 +1331,15 @@ export function Sidebar({
                     } as React.CSSProperties
                   }
                 >
-                  <div className="mb-1.5 flex items-center justify-between px-1.5">
-                    <span className="text-[12.5px] font-[550]" style={{ color: 'var(--ink)' }}>
+                  <div className="mb-1.5 flex items-center justify-between gap-2 px-1.5">
+                    <span className="shrink-0 text-[12.5px] font-[550]" style={{ color: 'var(--ink)' }}>
                       Local coding CLIs
                     </span>
-                    <Button
+                    <RescanButton
                       variant="ghost"
-                      size="sm"
-                      disabled={rescanning}
-                      onClick={onRescanClis}
-                    >
-                      <RefreshCw size={11.5} strokeWidth={1.7} className={rescanning ? 'kumpanya-spin' : ''} />
-                      <span>{rescanning ? 'Scanning…' : 'Rescan'}</span>
-                    </Button>
+                      scanning={Boolean(rescanning)}
+                      onRescan={onRescanClis}
+                    />
                   </div>
                   <div className="space-y-1">
                     {PROVIDER_ORDER.map((id) => {

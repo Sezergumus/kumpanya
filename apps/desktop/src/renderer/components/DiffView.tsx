@@ -4,7 +4,6 @@ import {
   AlertTriangle,
   ChevronDown,
   ChevronRight,
-  Copy,
   ExternalLink,
   FileDiff,
   GitCommitHorizontal,
@@ -23,7 +22,6 @@ import {
   type VerificationIssue,
   type VerificationRecord,
 } from '@kumpanya/protocol';
-import { copyToClipboard } from '../lib/client';
 import {
   buildSplitRows,
   parseUnifiedPatch,
@@ -36,7 +34,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { EmptyDiffState } from './EmptyStates';
 import { ProviderIcon } from './ProviderIcon';
 import { anchorRect } from '../lib/anchorRect';
-import type { Notify } from './Toasts';
+import { CopyMenuItem } from './CopyMenuItem';
 
 export interface JumpTarget {
   file: string;
@@ -63,7 +61,6 @@ export interface DiffViewProps {
   onDiscardWorktree: () => Promise<void>;
   /** Left out when AI review is hidden in the settings. */
   reviewMenu?: React.ReactNode;
-  onNotify: Notify;
 }
 
 function pathsMatch(a: string, b: string): boolean {
@@ -239,7 +236,6 @@ export function DiffView({
   onPushBranch,
   onDiscardWorktree,
   reviewMenu,
-  onNotify,
 }: DiffViewProps) {
   const [mode, setMode] = useState<'unified' | 'split'>('unified');
   const [collapsedFiles, setCollapsedFiles] = useState<Record<string, boolean>>({});
@@ -469,12 +465,6 @@ export function DiffView({
     } finally {
       setBusyAction(null);
     }
-  };
-
-  const handleCopyMergeCmd = async () => {
-    const cmd = `git checkout ${task.baseBranch} && git merge --squash ${task.branchName}`;
-    const ok = await copyToClipboard(cmd);
-    if (ok) onNotify('Copied git merge command');
   };
 
   const hasChanges = files.length > 0;
@@ -1099,19 +1089,11 @@ export function DiffView({
                     <span>Merge commit</span>
                   </button>
                   <div className="my-1 border-t" style={{ borderColor: 'var(--ln)' }} />
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setMergeMenuOpen(false);
-                      void handleCopyMergeCmd();
-                    }}
-                    className="flex w-full items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[var(--hv)]"
-                    style={{ color: 'var(--ink)' }}
-                  >
-                    <Copy size={13.5} strokeWidth={1.6} style={{ color: 'var(--mu)' }} />
-                    <span>Copy git merge command</span>
-                  </button>
+                  <CopyMenuItem
+                    label="Copy git merge command"
+                    text={`git checkout ${task.baseBranch} && git merge --squash ${task.branchName}`}
+                    onDone={() => setMergeMenuOpen(false)}
+                  />
                 </div>
               </>,
               document.body,

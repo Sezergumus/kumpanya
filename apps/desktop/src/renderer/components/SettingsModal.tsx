@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { FolderGit2, LayoutPanelLeft, Moon, RefreshCw, SlidersHorizontal, Sun, Terminal, X } from 'lucide-react';
+import { Check, FolderGit2, LayoutPanelLeft, Moon, SlidersHorizontal, Sun, Terminal, X } from 'lucide-react';
 import {
   PROVIDER_LABELS,
   PROVIDER_ORDER,
@@ -10,6 +10,7 @@ import {
 } from '@kumpanya/protocol';
 import { Button, IconButton } from './Button';
 import { ProviderIcon } from './ProviderIcon';
+import { RescanButton } from './RescanButton';
 import { Select } from './Select';
 import { Switch } from './Switch';
 
@@ -29,7 +30,7 @@ interface SettingsModalProps {
   clis: DetectedCli[];
   onClose: () => void;
   onSave: (patch: Partial<AppSettings>) => Promise<void>;
-  onRescanClis: () => void;
+  onRescanClis: () => Promise<string | null>;
   rescanning?: boolean;
 }
 
@@ -54,10 +55,26 @@ export function SettingsModal({
   const [autoTitles, setAutoTitles] = useState(settings.autoTitles);
   const [hiddenParts, setHiddenParts] = useState(settings.hiddenParts);
   const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setActiveTab('general');
+    setSaved(false);
+    setSaveError(null);
+  }, [open]);
+
+  // The check stays for a moment before the window closes.
+  useEffect(() => {
+    if (!open || !saved) return;
+    const timer = window.setTimeout(onClose, 600);
+    return () => window.clearTimeout(timer);
+    // onClose is a new function on every render and must not restart the wait.
+  }, [open, saved]);
 
   useEffect(() => {
     if (open) {
-      setActiveTab('general');
       setTheme(settings.theme);
       setDefaultProvider(settings.defaultProvider);
       setWorktreeRoot(settings.worktreeRoot ?? '');
@@ -86,6 +103,7 @@ export function SettingsModal({
 
   const handleSave = async () => {
     setSaving(true);
+    setSaveError(null);
     try {
       // Empty strings tell the daemon to clear a previously saved value.
       const nextOverrides: Partial<Record<ProviderId, string>> = {};
@@ -102,7 +120,9 @@ export function SettingsModal({
         autoTitles,
         hiddenParts,
       });
-      onClose();
+      setSaved(true);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Failed to save settings');
     } finally {
       setSaving(false);
     }
@@ -465,15 +485,11 @@ export function SettingsModal({
                     Override auto-detected executable locations if needed
                   </div>
                 </div>
-                <Button
+                <RescanButton
                   variant="secondary"
-                  size="sm"
-                  disabled={rescanning}
-                  onClick={onRescanClis}
-                >
-                  <RefreshCw size={12} strokeWidth={1.6} className={rescanning ? 'kumpanya-spin' : ''} />
-                  <span>{rescanning ? 'Scanning…' : 'Rescan'}</span>
-                </Button>
+                  scanning={Boolean(rescanning)}
+                  onRescan={onRescanClis}
+                />
               </div>
 
               <div className="space-y-2.5">
@@ -538,11 +554,22 @@ export function SettingsModal({
           className="flex h-[54px] shrink-0 items-center justify-end gap-2 border-t px-5"
           style={{ borderColor: 'var(--ln)' }}
         >
+          {saveError && (
+            <span
+              role="alert"
+              title={saveError}
+              className="mr-auto min-w-0 truncate text-[12.5px]"
+              style={{ color: 'var(--rd)' }}
+            >
+              {saveError}
+            </span>
+          )}
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="primary" disabled={saving} onClick={() => void handleSave()}>
-            {saving ? 'Saving…' : 'Save'}
+          <Button variant="primary" disabled={saving || saved} onClick={() => void handleSave()}>
+            {saved && <Check size={13.5} strokeWidth={2} />}
+            {saving ? 'Saving…' : saved ? 'Saved' : 'Save'}
           </Button>
         </div>
       </div>

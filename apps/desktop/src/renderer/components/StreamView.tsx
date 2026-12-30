@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronRight,
   CircleDot,
+  Check,
   Copy,
   Eye,
   FileDiff,
@@ -38,6 +39,7 @@ import {
   type VerificationRecord,
 } from '@kumpanya/protocol';
 import { copyToClipboard } from '../lib/client';
+import { useFlash } from '../lib/useFlash';
 import { MarkdownProse } from '../lib/markdown';
 import {
   buildRunStream,
@@ -72,7 +74,7 @@ import { ModelSelector } from './ModelSelector';
 import { ProviderIcon } from './ProviderIcon';
 import { anchorRect } from '../lib/anchorRect';
 import { Collapse } from './Collapse';
-import type { Notify } from './Toasts';
+import { ErrorStrip, type Notify } from './Messages';
 
 export interface StreamViewProps {
   platform: KumpanyaPlatform;
@@ -108,6 +110,8 @@ export interface StreamViewProps {
   onRetryAutoMode?: (prompt: string) => void;
   composerRef?: React.RefObject<HTMLTextAreaElement | null>;
   onNotify: Notify;
+  error?: string | null;
+  onCloseError: () => void;
 }
 
 function getStepVerbAndIcon(tool: ToolCallItem): { verb: string; icon: React.ReactNode } {
@@ -415,7 +419,6 @@ function RunBlockView({
   onSendIssueToAuthor,
   onSendAllIssuesToAuthor,
   onRetryAutoMode,
-  onNotify,
 }: {
   block: StreamRunBlock;
   task: Task;
@@ -430,7 +433,6 @@ function RunBlockView({
   onSendIssueToAuthor?: (issue: VerificationIssue) => void;
   onSendAllIssuesToAuthor?: () => void;
   onRetryAutoMode?: (prompt: string) => void;
-  onNotify: Notify;
 }) {
   const { run, items, usage } = block;
   const isVerify = run.kind === 'verify';
@@ -505,10 +507,11 @@ function RunBlockView({
         ? (activeBotMood ?? 'open')
         : 'open';
 
+  const [copied, flashCopied] = useFlash();
   const handleCopyAssistant = async () => {
     if (!allText) return;
     const ok = await copyToClipboard(allText);
-    if (ok) onNotify('Copied message');
+    if (ok) flashCopied();
   };
 
   const assistantBody = (
@@ -650,10 +653,14 @@ function RunBlockView({
             <IconButton
               size="sm"
               onClick={() => void handleCopyAssistant()}
-              title="Copy"
-              aria-label="Copy message"
+              title={copied ? 'Copied' : 'Copy'}
+              aria-label={copied ? 'Copied' : 'Copy message'}
             >
-              <Copy size={13.5} strokeWidth={1.65} />
+              {copied ? (
+                <Check size={13.5} strokeWidth={2} style={{ color: 'var(--gr)' }} />
+              ) : (
+                <Copy size={13.5} strokeWidth={1.65} />
+              )}
             </IconButton>
           )}
           {run.status === 'cancelled' && (
@@ -784,6 +791,8 @@ export function StreamView({
   onRetryAutoMode,
   composerRef,
   onNotify,
+  error,
+  onCloseError,
 }: StreamViewProps) {
   const [draft, setDraft] = useDraft(task.id);
   const attachments = useAttachments(task.id, onSavePastedFile, onNotify);
@@ -1024,7 +1033,7 @@ export function StreamView({
 
   return (
     <section
-      className="relative flex min-w-0 flex-1 flex-col overflow-hidden [anchor-name:--toasts]"
+      className="relative flex min-w-0 flex-1 flex-col overflow-hidden [anchor-name:--conversation]"
       style={{ backgroundColor: 'var(--bg)' }}
     >
       {/* Scrollable conversation */}
@@ -1153,7 +1162,6 @@ export function StreamView({
                 onSendIssueToAuthor={onSendIssueToAuthor}
                 onSendAllIssuesToAuthor={onSendAllIssuesToAuthor}
                 onRetryAutoMode={onRetryAutoMode}
-                onNotify={onNotify}
               />
             ))
           )}
@@ -1175,10 +1183,20 @@ export function StreamView({
         </div>
       )}
 
+      {error && (
+        <ErrorStrip
+          message={error}
+          onClose={onCloseError}
+          className="mx-auto w-[calc(100%-64px)] max-w-[752px] [anchor-name:--composer]"
+        />
+      )}
+
       {/* Docked summary strip when right inspector is collapsed */}
       {showDockedSummary && (
         <div
-          className="mx-auto flex w-[calc(100%-40px)] max-w-[776px] shrink-0 items-center gap-2 rounded-t-[11px] border border-b-0 px-3.5 py-1.5 text-[13px]"
+          className={`mx-auto flex w-[calc(100%-40px)] max-w-[776px] shrink-0 items-center gap-2 rounded-t-[11px] border border-b-0 px-3.5 py-1.5 text-[13px] ${
+            error ? '' : '[anchor-name:--composer]'
+          }`}
           style={{
             backgroundColor: 'var(--pn)',
             borderColor: 'var(--l2)',
@@ -1224,7 +1242,7 @@ export function StreamView({
       )}
 
       {/* Composer */}
-      <div className="shrink-0 pb-3.5">
+      <div className={`shrink-0 pb-3.5 ${error || showDockedSummary ? '' : '[anchor-name:--composer]'}`}>
         <div
           ref={composerCardRef}
           onDragOver={(e) => {

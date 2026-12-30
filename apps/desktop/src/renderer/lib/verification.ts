@@ -46,7 +46,7 @@ export function formatVerificationCardTitle(
   return `${reviewerName} found ${issueText}`;
 }
 
-export function formatVerificationToastDetail(v: VerificationRecord): string {
+export function formatVerificationSummary(v: VerificationRecord): string {
   if (isCleanVerificationPass(v)) return 'passed, no issues';
   const count = v.issues.length;
   if (count === 0) {

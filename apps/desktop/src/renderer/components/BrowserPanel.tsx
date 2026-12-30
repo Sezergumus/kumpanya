@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, ExternalLink, Globe, LoaderCircle, RotateCw } from 'lucide-react';
 import type { BrowserState } from '../env';
 import { IconButton } from './Button';
-import type { Notify } from './Toasts';
+import type { Notify } from './Messages';
 
 /** Text that is not an address becomes a web search, as in any browser. */
 function toAddress(input: string): string {
