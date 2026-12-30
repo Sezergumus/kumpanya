@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { AtSign, Paperclip, Plus, Slash } from 'lucide-react';
+import { AtSign, CircleDot, Paperclip, Plus, Slash } from 'lucide-react';
 import { IconButton } from './Button';
 import { ContextMenu } from './ContextMenu';
 import { anchorRect } from '../lib/anchorRect';
@@ -8,9 +8,12 @@ import { anchorRect } from '../lib/anchorRect';
 export function ComposerAddMenu({
   onFiles,
   onInsertTrigger,
+  onPickIssue,
 }: {
   onFiles: (files: File[]) => void;
   onInsertTrigger: (char: '@' | '/') => void;
+  /** Only where a task starts. */
+  onPickIssue?: () => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -58,6 +61,16 @@ export function ComposerAddMenu({
               shortcut: '/',
               onSelect: () => onInsertTrigger('/'),
             },
+            ...(onPickIssue
+              ? [
+                  {
+                    id: 'issue',
+                    label: 'GitHub issue…',
+                    icon: <CircleDot size={14} strokeWidth={1.6} />,
+                    onSelect: onPickIssue,
+                  },
+                ]
+              : []),
           ]}
         />
       )}

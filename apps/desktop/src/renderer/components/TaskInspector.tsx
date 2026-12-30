@@ -11,8 +11,10 @@ import {
   FolderOpen,
   GitBranch,
   GitPullRequest,
+  GitPullRequestArrow,
   LoaderCircle,
   Terminal,
+  Wrench,
 } from 'lucide-react';
 import {
   PROVIDER_SHORT_LABELS,
@@ -20,6 +22,7 @@ import {
   type DetectedCli,
   type DiffFileStat,
   type DiffResult,
+  type PullRequest,
   type Task,
   type VerificationRecord,
 } from '@kumpanya/protocol';
@@ -27,6 +30,7 @@ import {
   formatInspectorCheckStatus,
   isCleanVerificationPass,
 } from '../lib/verification';
+import { getPullRequestState } from '../lib/pullRequests';
 import { Button } from './Button';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ReviewMenu, type RunReview } from './ReviewMenu';
@@ -47,6 +51,9 @@ export interface TaskInspectorProps {
   onDiscardWorktree: () => Promise<void>;
   branchInfo: BranchInfo | null;
   onPushBranch: (title: string) => void;
+  /** Null while GitHub has not answered. */
+  pullRequest: PullRequest | null;
+  onFixChecks: () => void;
   onOpenInEditor?: (targetPath: string) => void;
   onOpenInTerminal?: (cwd: string) => void;
   onRevealFolder?: (targetPath: string) => void;
@@ -75,6 +82,8 @@ export function TaskInspector({
   onDiscardWorktree,
   branchInfo,
   onPushBranch,
+  pullRequest,
+  onFixChecks,
   onOpenInEditor,
   onOpenInTerminal,
   onRevealFolder,
@@ -133,6 +142,9 @@ export function TaskInspector({
   const canOpenPr = Boolean(
     branchInfo?.isGithub && (files.length > 0 || branchInfo.ahead > 0) && task.status !== 'running',
   );
+
+  const canPushMore = canOpenPr && (files.length > 0 || (branchInfo?.unpushed ?? 0) > 0);
+  const prState = pullRequest && getPullRequestState(pullRequest);
 
   const handleDiscard = async () => {
     setDiscarding(true);
@@ -285,9 +297,30 @@ export function TaskInspector({
           <span className="flex-1" />
           {task.prUrl && (
             <span className="tabular-nums shrink-0 text-[12.5px]" style={{ color: 'var(--mu)' }}>
-              #{task.prUrl.split('/').pop()}
+              {prState && <span style={{ color: prState.color }}>{prState.label} </span>}#
+              {task.prUrl.split('/').pop()}
             </span>
           )}
+        </button>
+      )}
+      {task.prUrl && pullRequest?.checks === 'failed' && (
+        <button
+          type="button"
+          onClick={onFixChecks}
+          className="flex h-[30px] w-full shrink-0 items-center gap-[9px] px-3.5 text-left transition-colors hover:bg-[var(--hv)]"
+        >
+          <Wrench size={15} strokeWidth={1.6} style={{ color: 'var(--mu)' }} className="shrink-0" />
+          <span className="truncate text-[13px]">Give the failed checks to the bot</span>
+        </button>
+      )}
+      {task.prUrl && canPushMore && (
+        <button
+          type="button"
+          onClick={() => onPushBranch(task.title)}
+          className="flex h-[30px] w-full shrink-0 items-center gap-[9px] px-3.5 text-left transition-colors hover:bg-[var(--hv)]"
+        >
+          <GitPullRequestArrow size={15} strokeWidth={1.6} style={{ color: 'var(--mu)' }} className="shrink-0" />
+          <span className="truncate text-[13px]">Push the new changes…</span>
         </button>
       )}
 

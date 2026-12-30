@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { GitPullRequest, GitPullRequestDraft, MessageSquare, RefreshCw } from 'lucide-react';
-import type { Project, PullRequest, PullRequestList, Task } from '@kumpanya/protocol';
+import { GitPullRequest, GitPullRequestDraft, MessageSquare, RefreshCw, Wrench } from 'lucide-react';
+import type { Project, PullRequestList, Task } from '@kumpanya/protocol';
+import { getPullRequestState } from '../lib/pullRequests';
 import { formatCompactAge } from '../lib/time';
 import { IconButton } from './Button';
 import { FooterPopover } from './FooterPopover';
@@ -10,21 +11,11 @@ interface PullRequestsButtonProps {
   tasks: Task[];
   onLoad: () => Promise<PullRequestList>;
   onSelectTask: (taskId: string) => void;
-}
-
-/** The one thing worth knowing about a pull request, most urgent first. */
-function getState(pr: PullRequest): { label: string; color: string } {
-  if (pr.checks === 'failed') return { label: 'Checks failed', color: 'var(--rd)' };
-  if (pr.review === 'changes') return { label: 'Changes requested', color: 'var(--am)' };
-  if (pr.draft) return { label: 'Draft', color: 'var(--fa)' };
-  if (pr.checks === 'running') return { label: 'Checks running', color: 'var(--ac-fg)' };
-  if (pr.review === 'approved') return { label: 'Approved', color: 'var(--gr)' };
-  if (pr.checks === 'passed') return { label: 'Checks passed', color: 'var(--gr)' };
-  return { label: 'Open', color: 'var(--mu)' };
+  onFixChecks: (taskId: string) => void;
 }
 
 /** Open pull requests of every GitHub project. GitHub is asked only when the panel opens. */
-export function PullRequestsButton({ projects, tasks, onLoad, onSelectTask }: PullRequestsButtonProps) {
+export function PullRequestsButton({ projects, tasks, onLoad, onSelectTask, onFixChecks }: PullRequestsButtonProps) {
   const [list, setList] = useState<PullRequestList | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -85,7 +76,7 @@ export function PullRequestsButton({ projects, tasks, onLoad, onSelectTask }: Pu
 
           <div className="-mx-1.5 mt-1 max-h-[min(420px,calc(100vh-130px))] overflow-y-auto">
             {list?.items.map((pr) => {
-              const state = getState(pr);
+              const state = getPullRequestState(pr);
               const Icon = pr.draft ? GitPullRequestDraft : GitPullRequest;
               const task =
                 tasks.find((t) => t.prUrl === pr.url) ??
@@ -122,6 +113,19 @@ export function PullRequestsButton({ projects, tasks, onLoad, onSelectTask }: Pu
                       </span>
                     </span>
                   </button>
+                  {task && pr.checks === 'failed' && (
+                    <IconButton
+                      size="sm"
+                      title="Give the failed checks to the bot"
+                      aria-label={`Give the failed checks of #${pr.number} to the bot`}
+                      onClick={() => {
+                        onFixChecks(task.id);
+                        close();
+                      }}
+                    >
+                      <Wrench size={14} strokeWidth={1.7} />
+                    </IconButton>
+                  )}
                   {task && (
                     <IconButton
                       size="sm"

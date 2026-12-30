@@ -72,6 +72,7 @@ import { hasPlanStarted, readPlanView, savePlanView, type PlanView } from './lib
 import { useSideTabs, type ToolKind } from './lib/sideTabs';
 import { TerminalPanel } from './components/TerminalPanel';
 import { PanelActions, SidePanel, type PanelAction } from './components/SidePanel';
+import { usePullRequest } from './lib/pullRequests';
 import { useDevServers } from './lib/devServers';
 import { RunSettingsDialog } from './components/RunSettingsDialog';
 import type { RunButtonProps } from './components/RunButton';
@@ -2057,6 +2058,31 @@ export function App() {
     }
   }, [client, pendingPush, loadDiff, notify, clearError]);
 
+  const loadPullRequest = useCallback(
+    async (taskId: string) => (client ? client.rpc('pullRequest.status', { taskId }) : null),
+    [client],
+  );
+  const activePullRequest = usePullRequest(
+    client && activeTask?.prUrl ? activeTask.id : null,
+    `${activeTask?.prUrl} ${activeTask && (branchInfoByTask[activeTask.id]?.unpushed ?? 0)}`,
+    loadPullRequest,
+  );
+
+  /** Puts what the failed checks said into the message box of the task. */
+  const handleFixChecks = async (taskId: string) => {
+    if (!client) return;
+    handleSelectTask(taskId);
+    setActiveView('stream');
+    clearError(taskId);
+    try {
+      const { message } = await client.rpc('pullRequest.failedChecks', { taskId });
+      setQueuedNotesByTask((prev) => ({ ...prev, [taskId]: message }));
+      window.setTimeout(() => composerRef.current?.focus(), 60);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Could not read the checks', 'error', taskId);
+    }
+  };
+
   const handleArchiveTasks = useCallback(
     async (taskIds: string[], archived: boolean) => {
       if (!client) return;
@@ -2483,6 +2509,7 @@ export function App() {
         onRefreshUsage={() => {
           if (client) void loadCliUsage(client, true);
         }}
+        onFixChecks={(taskId) => void handleFixChecks(taskId)}
         onLoadPullRequests={async () => {
           if (!client) throw new Error('Not connected yet');
           return client.rpc('pullRequest.list', {});
@@ -2776,6 +2803,8 @@ export function App() {
                         onDiscardWorktree={handleDiscardWorktree}
                         branchInfo={branchInfoByTask[activeTask.id] ?? null}
                         onPushBranch={(title) => setPendingPush({ taskId: activeTask.id, title })}
+                        pullRequest={activePullRequest}
+                        onFixChecks={() => void handleFixChecks(activeTask.id)}
                         onOpenInEditor={
                           window.kumpanyaHost?.openInEditor
                             ? (targetPath) => {
@@ -2958,6 +2987,10 @@ export function App() {
                 }}
                 onSavePastedFile={handleSavePastedFile}
                 onNotify={notify}
+                onLoadIssues={() => client.rpc('issue.list', { projectId: activeProject.id })}
+                onReadIssue={async (number) =>
+                  (await client.rpc('issue.read', { projectId: activeProject.id, number })).message
+                }
                 error={placeError}
                 onCloseError={closeError}
                 busy={creatingTask}

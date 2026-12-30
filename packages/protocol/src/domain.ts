@@ -408,6 +408,8 @@ export interface BranchInfo {
   ahead: number;
   hasRemote: boolean;
   isGithub: boolean;
+  /** Commits that no branch on the remote has. */
+  unpushed: number;
 }
 
 export interface PushResult {
@@ -428,6 +430,14 @@ export interface PullRequest {
   updatedAt: string;
   checks: 'failed' | 'running' | 'passed' | null;
   review: 'approved' | 'changes' | null;
+}
+
+export interface Issue {
+  number: number;
+  title: string;
+  url: string;
+  labels: string[];
+  updatedAt: string;
 }
 
 export interface PullRequestList {
@@ -730,6 +740,26 @@ export interface RpcMethodMap {
   'pullRequest.list': {
     params: Record<string, never>;
     result: PullRequestList;
+  };
+  /** The pull request of a task as it is now, or null when GitHub has none. */
+  'pullRequest.status': {
+    params: { taskId: string };
+    result: PullRequest | null;
+  };
+  /** A message for the bot with what the failed checks of its pull request said. */
+  'pullRequest.failedChecks': {
+    params: { taskId: string };
+    result: { message: string };
+  };
+  /** Open issues of a project on GitHub, latest change first. */
+  'issue.list': {
+    params: { projectId: string };
+    result: Issue[];
+  };
+  /** An issue with its comments, as the first message of a task. */
+  'issue.read': {
+    params: { projectId: string; number: number };
+    result: { message: string };
   };
   'attachment.save': {
     params: { name: string; dataBase64: string };

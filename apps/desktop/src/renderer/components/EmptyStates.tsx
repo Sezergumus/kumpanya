@@ -20,6 +20,7 @@ import {
   type CommitSummary,
   type DetectedCli,
   type EffortLevel,
+  type Issue,
   type PermissionMode,
   type ProviderId,
   type SkillInfo,
@@ -39,6 +40,7 @@ import { AttachmentChips, useAttachments, type SavePastedFile } from './Attachme
 import { BrandMark } from './BrandMark';
 import { Button } from './Button';
 import { ComposerAddMenu } from './ComposerAddMenu';
+import { IssuePicker } from './IssuePicker';
 import { ActiveContextChips, ComposerSuggestPopover } from './ComposerSuggestPopover';
 import { useDraft } from '../lib/drafts';
 import { formatShortcut } from '../lib/shortcuts';
@@ -213,6 +215,9 @@ interface NewTaskEmptyStateProps {
   onSelectCommit: (hash: string) => void;
   onSavePastedFile: SavePastedFile;
   onNotify: Notify;
+  onLoadIssues: () => Promise<Issue[]>;
+  /** Gives the issue as the first message of a task. */
+  onReadIssue: (number: number) => Promise<string>;
   error?: string | null;
   onCloseError: () => void;
   busy?: boolean;
@@ -283,6 +288,8 @@ export function NewTaskEmptyState({
   onSelectCommit,
   onSavePastedFile,
   onNotify,
+  onLoadIssues,
+  onReadIssue,
   error,
   onCloseError,
   busy,
@@ -292,6 +299,7 @@ export function NewTaskEmptyState({
   const [cursorPos, setCursorPos] = useState(0);
   const [suggestDismissed, setSuggestDismissed] = useState(false);
   const [suggestIdx, setSuggestIdx] = useState(0);
+  const [pickingIssue, setPickingIssue] = useState(false);
   const [permOpen, setPermOpen] = useState(false);
   const [permPos, setPermPos] = useState<{ left: number; bottom: number; width: number } | null>(
     null,
@@ -524,6 +532,7 @@ export function NewTaskEmptyState({
               <ComposerAddMenu
                 onFiles={(files) => void attachments.addFiles(files)}
                 onInsertTrigger={handleInsertTrigger}
+                onPickIssue={() => setPickingIssue(true)}
               />
 
               {/* Unified CLI & Model selector */}
@@ -675,6 +684,21 @@ export function NewTaskEmptyState({
             </Button>
           </div>
         </div>
+
+        {pickingIssue && (
+          <IssuePicker
+            onLoad={onLoadIssues}
+            onPick={async (issue) => {
+              const message = await onReadIssue(issue.number);
+              setPrompt(prompt.trim() ? `${message}\n\n${prompt.trim()}` : message);
+              // A pull request needs a branch of its own.
+              onWorktreeChange(true);
+              setPickingIssue(false);
+              window.requestAnimationFrame(() => textareaRef.current?.focus());
+            }}
+            onClose={() => setPickingIssue(false)}
+          />
+        )}
 
         {worktreeHint && (
           <div

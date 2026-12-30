@@ -310,6 +310,10 @@ export const RpcParamSchemas = {
   'task.push': z.object({ taskId: z.string().min(1), title: z.string().min(1).max(250) }),
   'task.prepareRun': z.object({ taskId: z.string().min(1) }),
   'pullRequest.list': z.object({}).strict(),
+  'pullRequest.status': z.object({ taskId: z.string().min(1) }),
+  'pullRequest.failedChecks': z.object({ taskId: z.string().min(1) }),
+  'issue.list': z.object({ projectId: z.string().min(1) }),
+  'issue.read': z.object({ projectId: z.string().min(1), number: z.number().int().positive() }),
   'attachment.save': z.object({
     name: z.string().min(1).max(255),
     dataBase64: z.string().min(1),

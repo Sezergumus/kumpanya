@@ -120,6 +120,7 @@ interface SidebarProps {
   usageLoading: boolean;
   onRefreshUsage: () => void;
   onLoadPullRequests: () => Promise<PullRequestList>;
+  onFixChecks: (taskId: string) => void;
   rescanning?: boolean;
 }
 
@@ -306,6 +307,7 @@ export function Sidebar({
   usageLoading,
   onRefreshUsage,
   onLoadPullRequests,
+  onFixChecks,
   rescanning,
 }: SidebarProps) {
   const slide = usePresence<HTMLElement>(open, 'marginLeft', { instant });
@@ -1290,6 +1292,7 @@ export function Sidebar({
           tasks={allTasks}
           onLoad={onLoadPullRequests}
           onSelectTask={onSelectTask}
+          onFixChecks={onFixChecks}
         />
         <ArchiveButton
           tasks={archivedTasks}

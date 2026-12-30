@@ -54,7 +54,16 @@ import { interruptionNote, undoNote } from './interruption.js';
 import { PlanRunner } from './plan-runner.js';
 import { assignWorkers, keepGuestDistinct } from './plan-workers.js';
 import { prepareRun, suggestRun } from '../git/project-run.js';
-import { getBranchInfo, listPullRequests, pushBranch } from '../git/github.js';
+import {
+  describeFailedChecks,
+  getBranchInfo,
+  getPullRequest,
+  listIssues,
+  listPullRequests,
+  pushBranch,
+  readIssue,
+  toPullRequestBody,
+} from '../git/github.js';
 import { changedFiles, restoreFiles, saveFiles, snapshotExists } from '../git/undo.js';
 import {
   commitWorktree,
@@ -2561,7 +2570,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         const p = params as RpcMethodMap['task.branchInfo']['params'];
         const task = requireTask(p.taskId);
         if (!task.projectId || !task.useWorktree || task.status === 'settled') {
-          return { ahead: 0, hasRemote: false, isGithub: false } as RpcMethodMap[M]['result'];
+          return { ahead: 0, hasRemote: false, isGithub: false, unpushed: 0 } as RpcMethodMap[M]['result'];
         }
         return (await getBranchInfo(task.worktreePath, task.baseBranch)) as RpcMethodMap[M]['result'];
       }
@@ -2585,7 +2594,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
           baseBranch: task.baseBranch,
           title: p.title,
           // The prompt may hold local paths, so only its text before attachments is shared.
-          body: splitPromptAttachments(firstPrompt).text,
+          body: toPullRequestBody(splitPromptAttachments(firstPrompt).text),
         });
         if (result.prUrl) {
           const updated = store.updateTask(task.id, { prUrl: result.prUrl });
@@ -2597,6 +2606,38 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
 
       case 'pullRequest.list': {
         return (await listPullRequests(store.listProjects())) as RpcMethodMap[M]['result'];
+      }
+
+      case 'pullRequest.status': {
+        const p = params as RpcMethodMap['pullRequest.status']['params'];
+        const task = requireTask(p.taskId);
+        if (!task.projectId || !task.useWorktree) return null as RpcMethodMap[M]['result'];
+        return (await getPullRequest(
+          task.prUrl ?? task.branchName,
+          requireProject(task.projectId),
+        )) as RpcMethodMap[M]['result'];
+      }
+
+      case 'pullRequest.failedChecks': {
+        const p = params as RpcMethodMap['pullRequest.failedChecks']['params'];
+        const task = requireTask(p.taskId);
+        if (!task.projectId) throw new RpcError('NOT_FOUND', 'This task has no pull request.');
+        const cwd = requireProject(task.projectId).path;
+        return {
+          message: await describeFailedChecks(task.prUrl ?? task.branchName, cwd),
+        } as RpcMethodMap[M]['result'];
+      }
+
+      case 'issue.list': {
+        const p = params as RpcMethodMap['issue.list']['params'];
+        return (await listIssues(requireProject(p.projectId))) as RpcMethodMap[M]['result'];
+      }
+
+      case 'issue.read': {
+        const p = params as RpcMethodMap['issue.read']['params'];
+        return {
+          message: await readIssue(requireProject(p.projectId), p.number),
+        } as RpcMethodMap[M]['result'];
       }
 
       case 'attachment.save': {
