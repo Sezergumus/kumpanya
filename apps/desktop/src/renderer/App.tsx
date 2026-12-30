@@ -218,7 +218,9 @@ export function App() {
   const projectTasks = useMemo(
     () =>
       activeProjectId
-        ? tasks.filter((t) => t.projectId === activeProjectId && t.kind === 'workspace')
+        ? tasks.filter(
+            (t) => t.projectId === activeProjectId && t.kind === 'workspace' && !t.archived,
+          )
         : [],
     [tasks, activeProjectId]
   );
@@ -263,7 +265,9 @@ export function App() {
 
   // Update window attention badge for waiting/error tasks
   useEffect(() => {
-    const count = tasks.filter((t) => t.status === 'waiting' || t.status === 'error').length;
+    const count = tasks.filter(
+      (t) => !t.archived && (t.status === 'waiting' || t.status === 'error'),
+    ).length;
     void window.pergelHost?.setAttention(count);
   }, [tasks]);
 
@@ -428,6 +432,7 @@ export function App() {
           (t) =>
             t.projectId === initialProject.id &&
             t.kind === 'workspace' &&
+            !t.archived &&
             t.status !== 'settled'
         );
         if (firstActiveTask) {
@@ -660,7 +665,11 @@ export function App() {
       setCommitDiff(null);
       setCommitVerification(null);
       const nextTask = tasks.find(
-        (t) => t.projectId === projectId && t.kind === 'workspace' && t.status !== 'settled'
+        (t) =>
+          t.projectId === projectId &&
+          t.kind === 'workspace' &&
+          !t.archived &&
+          t.status !== 'settled'
       );
       if (nextTask && client) {
         setActiveTaskId(nextTask.id);
@@ -707,7 +716,7 @@ export function App() {
         setActiveProjectId(project.id);
         const allTasks = await refreshTasks(client);
         const existing = allTasks.find(
-          (t) => t.projectId === project.id && t.status !== 'settled'
+          (t) => t.projectId === project.id && !t.archived && t.status !== 'settled'
         );
         setActiveTaskId(existing?.id ?? null);
         if (existing) {
@@ -1528,6 +1537,7 @@ export function App() {
             (t) =>
               t.id !== taskId &&
               t.kind !== 'bot' &&
+              !t.archived &&
               t.status !== 'settled' &&
               (target?.projectId ? t.projectId === target.projectId : t.projectId === activeProjectId),
           );
@@ -1542,6 +1552,31 @@ export function App() {
       }
     },
     [client, tasks, activeProjectId, refreshTasks, notify],
+  );
+
+  const handleArchiveTasks = useCallback(
+    async (taskIds: string[], archived: boolean) => {
+      if (!client) return;
+      try {
+        await client.rpc('task.archive', { taskIds, archived });
+        const what = taskIds.length === 1 ? '' : ` ${taskIds.length} tasks`;
+        notify(`${archived ? 'Archived' : 'Unarchived'}${what}`);
+      } catch (err) {
+        notify(err instanceof Error ? err.message : 'Failed to archive');
+      }
+    },
+    [client, notify],
+  );
+
+  const handleSearchMessages = useCallback(
+    async (query: string) => {
+      try {
+        return client ? await client.rpc('message.search', { query }) : [];
+      } catch {
+        return [];
+      }
+    },
+    [client],
   );
 
   const handleDiscardWorktree = useCallback(async () => {
@@ -1767,6 +1802,7 @@ export function App() {
         onSelectTask={handleSelectTask}
         onRenameTask={(id, title) => void handleRenameTask(id, title)}
         onDeleteTask={(id) => handleDeleteTask(id)}
+        onArchiveTasks={(ids, archived) => void handleArchiveTasks(ids, archived)}
         onDeleteOrchestration={handleDeleteOrchestration}
         onOpenInTerminal={
           window.pergelHost?.openInTerminal
@@ -2201,6 +2237,7 @@ export function App() {
         onToggleTheme={handleToggleTheme}
         onOpenSettings={() => setSettingsOpen(true)}
         onRescanClis={() => void handleRescanClis()}
+        onSearchMessages={handleSearchMessages}
       />
 
       {/* Settings Modal */}

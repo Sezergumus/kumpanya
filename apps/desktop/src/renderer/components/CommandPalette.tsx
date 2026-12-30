@@ -14,7 +14,7 @@ import {
   ShieldCheck,
   Sun,
 } from 'lucide-react';
-import { PROVIDER_SHORT_LABELS, type Bot, type Orchestration, type Project, type Task } from '@pergel/protocol';
+import { PROVIDER_SHORT_LABELS, type Bot, type MessageMatch, type Orchestration, type Project, type Task } from '@pergel/protocol';
 import { formatShortcut } from '../lib/shortcuts';
 import type { PergelPlatform } from '../env';
 import { BotAvatar } from './BotAvatar';
@@ -25,6 +25,8 @@ interface PaletteItem {
   group: string;
   label: string;
   meta?: string;
+  /** Second line, used for the text around a message match. */
+  detail?: string;
   shortcut?: string;
   icon: React.ReactNode;
   onSelect: () => void;
@@ -55,7 +57,11 @@ interface CommandPaletteProps {
   onToggleTheme: () => void;
   onOpenSettings: () => void;
   onRescanClis: () => void;
+  onSearchMessages: (query: string) => Promise<MessageMatch[]>;
 }
+
+const MIN_MESSAGE_QUERY = 3;
+const SEARCH_DELAY_MS = 200;
 
 export function CommandPalette({
   open,
@@ -82,9 +88,11 @@ export function CommandPalette({
   onToggleTheme,
   onOpenSettings,
   onRescanClis,
+  onSearchMessages,
 }: CommandPaletteProps) {
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
+  const [matches, setMatches] = useState<MessageMatch[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -255,16 +263,50 @@ export function CommandPalette({
     onRescanClis,
   ]);
 
+  useEffect(() => {
+    const q = query.trim();
+    if (!open || q.length < MIN_MESSAGE_QUERY) {
+      setMatches([]);
+      return;
+    }
+    let stale = false;
+    const timer = window.setTimeout(() => {
+      void onSearchMessages(q).then((found) => {
+        if (!stale) setMatches(found);
+      });
+    }, SEARCH_DELAY_MS);
+    return () => {
+      stale = true;
+      window.clearTimeout(timer);
+    };
+  }, [open, query, onSearchMessages]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return items;
-    return items.filter(
+    const messageItems = matches.flatMap<PaletteItem>((match) => {
+      const task = tasks.find((t) => t.id === match.taskId);
+      if (!task) return [];
+      const bot = bots.find((b) => b.taskId === task.id);
+      return [
+        {
+          id: `msg_${match.runId}`,
+          group: 'Messages',
+          label: bot?.name ?? task.title,
+          detail: match.snippet,
+          icon: <ProviderIcon provider={task.provider} size={14} decorative />,
+          onSelect: () => onSelectTask(task.id),
+        },
+      ];
+    });
+    const named = items.filter(
       (item) =>
         item.label.toLowerCase().includes(q) ||
         (item.meta && item.meta.toLowerCase().includes(q)) ||
         item.group.toLowerCase().includes(q)
     );
-  }, [items, query]);
+    return [...named, ...messageItems];
+  }, [items, query, matches, tasks, bots, onSelectTask]);
 
   useEffect(() => {
     setActiveIndex(0);
@@ -328,7 +370,7 @@ export function CommandPalette({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Type a command, task, or project…"
+            placeholder="Search commands, tasks and messages…"
             className="flex-1 bg-transparent text-[14px] outline-none placeholder:text-[var(--text-muted)]"
             style={{ color: 'var(--text-primary)' }}
           />
@@ -343,7 +385,7 @@ export function CommandPalette({
         <div className="max-h-[340px] overflow-y-auto p-1.5">
           {filtered.length === 0 ? (
             <div className="py-8 text-center text-[13px]" style={{ color: 'var(--text-muted)' }}>
-              No matching commands or tasks
+              No matches
             </div>
           ) : (
             filtered.map((item, idx) => {
@@ -381,7 +423,14 @@ export function CommandPalette({
                       >
                         {item.icon}
                       </span>
-                      <span className="truncate font-medium">{item.label}</span>
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium">{item.label}</span>
+                        {item.detail && (
+                          <span className="block truncate text-[12px]" style={{ color: 'var(--mu)' }}>
+                            {item.detail}
+                          </span>
+                        )}
+                      </span>
                     </span>
                     {item.shortcut ? (
                       <span

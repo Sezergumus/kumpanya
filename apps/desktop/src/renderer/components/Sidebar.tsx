@@ -1,6 +1,8 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  Archive,
+  ArchiveRestore,
   Bot as BotIcon,
   ChevronDown,
   ChevronRight,
@@ -57,6 +59,7 @@ type SidebarGroupBy = 'status' | 'project';
 const GROUP_STORAGE_KEY = 'pergel.sidebarGroupBy';
 const BOTS_COLLAPSED_KEY = 'pergel.sidebarBotsCollapsed';
 const DONE_COLLAPSED_KEY = 'pergel.sidebarDoneCollapsed';
+const SHOW_ARCHIVED_KEY = 'pergel.sidebarShowArchived';
 const VISIBLE_BOTS = 4;
 
 interface SidebarProps {
@@ -93,6 +96,7 @@ interface SidebarProps {
   onSelectTask: (taskId: string) => void;
   onRenameTask: (taskId: string, title: string) => void;
   onDeleteTask: (taskId: string) => Promise<void>;
+  onArchiveTasks: (taskIds: string[], archived: boolean) => void;
   onDeleteOrchestration?: (orchestrationId: string) => Promise<void>;
   onOpenInTerminal?: (cwd: string) => void;
   onRevealFolder?: (targetPath: string) => void;
@@ -264,6 +268,7 @@ export function Sidebar({
   onSelectTask,
   onRenameTask,
   onDeleteTask,
+  onArchiveTasks,
   onDeleteOrchestration,
   onOpenInTerminal,
   onRevealFolder,
@@ -274,6 +279,7 @@ export function Sidebar({
   const [groupBy, setGroupBy] = useState<SidebarGroupBy>(readStoredGroupBy);
   const [botsCollapsed, toggleBotsCollapsed] = useStoredFlag(BOTS_COLLAPSED_KEY, false);
   const [doneCollapsed, toggleDoneCollapsed] = useStoredFlag(DONE_COLLAPSED_KEY, true);
+  const [showArchived, toggleShowArchived] = useStoredFlag(SHOW_ARCHIVED_KEY, false);
   const [showAllBots, setShowAllBots] = useState(false);
   const [showManualAdd, setShowManualAdd] = useState(false);
   const [manualPath, setManualPath] = useState('');
@@ -384,13 +390,15 @@ export function Sidebar({
   }, [sortedBots, showAllBots, activeView, activeBotId, activeTaskId]);
 
   // Workspace and no-project chat tasks (bots have their own section).
-  const nonBotTasks = useMemo(
-    () =>
-      allTasks
-        .filter((t) => t.kind !== 'bot')
-        .sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0)),
-    [allTasks],
-  );
+  const { nonBotTasks, archivedTasks } = useMemo(() => {
+    const sorted = allTasks
+      .filter((t) => t.kind !== 'bot')
+      .sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0));
+    return {
+      nonBotTasks: sorted.filter((t) => !t.archived),
+      archivedTasks: sorted.filter((t) => t.archived),
+    };
+  }, [allTasks]);
 
   const groupedByStatus = useMemo(() => {
     const buckets: Record<TaskBucket, Task[]> = {
@@ -408,6 +416,7 @@ export function Sidebar({
 
   if (!open) return null;
 
+  const visibleChats = chatTasks.filter((t) => !t.archived);
   const readyCount = clis.filter((c) => c.installed).length;
   const hiddenBotsCount = Math.max(0, sortedBots.length - visibleBots.length);
 
@@ -486,6 +495,23 @@ export function Sidebar({
       checked: groupBy === 'project',
       onSelect: () => setGroupBy('project'),
     },
+    { type: 'separator', id: 'sep-archive' },
+    ...(groupedByStatus.done.length > 0
+      ? [
+          {
+            id: 'archive-done',
+            label: `Archive done (${groupedByStatus.done.length})`,
+            icon: <Archive size={14} strokeWidth={1.6} />,
+            onSelect: () => onArchiveTasks(groupedByStatus.done.map((t) => t.id), true),
+          },
+        ]
+      : []),
+    {
+      id: 'show-archived',
+      label: 'Show archived',
+      checked: showArchived,
+      onSelect: toggleShowArchived,
+    },
   ];
 
   const commitTaskRename = (task: Task) => {
@@ -532,6 +558,19 @@ export function Sidebar({
           onSelect: () => onRevealFolder(task.worktreePath),
         });
       }
+    }
+
+    if (task.status !== 'running') {
+      items.push({
+        id: 'archive',
+        label: task.archived ? 'Unarchive' : 'Archive',
+        icon: task.archived ? (
+          <ArchiveRestore size={14} strokeWidth={1.6} />
+        ) : (
+          <Archive size={14} strokeWidth={1.6} />
+        ),
+        onSelect: () => onArchiveTasks([task.id], !task.archived),
+      });
     }
 
     items.push(
@@ -1081,7 +1120,7 @@ export function Sidebar({
                   <Plus size={14} strokeWidth={1.7} />
                 </IconButton>
               </div>
-              {chatTasks.length === 0 ? (
+              {visibleChats.length === 0 ? (
                 <button
                   type="button"
                   onClick={onNewChat}
@@ -1091,10 +1130,26 @@ export function Sidebar({
                   <span>Start a chat</span>
                 </button>
               ) : (
-                <div className="space-y-0.5">{chatTasks.map(renderProjectTaskRow)}</div>
+                <div className="space-y-0.5">{visibleChats.map(renderProjectTaskRow)}</div>
               )}
             </div>
           </>
+        )}
+
+        {showArchived && (
+          <div>
+            <div
+              className="mt-2.5 flex h-[30px] items-center gap-[7px] pr-1 pl-2 text-[13px] font-[550]"
+              style={{ color: 'var(--ink)' }}
+            >
+              <Archive size={15} strokeWidth={1.6} style={{ color: 'var(--fa)' }} />
+              <span>Archived</span>
+              <span className="tabular-nums font-normal" style={{ color: 'var(--fa)' }}>
+                {archivedTasks.length}
+              </span>
+            </div>
+            <div className="space-y-0.5">{archivedTasks.map(renderStatusTaskRow)}</div>
+          </div>
         )}
       </nav>
 
