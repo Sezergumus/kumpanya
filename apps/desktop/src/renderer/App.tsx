@@ -7,6 +7,7 @@ import {
   type AgentEvent,
   type AppSettings,
   type Bot,
+  type BranchInfo,
   type CliUsageSummary,
   type CommitSummary,
   type DaemonWsMessage,
@@ -51,6 +52,7 @@ import {
   pickUnusedBotName,
 } from './components/BotAvatar';
 import { CommandPalette } from './components/CommandPalette';
+import { ConfirmDialog } from './components/ConfirmDialog';
 import { SettingsModal } from './components/SettingsModal';
 import { NewTaskEmptyState, NoProjectEmptyState } from './components/EmptyStates';
 import { getSupportedEfforts } from './components/EffortSelector';
@@ -133,6 +135,9 @@ export function App() {
   const [runsByTask, setRunsByTask] = useState<Record<string, RunRecord[]>>({});
   const [eventsByRun, setEventsByRun] = useState<Record<string, AgentEvent[]>>({});
   const [diffByTask, setDiffByTask] = useState<Record<string, DiffResult | null>>({});
+  const [branchInfoByTask, setBranchInfoByTask] = useState<Record<string, BranchInfo>>({});
+  const [pendingPush, setPendingPush] = useState<{ taskId: string; title: string } | null>(null);
+  const [pushBusy, setPushBusy] = useState(false);
   const [diffLoading, setDiffLoading] = useState(false);
   const [diffError, setDiffError] = useState<string | null>(null);
   const [verificationsByTask, setVerificationsByTask] = useState<
@@ -281,6 +286,8 @@ export function App() {
         const result = await c.rpc('task.diff', { taskId });
         setDiffByTask((prev) => ({ ...prev, [taskId]: result }));
         setDiffError(null);
+        const branchInfo = await c.rpc('task.branchInfo', { taskId });
+        setBranchInfoByTask((prev) => ({ ...prev, [taskId]: branchInfo }));
       } catch (err) {
         if (!silent) {
           setDiffError(err instanceof Error ? err.message : String(err));
@@ -1554,6 +1561,34 @@ export function App() {
     [client, tasks, activeProjectId, refreshTasks, notify],
   );
 
+  const pushTask = pendingPush ? tasks.find((t) => t.id === pendingPush.taskId) : undefined;
+  const opensPullRequest = Boolean(
+    pushTask && branchInfoByTask[pushTask.id]?.isGithub && !pushTask.prUrl,
+  );
+
+  const handlePushBranch = useCallback(async () => {
+    if (!client || !pendingPush) return;
+    setPushBusy(true);
+    try {
+      const result = await client.rpc('task.push', pendingPush);
+      setPendingPush(null);
+      if (result.prUrl) {
+        notify(`Pull request #${result.prUrl.split('/').pop()} is up to date`);
+      } else if (result.compareUrl) {
+        notify(`Pushed. ${result.note ?? ''} Finish the pull request in your browser.`);
+        window.open(result.compareUrl, '_blank');
+      } else {
+        notify('Pushed the branch to origin');
+      }
+      await loadDiff(client, pendingPush.taskId, true);
+    } catch (err) {
+      setPendingPush(null);
+      notify(err instanceof Error ? err.message : 'Push failed');
+    } finally {
+      setPushBusy(false);
+    }
+  }, [client, pendingPush, loadDiff, notify]);
+
   const handleArchiveTasks = useCallback(
     async (taskIds: string[], archived: boolean) => {
       if (!client) return;
@@ -2042,6 +2077,8 @@ export function App() {
                     }}
                     onQuickVerify={handleQuickVerify}
                     onDiscardWorktree={handleDiscardWorktree}
+                    branchInfo={branchInfoByTask[activeTask.id] ?? null}
+                    onPushBranch={(title) => setPendingPush({ taskId: activeTask.id, title })}
                     onOpenInEditor={
                       window.pergelHost?.openInEditor
                         ? (targetPath) => {
@@ -2146,6 +2183,8 @@ export function App() {
                   onSendIssueToAuthor={(issue) => handleQueueNote(formatIssueNote(issue), true)}
                   onCommitAndMerge={handleCommitAndMerge}
                   onCommitOnly={handleCommitOnly}
+                  branchInfo={branchInfoByTask[activeTask.id] ?? null}
+                  onPushBranch={(title) => setPendingPush({ taskId: activeTask.id, title })}
                   onDiscardWorktree={handleDiscardWorktree}
                   onNotify={notify}
                 />
@@ -2250,6 +2289,24 @@ export function App() {
         onRescanClis={() => void handleRescanClis()}
         rescanning={rescanning}
       />
+
+      {pushTask && (
+        <ConfirmDialog
+          open
+          danger={false}
+          title={opensPullRequest ? 'Open a pull request?' : 'Push this branch?'}
+          description={
+            opensPullRequest
+              ? `This commits any open changes, pushes ${pushTask.branchName} to origin and opens a pull request into ${pushTask.baseBranch} on GitHub. Your first message in this task becomes the description.`
+              : `This commits any open changes and pushes ${pushTask.branchName} to origin.`
+          }
+          confirmLabel={opensPullRequest ? 'Open pull request' : 'Push'}
+          busyLabel="Pushing…"
+          busy={pushBusy}
+          onCancel={() => setPendingPush(null)}
+          onConfirm={handlePushBranch}
+        />
+      )}
 
       {/* Calm toast stack */}
       {toasts.length > 0 && (

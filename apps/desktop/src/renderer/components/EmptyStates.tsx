@@ -621,19 +621,24 @@ export function NewTaskEmptyState({
 
 export function EmptyDiffState({
   branchName,
+  baseBranch,
+  ahead,
   onReturnToStream,
 }: {
   branchName: string;
+  baseBranch: string;
+  ahead: number;
   onReturnToStream: () => void;
 }) {
   return (
     <div className="flex h-full w-full flex-col items-center justify-center px-6 text-center">
       <p className="text-[14px]" style={{ color: 'var(--text-secondary)' }}>
-        No file changes in{' '}
+        {ahead > 0
+          ? `${ahead} ${ahead === 1 ? 'commit' : 'commits'} not in ${baseBranch} yet on `
+          : 'No file changes yet in '}
         <span className="no-ligatures font-mono text-[13px]" style={{ color: 'var(--text-primary)' }}>
           {branchName}
-        </span>{' '}
-        yet.
+        </span>
       </p>
       <Button variant="secondary" onClick={onReturnToStream} className="mt-3">
         Return to Chat

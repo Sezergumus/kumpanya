@@ -12,11 +12,13 @@ import {
   FileDiff,
   FolderOpen,
   GitBranch,
+  GitPullRequest,
   LoaderCircle,
   Terminal,
 } from 'lucide-react';
 import {
   PROVIDER_SHORT_LABELS,
+  type BranchInfo,
   type DiffFileStat,
   type DiffResult,
   type Task,
@@ -38,6 +40,8 @@ export interface TaskInspectorProps {
   onOpenReview: (file?: string) => void;
   onQuickVerify: () => void;
   onDiscardWorktree: () => Promise<void>;
+  branchInfo: BranchInfo | null;
+  onPushBranch: (title: string) => void;
   onOpenInEditor?: (targetPath: string) => void;
   onOpenInTerminal?: (cwd: string) => void;
   onRevealFolder?: (targetPath: string) => void;
@@ -62,6 +66,8 @@ export function TaskInspector({
   onOpenReview,
   onQuickVerify,
   onDiscardWorktree,
+  branchInfo,
+  onPushBranch,
   onOpenInEditor,
   onOpenInTerminal,
   onRevealFolder,
@@ -118,7 +124,9 @@ export function TaskInspector({
   const files = diff?.files ?? [];
   const totalAdded = diff ? diff.totalAdded : task.diffAdded;
   const totalRemoved = diff ? diff.totalRemoved : task.diffRemoved;
-  const issueCount = latestVerification?.issues.length ?? 0;
+  const canOpenPr = Boolean(
+    branchInfo?.isGithub && (files.length > 0 || branchInfo.ahead > 0) && task.status !== 'running',
+  );
 
   const handleDiscard = async () => {
     setDiscarding(true);
@@ -278,6 +286,28 @@ export function TaskInspector({
           <span className="tabular-nums shrink-0 text-[12.5px]" style={{ color: 'var(--mu)' }}>
             {files.length} {files.length === 1 ? 'file' : 'files'}
           </span>
+        </button>
+      )}
+
+      {(task.prUrl || canOpenPr) && (
+        <button
+          type="button"
+          onClick={() => {
+            if (task.prUrl) window.open(task.prUrl, '_blank');
+            else onPushBranch(task.title);
+          }}
+          className="flex h-[30px] w-full shrink-0 items-center gap-[9px] px-3.5 text-left transition-colors hover:bg-[var(--hv)]"
+        >
+          <GitPullRequest size={15} strokeWidth={1.6} style={{ color: 'var(--mu)' }} className="shrink-0" />
+          <span className="truncate text-[13px]" style={{ color: 'var(--ink)' }}>
+            {task.prUrl ? 'Pull request' : 'Open pull request…'}
+          </span>
+          <span className="flex-1" />
+          {task.prUrl && (
+            <span className="tabular-nums shrink-0 text-[12.5px]" style={{ color: 'var(--mu)' }}>
+              #{task.prUrl.split('/').pop()}
+            </span>
+          )}
         </button>
       )}
 

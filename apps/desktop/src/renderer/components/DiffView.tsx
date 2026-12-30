@@ -5,15 +5,18 @@ import {
   ChevronDown,
   ChevronRight,
   Copy,
+  ExternalLink,
   FileDiff,
   GitCommitHorizontal,
   GitMerge,
+  GitPullRequest,
   Plus,
   RefreshCw,
   X,
 } from 'lucide-react';
 import {
   PROVIDER_SHORT_LABELS,
+  type BranchInfo,
   type DiffResult,
   type MergeStrategy,
   type Task,
@@ -53,6 +56,8 @@ export interface DiffViewProps {
   onSendIssueToAuthor?: (issue: VerificationIssue) => void;
   onCommitAndMerge: (message: string, strategy: MergeStrategy) => Promise<void>;
   onCommitOnly: (message: string) => Promise<void>;
+  branchInfo: BranchInfo | null;
+  onPushBranch: (title: string) => void;
   onDiscardWorktree: () => Promise<void>;
   onNotify: (msg: string) => void;
 }
@@ -226,6 +231,8 @@ export function DiffView({
   onSendIssueToAuthor,
   onCommitAndMerge,
   onCommitOnly,
+  branchInfo,
+  onPushBranch,
   onDiscardWorktree,
   onNotify,
 }: DiffViewProps) {
@@ -466,6 +473,8 @@ export function DiffView({
   };
 
   const hasChanges = files.length > 0;
+  const ahead = branchInfo?.ahead ?? 0;
+  const canMerge = hasChanges || ahead > 0;
   const isSettled = task.status === 'settled';
   const authorLabel = PROVIDER_SHORT_LABELS[task.provider];
 
@@ -496,6 +505,19 @@ export function DiffView({
             style={{ backgroundColor: 'var(--ink)' }}
           />
         </div>
+
+        {task.prUrl && (
+          <a
+            href={task.prUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="ml-1 inline-flex h-[26px] items-center gap-1.5 rounded-[7px] px-2 text-[12.5px] transition-colors hover:bg-[var(--hv)]"
+            style={{ color: 'var(--mu)' }}
+          >
+            <span>Pull request #{task.prUrl.split('/').pop()}</span>
+            <ExternalLink size={12} strokeWidth={1.7} />
+          </a>
+        )}
 
         <span className="flex-1" />
 
@@ -563,7 +585,11 @@ export function DiffView({
           </Button>
         </div>
       ) : !hasChanges ? (
-        <EmptyDiffState branchName={task.branchName} onReturnToStream={onReturnToStream} />
+        <EmptyDiffState
+          branchName={task.branchName}
+          baseBranch={task.baseBranch}
+          ahead={ahead}
+          onReturnToStream={onReturnToStream} />
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto">
           {/* Unmatched verification findings */}
@@ -969,7 +995,7 @@ export function DiffView({
         <div className="relative inline-flex shrink-0">
           <Button
             variant="primary"
-            disabled={isSettled || busyAction !== null || !hasChanges || !commitMsg.trim()}
+            disabled={isSettled || busyAction !== null || !canMerge || !commitMsg.trim()}
             onClick={() => void runMerge('squash')}
             className="rounded-r-none"
           >
@@ -979,7 +1005,7 @@ export function DiffView({
           <Button
             ref={mergeBtnRef}
             variant="primary"
-            disabled={isSettled || busyAction !== null || !hasChanges}
+            disabled={isSettled || busyAction !== null || !canMerge}
             onClick={() => setMergeMenuOpen((v) => !v)}
             aria-label="More merge options"
             aria-expanded={mergeMenuOpen}
@@ -1009,14 +1035,32 @@ export function DiffView({
                     } as React.CSSProperties
                   }
                 >
+                  {branchInfo?.hasRemote && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMergeMenuOpen(false);
+                        onPushBranch(commitMsg.trim() || task.title);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[var(--hv)]"
+                      style={{ color: 'var(--ink)' }}
+                    >
+                      <GitPullRequest size={14} strokeWidth={1.6} style={{ color: 'var(--mu)' }} />
+                      <span>
+                        {branchInfo.isGithub && !task.prUrl ? 'Open pull request…' : 'Push branch…'}
+                      </span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     role="menuitem"
+                    disabled={!hasChanges}
                     onClick={() => {
                       setMergeMenuOpen(false);
                       void runCommitOnly();
                     }}
-                    className="flex w-full items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[var(--hv)]"
+                    className="flex w-full items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[var(--hv)] disabled:opacity-45"
                     style={{ color: 'var(--ink)' }}
                   >
                     <GitCommitHorizontal size={14} strokeWidth={1.6} style={{ color: 'var(--mu)' }} />
