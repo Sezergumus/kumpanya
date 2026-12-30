@@ -6,6 +6,7 @@ import {
   splitPromptAttachments,
   type AgentEvent,
   type AppSettings,
+  type UiPart,
   type Bot,
   type BranchInfo,
   type CliUsageSummary,
@@ -45,6 +46,7 @@ import { StreamView } from './components/StreamView';
 import { DiffView, type JumpTarget } from './components/DiffView';
 import { CommitReviewView } from './components/CommitReviewView';
 import { OrchestratorView } from './components/OrchestratorView';
+import { SidePanel } from './components/SidePanel';
 import { BrowserPanel } from './components/BrowserPanel';
 import { BotPage, type BotFormValues } from './components/BotPage';
 import {
@@ -69,6 +71,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   cliOverrides: {},
   notifications: true,
   agentBrowser: true,
+  hiddenParts: [],
 };
 
 function deriveTaskTitle(prompt: string): string {
@@ -165,7 +168,7 @@ export function App() {
   const [activeView, setActiveView] = useState<MainView>('stream');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [rightPanelOpen, setRightPanelOpen] = useState(true);
-  /** Unset means never opened, so an agent that starts using the browser may open it. */
+  /** Whether the side panel shows the browser. Unset means never chosen, so an agent may switch to it. */
   const [browserOpenByTask, setBrowserOpenByTask] = useState<Record<string, boolean>>({});
   const [isWideForSplit, setIsWideForSplit] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1180 : true,
@@ -1792,7 +1795,14 @@ export function App() {
   }
 
   const canPickDirectory = Boolean(window.pergelHost?.pickDirectory);
-  const browserOpen = Boolean(activeTask && browserOpenByTask[activeTask.id]);
+  const isWorkspaceTask = activeTask?.kind === 'workspace';
+  // Chats and bots have no changes to show, so for them the panel is only the browser.
+  const browserOpen = Boolean(
+    activeTask && browserOpenByTask[activeTask.id] && (rightPanelOpen || !isWorkspaceTask),
+  );
+  const changesOpen = isWorkspaceTask && rightPanelOpen && !browserOpen;
+  const sidePanelOpen = browserOpen || changesOpen;
+  const isVisible = (part: UiPart) => !settings.hiddenParts.includes(part);
   const activeVerifyRunning = Boolean(activeTask && verifyRunningByTask[activeTask.id]);
 
   return (
@@ -1804,6 +1814,7 @@ export function App() {
       {/* Left sidebar */}
       <Sidebar
         open={sidebarOpen}
+        hiddenParts={settings.hiddenParts}
         platform={platform}
         projects={projects}
         activeProjectId={activeProjectId}
@@ -1883,21 +1894,16 @@ export function App() {
           }
           hasActiveProject={Boolean(activeProject)}
           activeView={activeView}
-          rightPanelOpen={rightPanelOpen && !browserOpen}
-          onToggleRightPanel={() => {
-            if (activeTask && browserOpen) {
-              setBrowserOpen(activeTask.id, false);
-              setRightPanelOpen(true);
-            } else {
-              setRightPanelOpen((v) => !v);
-            }
-          }}
-          browserOpen={browserOpen}
-          onToggleBrowser={
-            activeTask && window.pergelHost?.browser
-              ? () => setBrowserOpen(activeTask.id, !browserOpen)
-              : undefined
+          sidePanelOpen={sidePanelOpen}
+          onToggleSidePanel={
+            isWorkspaceTask
+              ? () => setRightPanelOpen((v) => !v)
+              : activeTask && window.pergelHost?.browser
+                ? () => setBrowserOpen(activeTask.id, !browserOpen)
+                : undefined
           }
+          changesOpen={changesOpen}
+          showVerify={isVisible('verify')}
           onViewChange={handleViewChange}
           onRenameTask={(id, title) => void handleRenameTask(id, title)}
           onEditBot={openEditBotPage}
@@ -2040,7 +2046,7 @@ export function App() {
                   eventsByRun={eventsByRun}
                   latestVerification={latestVerification}
                   verifyRunning={activeVerifyRunning}
-                  rightPanelOpen={rightPanelOpen && !browserOpen}
+                  rightPanelOpen={changesOpen}
                   inReviewSplit={false}
                   clis={clis}
                   onRefreshClis={() => void handleRescanClis()}
@@ -2071,7 +2077,7 @@ export function App() {
                       handleViewChange('diff');
                     }
                   }}
-                  onQuickVerify={handleQuickVerify}
+                  onQuickVerify={isVisible('verify') ? handleQuickVerify : undefined}
                   onSendIssueToAuthor={(issue) => handleQueueNote(formatIssueNote(issue), true)}
                   onSendAllIssuesToAuthor={() => {
                     if (!latestVerification || latestVerification.issues.length === 0) return;
@@ -2082,57 +2088,63 @@ export function App() {
                   composerRef={composerRef}
                   onNotify={notify}
                 />
-                {browserOpen && (
-                  <BrowserPanel
-                    taskId={activeTask.id}
-                    onClose={() => setBrowserOpen(activeTask.id, false)}
-                    onNotify={notify}
-                  />
-                )}
-                {activeTask.kind === 'workspace' && rightPanelOpen && !browserOpen && (
-                  <TaskInspector
-                    task={activeTask}
-                    diff={diffByTask[activeTask.id] ?? null}
-                    verifyRunning={activeVerifyRunning}
-                    latestVerification={latestVerification}
-                    onOpenReview={(file) => {
-                      if (file) {
-                        handleJumpToLocation(file);
-                      } else {
-                        handleViewChange('diff');
-                      }
-                    }}
-                    onQuickVerify={handleQuickVerify}
-                    onDiscardWorktree={handleDiscardWorktree}
-                    branchInfo={branchInfoByTask[activeTask.id] ?? null}
-                    onPushBranch={(title) => setPendingPush({ taskId: activeTask.id, title })}
-                    onOpenInEditor={
-                      window.pergelHost?.openInEditor
-                        ? (targetPath) => {
-                            void window.pergelHost?.openInEditor(targetPath, 'code').then((res) => {
-                              if (!res.ok) notify(res.error ?? 'Could not open editor');
-                            });
-                          }
+                {sidePanelOpen && (
+                  <SidePanel
+                    tab={browserOpen ? 'browser' : 'changes'}
+                    onTabChange={
+                      activeTask.kind === 'workspace' && window.pergelHost?.browser
+                        ? (tab) => setBrowserOpen(activeTask.id, tab === 'browser')
                         : undefined
                     }
-                    onOpenInTerminal={
-                      window.pergelHost?.openInTerminal
-                        ? (cwd) => {
-                            void window.pergelHost?.openInTerminal(cwd).then((res) => {
-                              if (!res.ok) notify(res.error ?? 'Could not open terminal');
-                            });
+                  >
+                    {browserOpen ? (
+                      <BrowserPanel taskId={activeTask.id} onNotify={notify} />
+                    ) : (
+                      <TaskInspector
+                        task={activeTask}
+                        diff={diffByTask[activeTask.id] ?? null}
+                        verifyRunning={activeVerifyRunning}
+                        latestVerification={latestVerification}
+                        onOpenReview={(file) => {
+                          if (file) {
+                            handleJumpToLocation(file);
+                          } else {
+                            handleViewChange('diff');
                           }
-                        : undefined
-                    }
-                    onRevealFolder={
-                      window.pergelHost?.openPath
-                        ? (targetPath) => {
-                            void window.pergelHost?.openPath(targetPath);
-                          }
-                        : undefined
-                    }
-                    onNotify={notify}
-                  />
+                        }}
+                        onQuickVerify={handleQuickVerify}
+                        onDiscardWorktree={handleDiscardWorktree}
+                        branchInfo={branchInfoByTask[activeTask.id] ?? null}
+                        onPushBranch={(title) => setPendingPush({ taskId: activeTask.id, title })}
+                        onOpenInEditor={
+                          window.pergelHost?.openInEditor
+                            ? (targetPath) => {
+                                void window.pergelHost?.openInEditor(targetPath, 'code').then((res) => {
+                                  if (!res.ok) notify(res.error ?? 'Could not open editor');
+                                });
+                              }
+                            : undefined
+                        }
+                        onOpenInTerminal={
+                          window.pergelHost?.openInTerminal
+                            ? (cwd) => {
+                                void window.pergelHost?.openInTerminal(cwd).then((res) => {
+                                  if (!res.ok) notify(res.error ?? 'Could not open terminal');
+                                });
+                              }
+                            : undefined
+                        }
+                        onRevealFolder={
+                          window.pergelHost?.openPath
+                            ? (targetPath) => {
+                                void window.pergelHost?.openPath(targetPath);
+                              }
+                            : undefined
+                        }
+                        onNotify={notify}
+                      />
+                    )}
+                  </SidePanel>
                 )}
               </div>
             ) : activeTask && activeView === 'diff' && activeTask.kind === 'workspace' ? (
@@ -2184,7 +2196,7 @@ export function App() {
                         handleViewChange('diff');
                       }
                     }}
-                    onQuickVerify={handleQuickVerify}
+                    onQuickVerify={isVisible('verify') ? handleQuickVerify : undefined}
                     onSendIssueToAuthor={(issue) => handleQueueNote(formatIssueNote(issue), true)}
                     onSendAllIssuesToAuthor={() => {
                       if (!latestVerification || latestVerification.issues.length === 0) return;
@@ -2267,13 +2279,15 @@ export function App() {
       </div>
 
       {/* Bottom slim usage limit bar */}
-      <UsageBar
-        usage={cliUsage}
-        loading={usageLoading}
-        onRefresh={() => {
-          if (client) void loadCliUsage(client, true);
-        }}
-      />
+      {isVisible('usageBar') && (
+        <UsageBar
+          usage={cliUsage}
+          loading={usageLoading}
+          onRefresh={() => {
+            if (client) void loadCliUsage(client, true);
+          }}
+        />
+      )}
 
       {/* Command Palette (Ctrl/Cmd+K) */}
       <CommandPalette

@@ -194,6 +194,10 @@ export interface VerificationRecord {
   createdAt: string;
 }
 
+/** Parts of the window a user can hide. Hidden parts stay reachable from the command palette. */
+export const UI_PARTS = ['usageBar', 'bots', 'verify', 'commitReview', 'orchestrator'] as const;
+export type UiPart = (typeof UI_PARTS)[number];
+
 export interface AppSettings {
   theme: 'light' | 'dark';
   defaultProvider: ProviderId;
@@ -204,6 +208,7 @@ export interface AppSettings {
   notifications: boolean;
   /** Let agents use the built-in browser. */
   agentBrowser: boolean;
+  hiddenParts: UiPart[];
 }
 
 export type MergeStrategy = 'squash' | 'rebase' | 'merge';

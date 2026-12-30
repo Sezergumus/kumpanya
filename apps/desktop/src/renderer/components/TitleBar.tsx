@@ -5,7 +5,6 @@ import {
   ChevronDown,
   FileDiff,
   PanelLeft,
-  Globe,
   PanelRight,
   Settings,
   ShieldCheck,
@@ -120,10 +119,12 @@ interface TitleBarProps {
   activeBotMood?: BotAvatarMood;
   hasActiveProject: boolean;
   activeView: MainView;
-  rightPanelOpen: boolean;
-  onToggleRightPanel: () => void;
-  browserOpen: boolean;
-  onToggleBrowser?: () => void;
+  sidePanelOpen: boolean;
+  /** Left out when this conversation has nothing to show in the side panel. */
+  onToggleSidePanel?: () => void;
+  /** The changes tab is visible, so the review button belongs up here. */
+  changesOpen: boolean;
+  showVerify: boolean;
   onViewChange: (view: Exclude<MainView, 'bot'>) => void;
   onRenameTask: (taskId: string, title: string) => void;
   onEditBot: (bot: Bot) => void;
@@ -155,10 +156,10 @@ export function TitleBar({
   activeBotMood = 'open',
   hasActiveProject,
   activeView,
-  rightPanelOpen,
-  onToggleRightPanel,
-  browserOpen,
-  onToggleBrowser,
+  sidePanelOpen,
+  onToggleSidePanel,
+  changesOpen,
+  showVerify,
   onViewChange,
   onRenameTask,
   onEditBot,
@@ -266,7 +267,10 @@ export function TitleBar({
       activeBot,
   );
   const hasBackAction = (activeView === 'commits' || activeView === 'orchestrate') && hasActiveProject;
-  const hasRightActions = hasBotActions || hasWorkspaceActions || hasBotChatActions || hasBackAction;
+  const hasSidePanel =
+    isWorkspaceReview || Boolean(task && activeView === 'stream' && onToggleSidePanel);
+  const hasRightActions =
+    hasBotActions || hasWorkspaceActions || hasBotChatActions || hasBackAction || hasSidePanel;
 
   return (
     <header
@@ -404,27 +408,29 @@ export function TitleBar({
         {hasWorkspaceActions && task && (
           <div className="flex shrink-0 items-center gap-1.5">
             {/* Verify popover */}
-            <Button
-              ref={verifyBtnRef}
-              variant="secondary"
-              disabled={!canVerify && !verifyRunning}
-              aria-expanded={verifyOpen}
-              onClick={() => {
-                if (canVerify) setVerifyOpen((v) => !v);
-              }}
-              title={
-                latestVerification
-                  ? `Last reviewed by ${PROVIDER_LABELS[latestVerification.verifierProvider]}`
-                  : 'Verify uncommitted diff with another CLI'
-              }
-            >
-              <ShieldCheck
-                size={14}
-                strokeWidth={1.7}
-                style={{ color: verifyRunning ? 'var(--ac-fg)' : 'var(--ink)' }}
-              />
-              <span>{verifyRunning ? 'Verifying…' : 'Verify'}</span>
-            </Button>
+            {showVerify && (
+              <Button
+                ref={verifyBtnRef}
+                variant="secondary"
+                disabled={!canVerify && !verifyRunning}
+                aria-expanded={verifyOpen}
+                onClick={() => {
+                  if (canVerify) setVerifyOpen((v) => !v);
+                }}
+                title={
+                  latestVerification
+                    ? `Last reviewed by ${PROVIDER_LABELS[latestVerification.verifierProvider]}`
+                    : 'Verify uncommitted diff with another CLI'
+                }
+              >
+                <ShieldCheck
+                  size={14}
+                  strokeWidth={1.7}
+                  style={{ color: verifyRunning ? 'var(--ac-fg)' : 'var(--ink)' }}
+                />
+                <span>{verifyRunning ? 'Verifying…' : 'Verify'}</span>
+              </Button>
+            )}
 
             {verifyOpen &&
               verifyPos &&
@@ -511,7 +517,7 @@ export function TitleBar({
                 document.body,
               )}
 
-            {isWorkspaceChat && rightPanelOpen && (
+            {isWorkspaceChat && changesOpen && (
               <Button
                 variant="primary"
                 disabled={task.status === 'settled'}
@@ -521,21 +527,6 @@ export function TitleBar({
                 <span>Review changes</span>
               </Button>
             )}
-
-            <IconButton
-              active={rightPanelOpen || isWorkspaceReview}
-              onClick={() => {
-                if (isWorkspaceReview) {
-                  onViewChange('stream');
-                } else {
-                  onToggleRightPanel();
-                }
-              }}
-              title="Toggle side panel"
-              aria-label="Toggle side panel"
-            >
-              <PanelRight size={15} strokeWidth={1.7} />
-            </IconButton>
           </div>
         )}
 
@@ -548,14 +539,17 @@ export function TitleBar({
           </div>
         )}
 
-        {activeView === 'stream' && task && onToggleBrowser && (
+        {hasSidePanel && (
           <IconButton
-            active={browserOpen}
-            onClick={onToggleBrowser}
-            title="Toggle browser"
-            aria-label="Toggle browser"
+            active={sidePanelOpen || isWorkspaceReview}
+            onClick={() => {
+              if (isWorkspaceReview) onViewChange('stream');
+              else onToggleSidePanel?.();
+            }}
+            title="Toggle side panel"
+            aria-label="Toggle side panel"
           >
-            <Globe size={15} strokeWidth={1.7} />
+            <PanelRight size={15} strokeWidth={1.7} />
           </IconButton>
         )}
 

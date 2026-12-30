@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, ExternalLink, Globe, LoaderCircle, RotateCw, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ExternalLink, Globe, LoaderCircle, RotateCw } from 'lucide-react';
 import type { BrowserState } from '../env';
 import { IconButton } from './Button';
 
@@ -9,11 +9,9 @@ import { IconButton } from './Button';
  */
 export function BrowserPanel({
   taskId,
-  onClose,
   onNotify,
 }: {
   taskId: string;
-  onClose: () => void;
   onNotify: (msg: string) => void;
 }) {
   const api = window.pergelHost?.browser;
@@ -86,10 +84,7 @@ export function BrowserPanel({
   };
 
   return (
-    <aside
-      className="flex w-[52%] min-w-[340px] shrink-0 flex-col border-l"
-      style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--ln)' }}
-    >
+    <div className="flex min-h-0 flex-1 flex-col">
       <div
         className="flex h-[44px] shrink-0 items-center gap-1 border-b px-2"
         style={{ borderColor: 'var(--ln)' }}
@@ -156,9 +151,6 @@ export function BrowserPanel({
         >
           <ExternalLink size={14} strokeWidth={1.7} />
         </IconButton>
-        <IconButton title="Close browser" aria-label="Close browser" onClick={onClose}>
-          <X size={15} strokeWidth={1.7} />
-        </IconButton>
       </div>
 
       <div ref={areaRef} className="flex min-h-0 flex-1 items-center justify-center px-8 text-center">
@@ -171,6 +163,6 @@ export function BrowserPanel({
           </div>
         )}
       </div>
-    </aside>
+    </div>
   );
 }

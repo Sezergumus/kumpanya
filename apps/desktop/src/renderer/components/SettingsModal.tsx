@@ -1,18 +1,27 @@
 import React, { useEffect, useState } from 'react';
-import { FolderGit2, Moon, RefreshCw, SlidersHorizontal, Sun, Terminal, X } from 'lucide-react';
+import { FolderGit2, LayoutPanelLeft, Moon, RefreshCw, SlidersHorizontal, Sun, Terminal, X } from 'lucide-react';
 import {
   PROVIDER_LABELS,
   PROVIDER_ORDER,
   type AppSettings,
   type DetectedCli,
   type ProviderId,
+  type UiPart,
 } from '@pergel/protocol';
 import { Button, IconButton } from './Button';
 import { ProviderIcon } from './ProviderIcon';
 import { Select } from './Select';
 import { Switch } from './Switch';
 
-type SettingsTab = 'general' | 'workspace' | 'clis';
+type SettingsTab = 'general' | 'layout' | 'workspace' | 'clis';
+
+const LAYOUT_PARTS: ReadonlyArray<{ id: UiPart; label: string; hint: string }> = [
+  { id: 'usageBar', label: 'Usage bar', hint: 'Remaining CLI limits at the bottom of the window' },
+  { id: 'bots', label: 'Bots', hint: 'Bot list in the sidebar. Scheduled bots run even when hidden.' },
+  { id: 'verify', label: 'Verify button', hint: 'Ask another CLI to check the changes' },
+  { id: 'commitReview', label: 'Commit reviewer', hint: 'Commit icon next to each project' },
+  { id: 'orchestrator', label: 'Orchestrator', hint: 'Plan one goal with several agents' },
+];
 
 interface SettingsModalProps {
   open: boolean;
@@ -42,6 +51,7 @@ export function SettingsModal({
   });
   const [notifications, setNotifications] = useState(settings.notifications);
   const [agentBrowser, setAgentBrowser] = useState(settings.agentBrowser);
+  const [hiddenParts, setHiddenParts] = useState(settings.hiddenParts);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -53,6 +63,7 @@ export function SettingsModal({
       setCliOverrides({ ...settings.cliOverrides });
       setNotifications(settings.notifications);
       setAgentBrowser(settings.agentBrowser);
+      setHiddenParts(settings.hiddenParts);
     }
   }, [open, settings]);
 
@@ -86,6 +97,7 @@ export function SettingsModal({
         cliOverrides: nextOverrides,
         notifications,
         agentBrowser,
+        hiddenParts,
       });
       onClose();
     } finally {
@@ -100,6 +112,7 @@ export function SettingsModal({
     badge?: number;
   }> = [
     { id: 'general', label: 'General', icon: <SlidersHorizontal size={13.5} strokeWidth={1.7} /> },
+    { id: 'layout', label: 'Layout', icon: <LayoutPanelLeft size={13.5} strokeWidth={1.7} /> },
     { id: 'workspace', label: 'Workspace', icon: <FolderGit2 size={13.5} strokeWidth={1.7} /> },
     { id: 'clis', label: 'CLIs', icon: <Terminal size={13.5} strokeWidth={1.7} />, badge: readyCount },
   ];
@@ -301,6 +314,40 @@ export function SettingsModal({
                   onChange={setAgentBrowser}
                 />
               </div>
+            </div>
+          )}
+
+          {activeTab === 'layout' && (
+            <div
+              role="tabpanel"
+              id="settings-panel-layout"
+              aria-labelledby="settings-tab-layout"
+              className="space-y-4"
+            >
+              <div className="text-[12px]" style={{ color: 'var(--mu)' }}>
+                Choose what the window shows. Hidden tools are still in the command palette.
+              </div>
+              {LAYOUT_PARTS.map(({ id, label, hint }) => (
+                <div key={id} className="flex items-center justify-between gap-4">
+                  <div>
+                    <div className="text-[13px] font-medium" style={{ color: 'var(--ink)' }}>
+                      {label}
+                    </div>
+                    <div className="mt-0.5 text-[12px]" style={{ color: 'var(--mu)' }}>
+                      {hint}
+                    </div>
+                  </div>
+                  <Switch
+                    label={label}
+                    checked={!hiddenParts.includes(id)}
+                    onChange={(shown) =>
+                      setHiddenParts((prev) =>
+                        shown ? prev.filter((part) => part !== id) : [...prev, id],
+                      )
+                    }
+                  />
+                </div>
+              ))}
             </div>
           )}
 

@@ -26,6 +26,7 @@ import {
   type VerificationIssue,
   type VerificationRecord,
   type VerificationVerdict,
+  UI_PARTS,
 } from '@pergel/protocol';
 
 export function getPergelHome(): string {
@@ -39,6 +40,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   cliOverrides: {},
   notifications: true,
   agentBrowser: true,
+  hiddenParts: [],
 };
 
 const SAFE_RUN_ID_RE = /^[a-zA-Z0-9_-]+$/;
@@ -1603,6 +1605,7 @@ export class DaemonStore {
         cliOverrides: cliOverrides as Partial<Record<ProviderId, string>>,
         notifications: parsed.notifications !== false,
         agentBrowser: parsed.agentBrowser !== false,
+        hiddenParts: UI_PARTS.filter((part) => parsed.hiddenParts?.includes(part)),
       };
       if (parsed.defaultModels) {
         const defaultModels: Record<string, string> = { ...parsed.defaultModels };
@@ -1632,6 +1635,7 @@ export class DaemonStore {
           : { ...current.cliOverrides },
       notifications: patch.notifications ?? current.notifications,
       agentBrowser: patch.agentBrowser ?? current.agentBrowser,
+      hiddenParts: patch.hiddenParts ?? current.hiddenParts,
     };
 
     if (patch.defaultModels !== undefined || current.defaultModels !== undefined) {

@@ -32,6 +32,7 @@ import {
   type Bot,
   type DetectedCli,
   type Orchestration,
+  type UiPart,
   type Project,
   type RunRecord,
   type Task,
@@ -64,6 +65,7 @@ const SHOW_ARCHIVED_KEY = 'pergel.sidebarShowArchived';
 const VISIBLE_BOTS = 4;
 
 interface SidebarProps {
+  hiddenParts: readonly UiPart[];
   open: boolean;
   platform: PergelPlatform;
   projects: Project[];
@@ -236,6 +238,7 @@ const STATUS_GROUP_META: ReadonlyArray<{ id: TaskBucket; label: string }> = [
 ];
 
 export function Sidebar({
+  hiddenParts,
   open,
   platform,
   projects,
@@ -436,6 +439,8 @@ export function Sidebar({
 
   const activeProject = activeProjectId ? projectById.get(activeProjectId) : undefined;
 
+  const isVisible = (part: UiPart) => !hiddenParts.includes(part);
+
   const newMenuItems: ContextMenuItem[] = [
     ...(activeProject
       ? [
@@ -455,7 +460,7 @@ export function Sidebar({
       ...(activeProject ? {} : { shortcut: formatShortcut(platform, 'Mod+N') }),
       onSelect: onNewChat,
     },
-    ...(activeProject
+    ...(activeProject && isVisible('orchestrator')
       ? [
           {
             id: 'new-plan',
@@ -1059,28 +1064,32 @@ export function Sidebar({
                           : 'opacity-0 focus-within:opacity-100 group-hover/proj:opacity-100'
                       }`}
                     >
-                      <IconButton
-                        size="sm"
-                        onClick={() => onOpenCommitsForProject(project.id)}
-                        title={`Review commits in ${project.name}`}
-                        aria-label={`Review commits in ${project.name}`}
-                        active={activeView === 'commits' && isCurrentProject}
-                      >
-                        <GitCommitHorizontal size={13} strokeWidth={1.6} />
-                      </IconButton>
-                      <IconButton
-                        size="sm"
-                        onClick={() => onOpenOrchestrateForProject(project.id)}
-                        title={`Orchestrate in ${project.name}`}
-                        aria-label={`Orchestrate in ${project.name}`}
-                        active={
-                          activeView === 'orchestrate' &&
-                          isCurrentProject &&
-                          !activeOrchestrationId
-                        }
-                      >
-                        <Layers size={13} strokeWidth={1.6} />
-                      </IconButton>
+                      {isVisible('commitReview') && (
+                        <IconButton
+                          size="sm"
+                          onClick={() => onOpenCommitsForProject(project.id)}
+                          title={`Review commits in ${project.name}`}
+                          aria-label={`Review commits in ${project.name}`}
+                          active={activeView === 'commits' && isCurrentProject}
+                        >
+                          <GitCommitHorizontal size={13} strokeWidth={1.6} />
+                        </IconButton>
+                      )}
+                      {isVisible('orchestrator') && (
+                        <IconButton
+                          size="sm"
+                          onClick={() => onOpenOrchestrateForProject(project.id)}
+                          title={`Orchestrate in ${project.name}`}
+                          aria-label={`Orchestrate in ${project.name}`}
+                          active={
+                            activeView === 'orchestrate' &&
+                            isCurrentProject &&
+                            !activeOrchestrationId
+                          }
+                        >
+                          <Layers size={13} strokeWidth={1.6} />
+                        </IconButton>
+                      )}
                       <IconButton
                         size="sm"
                         onClick={() => onNewTaskForProject(project.id)}
@@ -1155,91 +1164,93 @@ export function Sidebar({
       </nav>
 
       {/* Bots */}
-      <div
-        className="flex max-h-[40%] shrink-0 flex-col border-t px-2 pb-1.5"
-        style={{ borderColor: 'var(--ln)' }}
-      >
-        <CollapsibleHeader
-          label="Bots"
-          count={bots.length}
-          collapsed={botsCollapsed}
-          onToggle={toggleBotsCollapsed}
-          className="mt-1"
-          action={
-            <IconButton size="sm" onClick={onNewBot} title="New bot" aria-label="New bot">
-              <Plus size={15} strokeWidth={1.7} />
-            </IconButton>
-          }
-        />
-        {!botsCollapsed && (
-          <div className="min-h-0 overflow-x-hidden overflow-y-auto">
-            {sortedBots.length === 0 && (
-              <button
-                type="button"
-                onClick={onNewBot}
-                className="flex h-[32px] w-full items-center gap-2 rounded-[7px] px-2 text-left text-[12.5px] transition-colors hover:bg-[var(--hv)]"
-                style={{ color: 'var(--mu)' }}
-              >
-                <Plus size={13.5} strokeWidth={1.6} />
-                <span>Create a bot</span>
-              </button>
-            )}
-            {visibleBots.map(({ bot, task: botTask, status }) => {
-              const selected =
-                (activeView === 'bot' && activeBotId === bot.id) ||
-                (bot.taskId === activeTaskId &&
-                  activeView !== 'commits' &&
-                  activeView !== 'orchestrate' &&
-                  activeView !== 'bot');
-              const mood = getBotAvatarMood(botTask, recentlyFinishedTaskIds.has(bot.taskId));
-              const nextRun = formatNextRun(bot.schedule);
-              const showLabel = status.tone === 'error' || status.tone === 'waiting';
-              return (
+      {isVisible('bots') && (
+        <div
+          className="flex max-h-[40%] shrink-0 flex-col border-t px-2 pb-1.5"
+          style={{ borderColor: 'var(--ln)' }}
+        >
+          <CollapsibleHeader
+            label="Bots"
+            count={bots.length}
+            collapsed={botsCollapsed}
+            onToggle={toggleBotsCollapsed}
+            className="mt-1"
+            action={
+              <IconButton size="sm" onClick={onNewBot} title="New bot" aria-label="New bot">
+                <Plus size={15} strokeWidth={1.7} />
+              </IconButton>
+            }
+          />
+          {!botsCollapsed && (
+            <div className="min-h-0 overflow-x-hidden overflow-y-auto">
+              {sortedBots.length === 0 && (
                 <button
-                  key={bot.id}
                   type="button"
-                  title={nextRun ? `${status.label}. Next start: ${nextRun}` : status.label}
-                  onClick={() => onSelectTask(bot.taskId)}
-                  onContextMenu={(e) => openContextMenu(e, buildBotMenuItems(bot))}
-                  className={`flex h-[34px] w-full min-w-0 items-center gap-2 rounded-[7px] px-2 text-left text-[13px] transition-colors ${
-                    selected ? 'bg-[var(--sl)]' : 'hover:bg-[var(--hv)]'
-                  }`}
+                  onClick={onNewBot}
+                  className="flex h-[32px] w-full items-center gap-2 rounded-[7px] px-2 text-left text-[12.5px] transition-colors hover:bg-[var(--hv)]"
+                  style={{ color: 'var(--mu)' }}
                 >
-                  <BotAvatar avatar={bot.avatar} size={26} mood={mood} />
-                  <span className="max-w-[60%] shrink-0 truncate font-medium" style={{ color: 'var(--ink)' }}>
-                    {bot.name}
-                  </span>
-                  <span className="min-w-0 flex-1 truncate" style={{ color: 'var(--mu)' }}>
-                    {bot.role}
-                  </span>
-                  <span
-                    className="tabular-nums shrink-0 text-[12px]"
-                    style={{ color: BOT_TONE_COLOR[status.tone] }}
-                  >
-                    {status.isRunning ? (
-                      <LoaderCircle size={13} strokeWidth={1.8} className="pergel-spin" />
-                    ) : showLabel ? (
-                      status.label
-                    ) : (
-                      formatCompactAge(botTask?.updatedAt)
-                    )}
-                  </span>
+                  <Plus size={13.5} strokeWidth={1.6} />
+                  <span>Create a bot</span>
                 </button>
-              );
-            })}
-            {(hiddenBotsCount > 0 || (showAllBots && sortedBots.length > VISIBLE_BOTS)) && (
-              <button
-                type="button"
-                onClick={() => setShowAllBots((v) => !v)}
-                className="w-full rounded-[7px] py-[5px] pr-2 pl-[42px] text-left text-[12.5px] transition-colors hover:bg-[var(--hv)]"
-                style={{ color: 'var(--mu)' }}
-              >
-                {showAllBots ? 'Show less' : `Show ${hiddenBotsCount} more`}
-              </button>
-            )}
-          </div>
-        )}
-      </div>
+              )}
+              {visibleBots.map(({ bot, task: botTask, status }) => {
+                const selected =
+                  (activeView === 'bot' && activeBotId === bot.id) ||
+                  (bot.taskId === activeTaskId &&
+                    activeView !== 'commits' &&
+                    activeView !== 'orchestrate' &&
+                    activeView !== 'bot');
+                const mood = getBotAvatarMood(botTask, recentlyFinishedTaskIds.has(bot.taskId));
+                const nextRun = formatNextRun(bot.schedule);
+                const showLabel = status.tone === 'error' || status.tone === 'waiting';
+                return (
+                  <button
+                    key={bot.id}
+                    type="button"
+                    title={nextRun ? `${status.label}. Next start: ${nextRun}` : status.label}
+                    onClick={() => onSelectTask(bot.taskId)}
+                    onContextMenu={(e) => openContextMenu(e, buildBotMenuItems(bot))}
+                    className={`flex h-[34px] w-full min-w-0 items-center gap-2 rounded-[7px] px-2 text-left text-[13px] transition-colors ${
+                      selected ? 'bg-[var(--sl)]' : 'hover:bg-[var(--hv)]'
+                    }`}
+                  >
+                    <BotAvatar avatar={bot.avatar} size={26} mood={mood} />
+                    <span className="max-w-[60%] shrink-0 truncate font-medium" style={{ color: 'var(--ink)' }}>
+                      {bot.name}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate" style={{ color: 'var(--mu)' }}>
+                      {bot.role}
+                    </span>
+                    <span
+                      className="tabular-nums shrink-0 text-[12px]"
+                      style={{ color: BOT_TONE_COLOR[status.tone] }}
+                    >
+                      {status.isRunning ? (
+                        <LoaderCircle size={13} strokeWidth={1.8} className="pergel-spin" />
+                      ) : showLabel ? (
+                        status.label
+                      ) : (
+                        formatCompactAge(botTask?.updatedAt)
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
+              {(hiddenBotsCount > 0 || (showAllBots && sortedBots.length > VISIBLE_BOTS)) && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllBots((v) => !v)}
+                  className="w-full rounded-[7px] py-[5px] pr-2 pl-[42px] text-left text-[12.5px] transition-colors hover:bg-[var(--hv)]"
+                  style={{ color: 'var(--mu)' }}
+                >
+                  {showAllBots ? 'Show less' : `Show ${hiddenBotsCount} more`}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Sidebar footer */}
       <div

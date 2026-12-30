@@ -145,16 +145,10 @@ export function TaskInspector({
   };
 
   return (
-    <aside
-      className="hidden w-[280px] shrink-0 flex-col overflow-y-auto border-l lg:flex xl:w-[324px]"
-      style={{
-        backgroundColor: 'var(--bg)',
-        borderColor: 'var(--ln)',
-      }}
-    >
-      {/* Changes */}
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+      {/* Files */}
       <div className="mt-3.5 mb-0.5 flex h-[28px] shrink-0 items-center justify-between px-3.5 text-[13.5px] font-[550]" style={{ color: 'var(--ink)' }}>
-        <span>Changes</span>
+        <span>Files</span>
         {(totalAdded > 0 || totalRemoved > 0) && (
           <span className="tabular-nums font-mono text-[12px] font-normal">
             <span style={{ color: 'var(--gr)' }}>+{totalAdded}</span>
@@ -446,6 +440,6 @@ export function TaskInspector({
         }}
         onConfirm={handleDiscard}
       />
-    </aside>
+    </div>
   );
 }

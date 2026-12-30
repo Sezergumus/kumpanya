@@ -208,6 +208,7 @@ describe('DaemonStore', () => {
       cliOverrides: {},
       notifications: true,
       agentBrowser: true,
+      hiddenParts: [],
     });
 
     const updated = store.updateSettings({
@@ -228,6 +229,11 @@ describe('DaemonStore', () => {
     expect(cleared.worktreeRoot).toBeUndefined();
     expect(cleared.cliOverrides.claude).toBeUndefined();
     expect(cleared.cliOverrides.codex).toBe('C:\\bin\\codex.exe');
+
+    store.updateSettings({ hiddenParts: ['usageBar', 'bots'] });
+    store.updateSettings({ theme: 'light' });
+    expect(store.getSettings().hiddenParts).toEqual(['usageBar', 'bots']);
+    expect(store.updateSettings({ hiddenParts: [] }).hiddenParts).toEqual([]);
   });
 
   it('accepts partial provider maps from the settings form and clears blank values', () => {

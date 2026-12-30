@@ -6,6 +6,7 @@ import {
   BOT_AVATAR_HEADS,
   BOT_AVATAR_MOUTHS,
 } from './bots.js';
+import { UI_PARTS } from './domain.js';
 
 export const BotAvatarBodySchema = z.enum(BOT_AVATAR_BODIES);
 export const BotAvatarEyesSchema = z.enum(BOT_AVATAR_EYES);
@@ -270,5 +271,6 @@ export const RpcParamSchemas = {
     cliOverrides: z.partialRecord(ProviderIdSchema, z.string()).optional(),
     notifications: z.boolean().optional(),
     agentBrowser: z.boolean().optional(),
+    hiddenParts: z.array(z.enum(UI_PARTS)).optional(),
   }),
 } as const;
