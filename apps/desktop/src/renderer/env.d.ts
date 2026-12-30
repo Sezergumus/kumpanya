@@ -20,6 +20,9 @@ export interface PergelHostApi {
   ) => Promise<{ ok: boolean; editor?: string; error?: string }>;
   openInTerminal: (cwd: string) => Promise<{ ok: boolean; error?: string }>;
   setAttention: (count: number) => Promise<{ ok: boolean }>;
+  /** Shows a desktop notification unless the window is focused. */
+  notify: (payload: { title: string; body: string; taskId: string }) => Promise<void>;
+  onOpenTask: (cb: (taskId: string) => void) => () => void;
   getPathForFile: (file: File) => string;
   minimizeWindow: () => Promise<void>;
   toggleMaximizeWindow: () => Promise<boolean>;

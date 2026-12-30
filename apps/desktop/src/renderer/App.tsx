@@ -178,6 +178,10 @@ export function App() {
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const activeTaskIdRef = useRef<string | null>(null);
   activeTaskIdRef.current = activeTaskId;
+  const botsRef = useRef<Bot[]>([]);
+  botsRef.current = bots;
+  const notificationsRef = useRef(true);
+  notificationsRef.current = settings.notifications;
   const tasksRef = useRef<Task[]>([]);
   tasksRef.current = tasks;
 
@@ -475,6 +479,13 @@ export function App() {
     void connectAndHydrate();
   }, [connectAndHydrate]);
 
+  const notifyDesktop = useCallback((taskId: string, body: string) => {
+    if (!notificationsRef.current) return;
+    const task = tasksRef.current.find((t) => t.id === taskId);
+    const title = task?.botId ? botsRef.current.find((b) => b.id === task.botId)?.name : task?.title;
+    if (title) void window.pergelHost?.notify({ title, body, taskId });
+  }, []);
+
   // WebSocket subscriptions
   useEffect(() => {
     if (!client) return;
@@ -563,6 +574,8 @@ export function App() {
             setVerifyRunningByTask((prev) => ({ ...prev, [runTaskId]: false }));
           }
           if (run.kind === 'author' && run.status !== 'running') {
+            if (run.status === 'success') notifyDesktop(runTaskId, 'Finished and ready for you');
+            else if (run.status === 'error') notifyDesktop(runTaskId, 'The run failed');
             if (activeTaskIdRef.current === runTaskId) {
               const t = tasksRef.current.find((x) => x.id === runTaskId);
               if (t && t.kind === 'workspace' && t.projectId) {
@@ -589,6 +602,7 @@ export function App() {
             return { ...prev, [vTaskId]: upsertById(list, v) };
           });
           setVerifyRunningByTask((prev) => ({ ...prev, [vTaskId]: false }));
+          notifyDesktop(vTaskId, `Review finished: ${formatVerificationToastDetail(v)}`);
           if (activeTaskIdRef.current === vTaskId) {
             setRightPanelOpen(true);
           }
@@ -635,7 +649,7 @@ export function App() {
       unsubMsg();
       client.disconnect();
     };
-  }, [client, loadDiff, notify]);
+  }, [client, loadDiff, notify, notifyDesktop]);
 
   const handleSelectProject = useCallback(
     (projectId: string) => {
@@ -679,6 +693,8 @@ export function App() {
     },
     [tasks, activeProjectId, client, loadTaskDetails, loadDiff, activeView]
   );
+
+  useEffect(() => window.pergelHost?.onOpenTask(handleSelectTask), [handleSelectTask]);
 
   const handleOpenProjectPath = useCallback(
     async (repoPath: string) => {

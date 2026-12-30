@@ -9,6 +9,7 @@ import {
   dialog,
   ipcMain,
   nativeImage,
+  Notification,
   shell,
   utilityProcess,
   type UtilityProcess,
@@ -34,6 +35,9 @@ let currentTheme: 'light' | 'dark' = 'light';
 let isQuitting = false;
 let quitReady = false;
 let quitCheckPending = false;
+
+/** Keeps notifications from being garbage collected before they are clicked. */
+const openNotifications = new Set<Notification>();
 
 const DAEMON_SHUTDOWN_TIMEOUT_MS = 6000;
 
@@ -496,6 +500,24 @@ function registerIpcHandlers(): void {
     return { ok: false, error: 'No supported terminal emulator found.' };
   });
 
+  ipcMain.handle('pergel:notify', (_event, payload: unknown) => {
+    const { title, body, taskId } = (payload ?? {}) as Record<string, unknown>;
+    if (typeof title !== 'string' || typeof body !== 'string' || typeof taskId !== 'string') return;
+    if (!Notification.isSupported() || mainWindow?.isFocused()) return;
+    const notification = new Notification({ title, body, icon: resolveAppIcon() });
+    openNotifications.add(notification);
+    notification.on('close', () => openNotifications.delete(notification));
+    notification.on('click', () => {
+      openNotifications.delete(notification);
+      if (!mainWindow || mainWindow.isDestroyed()) return;
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+      mainWindow.webContents.send('pergel:openTask', taskId);
+    });
+    notification.show();
+  });
+
   ipcMain.handle('pergel:setAttention', (_event, count: unknown) => {
     const badge = typeof count === 'number' && Number.isFinite(count) && count > 0 ? Math.floor(count) : 0;
     if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isFocused()) {
@@ -510,6 +532,11 @@ function registerIpcHandlers(): void {
     }
     return { ok: true };
   });
+}
+
+// Windows only shows notifications from an app it can identify.
+if (process.platform === 'win32') {
+  app.setAppUserModelId(app.isPackaged ? 'dev.pergel.desktop' : process.execPath);
 }
 
 app.on('before-quit', (event) => {

@@ -18,6 +18,9 @@ export interface PergelHostApi {
   ) => Promise<{ ok: boolean; editor?: string; error?: string }>;
   openInTerminal: (cwd: string) => Promise<{ ok: boolean; error?: string }>;
   setAttention: (count: number) => Promise<{ ok: boolean }>;
+  /** Shows a desktop notification unless the window is focused. */
+  notify: (payload: { title: string; body: string; taskId: string }) => Promise<void>;
+  onOpenTask: (cb: (taskId: string) => void) => () => void;
   getPathForFile: (file: File) => string;
   minimizeWindow: () => Promise<void>;
   toggleMaximizeWindow: () => Promise<boolean>;
@@ -42,6 +45,16 @@ const hostApi: PergelHostApi = {
     ipcRenderer.invoke('pergel:openInTerminal', cwd) as Promise<{ ok: boolean; error?: string }>,
   setAttention: (count) =>
     ipcRenderer.invoke('pergel:setAttention', count) as Promise<{ ok: boolean }>,
+  notify: async (payload) => {
+    await ipcRenderer.invoke('pergel:notify', payload);
+  },
+  onOpenTask: (cb) => {
+    const listener = (_event: Electron.IpcRendererEvent, taskId: string) => cb(taskId);
+    ipcRenderer.on('pergel:openTask', listener);
+    return () => {
+      ipcRenderer.removeListener('pergel:openTask', listener);
+    };
+  },
   getPathForFile: (file) => webUtils.getPathForFile(file),
   minimizeWindow: async () => {
     await ipcRenderer.invoke('pergel:windowMinimize');

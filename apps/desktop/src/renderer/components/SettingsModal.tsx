@@ -10,6 +10,7 @@ import {
 import { Button, IconButton } from './Button';
 import { ProviderIcon } from './ProviderIcon';
 import { Select } from './Select';
+import { Switch } from './Switch';
 
 type SettingsTab = 'general' | 'workspace' | 'clis';
 
@@ -39,6 +40,7 @@ export function SettingsModal({
   const [cliOverrides, setCliOverrides] = useState<Partial<Record<ProviderId, string>>>({
     ...settings.cliOverrides,
   });
+  const [notifications, setNotifications] = useState(settings.notifications);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -48,6 +50,7 @@ export function SettingsModal({
       setDefaultProvider(settings.defaultProvider);
       setWorktreeRoot(settings.worktreeRoot ?? '');
       setCliOverrides({ ...settings.cliOverrides });
+      setNotifications(settings.notifications);
     }
   }, [open, settings]);
 
@@ -79,6 +82,7 @@ export function SettingsModal({
         defaultProvider,
         worktreeRoot: worktreeRoot.trim(),
         cliOverrides: nextOverrides,
+        notifications,
       });
       onClose();
     } finally {
@@ -254,6 +258,25 @@ export function SettingsModal({
                     label: PROVIDER_LABELS[id],
                     icon: <ProviderIcon provider={id} size={14} decorative />,
                   }))}
+                />
+              </div>
+
+              <div className="border-t" style={{ borderColor: 'var(--ln)' }} />
+
+              {/* Notifications */}
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <div className="text-[13px] font-medium" style={{ color: 'var(--ink)' }}>
+                    Desktop notifications
+                  </div>
+                  <div className="mt-0.5 text-[12px]" style={{ color: 'var(--mu)' }}>
+                    When an agent finishes and Pergel is in the background
+                  </div>
+                </div>
+                <Switch
+                  label="Desktop notifications"
+                  checked={notifications}
+                  onChange={setNotifications}
                 />
               </div>
             </div>
