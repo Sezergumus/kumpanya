@@ -1,39 +1,41 @@
 import React from 'react';
 
-export type SidePanelTab = 'changes' | 'browser';
+export type SidePanelTab = 'changes' | 'browser' | 'terminal';
 
-const TABS: ReadonlyArray<{ id: SidePanelTab; label: string }> = [
-  { id: 'changes', label: 'Changes' },
-  { id: 'browser', label: 'Browser' },
-];
+const TAB_LABELS: Record<SidePanelTab, string> = {
+  changes: 'Changes',
+  browser: 'Browser',
+  terminal: 'Terminal',
+};
 
-/** The one panel on the right. A page needs more room than a file list, so the width follows the tab. */
+/** The one panel on the right. Pages and shells need more room than a file list, so the width follows the tab. */
 export function SidePanel({
   tab,
+  tabs,
   onTabChange,
   children,
 }: {
   tab: SidePanelTab;
-  /** Left out when the task has a single tab, which hides the tab row. */
-  onTabChange?: (tab: SidePanelTab) => void;
+  tabs: readonly SidePanelTab[];
+  onTabChange: (tab: SidePanelTab) => void;
   children: React.ReactNode;
 }) {
   return (
     <aside
       aria-label="Side panel"
       className={`flex shrink-0 flex-col border-l ${
-        tab === 'browser' ? 'w-[52%] min-w-[340px]' : 'w-[280px] xl:w-[324px]'
+        tab === 'changes' ? 'w-[280px] xl:w-[324px]' : 'w-[52%] min-w-[340px]'
       }`}
       style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--ln)' }}
     >
-      {onTabChange && (
+      {tabs.length > 1 && (
         <div
           role="tablist"
           aria-label="Side panel sections"
           className="flex h-[40px] shrink-0 items-center gap-1 border-b px-2"
           style={{ borderColor: 'var(--ln)' }}
         >
-          {TABS.map(({ id, label }) => (
+          {tabs.map((id) => (
             <button
               key={id}
               type="button"
@@ -46,7 +48,7 @@ export function SidePanel({
                   : 'text-[var(--mu)] hover:bg-[var(--hv)]'
               }`}
             >
-              {label}
+              {TAB_LABELS[id]}
             </button>
           ))}
         </div>

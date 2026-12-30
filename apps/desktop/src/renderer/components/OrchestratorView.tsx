@@ -386,7 +386,7 @@ export function OrchestratorView({
                         }}
                       >
                         <ShieldCheck size={11.5} strokeWidth={1.6} />
-                        <span>Verify</span>
+                        <span>AI review</span>
                       </button>
                     </div>
                   )}

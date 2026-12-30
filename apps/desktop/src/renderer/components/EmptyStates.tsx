@@ -85,7 +85,7 @@ export function NoProjectEmptyState({
           Open a Git repository to begin
         </h1>
         <p className="mt-2 text-[14px] leading-[1.5]" style={{ color: 'var(--text-secondary)' }}>
-          Run local coding CLIs in isolated worktrees and cross-verify their diffs.
+          Run local coding CLIs in isolated worktrees and let them review each other.
         </p>
 
         <div className="mt-6 flex flex-wrap items-center gap-2.5">

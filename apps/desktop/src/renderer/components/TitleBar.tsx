@@ -407,7 +407,7 @@ export function TitleBar({
 
         {hasWorkspaceActions && task && (
           <div className="flex shrink-0 items-center gap-1.5">
-            {/* Verify popover */}
+            {/* AI review popover */}
             {showVerify && (
               <Button
                 ref={verifyBtnRef}
@@ -420,7 +420,7 @@ export function TitleBar({
                 title={
                   latestVerification
                     ? `Last reviewed by ${PROVIDER_LABELS[latestVerification.verifierProvider]}`
-                    : 'Verify uncommitted diff with another CLI'
+                    : 'Ask another CLI to review the changes'
                 }
               >
                 <ShieldCheck
@@ -428,7 +428,7 @@ export function TitleBar({
                   strokeWidth={1.7}
                   style={{ color: verifyRunning ? 'var(--ac-fg)' : 'var(--ink)' }}
                 />
-                <span>{verifyRunning ? 'Verifying…' : 'Verify'}</span>
+                <span>{verifyRunning ? 'Reviewing…' : 'AI review'}</span>
               </Button>
             )}
 
@@ -455,7 +455,7 @@ export function TitleBar({
                       className="px-2.5 pt-1 pb-1.5 text-[12px] font-medium"
                       style={{ color: 'var(--mu)' }}
                     >
-                      Cross-verify with another CLI
+                      Review with another CLI
                     </div>
 
                     <div className="space-y-0.5">
@@ -524,7 +524,7 @@ export function TitleBar({
                 onClick={onOpenReview}
               >
                 <FileDiff size={14} strokeWidth={1.7} />
-                <span>Review changes</span>
+                <span>View changes</span>
               </Button>
             )}
           </div>

@@ -1,0 +1,161 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { FitAddon } from '@xterm/addon-fit';
+import { Terminal, type ITheme } from '@xterm/xterm';
+import '@xterm/xterm/css/xterm.css';
+import type { TerminalOutput } from '../env';
+import { Button } from './Button';
+
+const FONT_SIZE = 12.5;
+
+function readTheme(): ITheme {
+  const styles = getComputedStyle(document.documentElement);
+  const color = (name: string) => styles.getPropertyValue(name).trim();
+  return {
+    background: color('--bg'),
+    foreground: color('--ink'),
+    cursor: color('--ink'),
+    cursorAccent: color('--bg'),
+    selectionBackground: `${color('--ac')}55`,
+  };
+}
+
+/** A shell in the task's folder. The shell lives in main, so closing the panel keeps it running. */
+export function TerminalPanel({
+  taskId,
+  cwd,
+  theme,
+}: {
+  taskId: string;
+  cwd: string;
+  theme: 'light' | 'dark';
+}) {
+  const api = window.pergelHost?.terminal;
+  const areaRef = useRef<HTMLDivElement>(null);
+  const terminalRef = useRef<Terminal | null>(null);
+  const [session, setSession] = useState(0);
+  const [ended, setEnded] = useState<string | null>(null);
+
+  useEffect(() => {
+    const area = areaRef.current;
+    if (!api || !area) return;
+    let active = true;
+    let cleanup = () => {};
+    setEnded(null);
+
+    const fontFamily = getComputedStyle(document.documentElement)
+      .getPropertyValue('--font-mono')
+      .trim();
+
+    const start = async () => {
+      // xterm measures the font once, so it has to be there first.
+      await document.fonts.load(`${FONT_SIZE}px ${fontFamily}`).catch(() => undefined);
+      if (!active) return;
+
+      const terminal = new Terminal({
+        fontFamily,
+        fontSize: FONT_SIZE,
+        lineHeight: 1.25,
+        cursorBlink: true,
+        scrollback: 5000,
+        // Shell colors are chosen for dark windows. This keeps them readable in light theme.
+        minimumContrastRatio: 4.5,
+        theme: readTheme(),
+      });
+      terminalRef.current = terminal;
+      const fit = new FitAddon();
+      terminal.loadAddon(fit);
+      terminal.open(area);
+      fit.fit();
+      terminal.attachCustomKeyEventHandler((e) => {
+        if (e.type !== 'keydown' || !e.ctrlKey || e.altKey) return true;
+        const key = e.key.toLowerCase();
+        // Leave these to the browser, which copies and pastes. Ctrl+C without a selection still interrupts.
+        if (key === 'v' && window.pergelHost?.platform !== 'darwin') return false;
+        if (key === 'c' && terminal.hasSelection()) {
+          window.setTimeout(() => terminal.clearSelection(), 0);
+          return false;
+        }
+        return true;
+      });
+
+      // Output can arrive before the snapshot does. Hold it, then skip what the snapshot has.
+      let held: TerminalOutput[] | null = [];
+      const offOutput = api.onOutput((output) => {
+        if (output.taskId !== taskId) return;
+        if (held) held.push(output);
+        else terminal.write(output.data);
+      });
+      const offExit = api.onExit((id) => {
+        if (id === taskId) setEnded('The shell has ended.');
+      });
+      const resize = new ResizeObserver(() => {
+        fit.fit();
+        void api.resize(taskId, terminal.cols, terminal.rows);
+      });
+      cleanup = () => {
+        offOutput();
+        offExit();
+        resize.disconnect();
+        terminal.dispose();
+        terminalRef.current = null;
+      };
+
+      const snapshot = await api.open(taskId, cwd, terminal.cols, terminal.rows);
+      if (!active) return;
+      if (!snapshot.ok) {
+        setEnded(snapshot.error ?? 'Could not start a shell.');
+        return;
+      }
+      if (snapshot.windowsBuild) {
+        terminal.options.windowsPty = { backend: 'conpty', buildNumber: snapshot.windowsBuild };
+      }
+      const send = () => terminal.onData((data) => void api.write(taskId, data));
+      // Replayed output may hold questions the shell already got an answer to. Do not answer twice.
+      if (snapshot.fresh) send();
+      terminal.write(snapshot.buffer, () => {
+        if (active && !snapshot.fresh) send();
+      });
+      for (const output of held) {
+        if (output.end > snapshot.end) terminal.write(output.data);
+      }
+      held = null;
+      resize.observe(area);
+      terminal.focus();
+    };
+    void start();
+
+    return () => {
+      active = false;
+      cleanup();
+    };
+  }, [api, taskId, cwd, session]);
+
+  useEffect(() => {
+    // The theme attribute is set by a parent effect, which runs after this one.
+    const frame = requestAnimationFrame(() => {
+      if (terminalRef.current) terminalRef.current.options.theme = readTheme();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [theme]);
+
+  if (!api) return null;
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="min-h-0 flex-1 py-2 pl-3">
+        <div ref={areaRef} className="h-full w-full overflow-hidden" />
+      </div>
+      {ended && (
+        <div
+          className="flex h-[46px] shrink-0 items-center justify-between gap-3 border-t px-3.5 text-[12.5px]"
+          style={{ borderColor: 'var(--ln)', color: 'var(--mu)' }}
+        >
+          <span className="min-w-0 truncate">{ended}</span>
+          <Button variant="secondary" size="sm" onClick={() => setSession((n) => n + 1)}>
+            Start again
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}

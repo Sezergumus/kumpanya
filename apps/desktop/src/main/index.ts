@@ -17,6 +17,7 @@ import {
 
 import { TaskBrowser } from './browser';
 import { startBrowserMcp } from './browserMcp';
+import { TaskTerminals } from './terminal';
 
 interface BootstrapInfo {
   port: number;
@@ -93,6 +94,11 @@ function sendToWindow(channel: string, payload: unknown): void {
 const browser = new TaskBrowser(
   () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : null),
   (state) => sendToWindow('pergel:browserState', state),
+);
+
+const terminals = new TaskTerminals(
+  (output) => sendToWindow('pergel:terminalOutput', output),
+  (taskId) => sendToWindow('pergel:terminalExit', taskId),
 );
 
 async function startDaemon(): Promise<BootstrapInfo> {
@@ -274,7 +280,7 @@ async function quitGracefully(): Promise<void> {
     if (!(await confirmQuit())) return;
     isQuitting = true;
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.hide();
-    await stopDaemon();
+    await Promise.all([stopDaemon(), terminals.closeAll()]);
     quitReady = true;
     app.quit();
   } finally {
@@ -564,6 +570,24 @@ function registerIpcHandlers(): void {
       browser.command(String(taskId), action);
     }
   });
+
+  ipcMain.handle(
+    'pergel:terminalOpen',
+    (_event, taskId: unknown, cwd: unknown, cols: unknown, rows: unknown) =>
+      terminals.open(String(taskId), typeof cwd === 'string' ? cwd : '', Number(cols), Number(rows)),
+  );
+
+  ipcMain.handle('pergel:terminalWrite', (_event, taskId: unknown, data: unknown) => {
+    if (typeof data === 'string') terminals.write(String(taskId), data);
+  });
+
+  ipcMain.handle('pergel:terminalResize', (_event, taskId: unknown, cols: unknown, rows: unknown) =>
+    terminals.resize(String(taskId), Number(cols), Number(rows)),
+  );
+
+  ipcMain.handle('pergel:terminalClose', (_event, taskId: unknown) =>
+    terminals.close(String(taskId)),
+  );
 
   ipcMain.handle('pergel:notify', (_event, payload: unknown) => {
     const { title, body, taskId } = (payload ?? {}) as Record<string, unknown>;

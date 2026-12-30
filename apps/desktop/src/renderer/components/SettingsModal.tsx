@@ -18,7 +18,7 @@ type SettingsTab = 'general' | 'layout' | 'workspace' | 'clis';
 const LAYOUT_PARTS: ReadonlyArray<{ id: UiPart; label: string; hint: string }> = [
   { id: 'usageBar', label: 'Usage bar', hint: 'Remaining CLI limits at the bottom of the window' },
   { id: 'bots', label: 'Bots', hint: 'Bot list in the sidebar. Scheduled bots run even when hidden.' },
-  { id: 'verify', label: 'Verify button', hint: 'Ask another CLI to check the changes' },
+  { id: 'verify', label: 'AI review button', hint: 'Ask another CLI to check the changes' },
   { id: 'commitReview', label: 'Commit reviewer', hint: 'Commit icon next to each project' },
   { id: 'orchestrator', label: 'Orchestrator', hint: 'Plan one goal with several agents' },
 ];

@@ -24,7 +24,7 @@ pergel/
 
 ### Core Design Principles
 - **Daemon decoupled from Electron:** `packages/daemon` never imports `electron`, runs cleanly under Node 24, and communicates exclusively over authenticated loopback RPC + WebSocket.
-- **Zero `node-gyp` on Windows:** Persistence uses Node 24's built-in `node:sqlite` (`DatabaseSync`) alongside append-only JSONL event logs (`~/.pergel/runs/<runId>.jsonl`).
+- **Zero `node-gyp` on Windows:** The terminal uses the prebuilt `node-pty` binaries (Linux compiles them on install). Persistence uses Node 24's built-in `node:sqlite` (`DatabaseSync`) alongside append-only JSONL event logs (`~/.pergel/runs/<runId>.jsonl`).
 - **Safe Windows spawning:** Resolves `.exe` binaries and statically unwraps npm/nvm4w `.cmd` shims (`claude.cmd`, `gemini.cmd`, `opencode.cmd`, `copilot.cmd`) directly to native `.exe` or system `node.exe` + `.js` entrypoints — never `shell: true`, never `.ps1`, never `ELECTRON_RUN_AS_NODE`.
 - **Non-invasive Git worktree diffs:** Worktrees live under `~/.pergel/wt/<repoHash>/<slug>` with `-c core.longpaths=true`. Diffs stage tracked + untracked changes into a temporary `GIT_INDEX_FILE` so the worktree's real `.git/index` is never mutated.
 - **Cross-Agent Verification:** Run a second CLI in strict read-only mode (`plan` / `read-only` sandbox) against the worktree's diff, validate post-run integrity via status/diff fingerprinting, inspect findings in a slide-in drawer, jump directly to `file:line`, and send findings back to the author agent.
@@ -37,7 +37,8 @@ pergel/
 - **Attachments:** Attach, drop or paste files and images. Files from outside the worktree are copied, so an agent sees only that file.
 - **Built-in browser:** The side panel of each task has a browser tab. Claude Code, Codex, OpenCode and Copilot can use it over a loopback MCP server, except in `Plan` mode. Its cookies are separate from your own browser, and it can be turned off in Settings.
 - **Scheduled bots:** Start a bot on chosen days at a set time while Pergel is open, with an option to run missed starts.
-- **Adjustable layout:** Hide the usage bar, bots, Verify button, commit reviewer or orchestrator in Settings.
+- **Built-in terminal:** The side panel also has a shell in the task's folder. It keeps running while the panel is closed and stops when the task is merged, discarded or archived.
+- **Adjustable layout:** Hide the usage bar, bots, AI review button, commit reviewer or orchestrator in Settings.
 - **GitHub:** Push a task branch and open a pull request through the `gh` CLI. Without `gh`, the pull request page opens in your browser.
 - **Search and notifications:** The command palette also searches message text. A desktop notification appears when an agent finishes in the background.
 - **Orchestrator Mode:** A 3-phase multi-agent workflow — a read-only Lead Planner splits a goal into disjoint file-ownership subtasks, you review/edit prompts and assign a Provider, Model, and Permission mode to each worker, then launch all workers concurrently in isolated Git worktrees.

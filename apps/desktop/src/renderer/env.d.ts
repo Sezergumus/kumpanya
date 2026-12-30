@@ -36,7 +36,36 @@ export interface PergelBrowserApi {
   onUsed: (cb: (taskId: string) => void) => () => void;
 }
 
+export interface TerminalOutput {
+  taskId: string;
+  data: string;
+  /** Characters produced so far, this output included. */
+  end: number;
+}
+
+export interface TerminalSnapshot {
+  ok: boolean;
+  error?: string;
+  /** False when the shell was already running. */
+  fresh: boolean;
+  buffer: string;
+  end: number;
+  windowsBuild?: number;
+}
+
+export interface PergelTerminalApi {
+  /** Starts a shell for the task, or returns the running one with its recent output. */
+  open: (taskId: string, cwd: string, cols: number, rows: number) => Promise<TerminalSnapshot>;
+  write: (taskId: string, data: string) => Promise<void>;
+  resize: (taskId: string, cols: number, rows: number) => Promise<void>;
+  /** Resolves once the shell is gone. */
+  close: (taskId: string) => Promise<void>;
+  onOutput: (cb: (output: TerminalOutput) => void) => () => void;
+  onExit: (cb: (taskId: string) => void) => () => void;
+}
+
 export interface PergelHostApi {
+  terminal: PergelTerminalApi;
   browser: PergelBrowserApi;
   platform: PergelPlatform;
   getBootstrap: () => Promise<PergelBootstrap>;

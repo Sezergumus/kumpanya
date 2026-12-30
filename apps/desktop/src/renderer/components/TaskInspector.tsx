@@ -232,7 +232,7 @@ export function TaskInspector({
         <span className="truncate text-[13px]" style={{ color: 'var(--ink)' }}>
           {latestVerification
             ? `${PROVIDER_SHORT_LABELS[latestVerification.verifierProvider]} review`
-            : 'Review'}
+            : 'AI review'}
         </span>
         <span className="flex-1" />
         <span
@@ -274,7 +274,7 @@ export function TaskInspector({
         >
           <FileDiff size={15} strokeWidth={1.6} style={{ color: 'var(--mu)' }} className="shrink-0" />
           <span className="truncate text-[13px]" style={{ color: 'var(--ink)' }}>
-            Review diff
+            View changes
           </span>
           <span className="flex-1" />
           <span className="tabular-nums shrink-0 text-[12.5px]" style={{ color: 'var(--mu)' }}>

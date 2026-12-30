@@ -46,7 +46,8 @@ import { StreamView } from './components/StreamView';
 import { DiffView, type JumpTarget } from './components/DiffView';
 import { CommitReviewView } from './components/CommitReviewView';
 import { OrchestratorView } from './components/OrchestratorView';
-import { SidePanel } from './components/SidePanel';
+import { TerminalPanel } from './components/TerminalPanel';
+import { SidePanel, type SidePanelTab } from './components/SidePanel';
 import { BrowserPanel } from './components/BrowserPanel';
 import { BotPage, type BotFormValues } from './components/BotPage';
 import {
@@ -168,8 +169,10 @@ export function App() {
   const [activeView, setActiveView] = useState<MainView>('stream');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [rightPanelOpen, setRightPanelOpen] = useState(true);
-  /** Whether the side panel shows the browser. Unset means never chosen, so an agent may switch to it. */
-  const [browserOpenByTask, setBrowserOpenByTask] = useState<Record<string, boolean>>({});
+  /** Unset means never chosen, so an agent that uses the browser may switch to it. */
+  const [sideTabByTask, setSideTabByTask] = useState<Record<string, SidePanelTab>>({});
+  /** Chats and bots open their side panel one by one, since most never need it. */
+  const [chatPanelOpen, setChatPanelOpen] = useState<Record<string, boolean>>({});
   const [isWideForSplit, setIsWideForSplit] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1180 : true,
   );
@@ -546,6 +549,7 @@ export function App() {
         case 'task.deleted': {
           const deletedId = msg.taskId;
           void window.pergelHost?.browser.command(deletedId, 'close');
+          void window.pergelHost?.terminal.close(deletedId);
           setTasks((prev) => prev.filter((t) => t.id !== deletedId));
           setDiffByTask((prev) => {
             const next = { ...prev };
@@ -735,15 +739,12 @@ export function App() {
 
   useEffect(() => window.pergelHost?.onOpenTask(handleSelectTask), [handleSelectTask]);
 
-  const setBrowserOpen = useCallback((taskId: string, open: boolean) => {
-    setBrowserOpenByTask((prev) => ({ ...prev, [taskId]: open }));
-  }, []);
-
   useEffect(
     () =>
-      window.pergelHost?.browser.onUsed((taskId) =>
-        setBrowserOpenByTask((prev) => (taskId in prev ? prev : { ...prev, [taskId]: true })),
-      ),
+      window.pergelHost?.browser.onUsed((taskId) => {
+        setSideTabByTask((prev) => (taskId in prev ? prev : { ...prev, [taskId]: 'browser' }));
+        setChatPanelOpen((prev) => (taskId in prev ? prev : { ...prev, [taskId]: true }));
+      }),
     [],
   );
 
@@ -1441,7 +1442,7 @@ export function App() {
         }
       } catch (err) {
         setVerifyRunningByTask((prev) => ({ ...prev, [activeTask.id]: false }));
-        notify(err instanceof Error ? err.message : 'Verification failed');
+        notify(err instanceof Error ? err.message : 'AI review failed');
       }
     },
     [client, activeTask, notify]
@@ -1458,7 +1459,7 @@ export function App() {
     );
     const chosen = independent ?? fallback;
     if (!chosen) {
-      notify('No installed CLI available for verification');
+      notify('No installed CLI available for a review');
       return;
     }
     void handleRunVerify(chosen, false);
@@ -1499,6 +1500,8 @@ export function App() {
   const handleCommitAndMerge = useCallback(
     async (message: string, strategy: MergeStrategy) => {
       if (!client || !activeTask) return;
+      // Windows cannot remove the worktree while a shell is open in it.
+      await window.pergelHost?.terminal.close(activeTask.id);
       const result = await client.rpc('task.merge', {
         taskId: activeTask.id,
         message,
@@ -1536,6 +1539,7 @@ export function App() {
       if (!client) return;
       const target = tasks.find((t) => t.id === taskId);
       try {
+        await window.pergelHost?.terminal.close(taskId);
         await client.rpc('task.discard', { taskId });
         const allTasks = await refreshTasks(client);
         setDiffByTask((prev) => {
@@ -1602,6 +1606,9 @@ export function App() {
     async (taskIds: string[], archived: boolean) => {
       if (!client) return;
       try {
+        if (archived) {
+          await Promise.all(taskIds.map((id) => window.pergelHost?.terminal.close(id)));
+        }
         await client.rpc('task.archive', { taskIds, archived });
         const what = taskIds.length === 1 ? '' : ` ${taskIds.length} tasks`;
         notify(`${archived ? 'Archived' : 'Unarchived'}${what}`);
@@ -1796,12 +1803,16 @@ export function App() {
 
   const canPickDirectory = Boolean(window.pergelHost?.pickDirectory);
   const isWorkspaceTask = activeTask?.kind === 'workspace';
-  // Chats and bots have no changes to show, so for them the panel is only the browser.
-  const browserOpen = Boolean(
-    activeTask && browserOpenByTask[activeTask.id] && (rightPanelOpen || !isWorkspaceTask),
+  // Chats and bots have no changes to show, and only the desktop window has the other two.
+  const sideTabs: SidePanelTab[] = [
+    ...(isWorkspaceTask ? (['changes'] as const) : []),
+    ...(window.pergelHost?.browser ? (['browser', 'terminal'] as const) : []),
+  ];
+  const sideTab = (activeTask && sideTabByTask[activeTask.id]) ?? sideTabs[0];
+  const sidePanelOpen = Boolean(
+    activeTask && sideTab && (isWorkspaceTask ? rightPanelOpen : chatPanelOpen[activeTask.id]),
   );
-  const changesOpen = isWorkspaceTask && rightPanelOpen && !browserOpen;
-  const sidePanelOpen = browserOpen || changesOpen;
+  const changesOpen = sidePanelOpen && sideTab === 'changes';
   const isVisible = (part: UiPart) => !settings.hiddenParts.includes(part);
   const activeVerifyRunning = Boolean(activeTask && verifyRunningByTask[activeTask.id]);
 
@@ -1898,8 +1909,8 @@ export function App() {
           onToggleSidePanel={
             isWorkspaceTask
               ? () => setRightPanelOpen((v) => !v)
-              : activeTask && window.pergelHost?.browser
-                ? () => setBrowserOpen(activeTask.id, !browserOpen)
+              : activeTask && sideTab
+                ? () => setChatPanelOpen((prev) => ({ ...prev, [activeTask.id]: !sidePanelOpen }))
                 : undefined
           }
           changesOpen={changesOpen}
@@ -2088,17 +2099,22 @@ export function App() {
                   composerRef={composerRef}
                   onNotify={notify}
                 />
-                {sidePanelOpen && (
+                {sidePanelOpen && sideTab && (
                   <SidePanel
-                    tab={browserOpen ? 'browser' : 'changes'}
-                    onTabChange={
-                      activeTask.kind === 'workspace' && window.pergelHost?.browser
-                        ? (tab) => setBrowserOpen(activeTask.id, tab === 'browser')
-                        : undefined
+                    tab={sideTab}
+                    tabs={sideTabs}
+                    onTabChange={(tab) =>
+                      setSideTabByTask((prev) => ({ ...prev, [activeTask.id]: tab }))
                     }
                   >
-                    {browserOpen ? (
+                    {sideTab === 'browser' ? (
                       <BrowserPanel taskId={activeTask.id} onNotify={notify} />
+                    ) : sideTab === 'terminal' ? (
+                      <TerminalPanel
+                        taskId={activeTask.id}
+                        cwd={activeTask.worktreePath}
+                        theme={settings.theme}
+                      />
                     ) : (
                       <TaskInspector
                         task={activeTask}

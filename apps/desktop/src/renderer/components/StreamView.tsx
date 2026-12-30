@@ -1212,11 +1212,11 @@ export function StreamView({
               disabled={isRunning || verifyRunning}
               onClick={onQuickVerify}
             >
-              Verify
+              AI review
             </Button>
           )}
           <Button variant="primary" size="sm" onClick={() => onOpenDiff()}>
-            Review changes
+            View changes
           </Button>
         </div>
       )}

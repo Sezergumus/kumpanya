@@ -169,7 +169,7 @@ export function CommandPalette({
         {
           id: 'act_verify',
           group: 'Actions',
-          label: 'Verify with another CLI',
+          label: 'AI review with another CLI',
           shortcut: formatShortcut(platform, 'Mod+Shift+V'),
           icon: <ShieldCheck size={14} strokeWidth={1.6} style={{ color: 'var(--verify-accent)' }} />,
           onSelect: onVerify,
