@@ -106,8 +106,21 @@ export type OrchestrationSubtaskStatus =
   | 'error'
   | 'cancelled';
 
+/** A bot the planner made for one plan. It joins the crew only when the user adds it. */
+export interface GuestBot {
+  id: string;
+  name: string;
+  role: string;
+  instructions: string;
+  avatar: BotAvatar;
+}
+
 export interface OrchestrationSubtask {
   id: string;
+  /** A bot of the crew or a guest of this plan. */
+  botId?: string;
+  /** Why the planner left the bot's usual CLI, model or effort. */
+  modelReason?: string;
   title: string;
   ownedPaths: string[];
   prompt: string;
@@ -130,8 +143,25 @@ export interface Orchestration {
   planSummary?: string;
   status: OrchestrationStatus;
   subtasks: OrchestrationSubtask[];
+  guests: GuestBot[];
   createdAt: string;
   updatedAt: string;
+}
+
+/** A guest in the shape everything else expects from a bot. */
+export function guestAsBot(guest: GuestBot, job: OrchestrationSubtask): Bot {
+  return {
+    ...guest,
+    slug: guest.id,
+    provider: job.provider,
+    model: job.model,
+    effort: job.effort,
+    permissionMode: job.permissionMode,
+    projectId: null,
+    taskId: job.taskId ?? '',
+    createdAt: '',
+    updatedAt: '',
+  };
 }
 
 export interface RunRecord {
@@ -244,6 +274,10 @@ export interface AppSettings {
   agentBrowser: boolean;
   /** Let bots ask each other for help while they work. */
   botTalk: boolean;
+  /** How many jobs of plans may run at the same time. The rest wait. */
+  maxParallelJobs: number;
+  /** Start a plan as soon as it is ready, without asking. */
+  autoStartPlans: boolean;
   /** Let a small model name new chats. */
   autoTitles: boolean;
   hiddenParts: UiPart[];
@@ -251,6 +285,8 @@ export interface AppSettings {
 
 /** Title of a chat before its first message. */
 export const NEW_CHAT_TITLE = 'New chat';
+
+export const MAX_PARALLEL_JOBS = 8;
 
 export type MergeStrategy = 'squash' | 'rebase' | 'merge';
 
@@ -444,6 +480,8 @@ export interface RpcMethodMap {
       orchestrationId: string;
       subtasks: Array<{
         id: string;
+        /** A new bot brings its own CLI, model, effort and permission. */
+        botId?: string;
         title?: string;
         prompt?: string;
         ownedPaths?: string[];
@@ -458,6 +496,11 @@ export interface RpcMethodMap {
   'orchestration.execute': {
     params: { orchestrationId: string };
     result: Orchestration;
+  };
+  /** Adds a guest of a plan to the crew. */
+  'orchestration.keepGuest': {
+    params: { orchestrationId: string; guestId: string };
+    result: Bot;
   };
   'orchestration.cancel': {
     params: { orchestrationId: string };

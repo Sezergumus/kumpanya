@@ -67,6 +67,52 @@ export interface BotAvatar {
   color: BotAvatarColor;
 }
 
+/** A bot name nobody has. The comparison ignores case. */
+export function pickFreeBotName(taken: readonly string[], start = 0): string {
+  const used = new Set(taken.map((name) => name.trim().toLowerCase()));
+  for (let round = 1; ; round += 1) {
+    for (let i = 0; i < BOT_DEFAULT_NAMES.length; i += 1) {
+      const base = BOT_DEFAULT_NAMES[(start + i) % BOT_DEFAULT_NAMES.length]!;
+      const name = round === 1 ? base : `${base} ${round}`;
+      if (!used.has(name.toLowerCase())) return name;
+    }
+  }
+}
+
+/** Color and body are what people tell bots apart by, so they count most. */
+const AVATAR_WEIGHTS: Record<keyof BotAvatar, number> = {
+  color: 3,
+  body: 3,
+  head: 2,
+  eyes: 1,
+  mouth: 1,
+};
+
+/** 0 for nothing in common, 10 for the same picture. */
+export function getAvatarLikeness(a: BotAvatar, b: BotAvatar): number {
+  return (Object.keys(AVATAR_WEIGHTS) as Array<keyof BotAvatar>).reduce(
+    (sum, part) => sum + (a[part] === b[part] ? AVATAR_WEIGHTS[part] : 0),
+    0,
+  );
+}
+
+/** The avatar that looks least like the taken ones. The same seed gives the same avatar. */
+export function pickDistinctAvatar(seed: string, taken: readonly BotAvatar[]): BotAvatar {
+  let best = deriveBotAvatarFromId(seed);
+  let bestScore = Infinity;
+  for (let i = 0; i < 300 && bestScore > 0; i += 1) {
+    const avatar = deriveBotAvatarFromId(i === 0 ? seed : `${seed}:${i}`);
+    const likeness = taken.map((other) => getAvatarLikeness(avatar, other));
+    // The closest look-alike decides, the rest only break ties.
+    const score = Math.max(0, ...likeness) * 1000 + likeness.reduce((a, b) => a + b, 0);
+    if (score < bestScore) {
+      best = avatar;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
 function fnv1a(input: string, seed = 2166136261): number {
   let hash = seed >>> 0;
   for (let i = 0; i < input.length; i += 1) {

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Check, FolderGit2, LayoutPanelLeft, Palette, SlidersHorizontal, Terminal, X } from 'lucide-react';
 import {
   PROVIDER_LABELS,
+  MAX_PARALLEL_JOBS,
   PROVIDER_ORDER,
   type AppSettings,
   type DetectedCli,
@@ -58,6 +59,8 @@ export function SettingsModal({
   const [notifications, setNotifications] = useState(settings.notifications);
   const [agentBrowser, setAgentBrowser] = useState(settings.agentBrowser);
   const [botTalk, setBotTalk] = useState(settings.botTalk);
+  const [maxParallelJobs, setMaxParallelJobs] = useState(settings.maxParallelJobs);
+  const [autoStartPlans, setAutoStartPlans] = useState(settings.autoStartPlans);
   const [autoTitles, setAutoTitles] = useState(settings.autoTitles);
   const [hiddenParts, setHiddenParts] = useState(settings.hiddenParts);
   const [saving, setSaving] = useState(false);
@@ -89,6 +92,8 @@ export function SettingsModal({
       setNotifications(settings.notifications);
       setAgentBrowser(settings.agentBrowser);
       setBotTalk(settings.botTalk);
+      setMaxParallelJobs(settings.maxParallelJobs);
+      setAutoStartPlans(settings.autoStartPlans);
       setAutoTitles(settings.autoTitles);
       setHiddenParts(settings.hiddenParts);
     }
@@ -129,6 +134,8 @@ export function SettingsModal({
         notifications,
         agentBrowser,
         botTalk,
+        maxParallelJobs,
+        autoStartPlans,
         autoTitles,
         hiddenParts,
       });
@@ -332,6 +339,49 @@ export function SettingsModal({
                     </div>
                   </div>
                   <Switch label="Bots can ask each other" checked={botTalk} onChange={setBotTalk} />
+                </div>
+
+                <div className="border-t" style={{ borderColor: 'var(--ln)' }} />
+
+                {/* Plans */}
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <div className="text-[13px] font-medium" style={{ color: 'var(--ink)' }}>
+                      Jobs at the same time
+                    </div>
+                    <div className="mt-0.5 text-[12px]" style={{ color: 'var(--mu)' }}>
+                      For orchestrations. The other jobs wait for their turn.
+                    </div>
+                  </div>
+                  <Select
+                    ariaLabel="Jobs at the same time"
+                    size="sm"
+                    minMenuWidth={80}
+                    value={String(maxParallelJobs)}
+                    onChange={(value) => setMaxParallelJobs(Number(value))}
+                    options={Array.from({ length: MAX_PARALLEL_JOBS }, (_, i) => ({
+                      value: String(i + 1),
+                      label: String(i + 1),
+                    }))}
+                  />
+                </div>
+
+                <div className="border-t" style={{ borderColor: 'var(--ln)' }} />
+
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <div className="text-[13px] font-medium" style={{ color: 'var(--ink)' }}>
+                      Start plans without asking
+                    </div>
+                    <div className="mt-0.5 text-[12px]" style={{ color: 'var(--mu)' }}>
+                      Jobs start as soon as the plan is ready
+                    </div>
+                  </div>
+                  <Switch
+                    label="Start plans without asking"
+                    checked={autoStartPlans}
+                    onChange={setAutoStartPlans}
+                  />
                 </div>
 
                 <div className="border-t" style={{ borderColor: 'var(--ln)' }} />

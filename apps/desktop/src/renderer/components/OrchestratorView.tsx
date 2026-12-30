@@ -8,6 +8,7 @@ import {
   ShieldCheck,
   Square,
   Trash2,
+  UserPlus,
 } from 'lucide-react';
 import {
   PERMISSION_MODE_DESCRIPTIONS,
@@ -15,6 +16,7 @@ import {
   PERMISSION_MODE_ORDER,
   PROVIDER_LABELS,
   PROVIDER_SHORT_LABELS,
+  type Bot,
   type DetectedCli,
   type EffortLevel,
   type Orchestration,
@@ -26,6 +28,7 @@ import {
 } from '@kumpanya/protocol';
 import { ModelSelector } from './ModelSelector';
 import { EffortSelector, getSupportedEfforts } from './EffortSelector';
+import { BotAvatar } from './BotAvatar';
 import { Button } from './Button';
 import { ProviderIcon } from './ProviderIcon';
 import { Select } from './Select';
@@ -34,6 +37,7 @@ interface OrchestratorViewProps {
   project: Project;
   orchestration: Orchestration | null;
   tasks: Task[];
+  bots: Bot[];
   clis: DetectedCli[];
   defaultProvider: ProviderId;
   planningBusy: boolean;
@@ -43,6 +47,7 @@ interface OrchestratorViewProps {
     orchestrationId: string,
     subtaskId: string,
     patch: {
+      botId?: string;
       title?: string;
       prompt?: string;
       provider?: ProviderId;
@@ -51,6 +56,7 @@ interface OrchestratorViewProps {
       permissionMode?: PermissionMode;
     },
   ) => void;
+  onKeepGuest: (orchestrationId: string, guestId: string) => Promise<void>;
   onExecute: (orchestrationId: string) => void;
   onCancel: (orchestrationId: string) => void;
   onDelete: (orchestrationId: string) => void;
@@ -91,12 +97,14 @@ export function OrchestratorView({
   project,
   orchestration,
   tasks,
+  bots,
   clis,
   defaultProvider,
   planningBusy,
   executingBusy,
   onPlan,
   onUpdateSubtask,
+  onKeepGuest,
   onExecute,
   onCancel,
   onDelete,
@@ -107,6 +115,7 @@ export function OrchestratorView({
 }: OrchestratorViewProps) {
   const [goal, setGoal] = useState('');
   const [plannerProvider, setPlannerProvider] = useState<ProviderId>(defaultProvider);
+  const [keepingId, setKeepingId] = useState<string | null>(null);
   const [plannerModel, setPlannerModel] = useState<string | null>(null);
 
   // State 1: Compose new orchestration goal
@@ -121,9 +130,8 @@ export function OrchestratorView({
             </h1>
           </div>
           <p className="mb-6 text-[13.5px] leading-[1.5]" style={{ color: 'var(--text-secondary)' }}>
-            A read-only lead planner inspects the repository and splits your goal into disjoint
-            subtasks. You review and assign a CLI and model to each worker before launching parallel
-            Git worktrees.
+            Say what you want. A read-only planner splits it into jobs and picks a bot, CLI and
+            model for each. You can change its choices before the jobs start.
           </p>
 
           <div
@@ -139,7 +147,7 @@ export function OrchestratorView({
               autoFocus
               value={goal}
               onChange={(e) => setGoal(e.target.value)}
-              placeholder="Describe a larger goal to split across parallel workers…"
+              placeholder="Describe what you want to get done…"
               className="w-full resize-none bg-transparent px-4 pt-4 pb-2 text-[14px] leading-[1.55] outline-none placeholder:text-[var(--text-muted)]"
               style={{ color: 'var(--text-primary)' }}
             />
@@ -198,7 +206,7 @@ export function OrchestratorView({
                 style={{ backgroundColor: 'var(--status-running)' }}
               />
               <h2 className="text-[14px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-                Planning subtasks…
+                Planning the jobs…
               </h2>
             </div>
             <Button
@@ -214,7 +222,7 @@ export function OrchestratorView({
             {PROVIDER_LABELS[orchestration.plannerProvider]}
             {orchestration.plannerModel ? ` (${orchestration.plannerModel})` : ''} is reading{' '}
             <span className="no-ligatures font-mono text-[12px]">{project.name}</span> in read-only
-            mode to propose disjoint parallel subtasks.
+            mode to split the work and choose who does what.
           </p>
           <div
             className="mt-4 border-l-2 pl-3 text-[12.5px] leading-[1.45]"
@@ -301,8 +309,8 @@ export function OrchestratorView({
                   <span>
                     {executingBusy
                       ? 'Launching…'
-                      : `Start ${orchestration.subtasks.length} parallel ${
-                          orchestration.subtasks.length === 1 ? 'worker' : 'workers'
+                      : `Start ${orchestration.subtasks.length} ${
+                          orchestration.subtasks.length === 1 ? 'job' : 'jobs'
                         }`}
                   </span>
                 </Button>
@@ -326,6 +334,10 @@ export function OrchestratorView({
         {/* Subtask cards */}
         <div className="mt-5 space-y-3">
           {orchestration.subtasks.map((sub, idx) => {
+            const guest = orchestration.guests.find((g) => g.id === sub.botId);
+            const bot = guest ?? bots.find((b) => b.id === sub.botId);
+            const isGuestHere =
+              guest && orchestration.subtasks.find((s) => s.botId === guest.id)?.id === sub.id;
             const linkedTask = sub.taskId ? tasks.find((t) => t.id === sub.taskId) : undefined;
             return (
               <div
@@ -389,6 +401,76 @@ export function OrchestratorView({
                         <span>AI review</span>
                       </button>
                     </div>
+                  )}
+                </div>
+
+                <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                  {isApproval ? (
+                    <Select
+                      ariaLabel={`Bot for ${sub.title}`}
+                      minMenuWidth={280}
+                      placeholder="No bot"
+                      value={sub.botId ?? ''}
+                      onChange={(botId) => onUpdateSubtask(orchestration.id, sub.id, { botId })}
+                      options={[...bots, ...orchestration.guests].map((b) => ({
+                        value: b.id,
+                        label: b.name,
+                        description: b.role || undefined,
+                        badge: orchestration.guests.some((g) => g.id === b.id)
+                          ? 'Guest'
+                          : undefined,
+                        icon: <BotAvatar avatar={b.avatar} size={22} />,
+                      }))}
+                    />
+                  ) : (
+                    bot && (
+                      <span
+                        className="flex items-center gap-2 text-[13px]"
+                        style={{ color: 'var(--text-primary)' }}
+                      >
+                        <BotAvatar
+                          avatar={bot.avatar}
+                          size={26}
+                          mood={
+                            sub.status === 'running'
+                              ? 'work'
+                              : sub.status === 'done'
+                                ? 'happy'
+                                : 'open'
+                          }
+                        />
+                        {bot.name}
+                      </span>
+                    )
+                  )}
+                  {guest && (
+                    <span
+                      className="min-w-0 truncate text-[12px]"
+                      style={{ color: 'var(--text-muted)' }}
+                      title={guest.instructions}
+                    >
+                      Guest for this plan, {guest.role}
+                    </span>
+                  )}
+                  {isGuestHere && (
+                    <Button
+                      size="sm"
+                      disabled={keepingId !== null}
+                      onClick={() => {
+                        setKeepingId(guest.id);
+                        void onKeepGuest(orchestration.id, guest.id).finally(() =>
+                          setKeepingId(null),
+                        );
+                      }}
+                    >
+                      <UserPlus size={12.5} strokeWidth={1.6} />
+                      <span>Add to crew</span>
+                    </Button>
+                  )}
+                  {sub.status === 'pending' && isRunning && (
+                    <span className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                      Waiting for its turn
+                    </span>
                   )}
                 </div>
 
@@ -486,6 +568,11 @@ export function OrchestratorView({
                         <span>Isolated worktree</span>
                       </span>
                     </div>
+                    {sub.modelReason && (
+                      <p className="mt-2 text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                        {sub.modelReason}
+                      </p>
+                    )}
                   </>
                 ) : (
                   <div

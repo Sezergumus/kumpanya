@@ -211,6 +211,8 @@ describe('DaemonStore', () => {
       notifications: true,
       agentBrowser: true,
       botTalk: true,
+      maxParallelJobs: 4,
+      autoStartPlans: false,
       autoTitles: true,
       hiddenParts: [],
     });

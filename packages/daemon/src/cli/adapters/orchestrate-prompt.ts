@@ -1,32 +1,58 @@
 import {
   OrchestrationPlanOutputSchema,
-  type ProviderId,
+  PERMISSION_MODE_DESCRIPTIONS,
+  PROVIDER_DEFAULT_EFFORTS,
+  type Bot,
+  type DetectedCli,
 } from '@kumpanya/protocol';
+import type { z } from 'zod';
+
+/** Some CLIs offer hundreds of models. */
+const MAX_LISTED_MODELS = 25;
+const MAX_BOT_TEXT = 400;
+
+type PlanOutput = z.infer<typeof OrchestrationPlanOutputSchema>;
 
 export interface BuildOrchestrationPlanPromptInput {
   projectName: string;
   baseBranch: string;
   goal: string;
   repoFiles: string[];
-  availableProviders: ProviderId[];
+  crew: readonly Bot[];
+  /** Installed CLIs only. */
+  clis: readonly DetectedCli[];
 }
 
 export interface ParsedOrchestrationPlan {
   summary: string;
-  subtasks: Array<{
-    title: string;
-    ownedPaths: string[];
-    prompt: string;
-    suggestedProvider: ProviderId;
-  }>;
+  guests: NonNullable<PlanOutput['guests']>;
+  subtasks: PlanOutput['subtasks'];
+  /** False when the answer could not be read and the goal became one job. */
+  structured: boolean;
 }
+
+const nullable = (extra: object = {}) => ({ type: ['string', 'null'], ...extra });
 
 export const ORCHESTRATION_PLAN_JSON_SCHEMA = JSON.stringify({
   type: 'object',
   additionalProperties: false,
-  required: ['summary', 'subtasks'],
+  required: ['summary', 'guests', 'subtasks'],
   properties: {
     summary: { type: 'string', minLength: 1 },
+    guests: {
+      type: 'array',
+      maxItems: 8,
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['key', 'role', 'instructions'],
+        properties: {
+          key: { type: 'string', minLength: 1 },
+          role: { type: 'string', minLength: 1 },
+          instructions: { type: 'string', minLength: 1 },
+        },
+      },
+    },
     subtasks: {
       type: 'array',
       minItems: 1,
@@ -34,23 +60,47 @@ export const ORCHESTRATION_PLAN_JSON_SCHEMA = JSON.stringify({
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['title', 'ownedPaths', 'prompt'],
+        required: [
+          'title',
+          'ownedPaths',
+          'prompt',
+          'bot',
+          'provider',
+          'model',
+          'effort',
+          'modelReason',
+        ],
         properties: {
           title: { type: 'string', minLength: 1 },
-          ownedPaths: {
-            type: 'array',
-            items: { type: 'string' },
-          },
+          ownedPaths: { type: 'array', items: { type: 'string' } },
           prompt: { type: 'string', minLength: 1 },
-          suggestedProvider: {
-            type: 'string',
-            enum: ['claude', 'codex', 'agy', 'opencode', 'copilot'],
-          },
+          bot: { type: 'string', minLength: 1 },
+          provider: nullable(),
+          model: nullable(),
+          effort: nullable(),
+          modelReason: nullable(),
         },
       },
     },
   },
 });
+
+function describeBot(bot: Bot): string {
+  const about = bot.instructions.replace(/\s+/g, ' ').trim().slice(0, MAX_BOT_TEXT);
+  const usual = [bot.provider, bot.model ?? 'default model', bot.effort].filter(Boolean).join(', ');
+  return `- "${bot.name}"${bot.role ? ` (${bot.role})` : ''}: ${about || 'no instructions'}\n  Usual CLI: ${usual}. Rights: ${PERMISSION_MODE_DESCRIPTIONS[bot.permissionMode]}.`;
+}
+
+function describeCli(cli: DetectedCli): string {
+  const models = cli.models.slice(0, MAX_LISTED_MODELS).map((model) => {
+    const about = model.description ? `: ${model.description.slice(0, 100)}` : '';
+    return `  - ${model.id}${about}`;
+  });
+  return [
+    `- ${cli.id}. Effort levels: ${PROVIDER_DEFAULT_EFFORTS[cli.id].join(', ')}. Models:`,
+    ...(models.length > 0 ? models : ['  - unknown, use null']),
+  ].join('\n');
+}
 
 export function buildOrchestrationPlanPrompt(
   input: BuildOrchestrationPlanPromptInput,
@@ -63,37 +113,40 @@ export function buildOrchestrationPlanPrompt(
   return [
     'You are the Lead Planner for a multi-agent coding orchestrator.',
     'This step is strictly READ-ONLY. Do NOT edit, create, or delete any files.',
-    'Inspect the repository structure and split the goal below into 2 to 4 parallel subtasks with STRICTLY DISJOINT file ownership so workers can run concurrently in separate Git worktrees without merge conflicts.',
+    'Inspect the repository structure and split the goal below into subtasks with STRICTLY DISJOINT file ownership so workers can run concurrently in separate Git worktrees without merge conflicts. Use as few as make sense and at most 8.',
     '',
     `## Repository: ${input.projectName} (base branch: ${input.baseBranch})`,
-    `Available worker CLIs: ${input.availableProviders.join(', ') || 'claude'}`,
     '',
     '## Goal',
     input.goal.trim(),
+    '',
+    '## Bots of the user',
+    input.crew.length > 0 ? input.crew.map(describeBot).join('\n') : '(None yet.)',
+    '',
+    '## Installed CLIs',
+    input.clis.map(describeCli).join('\n'),
+    '',
+    '## Who does what',
+    '- Give every subtask the bot whose role and instructions fit best, by its exact name. One bot may take several subtasks at the same time.',
+    '- Never give a read-only bot a subtask that must change files.',
+    '- If no bot fits, describe a new one in "guests" with a short key, a role of a few words and reusable instructions, and use the key as "bot". Do not name it. Do not add guests nobody needs.',
+    '- Keep the usual CLI, model and effort of a bot by leaving "provider", "model" and "effort" null. Choose others from the list above only when the subtask clearly calls for it, such as a cheap fast model for a small text change or a strong one for hard logic, and say why in "modelReason" in one short sentence.',
+    '- For a guest, choose a model that fits the difficulty of the subtask.',
     '',
     '## Tracked Files (sample)',
     filesPreview,
     '',
     '## Output Format',
     'Return ONLY a single valid JSON object (no surrounding commentary or markdown fences):',
-    '{"summary":"concise coordination plan","subtasks":[{"title":"short imperative title","ownedPaths":["path/or/dir/**"],"prompt":"self-contained instructions for this worker including owned files and expected verification","suggestedProvider":"claude"}]}',
+    '{"summary":"concise coordination plan","guests":[{"key":"guest-1","role":"Database expert","instructions":"how this bot works, not tied to this goal"}],"subtasks":[{"title":"short imperative title","ownedPaths":["path/or/dir/**"],"prompt":"self-contained instructions for this worker including owned files and expected verification","bot":"exact bot name or guest key","provider":null,"model":null,"effort":null,"modelReason":null}]}',
   ].join('\n');
 }
 
 function tryValidatePlan(candidate: string): ParsedOrchestrationPlan | null {
   try {
-    const raw: unknown = JSON.parse(candidate);
-    const parsed = OrchestrationPlanOutputSchema.safeParse(raw);
+    const parsed = OrchestrationPlanOutputSchema.safeParse(JSON.parse(candidate));
     if (!parsed.success) return null;
-    return {
-      summary: parsed.data.summary,
-      subtasks: parsed.data.subtasks.map((s) => ({
-        title: s.title,
-        ownedPaths: s.ownedPaths,
-        prompt: s.prompt,
-        suggestedProvider: s.suggestedProvider ?? 'claude',
-      })),
-    };
+    return { ...parsed.data, guests: parsed.data.guests ?? [], structured: true };
   } catch {
     return null;
   }
@@ -149,21 +202,13 @@ function extractBalancedObjects(text: string): string[] {
 
 export function parseOrchestrationPlan(
   rawText: string,
-  fallbackProvider: ProviderId,
   fallbackGoal: string,
 ): ParsedOrchestrationPlan {
   const trimmed = rawText.trim();
-  const applyFallback = (plan: ParsedOrchestrationPlan): ParsedOrchestrationPlan => ({
-    summary: plan.summary,
-    subtasks: plan.subtasks.map((s) => ({
-      ...s,
-      suggestedProvider: s.suggestedProvider || fallbackProvider,
-    })),
-  });
 
   if (trimmed) {
     const direct = tryValidatePlan(trimmed);
-    if (direct) return applyFallback(direct);
+    if (direct) return direct;
 
     const fenceRe = /```(?:json)?\s*([\s\S]*?)```/gi;
     let match: RegExpExecArray | null;
@@ -171,7 +216,7 @@ export function parseOrchestrationPlan(
       const inner = match[1]?.trim();
       if (!inner) continue;
       const valid = tryValidatePlan(inner);
-      if (valid) return applyFallback(valid);
+      if (valid) return valid;
     }
 
     const objects = extractBalancedObjects(trimmed);
@@ -179,7 +224,7 @@ export function parseOrchestrationPlan(
       const obj = objects[i];
       if (!obj) continue;
       const valid = tryValidatePlan(obj);
-      if (valid) return applyFallback(valid);
+      if (valid) return valid;
     }
   }
 
@@ -187,12 +232,13 @@ export function parseOrchestrationPlan(
     summary:
       trimmed.slice(0, 400) ||
       'Planner did not return structured JSON; created a single editable subtask.',
+    guests: [],
+    structured: false,
     subtasks: [
       {
         title: fallbackGoal.split(/\r?\n/)[0]?.trim().slice(0, 64) || 'Execute goal',
         ownedPaths: [],
         prompt: fallbackGoal,
-        suggestedProvider: fallbackProvider,
       },
     ],
   };

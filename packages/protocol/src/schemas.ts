@@ -6,7 +6,7 @@ import {
   BOT_AVATAR_HEADS,
   BOT_AVATAR_MOUTHS,
 } from './bots.js';
-import { PICTURE_SOURCES, THEME_IDS, UI_PARTS } from './domain.js';
+import { MAX_PARALLEL_JOBS, PICTURE_SOURCES, THEME_IDS, UI_PARTS } from './domain.js';
 
 export const BotAvatarBodySchema = z.enum(BOT_AVATAR_BODIES);
 export const BotAvatarEyesSchema = z.enum(BOT_AVATAR_EYES);
@@ -89,11 +89,26 @@ export const OrchestrationPlanSubtaskSchema = z.object({
   title: z.string().min(1).max(160),
   ownedPaths: z.array(z.string().min(1)).default([]),
   prompt: z.string().min(1),
-  suggestedProvider: ProviderIdSchema.optional(),
+  // A wrong choice falls back to the bot's own settings instead of losing the plan.
+  bot: z.string().nullish().catch(null),
+  provider: ProviderIdSchema.nullish().catch(null),
+  model: z.string().max(120).nullish().catch(null),
+  effort: EffortLevelSchema.nullish().catch(null),
+  modelReason: z.string().nullish().catch(null),
 });
 
 export const OrchestrationPlanOutputSchema = z.object({
   summary: z.string().min(1),
+  guests: z
+    .array(
+      z.object({
+        key: z.string().min(1),
+        role: z.string().min(1).transform((role) => role.slice(0, 160)),
+        instructions: z.string().min(1).max(16000),
+      }),
+    )
+    .nullish()
+    .catch(null),
   subtasks: z.array(OrchestrationPlanSubtaskSchema).min(1).max(8),
 });
 
@@ -203,6 +218,7 @@ export const RpcParamSchemas = {
     subtasks: z.array(
       z.object({
         id: z.string().min(1),
+        botId: z.string().min(1).optional(),
         title: z.string().min(1).max(160).optional(),
         prompt: z.string().min(1).optional(),
         ownedPaths: z.array(z.string()).optional(),
@@ -215,6 +231,10 @@ export const RpcParamSchemas = {
   }),
   'orchestration.execute': z.object({
     orchestrationId: z.string().min(1),
+  }),
+  'orchestration.keepGuest': z.object({
+    orchestrationId: z.string().min(1),
+    guestId: z.string().min(1),
   }),
   'orchestration.cancel': z.object({
     orchestrationId: z.string().min(1),
@@ -286,6 +306,8 @@ export const RpcParamSchemas = {
     notifications: z.boolean().optional(),
     agentBrowser: z.boolean().optional(),
     botTalk: z.boolean().optional(),
+    maxParallelJobs: z.number().int().min(1).max(MAX_PARALLEL_JOBS).optional(),
+    autoStartPlans: z.boolean().optional(),
     autoTitles: z.boolean().optional(),
     hiddenParts: z.array(z.enum(UI_PARTS)).optional(),
   }),

@@ -26,6 +26,7 @@ import {
   type DiffResult,
   type EffortLevel,
   type MergeStrategy,
+  guestAsBot,
   type Orchestration,
   type PermissionMode,
   type Project,
@@ -95,6 +96,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   notifications: true,
   agentBrowser: true,
   botTalk: true,
+  maxParallelJobs: 4,
+  autoStartPlans: false,
   autoTitles: true,
   hiddenParts: [],
 };
@@ -395,6 +398,13 @@ export function App() {
     () => (activeTaskId ? runsByTask[activeTaskId] ?? [] : []),
     [runsByTask, activeTaskId]
   );
+  // Guests of a plan are not in the crew, but their tasks show who worked.
+  const activeGuests = useMemo(() => {
+    const orch = orchestrations.find((o) => o.subtasks.some((s) => s.taskId === activeTaskId));
+    const job = orch?.subtasks.find((s) => s.taskId === activeTaskId);
+    const guest = orch?.guests.find((g) => g.id === job?.botId);
+    return guest && job ? [guestAsBot(guest, job)] : [];
+  }, [orchestrations, activeTaskId]);
   // What a bot does for a teammate is in the crew talk, not in the main conversation.
   const mainRuns = useMemo(() => activeRuns.filter((r) => r.kind !== 'ask'), [activeRuns]);
 
@@ -1276,6 +1286,7 @@ export function App() {
       orchestrationId: string,
       subtaskId: string,
       patch: {
+        botId?: string;
         title?: string;
         prompt?: string;
         provider?: ProviderId;
@@ -1294,6 +1305,7 @@ export function App() {
               if (s.id !== subtaskId) return s;
               const next: Orchestration['subtasks'][number] = {
                 ...s,
+                ...(patch.botId !== undefined ? { botId: patch.botId } : {}),
                 ...(patch.title !== undefined ? { title: patch.title } : {}),
                 ...(patch.prompt !== undefined ? { prompt: patch.prompt } : {}),
                 ...(patch.provider !== undefined ? { provider: patch.provider } : {}),
@@ -1342,6 +1354,20 @@ export function App() {
         notify(err instanceof Error ? err.message : 'Failed to execute orchestration', 'error');
       } finally {
         setOrchExecutingBusy(false);
+      }
+    },
+    [client, refreshTasks, notify],
+  );
+
+  const handleKeepGuest = useCallback(
+    async (orchestrationId: string, guestId: string) => {
+      if (!client) return;
+      try {
+        const bot = await client.rpc('orchestration.keepGuest', { orchestrationId, guestId });
+        setBots((prev) => upsertById(prev, bot));
+        await refreshTasks(client);
+      } catch (err) {
+        notify(err instanceof Error ? err.message : 'Failed to add the bot', 'error');
       }
     },
     [client, refreshTasks, notify],
@@ -2237,6 +2263,7 @@ export function App() {
                   orchestrations.find((o) => o.id === activeOrchestrationId) ?? null
                 }
                 tasks={tasks}
+                bots={bots}
                 clis={clis}
                 defaultProvider={settings.defaultProvider}
                 planningBusy={orchPlanningBusy}
@@ -2245,6 +2272,7 @@ export function App() {
                 onUpdateSubtask={(oid, sid, patch) =>
                   void handleUpdateOrchestrationSubtask(oid, sid, patch)
                 }
+                onKeepGuest={handleKeepGuest}
                 onExecute={(oid) => void handleExecuteOrchestration(oid)}
                 onCancel={(oid) => void handleCancelOrchestration(oid)}
                 onDelete={(oid) => void handleDeleteOrchestration(oid)}
@@ -2295,6 +2323,7 @@ export function App() {
                       : 'open'
                   }
                   bots={bots}
+                  guests={activeGuests}
                   skills={skills}
                   runs={mainRuns}
                   eventsByRun={eventsByRun}
@@ -2357,7 +2386,7 @@ export function App() {
                     {activeTool?.kind === 'browser' ? (
                       <BrowserPanel key={activeTool.id} taskId={activeTool.id} onNotify={notifyTask} />
                     ) : activeTool?.kind === 'talk' ? (
-                      <CrewTalk runs={activeRuns} eventsByRun={eventsByRun} bots={bots} />
+                      <CrewTalk runs={activeRuns} eventsByRun={eventsByRun} bots={[...bots, ...activeGuests]} />
                     ) : activeTool?.kind === 'terminal' ? (
                       <TerminalPanel
                         key={activeTool.id}
@@ -2430,6 +2459,7 @@ export function App() {
                         : 'open'
                     }
                     bots={bots}
+                    guests={activeGuests}
                     skills={skills}
                     runs={mainRuns}
                     eventsByRun={eventsByRun}

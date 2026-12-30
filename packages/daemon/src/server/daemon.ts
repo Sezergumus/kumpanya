@@ -5,6 +5,7 @@ import os from 'node:os';
 import {
   checkSchedule,
   getFinalText,
+  guestAsBot,
   PERMISSION_MODE_ORDER,
   DEFAULT_SCHEDULE_PROMPT,
   joinPromptAttachments,
@@ -16,6 +17,7 @@ import {
   type CliUsageSummary,
   type DaemonWsMessage,
   type DetectedCli,
+  type GuestBot,
   type Orchestration,
   type OrchestrationSubtask,
   type OrchestrationSubtaskStatus,
@@ -47,6 +49,7 @@ import { collectCliUsage } from '../cli/usage.js';
 import { searchMessages } from '../db/search.js';
 import { DaemonStore } from '../db/store.js';
 import { Crew, type CrewSeat } from './crew.js';
+import { assignWorkers, keepGuestDistinct } from './plan-workers.js';
 import { getBranchInfo, listPullRequests, pushBranch } from '../git/github.js';
 import {
   commitWorktree,
@@ -206,6 +209,8 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   const wss = new WebSocketServer({ noServer: true });
   const clients = new Set<WebSocket>();
 
+  let closePromise: Promise<void> | null = null;
+
   const activeRunsByTask = new Map<string, Set<string>>();
   const runTaskIndex = new Map<string, string>();
   const cancelledRunIds = new Set<string>();
@@ -218,7 +223,6 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   let cachedUsage: CliUsageSummary[] | null = null;
   let cachedUsageAt = 0;
   let pendingUsageFetch: Promise<CliUsageSummary[]> | null = null;
-  let closePromise: Promise<void> | null = null;
   let crewUrl = '';
 
   function broadcast(message: DaemonWsMessage): void {
@@ -654,7 +658,20 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     options.crewWaitMs,
   );
 
-  function startAuthorRun(params: RpcMethodMap['task.run']['params']): RunRecord {
+  /** The bot that the plan gave this task to. */
+  function plannedBot(taskId: string): Bot | undefined {
+    const orch = store.getOrchestrationByTaskId(taskId);
+    const job = orch?.subtasks.find((s) => s.taskId === taskId);
+    if (!orch || !job?.botId) return undefined;
+    const guest = orch.guests.find((g) => g.id === job.botId);
+    return guest ? guestAsBot(guest, job) : store.getBot(job.botId);
+  }
+
+  function startAuthorRun(
+    params: RpcMethodMap['task.run']['params'],
+    /** The planner wrote this message, so a bot name in it is not a call for that bot. */
+    fromPlan = false,
+  ): RunRecord {
     const task = requireTask(params.taskId);
     if (getTaskActiveRunIds(task.id).length > 0) {
       throw new RpcError('CONFLICT', 'Task already has an active run.');
@@ -664,11 +681,12 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     }
 
     const allBots = store.listBots();
-    const mentionedBots = extractBotMentions(params.prompt, allBots);
-    const taskBot = task.kind === 'bot' && task.botId ? store.getBot(task.botId) : undefined;
+    const mentionedBots = fromPlan ? [] : extractBotMentions(params.prompt, allBots);
+    const taskBot =
+      task.kind === 'bot' && task.botId ? store.getBot(task.botId) : plannedBot(task.id);
     const leadBot = mentionedBots.length > 0 ? mentionedBots[0] : taskBot;
     const isDelegatedBot = Boolean(
-      mentionedBots.length > 0 && leadBot && !(task.kind === 'bot' && task.botId === leadBot.id),
+      mentionedBots.length > 0 && leadBot && leadBot.id !== taskBot?.id,
     );
 
     const provider: ProviderId =
@@ -719,7 +737,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
           .join('\n');
         promptSections.push(`<mentioned-bots>\n${hint}${others}\n</mentioned-bots>`);
       }
-    } else if (!resumeSessionId && task.kind === 'bot' && leadBot) {
+    } else if (!resumeSessionId && leadBot) {
       const instructions = store.readBotInstructions(leadBot).trim();
       if (instructions) {
         promptSections.push(`<bot-instructions>\n${instructions}\n</bot-instructions>`);
@@ -962,34 +980,20 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         }
       }
 
-      // Sync linked orchestration subtask status when worker finishes.
+      // A job that still waits for its turn is not done because the user wrote in its task.
       const linkedOrch = store.getOrchestrationByTaskId(task.id);
-      if (linkedOrch && linkedOrch.status === 'running') {
+      const linkedJob = linkedOrch?.subtasks.find((s) => s.taskId === task.id);
+      if (linkedOrch?.status === 'running' && linkedJob?.status !== 'pending') {
         const subStatus: OrchestrationSubtaskStatus =
           finalStatus === 'success' ? 'done' : finalStatus === 'cancelled' ? 'cancelled' : 'error';
-        const nextSubtasks = linkedOrch.subtasks.map((s) =>
-          s.taskId === task.id ? { ...s, status: subStatus } : s,
+        updateJobs(
+          linkedOrch.id,
+          linkedOrch.subtasks.map((s) => (s.taskId === task.id ? { ...s, status: subStatus } : s)),
         );
-        const allFinished = nextSubtasks.every(
-          (s) => s.status !== 'pending' && s.status !== 'running',
-        );
-        const nextOrchStatus = !allFinished
-          ? 'running'
-          : nextSubtasks.some((s) => s.status === 'error')
-            ? 'failed'
-            : nextSubtasks.every((s) => s.status === 'cancelled')
-              ? 'cancelled'
-              : 'completed';
-        const updatedOrch = store.updateOrchestration(linkedOrch.id, {
-          subtasks: nextSubtasks,
-          status: nextOrchStatus,
-        });
-        if (updatedOrch) {
-          broadcast({ type: 'orchestration.updated', orchestration: updatedOrch });
-        }
       }
 
       unregisterActiveRun(task.id, run.id);
+      startWaitingJobs();
     };
 
     try {
@@ -1565,13 +1569,14 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
 
     const repoFiles = await listTrackedFiles(project.path, 200);
     const detected = await detectClisCached(false);
-    const availableProviders = detected.filter((c) => c.installed).map((c) => c.id);
+    const installedClis = detected.filter((c) => c.installed);
     const planPrompt = buildOrchestrationPlanPrompt({
       projectName: project.name,
       baseBranch: project.baseBranch,
       goal: params.goal,
       repoFiles,
-      availableProviders: availableProviders.length > 0 ? availableProviders : [plannerProvider],
+      crew: store.listBots(),
+      clis: installedClis,
     });
 
     const spec = adapter.buildVerifySpec({
@@ -1682,22 +1687,23 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
           (completedTexts.length > 0
             ? completedTexts.join('\n')
             : Array.from(deltaByMessage.values()).join('\n'));
-        const parsed = parseOrchestrationPlan(rawText, plannerProvider, params.goal);
-        const subtasks: OrchestrationSubtask[] = parsed.subtasks.map((s) => ({
-          id: `sub_${crypto.randomUUID()}`,
-          title: s.title,
-          ownedPaths: s.ownedPaths,
-          prompt: s.prompt,
-          provider: s.suggestedProvider,
-          permissionMode: 'auto',
-          status: 'pending',
-        }));
+        const parsed = parseOrchestrationPlan(rawText, params.goal);
+        const { subtasks, guests } = assignWorkers(parsed, store.listBots(), installedClis, {
+          provider: plannerProvider,
+          model: plannerModel,
+        });
         const next = store.updateOrchestration(orchestration.id, {
           status: 'awaiting_approval',
           planSummary: parsed.summary,
           subtasks,
+          guests,
         });
         if (next) broadcast({ type: 'orchestration.updated', orchestration: next });
+        // An answer that could not be read is for the user to look at first.
+        if (next && parsed.structured && store.getSettings().autoStartPlans) {
+          // A plan that cannot start stays open with its button.
+          void executeOrchestration(next.id).catch(() => {});
+        }
       } else {
         const next = store.updateOrchestration(orchestration.id, {
           status: finalRunStatus === 'cancelled' ? 'cancelled' : 'failed',
@@ -1794,8 +1800,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       launchingOrchestrations.delete(orch.id);
     }
 
-    const startedSubtasks: OrchestrationSubtask[] = [];
-    for (const [index, sub] of orch.subtasks.entries()) {
+    const subtasks = orch.subtasks.map((sub, index): OrchestrationSubtask => {
       const wt = worktrees[index]!;
       const task = store.createTask({
         projectId: project.id,
@@ -1811,35 +1816,110 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         useWorktree: true,
       });
       broadcast({ type: 'task.updated', task });
+      return { ...sub, taskId: task.id, status: 'pending' };
+    });
+    store.updateOrchestration(orch.id, {
+      guests: orch.guests.filter((guest) => subtasks.some((s) => s.botId === guest.id)),
+    });
+    updateJobs(orch.id, subtasks);
+    startWaitingJobs();
+    return store.getOrchestration(orch.id)!;
+  }
 
-      let status: OrchestrationSubtaskStatus = 'running';
+  /** Saves the jobs of a started plan and works out how the plan itself is doing. */
+  function updateJobs(orchestrationId: string, subtasks: OrchestrationSubtask[]): void {
+    const has = (status: OrchestrationSubtaskStatus) => subtasks.some((s) => s.status === status);
+    const updated = store.updateOrchestration(orchestrationId, {
+      subtasks,
+      status:
+        has('pending') || has('running')
+          ? 'running'
+          : has('error')
+            ? 'failed'
+            : has('done')
+              ? 'completed'
+              : 'cancelled',
+    });
+    if (updated) broadcast({ type: 'orchestration.updated', orchestration: updated });
+  }
+
+  /** Starts jobs of all plans, the oldest plan first, up to the limit in the settings. */
+  function startWaitingJobs(): void {
+    // While the daemon closes, a stopped job must not make room for the next one.
+    if (closePromise) return;
+    const limit = store.getSettings().maxParallelJobs;
+    for (;;) {
+      const active = store.listOrchestrations().filter((o) => o.status === 'running');
+      const jobs = active.flatMap((o) => o.subtasks);
+      if (jobs.filter((s) => s.status === 'running').length >= limit) return;
+      const isReady = (s: OrchestrationSubtask) =>
+        s.status === 'pending' && getTaskActiveRunIds(s.taskId ?? '').length === 0;
+      const orch = active
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+        .find((o) => o.subtasks.some(isReady));
+      const job = orch?.subtasks.find(isReady);
+      if (!orch || !job?.taskId) return;
+
+      const setStatus = (status: OrchestrationSubtaskStatus) =>
+        updateJobs(
+          orch.id,
+          (store.getOrchestration(orch.id) ?? orch).subtasks.map((s) =>
+            s.id === job.id ? { ...s, status } : s,
+          ),
+        );
+      setStatus('running');
       try {
-        startAuthorRun({
-          taskId: task.id,
-          prompt: sub.prompt,
-          provider: sub.provider,
-          model: sub.model,
-          effort: sub.effort,
-          permissionMode: sub.permissionMode,
-        });
+        startAuthorRun(
+          {
+            taskId: job.taskId,
+            prompt: job.prompt,
+            provider: job.provider,
+            model: job.model,
+            effort: job.effort,
+            permissionMode: job.permissionMode,
+          },
+          true,
+        );
       } catch {
-        status = 'error';
+        setStatus('error');
       }
-
-      startedSubtasks.push({
-        ...sub,
-        taskId: task.id,
-        status,
-      });
     }
+  }
 
-    const allFailed = startedSubtasks.every((s) => s.status === 'error');
+  /** A new or renamed bot of the user wins: guests with the same looks change theirs. */
+  function keepGuestsDistinct(): void {
+    const crew = store.listBots();
+    for (const orch of store.listOrchestrations()) {
+      const guests: GuestBot[] = [];
+      for (const guest of orch.guests) guests.push(keepGuestDistinct(guest, [...crew, ...guests]));
+      if (JSON.stringify(guests) === JSON.stringify(orch.guests)) continue;
+      const updated = store.updateOrchestration(orch.id, { guests });
+      if (updated) broadcast({ type: 'orchestration.updated', orchestration: updated });
+    }
+  }
+
+  function keepGuest(orchestrationId: string, guestId: string): Bot {
+    const orch = store.getOrchestration(orchestrationId);
+    const guest = orch?.guests.find((g) => g.id === guestId);
+    const job = orch?.subtasks.find((s) => s.botId === guestId);
+    if (!orch || !guest || !job) throw new RpcError('NOT_FOUND', 'This bot is no longer in the plan.');
+    const created = store.createBot({
+      ...keepGuestDistinct(guest, store.listBots()),
+      provider: job.provider,
+      model: job.model ?? null,
+      effort: job.effort ?? null,
+      permissionMode: job.permissionMode,
+      projectId: null,
+      worktreePath: '',
+    });
     const updated = store.updateOrchestration(orch.id, {
-      status: allFailed ? 'failed' : 'running',
-      subtasks: startedSubtasks,
-    })!;
-    broadcast({ type: 'orchestration.updated', orchestration: updated });
-    return updated;
+      guests: orch.guests.filter((g) => g.id !== guestId),
+    });
+    broadcast({ type: 'bot.updated', bot: created.bot });
+    broadcast({ type: 'task.updated', task: created.task });
+    if (updated) broadcast({ type: 'orchestration.updated', orchestration: updated });
+    keepGuestsDistinct();
+    return created.bot;
   }
 
   async function cancelTaskRuns(taskId: string, runId?: string): Promise<boolean> {
@@ -1963,6 +2043,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         });
         broadcast({ type: 'bot.updated', bot: created.bot });
         broadcast({ type: 'task.updated', task: created.task });
+        keepGuestsDistinct();
         return created.bot as RpcMethodMap[M]['result'];
       }
 
@@ -2002,6 +2083,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         }
         broadcast({ type: 'bot.updated', bot: updated.bot });
         broadcast({ type: 'task.updated', task: updated.task });
+        keepGuestsDistinct();
         return updated.bot as RpcMethodMap[M]['result'];
       }
 
@@ -2156,13 +2238,33 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         const nextSubtasks: OrchestrationSubtask[] = orch.subtasks.map((sub) => {
           const patch = patchById.get(sub.id);
           if (!patch) return sub;
+          const next: OrchestrationSubtask = { ...sub };
+          if (patch.botId !== undefined && patch.botId !== sub.botId) {
+            const bot = store.getBot(patch.botId);
+            if (!bot && !orch.guests.some((g) => g.id === patch.botId)) {
+              throw new RpcError('NOT_FOUND', `Bot not found: ${patch.botId}`);
+            }
+            if (sub.taskId) throw new RpcError('CONFLICT', 'This job has already started.');
+            next.botId = patch.botId;
+            delete next.modelReason;
+            if (bot) {
+              next.provider = bot.provider;
+              next.model = bot.model;
+              next.effort = bot.effort;
+              next.permissionMode = bot.permissionMode;
+            }
+          }
+          if (patch.provider || patch.model !== undefined || patch.effort !== undefined) {
+            // The reason was about the planner's choice.
+            delete next.modelReason;
+          }
           const merged: OrchestrationSubtask = {
-            ...sub,
+            ...next,
             title: patch.title !== undefined ? patch.title : sub.title,
             prompt: patch.prompt !== undefined ? patch.prompt : sub.prompt,
             ownedPaths: patch.ownedPaths !== undefined ? patch.ownedPaths : sub.ownedPaths,
-            provider: patch.provider ?? sub.provider,
-            permissionMode: patch.permissionMode ?? sub.permissionMode,
+            provider: patch.provider ?? next.provider,
+            permissionMode: patch.permissionMode ?? next.permissionMode,
           };
           if (patch.model !== undefined) {
             if (patch.model && patch.model.trim()) {
@@ -2190,6 +2292,11 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         return (await executeOrchestration(p.orchestrationId)) as RpcMethodMap[M]['result'];
       }
 
+      case 'orchestration.keepGuest': {
+        const p = params as RpcMethodMap['orchestration.keepGuest']['params'];
+        return keepGuest(p.orchestrationId, p.guestId) as RpcMethodMap[M]['result'];
+      }
+
       case 'orchestration.cancel': {
         const p = params as RpcMethodMap['orchestration.cancel']['params'];
         const orch = store.getOrchestration(p.orchestrationId);
@@ -2200,12 +2307,18 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
           cancelledRunIds.add(orch.plannerRunId);
           processManager.cancel(orch.plannerRunId);
         }
+        // First the status, so that a stopped job does not make room for a waiting one.
+        const updated = store.updateOrchestration(orch.id, {
+          status: 'cancelled',
+          subtasks: orch.subtasks.map((s) =>
+            s.status === 'running' || s.status === 'pending' ? { ...s, status: 'cancelled' } : s,
+          ),
+        })!;
         for (const sub of orch.subtasks) {
           if (sub.taskId) {
             await cancelTaskRuns(sub.taskId);
           }
         }
-        const updated = store.updateOrchestration(orch.id, { status: 'cancelled' })!;
         broadcast({ type: 'orchestration.updated', orchestration: updated });
         return { ok: true } as RpcMethodMap[M]['result'];
       }
@@ -2437,6 +2550,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         if (p.cliOverrides !== undefined) {
           cachedClis = null;
         }
+        if (p.maxParallelJobs !== undefined) startWaitingJobs();
         return updated as RpcMethodMap[M]['result'];
       }
 

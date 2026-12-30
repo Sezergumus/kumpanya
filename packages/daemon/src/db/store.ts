@@ -13,6 +13,7 @@ import {
   type BotAvatar,
   type BotSchedule,
   type EffortLevel,
+  type GuestBot,
   type Orchestration,
   type OrchestrationStatus,
   type OrchestrationSubtask,
@@ -45,6 +46,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   notifications: true,
   agentBrowser: true,
   botTalk: true,
+  maxParallelJobs: 4,
+  autoStartPlans: false,
   autoTitles: true,
   hiddenParts: [],
 };
@@ -135,6 +138,7 @@ interface OrchestrationRow {
   plan_summary: string | null;
   status: OrchestrationStatus;
   subtasks_json: string;
+  guests_json: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -235,6 +239,12 @@ function mapOrchestration(row: OrchestrationRow): Orchestration {
   } catch {
     subtasks = [];
   }
+  let guests: GuestBot[] = [];
+  try {
+    guests = JSON.parse(row.guests_json ?? '[]') as GuestBot[];
+  } catch {
+    // The plan still works without them.
+  }
   const orch: Orchestration = {
     id: row.id,
     projectId: row.project_id,
@@ -243,6 +253,7 @@ function mapOrchestration(row: OrchestrationRow): Orchestration {
     plannerProvider: row.planner_provider,
     status: row.status,
     subtasks,
+    guests,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -475,6 +486,8 @@ export interface UpdateTaskPatch {
 }
 
 export interface CreateBotInput {
+  /** Only for a guest that joins the crew: its earlier runs keep pointing to it. */
+  id?: string;
   name: string;
   role?: string;
   instructions: string;
@@ -526,6 +539,7 @@ export interface CreateOrchestrationInput {
   planSummary?: string | null;
   status?: OrchestrationStatus;
   subtasks?: OrchestrationSubtask[];
+  guests?: GuestBot[];
 }
 
 export interface UpdateOrchestrationPatch {
@@ -534,6 +548,7 @@ export interface UpdateOrchestrationPatch {
   planSummary?: string | null;
   status?: OrchestrationStatus;
   subtasks?: OrchestrationSubtask[];
+  guests?: GuestBot[];
 }
 
 export interface UpdateRunPatch {
@@ -712,6 +727,7 @@ export class DaemonStore {
     this.ensureColumn('runs', 'effort', 'TEXT');
     this.ensureColumn('runs', 'bot_id', 'TEXT');
     this.ensureColumn('runs', 'parent_run_id', 'TEXT');
+    this.ensureColumn('orchestrations', 'guests_json', 'TEXT');
     this.ensureColumn('tasks', 'pr_url', 'TEXT');
     this.ensureColumn('tasks', 'archived', 'INTEGER NOT NULL DEFAULT 0');
     this.ensureColumn('bots', 'schedule_json', 'TEXT');
@@ -932,7 +948,7 @@ export class DaemonStore {
   }
 
   public createBot(input: CreateBotInput): { bot: Bot; task: Task } {
-    const botId = `bot_${crypto.randomUUID()}`;
+    const botId = input.id ?? `bot_${crypto.randomUUID()}`;
     const taskId = `tsk_${crypto.randomUUID()}`;
     const slug = this.uniqueBotSlug(input.name);
     const now = new Date().toISOString();
@@ -1429,6 +1445,16 @@ export class DaemonStore {
     this.db
       .prepare("UPDATE tasks SET status = 'waiting', updated_at = ? WHERE status = 'running'")
       .run(now);
+    // Waiting jobs stop too: opening the app must not spend quota by itself.
+    for (const orch of this.listOrchestrations()) {
+      if (orch.status !== 'running' && orch.status !== 'planning') continue;
+      this.updateOrchestration(orch.id, {
+        status: 'cancelled',
+        subtasks: orch.subtasks.map((s) =>
+          s.status === 'running' || s.status === 'pending' ? { ...s, status: 'cancelled' } : s,
+        ),
+      });
+    }
     return Number(runResult.changes);
   }
 
@@ -1518,8 +1544,8 @@ export class DaemonStore {
       .prepare(`
         INSERT INTO orchestrations (
           id, project_id, title, goal, planner_provider, planner_model,
-          planner_run_id, plan_summary, status, subtasks_json, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          planner_run_id, plan_summary, status, subtasks_json, guests_json, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `)
       .run(
         id,
@@ -1532,6 +1558,7 @@ export class DaemonStore {
         input.planSummary ?? null,
         input.status ?? 'planning',
         JSON.stringify(input.subtasks ?? []),
+        JSON.stringify(input.guests ?? []),
         now,
         now,
       );
@@ -1566,6 +1593,10 @@ export class DaemonStore {
     if (patch.subtasks !== undefined) {
       sets.push('subtasks_json = ?');
       values.push(JSON.stringify(patch.subtasks));
+    }
+    if (patch.guests !== undefined) {
+      sets.push('guests_json = ?');
+      values.push(JSON.stringify(patch.guests));
     }
     sets.push('updated_at = ?');
     values.push(new Date().toISOString());
@@ -1621,6 +1652,8 @@ export class DaemonStore {
         notifications: parsed.notifications !== false,
         agentBrowser: parsed.agentBrowser !== false,
         botTalk: parsed.botTalk !== false,
+        maxParallelJobs: parsed.maxParallelJobs ?? DEFAULT_SETTINGS.maxParallelJobs,
+        autoStartPlans: parsed.autoStartPlans === true,
         autoTitles: parsed.autoTitles !== false,
         hiddenParts: UI_PARTS.filter((part) => parsed.hiddenParts?.includes(part)),
       };
@@ -1654,6 +1687,8 @@ export class DaemonStore {
       notifications: patch.notifications ?? current.notifications,
       agentBrowser: patch.agentBrowser ?? current.agentBrowser,
       botTalk: patch.botTalk ?? current.botTalk,
+      maxParallelJobs: patch.maxParallelJobs ?? current.maxParallelJobs,
+      autoStartPlans: patch.autoStartPlans ?? current.autoStartPlans,
       autoTitles: patch.autoTitles ?? current.autoTitles,
       hiddenParts: patch.hiddenParts ?? current.hiddenParts,
     };

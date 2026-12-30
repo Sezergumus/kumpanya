@@ -85,6 +85,8 @@ export interface StreamViewProps {
   activeBot?: Bot | null;
   activeBotMood?: BotAvatarMood;
   bots: Bot[];
+  /** Bots that only belong to the plan of this task. */
+  guests: Bot[];
   skills: SkillInfo[];
   runs: RunRecord[];
   eventsByRun: Record<string, AgentEvent[]>;
@@ -776,6 +778,7 @@ export function StreamView({
   activeBot,
   activeBotMood,
   bots,
+  guests,
   skills,
   runs,
   eventsByRun,
@@ -842,6 +845,7 @@ export function StreamView({
     [activeTrigger, skills],
   );
 
+  const speakers = useMemo(() => [...bots, ...guests], [bots, guests]);
   const activeMentions = useMemo(
     () => findActiveMentions(draft, bots, skills),
     [draft, bots, skills],
@@ -1166,7 +1170,7 @@ export function StreamView({
                 task={task}
                 activeBot={activeBot}
                 activeBotMood={activeBotMood}
-                bots={bots}
+                bots={speakers}
                 skills={skills}
                 isLastAuthorRun={block.run.id === lastAuthorRunId}
                 latestVerification={latestVerification}

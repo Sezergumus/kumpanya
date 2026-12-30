@@ -969,7 +969,8 @@ describe('model selection flags and orchestration prompt helpers', () => {
       baseBranch: 'main',
       goal: 'Split API and UI updates',
       repoFiles: ['src/api.ts', 'src/ui.tsx'],
-      availableProviders: ['claude', 'codex'],
+      crew: [],
+      clis: [],
     });
     expect(prompt).toContain('READ-ONLY');
     expect(prompt).toContain('src/api.ts');
@@ -979,28 +980,26 @@ describe('model selection flags and orchestration prompt helpers', () => {
       JSON.stringify({
         summary: 'Two disjoint tasks',
         subtasks: [
-          { title: 'API', ownedPaths: ['src/api.ts'], prompt: 'Update api', suggestedProvider: 'codex' },
-          { title: 'UI', ownedPaths: ['src/ui.tsx'], prompt: 'Update ui', suggestedProvider: 'claude' },
+          { title: 'API', ownedPaths: ['src/api.ts'], prompt: 'Update api', provider: 'codex' },
+          { title: 'UI', ownedPaths: ['src/ui.tsx'], prompt: 'Update ui', provider: 'made up' },
         ],
       }),
-      'claude',
       'fallback',
     );
     expect(raw.subtasks).toHaveLength(2);
-    expect(raw.subtasks[0]?.suggestedProvider).toBe('codex');
+    expect(raw.subtasks.map((s) => s.provider)).toEqual(['codex', null]);
 
     const fenced = parseOrchestrationPlan(
       'Here is the plan:\n```json\n{"summary":"One","subtasks":[{"title":"Only","ownedPaths":["a.ts"],"prompt":"do a"}]}\n```',
-      'agy',
       'fallback',
     );
     expect(fenced.subtasks).toHaveLength(1);
     expect(fenced.subtasks[0]?.title).toBe('Only');
 
-    const fallback = parseOrchestrationPlan('not json at all', 'codex', 'Fallback goal');
+    const fallback = parseOrchestrationPlan('not json at all', 'Fallback goal');
     expect(fallback.subtasks).toHaveLength(1);
     expect(fallback.subtasks[0]?.prompt).toBe('Fallback goal');
-    expect(fallback.subtasks[0]?.suggestedProvider).toBe('codex');
+    expect(fallback.structured).toBe(false);
   });
 });
 
