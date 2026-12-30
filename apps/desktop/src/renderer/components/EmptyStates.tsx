@@ -106,15 +106,9 @@ export function NoProjectEmptyState({
             <MessageSquare size={14} strokeWidth={1.6} />
             <span>Start a chat</span>
           </Button>
-
-          {canPickDirectory && (
-            <Button variant="secondary" onClick={() => setShowPathInput((v) => !v)}>
-              Enter path
-            </Button>
-          )}
         </div>
 
-        {showPathInput && (
+        {!canPickDirectory && showPathInput && (
           <form onSubmit={handleSubmit} className="mt-3 flex items-center gap-2">
             <input
               type="text"

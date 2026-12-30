@@ -1017,32 +1017,20 @@ export function Sidebar({
 
             {/* Open repository */}
             <div className="mt-3 px-1">
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (canPickDirectory) onPickDirectory();
-                    else setShowManualAdd((v) => !v);
-                  }}
-                  className="flex h-[32px] min-w-0 flex-1 items-center gap-2 rounded-[7px] px-2 text-left text-[12.5px] transition-colors hover:bg-[var(--hv)]"
-                  style={{ color: 'var(--mu)' }}
-                >
-                  <FolderOpen size={14} strokeWidth={1.6} />
-                  <span className="truncate">Open repository…</span>
-                </button>
-                {canPickDirectory && (
-                  <button
-                    type="button"
-                    onClick={() => setShowManualAdd((v) => !v)}
-                    className="h-[32px] shrink-0 rounded-[7px] px-2 text-[12px] transition-colors hover:bg-[var(--hv)]"
-                    style={{ color: 'var(--fa)' }}
-                  >
-                    Path
-                  </button>
-                )}
-              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (canPickDirectory) onPickDirectory();
+                  else setShowManualAdd((v) => !v);
+                }}
+                className="flex h-[32px] w-full items-center gap-2 rounded-[7px] px-2 text-left text-[12.5px] transition-colors hover:bg-[var(--hv)]"
+                style={{ color: 'var(--mu)' }}
+              >
+                <FolderOpen size={14} strokeWidth={1.6} />
+                <span className="truncate">Open repository…</span>
+              </button>
 
-              {showManualAdd && (
+              {!canPickDirectory && showManualAdd && (
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
