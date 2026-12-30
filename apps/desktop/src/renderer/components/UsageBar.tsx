@@ -174,7 +174,7 @@ export function UsageBar({ usage, loading, onRefresh }: UsageBarProps) {
     <>
       <div
         ref={barRef}
-        className="relative flex h-[30px] shrink-0 items-center gap-1 border-t px-2.5 text-[12.5px]"
+        className="relative flex h-[30px] shrink-0 items-center gap-1 border-t px-2 text-[12.5px]"
         style={{
           backgroundColor: 'var(--sd)',
           borderColor: 'var(--ln)',
@@ -193,7 +193,7 @@ export function UsageBar({ usage, loading, onRefresh }: UsageBarProps) {
               aria-label={label}
               title={label}
               onClick={() => setOpen((v) => !v)}
-              className={`tabular-nums inline-flex h-[24px] items-center gap-[7px] rounded-[6px] px-[7px] transition-colors hover:text-[var(--ink)] ${
+              className={`tabular-nums inline-flex h-[24px] items-center gap-[7px] rounded-[6px] px-2 transition-colors hover:text-[var(--ink)] ${
                 open ? 'bg-[var(--hv)]' : 'hover:bg-[var(--hv)]'
               }`}
               style={{

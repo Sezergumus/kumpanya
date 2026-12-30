@@ -13,8 +13,10 @@ import {
   FileDiff,
   FilePen,
   FilePlus,
+  GitBranch,
   LoaderCircle,
   Search,
+  Slash,
   Square,
   Terminal,
   X,
@@ -472,13 +474,9 @@ function RunBlockView({
   }
 
   const dur = formatDuration(usage?.durationMs ?? run.durationMs);
-  const cost =
-    usage?.costUsd !== undefined && Number.isFinite(usage.costUsd)
-      ? `$${usage.costUsd.toFixed(usage.costUsd < 0.01 ? 4 : 2)}`
-      : '';
   const age = formatCompactAge(run.completedAt ?? run.startedAt);
   const metaParts: string[] = [];
-  if (cost) metaParts.push(cost);
+  if (dur) metaParts.push(dur);
   if (age) metaParts.push(age === 'now' ? 'just now' : `${age} ago`);
 
   const allText = textAndErrorItems
@@ -636,7 +634,9 @@ function RunBlockView({
       {/* Footer metadata */}
       {run.status !== 'running' && (
         <div
-          className="mt-2.5 -ml-1.5 flex flex-wrap items-center gap-1 text-[13px]"
+          className={`mt-2 flex flex-wrap items-center gap-1.5 text-[12px] leading-none ${
+            allText ? '-ml-[5px]' : ''
+          }`}
           style={{ color: 'var(--fa)' }}
         >
           {allText && (
@@ -646,21 +646,23 @@ function RunBlockView({
               title="Copy"
               aria-label="Copy message"
             >
-              <Copy size={14} strokeWidth={1.6} />
+              <Copy size={13.5} strokeWidth={1.65} />
             </IconButton>
           )}
           {run.status === 'cancelled' && (
-            <span className="ml-1" style={{ color: 'var(--am)' }}>
+            <span className="inline-flex h-[24px] items-center leading-none" style={{ color: 'var(--am)' }}>
               Cancelled
             </span>
           )}
           {run.status === 'error' && (
-            <span className="ml-1" style={{ color: 'var(--rd)' }}>
+            <span className="inline-flex h-[24px] items-center leading-none" style={{ color: 'var(--rd)' }}>
               Exited{run.exitCode !== undefined && run.exitCode !== null ? ` (${run.exitCode})` : ''}
             </span>
           )}
           {metaParts.length > 0 && (
-            <span className="tabular-nums ml-1">{metaParts.join(', ')}</span>
+            <span className="tabular-nums inline-flex h-[24px] items-center leading-none">
+              {metaParts.join(' · ')}
+            </span>
           )}
         </div>
       )}
@@ -1022,28 +1024,111 @@ export function StreamView({
     >
       {/* Scrollable conversation */}
       <div ref={scrollRef} onScroll={handleScroll} className="relative flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-[760px] px-6 pt-6 pb-5">
+        <div
+          className={`mx-auto w-full max-w-[760px] px-6 pt-6 pb-5 ${
+            blocks.length === 0 ? 'flex min-h-full flex-col items-center justify-center' : ''
+          }`}
+        >
           {blocks.length === 0 ? (
-            <div className="py-16 text-center text-[13.5px]" style={{ color: 'var(--fa)' }}>
+            <div className="flex max-w-[440px] flex-col items-center text-center">
               {task.kind === 'workspace' && task.branchName ? (
                 <>
-                  Write a message below to start working on{' '}
-                  <span className="no-ligatures font-mono text-[12.5px]" style={{ color: 'var(--mu)' }}>
-                    {task.branchName}
-                  </span>
-                  .
+                  <div
+                    className="no-ligatures inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[12px]"
+                    style={{
+                      backgroundColor: 'var(--pn)',
+                      borderColor: 'var(--ln)',
+                      color: 'var(--mu)',
+                    }}
+                  >
+                    <GitBranch size={12.5} strokeWidth={1.7} />
+                    <span>{task.branchName}</span>
+                  </div>
+                  <p className="mt-3 text-[15px] font-medium" style={{ color: 'var(--ink)' }}>
+                    Start working on this task
+                  </p>
+                  <p className="mt-1 text-[13px]" style={{ color: 'var(--fa)' }}>
+                    Describe what to change, investigate, or test with{' '}
+                    {PROVIDER_SHORT_LABELS[selectedProvider]}.
+                  </p>
+                  <div className="mt-4 flex flex-wrap items-center justify-center gap-1.5">
+                    {['Inspect codebase', 'Fix a bug', 'Add tests'].map((label) => (
+                      <button
+                        key={label}
+                        type="button"
+                        onClick={() => {
+                          setDraft(`${label}: `);
+                          setCursorPos(label.length + 2);
+                          textareaRef.current?.focus();
+                        }}
+                        className="pergel-press rounded-full border px-3 py-1 text-[12.5px] transition-colors hover:bg-[var(--hv)] hover:text-[var(--ink)]"
+                        style={{
+                          backgroundColor: 'var(--pn)',
+                          borderColor: 'var(--ln)',
+                          color: 'var(--mu)',
+                        }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
                 </>
               ) : task.kind === 'bot' ? (
-                <div className="flex flex-col items-center gap-3">
+                <div className="flex flex-col items-center gap-2.5">
                   {activeBot && (
                     <BotAvatar avatar={activeBot.avatar} size={56} mood={activeBotMood ?? 'open'} />
                   )}
-                  <span style={{ color: 'var(--mu)' }}>
-                    {activeBot ? `Start a conversation with ${activeBot.name}.` : 'Send a message to start.'}
-                  </span>
+                  <div className="text-[15px] font-medium" style={{ color: 'var(--ink)' }}>
+                    {activeBot ? activeBot.name : 'Start a conversation'}
+                  </div>
+                  {activeBot?.role && (
+                    <div className="-mt-1.5 text-[13px]" style={{ color: 'var(--mu)' }}>
+                      {activeBot.role}
+                    </div>
+                  )}
+                  <p className="mt-0.5 text-[13px]" style={{ color: 'var(--fa)' }}>
+                    Send a message to begin.
+                  </p>
                 </div>
               ) : (
-                'Start a conversation using your local CLI.'
+                <>
+                  <div
+                    className="grid h-10 w-10 place-items-center rounded-[10px] border"
+                    style={{
+                      backgroundColor: 'var(--pn)',
+                      borderColor: 'var(--ln)',
+                    }}
+                  >
+                    <ProviderIcon provider={selectedProvider} size={20} decorative />
+                  </div>
+                  <p className="mt-3 text-[15px] font-medium" style={{ color: 'var(--ink)' }}>
+                    Ask anything with {PROVIDER_SHORT_LABELS[selectedProvider]}
+                  </p>
+                  <p className="mt-1 text-[13px]" style={{ color: 'var(--fa)' }}>
+                    Use @ to mention a bot or / to run a skill.
+                  </p>
+                  <div className="mt-4 flex flex-wrap items-center justify-center gap-1.5">
+                    {['Explain a concept', 'Review a snippet', 'Brainstorm ideas'].map((label) => (
+                      <button
+                        key={label}
+                        type="button"
+                        onClick={() => {
+                          setDraft(`${label}: `);
+                          setCursorPos(label.length + 2);
+                          textareaRef.current?.focus();
+                        }}
+                        className="pergel-press rounded-full border px-3 py-1 text-[12.5px] transition-colors hover:bg-[var(--hv)] hover:text-[var(--ink)]"
+                        style={{
+                          backgroundColor: 'var(--pn)',
+                          borderColor: 'var(--ln)',
+                          color: 'var(--mu)',
+                        }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </>
               )}
             </div>
           ) : (
@@ -1150,12 +1235,13 @@ export function StreamView({
             }
           }}
           onDrop={handleDrop}
-          className={`mx-auto w-[calc(100%-40px)] max-w-[776px] border ${
+          className={`pergel-composer mx-auto w-[calc(100%-40px)] max-w-[776px] border ${
             showDockedSummary ? 'rounded-b-[11px]' : 'rounded-[11px]'
           }`}
           style={{
             backgroundColor: 'var(--in)',
             borderColor: dragging ? 'var(--ac)' : 'var(--l2)',
+            boxShadow: 'inset 0 1px 0 var(--surface-highlight)',
           }}
         >
           <ActiveContextChips bots={activeMentions.bots} skills={activeMentions.skills} />
@@ -1262,9 +1348,8 @@ export function StreamView({
             />
           )}
 
-          <div className="flex flex-nowrap items-center gap-1 px-2 pb-2" data-composer-toolbar="">
+          <div className="flex flex-nowrap items-center gap-1 px-2.5 pb-2" data-composer-toolbar="">
             <IconButton
-              size="sm"
               title="Mention a bot (@)"
               aria-label="Mention a bot"
               onClick={() => handleInsertTrigger('@')}
@@ -1273,14 +1358,18 @@ export function StreamView({
             </IconButton>
 
             <IconButton
-              size="sm"
               title="Invoke a skill (/)"
               aria-label="Invoke a skill"
               onClick={() => handleInsertTrigger('/')}
-              className="font-mono text-[13.5px] font-medium"
             >
-              /
+              <Slash size={13.5} strokeWidth={1.8} />
             </IconButton>
+
+            <span
+              aria-hidden="true"
+              className="mx-0.5 h-3.5 w-px shrink-0"
+              style={{ backgroundColor: 'var(--ln)' }}
+            />
 
             <div className="min-w-0 shrink">
               <ModelSelector
@@ -1387,9 +1476,9 @@ export function StreamView({
                 aria-label="Stop"
                 title="Stop run"
                 style={{ padding: 0 }}
-                className="ml-1 h-[30px] w-[30px] rounded-[8px]"
+                className="ml-1 h-[28px] w-[28px] rounded-[7px]"
               >
-                <Square size={12} fill="currentColor" strokeWidth={0} />
+                <Square size={11.5} fill="currentColor" strokeWidth={0} />
               </Button>
             ) : (
               <Button
@@ -1399,9 +1488,9 @@ export function StreamView({
                 aria-label="Send"
                 title="Send (Ctrl+Enter)"
                 style={{ padding: 0 }}
-                className="ml-1 h-[30px] w-[30px] rounded-[8px]"
+                className="ml-1 h-[28px] w-[28px] rounded-[7px]"
               >
-                <ArrowUp size={16} strokeWidth={2} />
+                <ArrowUp size={15} strokeWidth={2} />
               </Button>
             )}
           </div>

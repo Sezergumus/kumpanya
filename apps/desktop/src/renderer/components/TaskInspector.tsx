@@ -294,7 +294,7 @@ export function TaskInspector({
               aria-haspopup="menu"
               onClick={() => setBranchMenuOpen((v) => !v)}
               title={task.worktreePath}
-              className="no-ligatures flex h-[30px] w-full items-center gap-1.5 px-3.5 text-left font-mono text-[12px] transition-colors hover:bg-[var(--hv)]"
+              className="no-ligatures mb-1 flex h-[30px] w-full items-center gap-1.5 px-3.5 text-left font-mono text-[12px] transition-colors hover:bg-[var(--hv)]"
               style={{ color: branchMenuOpen ? 'var(--ink)' : 'var(--mu)' }}
             >
               <GitBranch size={12.5} strokeWidth={1.6} className="shrink-0" />
@@ -379,7 +379,10 @@ export function TaskInspector({
           </>
         )}
 
-        <div className="flex items-center gap-2 px-3 py-2.5">
+        <div
+          className="flex h-[46px] items-center gap-2 border-t px-3.5"
+          style={{ borderColor: 'var(--ln)' }}
+        >
           {task.status !== 'settled' && task.useWorktree && (
             <Button
               variant="danger"

@@ -109,11 +109,11 @@ export function SettingsModal({
         role="dialog"
         aria-modal="true"
         aria-label="Settings"
-        className="flex max-h-[85vh] w-full max-w-[560px] flex-col overflow-hidden rounded-[12px] border"
+        className="pergel-modal flex max-h-[85vh] w-full max-w-[560px] flex-col overflow-hidden rounded-[12px] border"
         style={{
           backgroundColor: 'var(--in)',
           borderColor: 'var(--l2)',
-          boxShadow: 'var(--shadow-popover)',
+          boxShadow: 'var(--shadow-modal)',
         }}
       >
         {/* Header */}

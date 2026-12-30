@@ -34,7 +34,7 @@ export function getTaskBucket(task: Task): TaskBucket {
   }
   if (task.status === 'verified') return 'ready';
   if (taskHasChanges(task)) return 'ready';
-  if (task.status === 'waiting') return 'needs_you';
+  if (task.status === 'waiting') return task.kind === 'chat' ? 'idle' : 'needs_you';
   return 'idle';
 }
 

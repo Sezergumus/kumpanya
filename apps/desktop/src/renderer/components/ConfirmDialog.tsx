@@ -56,7 +56,8 @@ export function ConfirmDialog({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[90] flex items-center justify-center bg-black/45 p-4"
+      className="fixed inset-0 z-[90] flex items-center justify-center p-4"
+      style={{ backgroundColor: 'var(--backdrop)' }}
       onClick={() => {
         if (!busy) onCancel();
       }}
@@ -67,11 +68,11 @@ export function ConfirmDialog({
         aria-labelledby={titleId}
         aria-describedby={descId}
         data-confirm-dialog=""
-        className="pergel-popover w-full max-w-[400px] rounded-[12px] border p-5"
+        className="pergel-modal w-full max-w-[400px] rounded-[12px] border p-5"
         style={{
           backgroundColor: 'var(--bg)',
           borderColor: 'var(--l2)',
-          boxShadow: 'var(--shadow-popover)',
+          boxShadow: 'var(--shadow-modal)',
         }}
         onClick={(e) => e.stopPropagation()}
       >

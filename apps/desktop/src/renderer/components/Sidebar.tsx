@@ -805,7 +805,7 @@ export function Sidebar({
               style={{
                 color: active ? 'var(--ink)' : 'var(--mu)',
                 fontWeight: active ? 500 : 400,
-                boxShadow: active ? '0 1px 2px rgba(0, 0, 0, 0.16)' : 'none',
+                boxShadow: active ? 'var(--shadow-seg)' : 'none',
               }}
             >
               {mode === 'status' ? 'Status' : 'Project'}
@@ -1016,7 +1016,7 @@ export function Sidebar({
             </div>
 
             {/* Open repository */}
-            <div className="mt-3 px-1">
+            <div className="mt-3">
               <button
                 type="button"
                 onClick={() => {

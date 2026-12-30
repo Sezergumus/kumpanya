@@ -79,9 +79,13 @@
 
   --shadow-btn: 0 0 0 1px var(--l2), 0 1px 2px #0000000f;
   --shadow-btn-primary: inset 0 1px 0 #ffffff47, 0 0 0 1px #2255ca, 0 1px 2px #0003;
+  --shadow-seg: 0 1px 2px rgba(0, 0, 0, 0.06), 0 0 0 1px rgba(0, 0, 0, 0.05);
   --shadow-composer: none;
   --shadow-popover: 0 18px 44px -14px rgba(0, 0, 0, 0.24), 0 0 0 1px var(--l2);
+  --shadow-modal: 0 22px 54px -16px rgba(0, 0, 0, 0.28), 0 0 0 1px var(--l2);
   --shadow-drawer: -1px 0 0 var(--ln);
+  --surface-highlight: transparent;
+  --composer-focus-ring: 0 0 0 3px color-mix(in srgb, var(--ac), transparent 86%);
 
   --backdrop: rgba(15, 16, 18, 0.28);
   --scrollbar-thumb: var(--l2);
@@ -133,8 +137,13 @@
   --syn-nu: #e2a24a;
 
   --accent-hover: #6d96f6;
-  --shadow-popover: 0 18px 44px -14px rgba(0, 0, 0, 0.65), 0 0 0 1px var(--l2);
+  --shadow-btn: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 0 0 1px var(--l2), 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-seg: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 1px 2px rgba(0, 0, 0, 0.38);
+  --shadow-popover: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 18px 44px -14px rgba(0, 0, 0, 0.65), 0 0 0 1px var(--l2);
+  --shadow-modal: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 24px 60px -16px rgba(0, 0, 0, 0.75), 0 0 0 1px var(--l2);
   --shadow-drawer: -1px 0 0 var(--ln);
+  --surface-highlight: rgba(255, 255, 255, 0.04);
+  --composer-focus-ring: 0 0 0 3px color-mix(in srgb, var(--ac), transparent 76%);
 
   --backdrop: rgba(0, 0, 0, 0.55);
   --scrollbar-thumb: var(--l2);

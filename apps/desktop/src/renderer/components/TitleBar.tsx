@@ -554,8 +554,8 @@ export function TitleBar({
 
         {hasRightActions && showWindowControls && (
           <span
-            className="mx-1 h-4 w-px shrink-0"
-            style={{ backgroundColor: 'var(--ln)' }}
+            className="mx-1.5 h-4 w-px shrink-0"
+            style={{ backgroundColor: 'var(--l2)' }}
             aria-hidden="true"
           />
         )}
