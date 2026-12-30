@@ -217,7 +217,7 @@ export function ComposerSuggestPopover({
                     >
                       /{skill.name}
                     </span>
-                    <span
+                    {skill.filePath && <span
                       className="shrink-0 rounded-[4px] px-1.5 py-[1px] text-[10.5px]"
                       style={{
                         backgroundColor: skill.source === 'project' ? 'var(--accent-soft)' : 'var(--sl)',
@@ -225,7 +225,7 @@ export function ComposerSuggestPopover({
                       }}
                     >
                       {skill.source === 'project' ? 'Project' : 'Global'}
-                    </span>
+                    </span>}
                   </div>
                   {skill.description && (
                     <div

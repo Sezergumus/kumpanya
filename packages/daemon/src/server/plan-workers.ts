@@ -76,13 +76,21 @@ export function assignWorkers(
   crew: readonly Bot[],
   clis: readonly DetectedCli[],
   planner: Tool,
+  /** Guests of the plan before this one. They keep their name and picture. */
+  known: readonly GuestBot[] = [],
 ): { subtasks: OrchestrationSubtask[]; guests: GuestBot[] } {
   const guests: GuestBot[] = [];
   const guestByKey = new Map<string, GuestBot>();
 
   const invite = (key: string, role: string, instructions: string): GuestBot => {
     const id = `bot_${crypto.randomUUID()}`;
-    const guest = { id, role, instructions, ...newLooks(id, [...crew, ...guests]) };
+    const same = (g: GuestBot) => g.role === role && g.instructions === instructions && !guests.includes(g);
+    const guest = known.find(same) ?? {
+      id,
+      role,
+      instructions,
+      ...newLooks(id, [...crew, ...known, ...guests]),
+    };
     guests.push(guest);
     guestByKey.set(key, guest);
     return guest;

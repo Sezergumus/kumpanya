@@ -46,8 +46,22 @@ export function buildPlanTalk(
   timed.push({
     at: plan.createdAt,
     jobIds: allJobs,
-    item: { type: 'message', id: 'goal', from: 'user', to: 'all', text: plan.goal },
+    item: { type: 'message', id: 'goal', from: 'user', to: 'all', text: splitPromptAttachments(plan.goal).text },
   });
+  for (const { id, at, text, error } of plan.requests) {
+    timed.push({
+      at,
+      jobIds: allJobs,
+      item: {
+        type: 'message',
+        id,
+        from: 'user',
+        to: 'all',
+        text,
+        unread: error && `${error} The plan is as it was.`,
+      },
+    });
+  }
 
   const canSendNow = (message: PlanMessage) =>
     plan.subtasks.some(

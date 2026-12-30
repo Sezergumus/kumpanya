@@ -4,6 +4,8 @@ import {
   PROVIDER_DEFAULT_EFFORTS,
   type Bot,
   type DetectedCli,
+  type Orchestration,
+  type PlanRequest,
 } from '@kumpanya/protocol';
 import type { z } from 'zod';
 
@@ -21,6 +23,11 @@ export interface BuildOrchestrationPlanPromptInput {
   crew: readonly Bot[];
   /** Installed CLIs only. */
   clis: readonly DetectedCli[];
+  /** What was said before the user asked for a plan. */
+  conversation?: string;
+  /** The plan so far, when the user wants it changed. */
+  current?: Pick<Orchestration, 'subtasks' | 'guests'>;
+  requests?: readonly PlanRequest[];
 }
 
 export interface ParsedOrchestrationPlan {
@@ -104,6 +111,26 @@ function describeCli(cli: DetectedCli): string {
   ].join('\n');
 }
 
+function describePlan({ subtasks, guests }: Pick<Orchestration, 'subtasks' | 'guests'>, crew: readonly Bot[]): string {
+  const keyOf = (id: string | undefined) => {
+    const guest = guests.findIndex((g) => g.id === id);
+    return guest >= 0 ? `guest-${guest + 1}` : (crew.find((b) => b.id === id)?.name ?? null);
+  };
+  return JSON.stringify({
+    guests: guests.map((g, i) => ({ key: `guest-${i + 1}`, role: g.role, instructions: g.instructions })),
+    subtasks: subtasks.map((s) => ({
+      title: s.title,
+      ownedPaths: s.ownedPaths,
+      prompt: s.prompt,
+      bot: keyOf(s.botId),
+      provider: s.provider,
+      model: s.model ?? null,
+      effort: s.effort ?? null,
+      after: (s.dependsOn ?? []).map((id) => subtasks.findIndex((o) => o.id === id) + 1),
+    })),
+  });
+}
+
 export function buildOrchestrationPlanPrompt(
   input: BuildOrchestrationPlanPromptInput,
 ): string {
@@ -122,6 +149,21 @@ export function buildOrchestrationPlanPrompt(
     '## Goal',
     input.goal.trim(),
     '',
+    ...(input.goal.includes('Attached files:')
+      ? ['Every worker gets the attached files. If you cannot read them, tell the workers to look at them.', '']
+      : []),
+    ...(input.conversation ? ['## What was said before', input.conversation, ''] : []),
+    ...(input.current && input.current.subtasks.length > 0
+      ? [
+          '## Your plan so far',
+          describePlan(input.current, input.crew),
+          'Return the whole plan again with the changes below. Keep everything they do not touch word for word, guests included. The user may have edited it.',
+          '',
+        ]
+      : []),
+    ...(input.requests && input.requests.length > 0
+      ? ['## Changes the user asked for, oldest first', ...input.requests.map((r) => `- ${r.text}`), '']
+      : []),
     '## Bots of the user',
     input.crew.length > 0 ? input.crew.map(describeBot).join('\n') : '(None yet.)',
     '',

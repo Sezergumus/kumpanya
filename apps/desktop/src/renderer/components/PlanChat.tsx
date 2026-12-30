@@ -20,6 +20,7 @@ import {
 import { useFileLinks } from '../lib/fileLinks';
 import { canInterrupt } from '../lib/queue';
 import { botsOfPlan, buildPlanTalk } from '../lib/planChat';
+import { hasPlanStarted } from '../lib/planView';
 import { BotAvatar } from './BotAvatar';
 import { Button, IconButton } from './Button';
 import { ComposerSuggestPopover } from './ComposerSuggestPopover';
@@ -29,7 +30,7 @@ import { Select } from './Select';
 
 const EVERYONE = 'everyone';
 
-/** The user and all bots of a plan in one conversation. */
+/** The user and all bots of a plan in one conversation, as a page or as a panel next to the Atelier. */
 export function PlanChat({
   ref,
   open,
@@ -43,9 +44,11 @@ export function PlanChat({
   writeRequest,
   onSend,
   onQueueAction,
+  planBlock,
+  onRevise,
   onClose,
 }: {
-  ref: React.Ref<HTMLElement>;
+  ref?: React.Ref<HTMLElement>;
   /** False while it slides out. */
   open: boolean;
   plan: Orchestration;
@@ -63,8 +66,16 @@ export function PlanChat({
   onSend: (text: string, jobIds?: string[], now?: boolean) => Promise<boolean>;
   /** For a message nobody has read yet. False when it was too late. */
   onQueueAction: (messageId: string, action: 'sendNow' | 'unsend') => Promise<boolean>;
-  onClose: () => void;
+  /** The plan with its jobs, for the page. */
+  planBlock?: React.ReactNode;
+  /** Writes to the planner, as long as nothing has started. */
+  onRevise?: (text: string) => Promise<boolean>;
+  /** Only for the panel. */
+  onClose?: () => void;
 }) {
+  const isPage = !onClose;
+  const isPlanning = plan.status === 'planning';
+  const toPlanner = !hasPlanStarted(plan);
   const draftKey = `plan:${plan.id}`;
   const [draft, setDraft] = useDraft(draftKey);
   const [cursor, setCursor] = useState(0);
@@ -93,7 +104,7 @@ export function PlanChat({
   );
 
   const job = plan.subtasks.find((s) => s.id === jobId);
-  const mentioned = findActiveMentions(draft, planBots, []).bots;
+  const mentioned = toPlanner ? [] : findActiveMentions(draft, planBots, []).bots;
   // A bot can have several jobs: the open ones are meant, or the last one when all are done.
   const mentionedJobs = mentioned.flatMap((bot) => {
     const jobs = plan.subtasks.filter((s) => s.botId === bot.id);
@@ -101,11 +112,11 @@ export function PlanChat({
     return openJobs.length > 0 ? openJobs : jobs.slice(-1);
   });
   const recipients = mentionedJobs.length > 0 ? mentionedJobs : job ? [job] : null;
-  const nobodyLeft = !recipients && plan.subtasks.every((s) => s.status === 'done');
-  const canSend = Boolean(draft.trim()) && !nobodyLeft && !sending;
+  const nobodyLeft = !toPlanner && !recipients && plan.subtasks.every((s) => s.status === 'done');
+  const canSend = Boolean(draft.trim()) && !nobodyLeft && !sending && !isPlanning;
 
   const trigger = dismissed ? null : detectComposerTrigger(draft, cursor);
-  const suggested = trigger?.kind === 'bot' ? filterBotsForQuery(planBots, trigger.query) : [];
+  const suggested = trigger?.kind === 'bot' && !toPlanner ? filterBotsForQuery(planBots, trigger.query) : [];
   const links = useFileLinks();
   const suggestedFiles =
     trigger?.kind === 'bot' ? filterFilesForQuery(links, trigger.query) : [];
@@ -126,6 +137,7 @@ export function PlanChat({
   // Somebody is in the middle of something and would have to stop for this message.
   const canSendNow =
     canSend &&
+    !toPlanner &&
     (recipients ?? plan.subtasks).some(
       (s) =>
         canInterrupt(s) &&
@@ -147,7 +159,10 @@ export function PlanChat({
   const send = async (now = false) => {
     if (!canSend) return;
     setSending(true);
-    const sent = await onSend(draft.trim(), recipients?.map((s) => s.id), now);
+    const sent =
+      toPlanner && onRevise
+        ? await onRevise(draft.trim())
+        : await onSend(draft.trim(), recipients?.map((s) => s.id), now);
     if (sent) clearDraft(draftKey);
     setSending(false);
   };
@@ -184,46 +199,53 @@ export function PlanChat({
       ? `Goes to ${mentionedJobs.map((s) => `${botOf(s.botId)?.name} (${s.title})`).join(', ')}`
       : null;
 
+  const jobSelect = (
+    <Select
+      ariaLabel="Whose conversation"
+      size={isPage ? 'sm' : undefined}
+      minMenuWidth={280}
+      value={jobId ?? EVERYONE}
+      onChange={(value) => onSelectJob(value === EVERYONE ? null : value)}
+      options={[
+        {
+          value: EVERYONE,
+          label: 'Everyone',
+          icon: <Users size={16} strokeWidth={1.6} />,
+        },
+        ...plan.subtasks.map((s) => {
+          const bot = botOf(s.botId);
+          return {
+            value: s.id,
+            label: bot?.name ?? 'No bot',
+            description: s.title,
+            icon: bot && <BotAvatar avatar={bot.avatar} size={22} />,
+          };
+        }),
+      ]}
+    />
+  );
+
   return (
     <aside
       ref={ref}
       inert={!open}
       aria-label="Plan chat"
-      className="flex w-[360px] shrink-0 flex-col border-l"
-      style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--ln)' }}
+      className={isPage ? 'flex min-w-0 flex-1 flex-col' : 'flex w-[360px] shrink-0 flex-col border-l'}
+      style={{ backgroundColor: isPage ? undefined : 'var(--bg)', borderColor: 'var(--ln)' }}
     >
+      {!isPage && (
       <div
         className="flex h-[48px] shrink-0 items-center gap-2 border-b pr-2 pl-3"
         style={{ borderColor: 'var(--ln)' }}
       >
         <div className="min-w-0 flex-1">
-          <Select
-            ariaLabel="Whose conversation"
-            minMenuWidth={280}
-            value={jobId ?? EVERYONE}
-            onChange={(value) => onSelectJob(value === EVERYONE ? null : value)}
-            options={[
-              {
-                value: EVERYONE,
-                label: 'Everyone',
-                icon: <Users size={16} strokeWidth={1.6} />,
-              },
-              ...plan.subtasks.map((s) => {
-                const bot = botOf(s.botId);
-                return {
-                  value: s.id,
-                  label: bot?.name ?? 'No bot',
-                  description: s.title,
-                  icon: bot && <BotAvatar avatar={bot.avatar} size={22} />,
-                };
-              }),
-            ]}
-          />
+          {jobSelect}
         </div>
         <IconButton title="Close chat" aria-label="Close chat" onClick={onClose}>
           <X size={15} strokeWidth={1.7} />
         </IconButton>
       </div>
+      )}
 
       <TalkList
         key={`${plan.id}:${jobId ?? ''}`}
@@ -232,9 +254,17 @@ export function PlanChat({
         empty="Nothing was said here yet."
         queueHandlers={closedNote ? undefined : queueHandlers}
         onAnswer={closedNote ? undefined : (id, text) => onSend(text, [id])}
+        wide={isPage}
+        block={
+          !planBlock ? undefined : {
+            after: plan.requests.at(-1)?.id ?? 'goal',
+            version: `${plan.status} ${plan.subtasks.length}`,
+            content: planBlock,
+          }
+        }
       />
 
-      <div className="shrink-0 p-3">
+      <div className={isPage ? 'mx-auto w-full max-w-[816px] shrink-0 px-5 pb-3.5' : 'shrink-0 p-3'}>
         {closedNote ? (
           <p className="px-1 text-[12.5px]" style={{ color: 'var(--mu)' }}>
             {closedNote}
@@ -248,7 +278,7 @@ export function PlanChat({
             )}
             <div
               ref={cardRef}
-              className="kumpanya-composer flex items-end rounded-[11px] border pr-2"
+              className="kumpanya-composer relative flex items-end rounded-[11px] border pr-2"
               style={{ backgroundColor: 'var(--in)', borderColor: 'var(--l2)' }}
             >
               <textarea
@@ -265,13 +295,17 @@ export function PlanChat({
                 onKeyDown={onKeyDown}
                 aria-label="Message to the bots"
                 placeholder={
-                  job && getOpenQuestion(job)
+                  toPlanner
+                    ? 'Ask for a change to the plan'
+                    : job && getOpenQuestion(job)
                     ? `Answer ${botOf(job.botId)?.name ?? 'the bot'} in your own words`
                     : job
                       ? `Write to ${botOf(job.botId)?.name ?? 'the bot'}`
                       : 'Write to everyone, or @ a bot or file'
                 }
-                className="block min-w-0 flex-1 resize-none bg-transparent px-3 py-2.5 text-[13.5px] leading-[1.5] outline-none placeholder:text-[var(--fa)]"
+                className={`block min-w-0 flex-1 resize-none bg-transparent leading-[1.5] outline-none placeholder:text-[var(--fa)] ${
+                  isPage ? 'px-4 pt-3 pb-[46px] text-[14.5px]' : 'px-3 py-2.5 text-[13.5px]'
+                }`}
                 style={
                   {
                     color: 'var(--ink)',
@@ -281,6 +315,17 @@ export function PlanChat({
                   } as React.CSSProperties
                 }
               />
+              {isPage && (
+                <div className="absolute bottom-2 left-2.5">
+                  {toPlanner ? (
+                    <span className="flex h-7 items-center px-1.5 text-[12.5px]" style={{ color: 'var(--mu)' }}>
+                      To the planner
+                    </span>
+                  ) : (
+                    jobSelect
+                  )}
+                </div>
+              )}
               {canSendNow && (
                 <Button
                   size="sm"

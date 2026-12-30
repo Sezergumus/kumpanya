@@ -232,6 +232,12 @@ export const RpcParamSchemas = {
     goal: z.string().min(1).max(16000),
     plannerProvider: ProviderIdSchema,
     plannerModel: z.string().max(120).optional(),
+    attachments: z.array(z.string().min(1)).max(20).optional(),
+    fromTaskId: z.string().min(1).optional(),
+  }),
+  'orchestration.revise': z.object({
+    orchestrationId: z.string().min(1),
+    text: z.string().trim().min(1).max(16000).optional(),
   }),
   'orchestration.updateSubtasks': z.object({
     orchestrationId: z.string().min(1),

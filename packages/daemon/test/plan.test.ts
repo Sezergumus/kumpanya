@@ -472,6 +472,48 @@ describe('plans', () => {
     expect(await resultFiles()).toEqual(['a.txt']);
   }, 60_000);
 
+  it('plans from a conversation and makes the plan again for a wish of the user', async () => {
+    const task = await rpc('task.create', {
+      projectId, kind: 'workspace', title: 'Talk', provider: 'claude', useWorktree: false,
+    });
+    go('t');
+    await rpc('task.run', { taskId: task.id, prompt: 'talk about job-t' });
+    await until(async () => (await rpc('run.list', { taskId: task.id }))[0]?.status === 'success');
+    fs.writeFileSync(file('note.txt'), 'hi');
+    const guests = [{ key: 'g', role: 'Tester', instructions: 'Test.' }];
+    fs.writeFileSync(file('plan.json'), planText([job('job-a', { bot: 'g' })], guests));
+    const { id } = await rpc('orchestration.plan', {
+      projectId, goal: 'Goal', plannerProvider: 'claude', fromTaskId: task.id, attachments: [file('note.txt')],
+    });
+    await until(async () => (await plan()).status === 'awaiting_approval');
+    const first = await plan();
+    expect(fs.readFileSync(file('planner.txt'), 'utf8')).toMatch(/said before[^]*talk about job-t/);
+
+    const again = [{ ...guests[0]!, key: 'guest-1' }];
+    fs.writeFileSync(file('plan.json'), planText([job('job-a', { bot: 'guest-1' }), job('job-b')], again));
+    expect((await rpc('orchestration.revise', { orchestrationId: id, text: 'Add b' })).status).toBe('planning');
+    await until(async () => (await plan()).status === 'awaiting_approval');
+    const prompt = fs.readFileSync(file('planner.txt'), 'utf8');
+    expect(prompt).toMatch(/Your plan so far[^]*"bot":"guest-1"[^]*- Add b/);
+    const second = await plan();
+    expect(second.subtasks).toHaveLength(2);
+    expect(second.guests[0]).toEqual(first.guests[0]);
+
+    // An answer nobody can read must not cost the user the plan.
+    fs.writeFileSync(file('plan.json'), 'Sorry, no.');
+    await rpc('orchestration.revise', { orchestrationId: id, text: 'Nonsense' });
+    await until(async () => (await plan()).status === 'awaiting_approval');
+    const third = await plan();
+    expect(third.subtasks).toEqual(second.subtasks);
+    expect(third.requests.map((r) => Boolean(r.error))).toEqual([false, true]);
+
+    go('a', 'b');
+    await rpc('orchestration.execute', { orchestrationId: id });
+    await finished();
+    expect(fs.readFileSync(file('workers.txt'), 'utf8')).toMatch(/job-a[^]*Attached files:\n- .*note\.txt/);
+    await expect(rpc('orchestration.revise', { orchestrationId: id, text: 'x' })).rejects.toThrow('already started');
+  }, 60_000);
+
   it('interrupts a bot for an urgent message and takes unread ones back', async () => {
     const made = await makePlan(planText([job('job-a'), job('job-b', { after: [1] })]));
     const [a] = made.subtasks.map((s) => s.id) as [string];

@@ -18,6 +18,7 @@ import {
   type OrchestrationStatus,
   type OrchestrationSubtask,
   type PlanMessage,
+  type PlanRequest,
   type PermissionMode,
   type Project,
   type ProjectRun,
@@ -152,6 +153,8 @@ interface OrchestrationRow {
   subtasks_json: string;
   guests_json: string | null;
   messages_json: string | null;
+  requests_json: string | null;
+  from_task_id: string | null;
   result_task_id: string | null;
   result_commit: string | null;
   created_at: string;
@@ -266,6 +269,12 @@ function mapOrchestration(row: OrchestrationRow): Orchestration {
   } catch {
     // The plan still works without them.
   }
+  let requests: PlanRequest[] = [];
+  try {
+    requests = JSON.parse(row.requests_json ?? '[]') as PlanRequest[];
+  } catch {
+    // The plan still works without them.
+  }
   const orch: Orchestration = {
     id: row.id,
     projectId: row.project_id,
@@ -276,6 +285,7 @@ function mapOrchestration(row: OrchestrationRow): Orchestration {
     subtasks,
     guests,
     messages,
+    requests,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -285,6 +295,7 @@ function mapOrchestration(row: OrchestrationRow): Orchestration {
   if (row.planner_run_id !== null) {
     orch.plannerRunId = row.planner_run_id;
   }
+  if (row.from_task_id) orch.fromTaskId = row.from_task_id;
   if (row.result_task_id) orch.resultTaskId = row.result_task_id;
   if (row.result_commit) orch.resultCommit = row.result_commit;
   if (row.plan_summary !== null) {
@@ -580,6 +591,7 @@ export interface CreateOrchestrationInput {
   status?: OrchestrationStatus;
   subtasks?: OrchestrationSubtask[];
   guests?: GuestBot[];
+  fromTaskId?: string;
 }
 
 export interface UpdateOrchestrationPatch {
@@ -592,6 +604,7 @@ export interface UpdateOrchestrationPatch {
   resultCommit?: string;
   guests?: GuestBot[];
   messages?: PlanMessage[];
+  requests?: PlanRequest[];
 }
 
 export interface UpdateRunPatch {
@@ -775,6 +788,8 @@ export class DaemonStore {
     this.ensureColumn('runs', 'parent_run_id', 'TEXT');
     this.ensureColumn('orchestrations', 'guests_json', 'TEXT');
     this.ensureColumn('orchestrations', 'messages_json', 'TEXT');
+    this.ensureColumn('orchestrations', 'requests_json', 'TEXT');
+    this.ensureColumn('orchestrations', 'from_task_id', 'TEXT');
     this.ensureColumn('orchestrations', 'result_task_id', 'TEXT');
     this.ensureColumn('orchestrations', 'result_commit', 'TEXT');
     this.ensureColumn('projects', 'run_json', 'TEXT');
@@ -1538,6 +1553,10 @@ export class DaemonStore {
     // Waiting jobs stop too: opening the app must not spend quota by itself.
     for (const orch of this.listOrchestrations()) {
       if (orch.status !== 'running' && orch.status !== 'planning') continue;
+      if (orch.status === 'planning' && orch.subtasks.length > 0) {
+        this.updateOrchestration(orch.id, { status: 'awaiting_approval' });
+        continue;
+      }
       this.updateOrchestration(orch.id, {
         status: 'cancelled',
         subtasks: orch.subtasks.map((s) =>
@@ -1634,8 +1653,8 @@ export class DaemonStore {
       .prepare(`
         INSERT INTO orchestrations (
           id, project_id, title, goal, planner_provider, planner_model,
-          planner_run_id, plan_summary, status, subtasks_json, guests_json, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          planner_run_id, plan_summary, status, subtasks_json, guests_json, from_task_id, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `)
       .run(
         id,
@@ -1649,6 +1668,7 @@ export class DaemonStore {
         input.status ?? 'planning',
         JSON.stringify(input.subtasks ?? []),
         JSON.stringify(input.guests ?? []),
+        input.fromTaskId ?? null,
         now,
         now,
       );
@@ -1691,6 +1711,10 @@ export class DaemonStore {
     if (patch.messages !== undefined) {
       sets.push('messages_json = ?');
       values.push(JSON.stringify(patch.messages));
+    }
+    if (patch.requests !== undefined) {
+      sets.push('requests_json = ?');
+      values.push(JSON.stringify(patch.requests));
     }
     if (patch.resultTaskId !== undefined) {
       sets.push('result_task_id = ?');

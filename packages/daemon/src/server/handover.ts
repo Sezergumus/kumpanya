@@ -13,6 +13,7 @@ function shorten(text: string): string {
 export function handoverNote(
   runs: readonly RunRecord[],
   readEvents: (runId: string) => AgentEvent[],
+  intro = 'Another assistant worked on this with the user before you. Its changes are already in the folder.',
 ): string | undefined {
   const parts: string[] = [];
   let length = 0;
@@ -25,5 +26,5 @@ export function handoverNote(
     parts.unshift(part);
   }
   if (parts.length === 0) return undefined;
-  return `<conversation-so-far>\nAnother assistant worked on this with the user before you. Its changes are already in the folder.\n\n${parts.join('\n\n')}\n</conversation-so-far>`;
+  return `<conversation-so-far>\n${intro}\n\n${parts.join('\n\n')}\n</conversation-so-far>`;
 }

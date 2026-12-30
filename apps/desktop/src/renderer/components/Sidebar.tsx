@@ -503,7 +503,7 @@ export function Sidebar({
       ? [
           {
             id: 'new-plan',
-            label: 'Plan with several agents',
+            label: 'Plan with several bots',
             icon: <Layers size={14} strokeWidth={1.6} />,
             onSelect: () => onOpenOrchestrateForProject(activeProject.id),
           },

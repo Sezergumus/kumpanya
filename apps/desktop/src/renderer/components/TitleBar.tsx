@@ -209,7 +209,7 @@ export function TitleBar({
       task.kind === 'bot' &&
       activeBot,
   );
-  const hasBackAction = !roomTitle && (activeView === 'commits' || activeView === 'orchestrate') && hasActiveProject;
+  const hasBackAction = activeView === 'commits' && hasActiveProject;
   const hasSidePanel =
     isWorkspaceReview || Boolean(task && activeView === 'stream' && onToggleSidePanel);
   const hasRightActions =
@@ -260,9 +260,9 @@ export function TitleBar({
         ) : activeView === 'orchestrate' ? (
           <div className="flex min-w-0 items-center gap-2">
             <span className="truncate text-[13.5px] font-[550]" style={{ color: 'var(--ink)' }}>
-              {roomTitle ?? 'Orchestrator'}
+              {roomTitle}
             </span>
-            {!message && !roomTitle && activeProject && (
+            {!message && activeProject && (
               <span className="truncate text-[13px]" style={{ color: 'var(--fa)' }}>
                 {activeProject.name}
               </span>

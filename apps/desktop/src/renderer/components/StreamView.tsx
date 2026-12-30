@@ -79,6 +79,7 @@ import {
 } from '../lib/mentions';
 import { clearDraft, useDraft } from '../lib/drafts';
 import { formatCompactAge } from '../lib/time';
+import { ORCHESTRATE, takeOrchestrate } from '../lib/crewMode';
 import { formatVerificationCardTitle } from '../lib/verification';
 import type { KumpanyaPlatform } from '../env';
 import { AttachmentChips, useAttachments, type SavePastedFile } from './Attachments';
@@ -92,6 +93,7 @@ import { ModelSelector } from './ModelSelector';
 import { ProviderIcon } from './ProviderIcon';
 import { anchorRect } from '../lib/anchorRect';
 import { Collapse } from './Collapse';
+import { CrewToggle } from './CrewToggle';
 import { findVersions, Versions } from './Versions';
 import { ErrorStrip, type Notify } from './Messages';
 
@@ -138,6 +140,8 @@ export interface StreamViewProps {
   ) => void;
   onSavePastedFile: SavePastedFile;
   onStopRun: () => void;
+  /** Hands the conversation over to a planner for several bots. Resolves to false when it did not start. */
+  onStartPlan?: (goal: string, files: readonly string[]) => Promise<boolean>;
   /** The user chose one of several pages or pictures. */
   onUseVersion: (path: string) => void;
   onOpenDiff: (file?: string, line?: number) => void;
@@ -901,6 +905,7 @@ export function StreamView({
   onQueueMessage,
   onSavePastedFile,
   onStopRun,
+  onStartPlan,
   onUseVersion,
   onOpenDiff,
   onQuickVerify,
@@ -915,6 +920,9 @@ export function StreamView({
   onCloseError,
 }: StreamViewProps) {
   const [draft, setDraft] = useDraft(task.id);
+  const [crewFor, setCrewFor] = useState<string | null>(null);
+  const crew = Boolean(onStartPlan) && crewFor === task.id;
+  const setCrew = (on: boolean) => setCrewFor(on ? task.id : null);
   const attachments = useAttachments(task.id, onSavePastedFile, onNotify);
   const [cursorPos, setCursorPos] = useState(0);
   const [suggestDismissed, setSuggestDismissed] = useState(false);
@@ -950,9 +958,10 @@ export function StreamView({
     [activeTrigger, links],
   );
 
+  const actions = useMemo(() => (onStartPlan ? [ORCHESTRATE, ...skills] : skills), [onStartPlan, skills]);
   const filteredSkills = useMemo(
-    () => (activeTrigger?.kind === 'skill' ? filterSkillsForQuery(skills, activeTrigger.query) : []),
-    [activeTrigger, skills],
+    () => (activeTrigger?.kind === 'skill' ? filterSkillsForQuery(actions, activeTrigger.query) : []),
+    [activeTrigger, actions],
   );
 
   const speakers = useMemo(() => [...bots, ...guests], [bots, guests]);
@@ -983,6 +992,12 @@ export function StreamView({
 
   const handleSelectSkillSuggestion = (skill: SkillInfo) => {
     if (!activeTrigger) return;
+    if (skill === ORCHESTRATE) {
+      setCrew(true);
+      setDraft(draft.slice(0, activeTrigger.start) + draft.slice(activeTrigger.end));
+      setCursorPos(activeTrigger.start);
+      return;
+    }
     const { nextText, nextCursor } = applyComposerTrigger(draft, activeTrigger, `/${skill.name}`);
     setDraft(nextText);
     setCursorPos(nextCursor);
@@ -1129,6 +1144,19 @@ export function StreamView({
     const body = draft.trim();
     const note = queuedNote?.trim() ?? '';
     if (!canSend) return;
+
+    const typed = takeOrchestrate(body);
+    if (onStartPlan && (crew || typed.isCrew)) {
+      const goal = [note, typed.text].filter(Boolean).join('\n\n');
+      if (!goal) return;
+      void onStartPlan(goal, attachments.files).then((started) => {
+        if (!started) return;
+        clearDraft(task.id);
+        if (note) onClearQueuedNote();
+        setCrewFor(null);
+      });
+      return;
+    }
 
     const combined = [note, body].filter(Boolean).join('\n\n') || 'Look at the attached files.';
     clearDraft(task.id);
@@ -1421,6 +1449,12 @@ export function StreamView({
             boxShadow: 'inset 0 1px 0 var(--surface-highlight)',
           }}
         >
+          {crew && task.changedFilesCount > 0 && (
+            <p className="border-b px-4 py-2 text-[12.5px]" style={{ borderColor: 'var(--ln)', color: 'var(--mu)' }}>
+              The crew starts from {task.baseBranch ?? 'the main branch'}. Commit the open changes of this task first if it should build on them.
+            </p>
+          )}
+
           <QueuedMessages rows={queue} isRunning={isRunning} {...queueHandlers} />
 
           <ActiveContextChips bots={activeMentions.bots} skills={activeMentions.skills} />
@@ -1516,7 +1550,9 @@ export function StreamView({
               }
             }}
             placeholder={
-              queuedNote
+              crew
+                ? 'What should the crew get done? The planner reads this conversation too.'
+                : queuedNote
                 ? 'Add instructions, or send the note…'
                 : 'Write a message… (@ for bots and files, / for actions)'
             }
@@ -1553,6 +1589,8 @@ export function StreamView({
               style={{ backgroundColor: 'var(--ln)' }}
             />
 
+            {onStartPlan && <CrewToggle compact on={crew} onChange={setCrew} />}
+
             <div className="min-w-[64px] shrink overflow-hidden">
               <ModelSelector
                 provider={selectedProvider}
@@ -1564,40 +1602,44 @@ export function StreamView({
               />
             </div>
 
-            <div className="shrink-0">
-              <EffortSelector
-                provider={selectedProvider}
-                model={selectedModel}
-                clis={clis}
-                value={selectedEffort}
-                onChange={onEffortChange}
-                placement="up"
-              />
-            </div>
+            {!crew && (
+              <div className="shrink-0">
+                <EffortSelector
+                  provider={selectedProvider}
+                  model={selectedModel}
+                  clis={clis}
+                  value={selectedEffort}
+                  onChange={onEffortChange}
+                  placement="up"
+                />
+              </div>
+            )}
 
             <span className="flex-1" />
 
-            {/* Permission picker */}
-            <button
-              ref={permBtnRef}
-              type="button"
-              aria-haspopup="listbox"
-              aria-expanded={permOpen}
-              onClick={() => setPermOpen((v) => !v)}
-              title={PERMISSION_MODE_DESCRIPTIONS[selectedPermission]}
-              className="kumpanya-btn kumpanya-btn-ghost h-[28px] shrink-0 whitespace-nowrap px-2 text-[13px] font-normal"
-              style={{
-                color:
-                  selectedPermission === 'turbo'
-                    ? 'var(--am)'
-                    : selectedPermission === 'plan'
-                      ? 'var(--ac-fg)'
-                      : 'var(--mu)',
-              }}
-            >
-              <span>{PERMISSION_MODE_LABELS[selectedPermission]}</span>
-              <ChevronDown size={13} strokeWidth={1.6} />
-            </button>
+            {/* Permission picker. The jobs of a plan have their own. */}
+            {!crew && (
+              <button
+                ref={permBtnRef}
+                type="button"
+                aria-haspopup="listbox"
+                aria-expanded={permOpen}
+                onClick={() => setPermOpen((v) => !v)}
+                title={PERMISSION_MODE_DESCRIPTIONS[selectedPermission]}
+                className="kumpanya-btn kumpanya-btn-ghost h-[28px] shrink-0 whitespace-nowrap px-2 text-[13px] font-normal"
+                style={{
+                  color:
+                    selectedPermission === 'turbo'
+                      ? 'var(--am)'
+                      : selectedPermission === 'plan'
+                        ? 'var(--ac-fg)'
+                        : 'var(--mu)',
+                }}
+              >
+                <span>{PERMISSION_MODE_LABELS[selectedPermission]}</span>
+                <ChevronDown size={13} strokeWidth={1.6} />
+              </button>
+            )}
 
             {permOpen &&
               permPos &&
@@ -1650,7 +1692,7 @@ export function StreamView({
                 document.body,
               )}
 
-            {isRunning && canSend && (
+            {isRunning && canSend && !crew && (
               <Button
                 size="sm"
                 onClick={() => submit(true)}

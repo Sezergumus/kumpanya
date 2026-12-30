@@ -274,6 +274,15 @@ export interface PlanMessage {
   unreadBy: string[];
 }
 
+/** A change the user asked for before the jobs started. The planner makes the plan again for it. */
+export interface PlanRequest {
+  id: string;
+  at: string;
+  text: string;
+  /** Why the planner could not do it. The plan before it stays then. */
+  error?: string;
+}
+
 export interface Orchestration {
   id: string;
   projectId: string;
@@ -287,6 +296,9 @@ export interface Orchestration {
   subtasks: OrchestrationSubtask[];
   guests: GuestBot[];
   messages: PlanMessage[];
+  requests: PlanRequest[];
+  /** The task whose conversation led to this plan. */
+  fromTaskId?: string;
   /** The task that holds the combined work of all jobs. */
   resultTaskId?: string;
   /** Snapshot of the combined work, only for merging. */
@@ -642,7 +654,15 @@ export interface RpcMethodMap {
       goal: string;
       plannerProvider: ProviderId;
       plannerModel?: string;
+      attachments?: string[];
+      /** The planner reads what was said in this task. */
+      fromTaskId?: string;
     };
+    result: Orchestration;
+  };
+  /** Makes a plan that has not started again. Without a text it only tries once more. */
+  'orchestration.revise': {
+    params: { orchestrationId: string; text?: string };
     result: Orchestration;
   };
   'orchestration.updateSubtasks': {

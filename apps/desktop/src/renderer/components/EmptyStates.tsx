@@ -57,6 +57,8 @@ import { ModelSelector } from './ModelSelector';
 import { ProviderIcon } from './ProviderIcon';
 import { EffortSelector } from './EffortSelector';
 import { anchorRect } from '../lib/anchorRect';
+import { ORCHESTRATE, takeOrchestrate } from '../lib/crewMode';
+import { CrewToggle } from './CrewToggle';
 import { getWorktreeHint } from '../lib/worktreeHint';
 import { ErrorStrip, type Notify } from './Messages';
 
@@ -212,6 +214,11 @@ interface NewTaskEmptyStateProps {
   onPermissionChange: (mode: PermissionMode) => void;
   onWorktreeChange: (v: boolean) => void;
   onStartTask: (prompt: string, files: readonly string[]) => void;
+  /** A plan for several bots instead of one task. */
+  crew: boolean;
+  canUseCrew: boolean;
+  onCrewChange: (on: boolean) => void;
+  onStartPlan: (goal: string, files: readonly string[]) => void;
   /** Unfinished tasks of this project, the most urgent first. */
   openTasks: readonly Task[];
   tasks: readonly Task[];
@@ -287,6 +294,10 @@ export function NewTaskEmptyState({
   onPermissionChange,
   onWorktreeChange,
   onStartTask,
+  crew: crewWanted,
+  canUseCrew,
+  onCrewChange: setCrew,
+  onStartPlan,
   openTasks,
   tasks,
   commits,
@@ -302,6 +313,7 @@ export function NewTaskEmptyState({
   busy,
 }: NewTaskEmptyStateProps) {
   const [prompt, setPrompt] = useDraft(`new:${projectId}`);
+  const crew = crewWanted && canUseCrew;
   const attachments = useAttachments(`new:${projectId}`, onSavePastedFile, onNotify);
   const [cursorPos, setCursorPos] = useState(0);
   const [suggestDismissed, setSuggestDismissed] = useState(false);
@@ -332,9 +344,10 @@ export function NewTaskEmptyState({
     [activeTrigger, links],
   );
 
+  const actions = useMemo(() => (canUseCrew ? [ORCHESTRATE, ...skills] : skills), [canUseCrew, skills]);
   const filteredSkills = useMemo(
-    () => (activeTrigger?.kind === 'skill' ? filterSkillsForQuery(skills, activeTrigger.query) : []),
-    [activeTrigger, skills],
+    () => (activeTrigger?.kind === 'skill' ? filterSkillsForQuery(actions, activeTrigger.query) : []),
+    [activeTrigger, actions],
   );
 
   const activeMentions = useMemo(
@@ -377,6 +390,12 @@ export function NewTaskEmptyState({
 
   const handleSelectSkillSuggestion = (skill: SkillInfo) => {
     if (!activeTrigger) return;
+    if (skill === ORCHESTRATE) {
+      setCrew(true);
+      setPrompt(prompt.slice(0, activeTrigger.start) + prompt.slice(activeTrigger.end));
+      setCursorPos(activeTrigger.start);
+      return;
+    }
     const { nextText, nextCursor } = applyComposerTrigger(prompt, activeTrigger, `/${skill.name}`);
     setPrompt(nextText);
     setCursorPos(nextCursor);
@@ -428,11 +447,16 @@ export function NewTaskEmptyState({
     };
   }, [permOpen]);
 
-  const worktreeHint = useWorktree ? null : getWorktreeHint(prompt, projectId, tasks);
+  const worktreeHint = useWorktree || crew ? null : getWorktreeHint(prompt, projectId, tasks);
 
   const submit = () => {
     const trimmed = prompt.trim();
     if (!trimmed || busy) return;
+    const typed = takeOrchestrate(trimmed);
+    if (canUseCrew && (crew || typed.isCrew)) {
+      if (typed.text) onStartPlan(typed.text, attachments.files);
+      return;
+    }
     onStartTask(trimmed, attachments.files);
   };
 
@@ -518,7 +542,7 @@ export function NewTaskEmptyState({
             }}
             rows={4}
             autoFocus
-            placeholder={`Describe a task for ${PROVIDER_LABELS[provider]}… (@ for bots and files, / for actions)`}
+            placeholder={crew ? 'What should the crew get done? The planner picks a bot, CLI and model for each part.' : `Describe a task for ${PROVIDER_LABELS[provider]}… (@ for bots and files, / for actions)`}
             className="w-full resize-none bg-transparent px-4 pt-4 pb-2 text-[14px] leading-[1.55] outline-none placeholder:text-[var(--fa)]"
             style={{ color: 'var(--ink)' }}
           />
@@ -551,6 +575,13 @@ export function NewTaskEmptyState({
                 onPickIssue={() => setPickingIssue(true)}
               />
 
+              {canUseCrew && <CrewToggle on={crew} onChange={setCrew} />}
+              {crew && (
+                <span className="shrink-0 pl-1.5 text-[12px]" style={{ color: 'var(--mu)' }}>
+                  Planner
+                </span>
+              )}
+
               {/* Unified CLI & Model selector */}
               <div className="shrink-0">
                 <ModelSelector
@@ -563,6 +594,7 @@ export function NewTaskEmptyState({
                 />
               </div>
 
+              {!crew && (<>
               <div className="shrink-0">
                 <EffortSelector
                   provider={provider}
@@ -685,6 +717,7 @@ export function NewTaskEmptyState({
                   {useWorktree ? 'from' : 'on'} {baseBranch}
                 </span>
               </div>
+              </>)}
             </div>
 
             <Button
@@ -695,7 +728,7 @@ export function NewTaskEmptyState({
               onClick={submit}
               className="shrink-0"
             >
-              <span>Start</span>
+              <span>{crew ? 'Make a plan' : 'Start'}</span>
               <CornerDownLeft size={12} strokeWidth={1.8} />
             </Button>
           </div>

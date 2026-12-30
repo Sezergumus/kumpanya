@@ -141,7 +141,7 @@ export function CommandPalette({
         {
           id: 'act_orchestrate',
           group: 'Actions',
-          label: 'Orchestrate a task…',
+          label: 'Plan with several bots…',
           icon: <Layers size={14} strokeWidth={1.6} />,
           onSelect: onOpenOrchestrate,
         },

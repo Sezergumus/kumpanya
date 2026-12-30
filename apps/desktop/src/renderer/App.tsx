@@ -64,11 +64,11 @@ import { TaskInspector } from './components/TaskInspector';
 import { StreamView } from './components/StreamView';
 import { DiffView, type JumpTarget } from './components/DiffView';
 import { CommitReviewView } from './components/CommitReviewView';
-import { OrchestratorView } from './components/OrchestratorView';
+import { PlanPage } from './components/PlanPage';
 import { botsOfPlan } from './lib/planChat';
 import { planOfJob, queueOf } from './lib/queue';
 import type { QueueHandlers } from './components/QueuedMessages';
-import { hasPlanStarted, readPlanView, savePlanView, type PlanView } from './lib/planView';
+import { readPlanView, savePlanView, type PlanView } from './lib/planView';
 import { useSideTabs, type ToolKind } from './lib/sideTabs';
 import { TerminalInsertProvider } from './lib/shellCommands';
 import { getFileMentionToken } from './lib/mentions';
@@ -289,6 +289,8 @@ export function App() {
   const [newTaskEffort, setNewTaskEffort] = useState<EffortLevel | null>(null);
   const [newTaskPermission, setNewTaskPermission] = useState<PermissionMode>('auto');
   const [newTaskUseWorktree, setNewTaskUseWorktree] = useState(false);
+  /** The next message goes to a planner for several bots. */
+  const [newTaskCrew, setNewTaskCrew] = useState(false);
   const [taskComposerProvider, setTaskComposerProvider] = useState<ProviderId>('claude');
   const [taskComposerModel, setTaskComposerModel] = useState<string | null>(null);
   const [taskComposerEffort, setTaskComposerEffort] = useState<EffortLevel | null>(null);
@@ -1359,8 +1361,9 @@ export function App() {
 
   const handleOpenOrchestrateForProject = useCallback((projectId: string) => {
     setActiveProjectId(projectId);
-    setActiveOrchestrationId(null);
-    setActiveView('orchestrate');
+    setActiveTaskId(null);
+    setNewTaskCrew(true);
+    setActiveView('stream');
   }, []);
 
   const handleSelectOrchestration = useCallback(
@@ -1375,26 +1378,50 @@ export function App() {
     [orchestrations],
   );
 
-  const handlePlanOrchestration = useCallback(
-    async (goal: string, plannerProvider: ProviderId, plannerModel?: string) => {
-      if (!client || !activeProject) return;
-      setOrchPlanningBusy(true);
+  /** Resolves to false when the planner did not start. */
+  const handleStartPlan = async (
+    goal: string,
+    files: readonly string[],
+    plannerProvider: ProviderId,
+    plannerModel: string | null,
+    fromTaskId?: string,
+  ): Promise<boolean> => {
+    if (!client || !activeProject || orchPlanningBusy) return false;
+    setOrchPlanningBusy(true);
+    try {
+      const created = await client.rpc('orchestration.plan', {
+        projectId: activeProject.id,
+        goal,
+        plannerProvider,
+        plannerModel: plannerModel ?? undefined,
+        attachments: [...files],
+        fromTaskId,
+      });
+      setOrchestrations((prev) => upsertById(prev, created, true));
+      setActiveOrchestrationId(created.id);
+      setActiveView('orchestrate');
+      return true;
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Failed to start planner', 'error', fromTaskId);
+      return false;
+    } finally {
+      setOrchPlanningBusy(false);
+    }
+  };
+
+  const handleRevisePlan = useCallback(
+    async (orchestrationId: string, text?: string): Promise<boolean> => {
+      if (!client) return false;
       try {
-        const created = await client.rpc('orchestration.plan', {
-          projectId: activeProject.id,
-          goal,
-          plannerProvider,
-          plannerModel,
-        });
-        setOrchestrations((prev) => upsertById(prev, created, true));
-        setActiveOrchestrationId(created.id);
+        const plan = await client.rpc('orchestration.revise', { orchestrationId, text });
+        setOrchestrations((prev) => upsertById(prev, plan));
+        return true;
       } catch (err) {
         notify(err instanceof Error ? err.message : 'Failed to start planner', 'error');
-      } finally {
-        setOrchPlanningBusy(false);
+        return false;
       }
     },
-    [client, activeProject, notify],
+    [client, notify],
   );
 
   const handleUpdateOrchestrationSubtask = useCallback(
@@ -1526,10 +1553,13 @@ export function App() {
 
   const openPlan =
     activeView === 'orchestrate' && orchestrations.find((o) => o.id === activeOrchestrationId);
-  const atelierPlan =
-    openPlan && activeProject && planView === 'atelier' && hasPlanStarted(openPlan)
-      ? openPlan
-      : undefined;
+  // The plan on screen was deleted.
+  const hasLostPlan = activeView === 'orchestrate' && !openPlan;
+  useEffect(() => {
+    if (!hasLostPlan) return;
+    setActiveTaskId(null);
+    setActiveView('stream');
+  }, [hasLostPlan]);
   /** The desks and the chat need the width more than the sidebar does. */
   const makeRoom = useCallback(() => {
     if (window.innerWidth < 1200) setSidebarOpen(false);
@@ -2365,6 +2395,14 @@ export function App() {
   );
 
   const isWorkspaceTask = activeTask?.kind === 'workspace';
+  const isVisible = (part: UiPart) => !settings.hiddenParts.includes(part);
+  const canPlanHere =
+    isWorkspaceTask &&
+    isVisible('orchestrator') &&
+    !planOfJob(orchestrations, activeTask.id) &&
+    !orchestrations.some((o) => o.resultTaskId === activeTask.id);
+  const startPlanHere = (goal: string, files: readonly string[]) =>
+    handleStartPlan(goal, files, taskComposerProvider, taskComposerModel, activeTask?.id);
   const hasTools = Boolean(window.kumpanyaHost?.browser);
   const activeTool = taskTabs.tools.find((tool) => tool.id === taskTabs.active);
   const sidePanelOpen = Boolean(
@@ -2507,7 +2545,6 @@ export function App() {
     if (client) void loadCommits(client, projectId, commitHash);
   };
 
-  const isVisible = (part: UiPart) => !settings.hiddenParts.includes(part);
   const activeVerifyRunning = Boolean(activeTask && verifyRunningByTask[activeTask.id]);
 
   return (
@@ -2647,7 +2684,7 @@ export function App() {
           }
           onOpenReview={() => handleViewChange('diff')}
           run={runButton}
-          roomTitle={atelierPlan?.title}
+          roomTitle={openPlan ? openPlan.title : undefined}
           roomSlotRef={setRoomSlot}
           message={headerMessage?.place === place ? headerMessage : null}
           onMessageDone={clearHeaderMessage}
@@ -2690,21 +2727,18 @@ export function App() {
                 onSurpriseMe={handleSurpriseBot}
                 onDelete={editingBot ? handleDeleteBot : undefined}
               />
-            ) : activeView === 'orchestrate' && activeProject ? (
-              <OrchestratorView
+            ) : activeView === 'orchestrate' && openPlan && activeProject ? (
+              <PlanPage
                 project={activeProject}
-                orchestration={
-                  orchestrations.find((o) => o.id === activeOrchestrationId) ?? null
-                }
+                key={openPlan.id}
+                orchestration={openPlan}
                 tasks={tasks}
                 bots={bots}
                 runsByTask={runsByTask}
                 eventsByRun={eventsByRun}
                 clis={clis}
-                defaultProvider={settings.defaultProvider}
-                planningBusy={orchPlanningBusy}
                 executingBusy={orchExecutingBusy}
-                onPlan={(goal, pp, pm) => void handlePlanOrchestration(goal, pp, pm)}
+                onRevise={handleRevisePlan}
                 onUpdateSubtask={(oid, sid, patch) =>
                   void handleUpdateOrchestrationSubtask(oid, sid, patch)
                 }
@@ -2712,7 +2746,6 @@ export function App() {
                 onExecute={(oid) => void handleExecuteOrchestration(oid)}
                 onCancel={(oid) => void handleCancelOrchestration(oid)}
                 onDelete={(oid) => void handleDeleteOrchestration(oid)}
-                onNewPlan={() => setActiveOrchestrationId(null)}
                 onSendMessage={handleSendPlanMessage}
                 onQueueAction={handlePlanQueueAction}
                 view={planView}
@@ -2807,6 +2840,7 @@ export function App() {
                   }
                   onSavePastedFile={handleSavePastedFile}
                   onStopRun={() => void handleStopRun()}
+                  onStartPlan={canPlanHere ? startPlanHere : undefined}
                   onUseVersion={(path) => handleQueueNote(`Go on with this version: ${getFileMentionToken(path)}`, true)}
                   onOpenDiff={(file, line) => {
                     if (file) {
@@ -2979,6 +3013,7 @@ export function App() {
                     }
                     onSavePastedFile={handleSavePastedFile}
                     onStopRun={() => void handleStopRun()}
+                    onStartPlan={canPlanHere ? startPlanHere : undefined}
                     onUseVersion={(path) => handleQueueNote(`Go on with this version: ${getFileMentionToken(path)}`, true)}
                     onOpenDiff={(file, line) => {
                       if (file) {
@@ -3072,6 +3107,16 @@ export function App() {
                 onPermissionChange={setNewTaskPermission}
                 onWorktreeChange={setNewTaskUseWorktree}
                 onStartTask={(prompt, files) => void handleStartNewTask(prompt, files)}
+                crew={newTaskCrew}
+                canUseCrew={isVisible('orchestrator')}
+                onCrewChange={setNewTaskCrew}
+                onStartPlan={(goal, files) =>
+                  void handleStartPlan(goal, files, newTaskProvider, newTaskModel).then((started) => {
+                    if (!started) return;
+                    clearDraft(`new:${activeProject.id}`);
+                    setNewTaskCrew(false);
+                  })
+                }
                 openTasks={openTasks}
                 tasks={tasks}
                 commits={recentCommits}
@@ -3089,7 +3134,7 @@ export function App() {
                 }
                 error={placeError}
                 onCloseError={closeError}
-                busy={creatingTask}
+                busy={creatingTask || orchPlanningBusy}
               />
             )}
             {placeError && !hasMessageBox && (
