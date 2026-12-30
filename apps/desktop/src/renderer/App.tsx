@@ -26,6 +26,7 @@ import {
   type DiffResult,
   type EffortLevel,
   type MergeStrategy,
+  getOpenQuestion,
   guestAsBot,
   type Orchestration,
   type PermissionMode,
@@ -63,6 +64,8 @@ import { StreamView } from './components/StreamView';
 import { DiffView, type JumpTarget } from './components/DiffView';
 import { CommitReviewView } from './components/CommitReviewView';
 import { OrchestratorView } from './components/OrchestratorView';
+import { botsOfPlan } from './lib/planChat';
+import { hasPlanStarted, readPlanView, savePlanView, type PlanView } from './lib/planView';
 import { useSideTabs, type ToolKind } from './lib/sideTabs';
 import { TerminalPanel } from './components/TerminalPanel';
 import { PanelActions, SidePanel, type PanelAction } from './components/SidePanel';
@@ -164,6 +167,8 @@ export function App() {
   const [orchestrations, setOrchestrations] = useState<Orchestration[]>([]);
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
   const [activeOrchestrationId, setActiveOrchestrationId] = useState<string | null>(null);
+  const [planView, setPlanView] = useState<PlanView>(readPlanView);
+  const [roomSlot, setRoomSlot] = useState<HTMLElement | null>(null);
   const [orchPlanningBusy, setOrchPlanningBusy] = useState(false);
   const [orchExecutingBusy, setOrchExecutingBusy] = useState(false);
 
@@ -871,6 +876,19 @@ export function App() {
           const plan = msg.orchestration;
           const before = orchestrationsRef.current.find((o) => o.id === plan.id);
           setOrchestrations((prev) => upsertById(prev, plan, true));
+          const asked = plan.subtasks.find((job) => {
+            const question = getOpenQuestion(job);
+            const known = before?.subtasks.find((s) => s.id === job.id)?.questions;
+            return question && before && !known?.some((q) => q.id === question.id);
+          });
+          if (asked && plan.resultTaskId) {
+            const bot = botsOfPlan(plan, botsRef.current).find((b) => b.id === asked.botId);
+            const body = `${bot?.name ?? 'A bot'} asks: ${getOpenQuestion(asked)!.text}`;
+            notifyDesktop(plan.resultTaskId, body);
+            if (openPlanIdRef.current !== plan.id) {
+              showNews({ title: plan.title, body, tone: 'info', target: { planId: plan.id } });
+            }
+          }
           const ended = plan.status === 'completed' || plan.status === 'failed';
           if (before?.status === 'running' && ended && plan.resultTaskId) {
             const ok = plan.status === 'completed';
@@ -1446,6 +1464,17 @@ export function App() {
     },
     [client, notify],
   );
+
+  const openPlan =
+    activeView === 'orchestrate' && orchestrations.find((o) => o.id === activeOrchestrationId);
+  const atelierPlan =
+    openPlan && activeProject && planView === 'atelier' && hasPlanStarted(openPlan)
+      ? openPlan
+      : undefined;
+  /** The desks and the chat need the width more than the sidebar does. */
+  const makeRoom = useCallback(() => {
+    if (window.innerWidth < 1200) setSidebarOpen(false);
+  }, []);
 
   const handleCancelOrchestration = useCallback(
     async (orchestrationId: string) => {
@@ -2294,6 +2323,8 @@ export function App() {
               : undefined
           }
           onOpenReview={() => handleViewChange('diff')}
+          roomTitle={atelierPlan?.title}
+          roomSlotRef={setRoomSlot}
           message={headerMessage?.place === place ? headerMessage : null}
           onMessageDone={clearHeaderMessage}
         />
@@ -2358,6 +2389,13 @@ export function App() {
                 onDelete={(oid) => void handleDeleteOrchestration(oid)}
                 onNewPlan={() => setActiveOrchestrationId(null)}
                 onSendMessage={handleSendPlanMessage}
+                view={planView}
+                onViewChange={(next) => {
+                  savePlanView(next);
+                  setPlanView(next);
+                }}
+                roomSlot={roomSlot}
+                onNeedRoom={makeRoom}
                 onOpenTaskStream={(tid) => {
                   handleSelectTask(tid);
                   setActiveView('stream');

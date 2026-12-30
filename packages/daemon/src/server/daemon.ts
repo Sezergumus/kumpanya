@@ -474,14 +474,22 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   }
 
   function crewOf(seat: CrewSeat): Bot[] {
+    if (!store.getSettings().botTalk) return [];
     return store.listBots().filter((bot) => !seat.chain.includes(bot.id));
   }
 
-  function canAskCrew(seat: CrewSeat, provider: ProviderId): boolean {
-    return (
-      store.getSettings().botTalk && getAdapter(provider).supportsMcp && crewOf(seat).length > 0
-    );
+  /** The job this seat works on, when it does so for the user and not for a teammate. */
+  function jobOfSeat(seat: CrewSeat) {
+    const orch = store.getOrchestrationByTaskId(seat.taskId);
+    const job = orch?.subtasks.find((s) => s.taskId === seat.taskId);
+    const isLead = seat.runId === seat.rootRunId && job?.botId === seat.bot.id;
+    return orch?.resultTaskId && job && isLead ? { orch, job } : undefined;
   }
+
+  const canAskCrew = (seat: CrewSeat, provider: ProviderId) =>
+    getAdapter(provider).supportsMcp && crewOf(seat).length > 0;
+  const canAskUser = (seat: CrewSeat, provider: ProviderId) =>
+    getAdapter(provider).supportsMcp && jobOfSeat(seat) !== undefined;
 
   /** Nobody waits for these once the run that asked has ended. */
   async function stopAskedRuns(runId: string): Promise<void> {
@@ -653,6 +661,12 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
           `Your teammate ${run.status === 'cancelled' ? 'was stopped' : 'failed'} before it finished.${text ? ` Its last words: ${text}` : ''}`,
         );
       },
+      canAskUser: (seat) => jobOfSeat(seat) !== undefined,
+      askUser: (seat, text, answers) => {
+        const place = jobOfSeat(seat);
+        if (!place) throw new Error('The plan was deleted.');
+        plans.askUser(place.orch.id, place.job.id, text, answers);
+      },
     },
     options.crewWaitMs,
   );
@@ -712,6 +726,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       chain: [leadBot.id],
     };
     const crew = seat && canAskCrew(seat, provider);
+    const asksUser = seat && canAskUser(seat, provider);
     const switchingProvider = !isDelegatedBot && provider !== task.provider;
     const resumeSessionId =
       !isDelegatedBot && !switchingProvider && adapter.supportsResume ? task.sessionId : undefined;
@@ -741,6 +756,12 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       if (instructions) {
         promptSections.push(`<bot-instructions>\n${instructions}\n</bot-instructions>`);
       }
+    }
+
+    if (asksUser && !resumeSessionId) {
+      promptSections.push(
+        "The user is not watching this run. When a decision is really the user's, ask with the tool ask_user of kumpanya_crew instead of ending with an open question.",
+      );
     }
 
     const invokedSkills = extractSkillInvocations(params.prompt);
@@ -787,7 +808,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         tokenEnv: 'KUMPANYA_BROWSER_TOKEN',
       });
     }
-    if (crew && seat) mcpServers.push(team.open(seat, crewUrl));
+    if (seat && (crew || asksUser)) mcpServers.push(team.open(seat, crewUrl));
 
     const spec = adapter.buildRunSpec({
       cwd: task.worktreePath,
@@ -1811,7 +1832,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     const updated = store.updateOrchestration(orch.id, {
       status: 'cancelled',
       subtasks: orch.subtasks.map((s) =>
-        s.status === 'running' || s.status === 'pending' ? { ...s, status: 'cancelled' } : s,
+        ['running', 'pending', 'waiting'].includes(s.status) ? { ...s, status: 'cancelled' } : s,
       ),
     })!;
     broadcast({ type: 'orchestration.updated', orchestration: updated });

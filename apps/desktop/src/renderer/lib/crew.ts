@@ -21,6 +21,8 @@ export interface TalkMessage {
   job?: string;
   /** Who has not read it yet and when that happens. */
   unread?: string;
+  /** Set for a question to the user that has no answer yet. */
+  question?: { jobId: string; options: readonly string[] };
 }
 
 export interface TalkActivity {
@@ -68,6 +70,14 @@ function readTools(run: RunRecord, events: AgentEvent[]): ToolCallItem[] {
   return buildRunStream(run, events).items.flatMap((item) =>
     item.type === 'tool' ? [item] : item.type === 'exploration' ? item.calls : [],
   );
+}
+
+/** Kind of the last tool a run used. It stays while the bot thinks about what to do next. */
+export function latestToolKind(
+  run: RunRecord,
+  events: AgentEvent[],
+): ToolCallItem['kind'] | undefined {
+  return toolsOf(run, events).at(-1)?.kind;
 }
 
 function describeNow(tools: readonly ToolCallItem[]): string {

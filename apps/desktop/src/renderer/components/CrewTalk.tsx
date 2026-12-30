@@ -3,8 +3,19 @@ import type { AgentEvent, Bot, RunRecord } from '@kumpanya/protocol';
 import { buildTalk, type TalkItem, type TalkMessage } from '../lib/crew';
 import { MarkdownProse } from '../lib/markdown';
 import { BotAvatar } from './BotAvatar';
+import { QuestionAnswers } from './QuestionAnswers';
 
-function Message({ item, last }: { item: TalkMessage; last: boolean }) {
+type AnswerQuestion = (jobId: string, text: string) => Promise<boolean>;
+
+function Message({
+  item,
+  last,
+  onAnswer,
+}: {
+  item: TalkMessage;
+  last: boolean;
+  onAnswer?: AnswerQuestion;
+}) {
   const { from, to } = item;
   return (
     <li className="flex gap-2.5 px-4 py-2">
@@ -45,6 +56,14 @@ function Message({ item, last }: { item: TalkMessage; last: boolean }) {
             <p className="whitespace-pre-wrap">{item.text}</p>
           )}
         </div>
+        {item.question && onAnswer && (
+          <div className="mt-1.5 mb-1">
+            <QuestionAnswers
+              options={item.question.options}
+              onAnswer={(text) => onAnswer(item.question!.jobId, text)}
+            />
+          </div>
+        )}
         {item.unread && (
           <div className="mt-0.5 text-[12px]" style={{ color: 'var(--mu)' }}>
             {item.unread}
@@ -80,10 +99,13 @@ export function TalkList({
   label,
   items,
   empty,
+  onAnswer,
 }: {
   label: string;
   items: readonly TalkItem[];
   empty: string;
+  /** Answers a question a bot asked the user. */
+  onAnswer?: AnswerQuestion;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const nearBottom = useRef(true);
@@ -126,6 +148,7 @@ export function TalkList({
               <Message
                 key={item.id}
                 item={item}
+                onAnswer={onAnswer}
                 last={!running && idx === items.length - 1 && !item.failed}
               />
             ) : item.type === 'note' ? (

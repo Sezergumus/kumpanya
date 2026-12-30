@@ -7,6 +7,9 @@ export const MAX_CREW_MESSAGES = 12;
 /** Agent CLIs give up on a tool call after about a minute, so longer work is waited for in parts. */
 export const CREW_WAIT_MS = 50_000;
 const MAX_MESSAGE_LENGTH = 20_000;
+const MAX_QUESTION_LENGTH = 500;
+const MAX_OPTIONS = 4;
+const MAX_OPTION_LENGTH = 60;
 const FALLBACK_PROTOCOL = '2025-06-18';
 
 /** A bot at work, and what it may do with its teammates. */
@@ -30,9 +33,33 @@ export interface CrewHost {
   busyRunId(seat: CrewSeat, bot: Bot): string | undefined;
   /** Its answer, or null when it still works after the wait. */
   answer(runId: string, waitMs: number): Promise<string | null>;
+  /** True when somebody will bring the user's answer back to this seat. */
+  canAskUser(seat: CrewSeat): boolean;
+  /** Shows the user a question. The answer arrives as the next message to the bot. */
+  askUser(seat: CrewSeat, text: string, options: string[]): void;
 }
 
 type JsonRpc = { id?: string | number; method?: string; params?: Record<string, unknown> };
+
+const ASK_USER_TOOL = {
+  name: 'ask_user',
+  description:
+    'Ask the user one question and get the answer as your next message. Only for a decision that is really theirs, when a wrong guess would mean doing the work again. Look into the project first, and decide small things yourself.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      question: { type: 'string', description: 'One short question in plain words' },
+      options: {
+        type: 'array',
+        items: { type: 'string' },
+        maxItems: MAX_OPTIONS,
+        description: 'Up to four short answers to pick from, the one you suggest first',
+      },
+    },
+    required: ['question'],
+  },
+  annotations: { readOnlyHint: true },
+};
 
 export class Crew {
   private readonly seats = new Map<string, CrewSeat>();
@@ -104,6 +131,13 @@ export class Crew {
   }
 
   private tools(seat: CrewSeat) {
+    return [
+      ...(this.host.canAskUser(seat) ? [ASK_USER_TOOL] : []),
+      ...(this.host.teammates(seat).length > 0 ? this.teammateTools(seat) : []),
+    ];
+  }
+
+  private teammateTools(seat: CrewSeat) {
     const crew = this.host
       .teammates(seat)
       .map((bot) => `- ${bot.name}${bot.role ? `: ${bot.role}` : ''}`)
@@ -141,6 +175,7 @@ export class Crew {
       if (this.askers.get(id) !== seat.runId) throw new Error('You are not waiting for this id.');
       return this.waitFor(id);
     }
+    if (tool === 'ask_user') return this.askUser(seat, args);
     if (tool !== 'ask_teammate') throw new Error(`Unknown tool: ${tool}`);
 
     const message = String(args.message ?? '').trim();
@@ -170,6 +205,24 @@ export class Crew {
     this.sent.set(seat.rootRunId, sent + 1);
     this.askers.set(id, seat.runId);
     return this.waitFor(id);
+  }
+
+  private askUser(seat: CrewSeat, args: Record<string, unknown>): string {
+    if (!this.host.canAskUser(seat)) throw new Error('You cannot ask the user here.');
+    const question = String(args.question ?? '').trim();
+    if (!question) throw new Error('Write a question.');
+    if (question.length > MAX_QUESTION_LENGTH) {
+      throw new Error(`Keep the question under ${MAX_QUESTION_LENGTH} characters.`);
+    }
+    const given = Array.isArray(args.options) ? args.options : [];
+    const options = [...new Set(given.map((o) => String(o).trim()).filter(Boolean))];
+    if (options.length > MAX_OPTIONS || options.some((o) => o.length > MAX_OPTION_LENGTH)) {
+      throw new Error(
+        `Give at most ${MAX_OPTIONS} options of at most ${MAX_OPTION_LENGTH} characters.`,
+      );
+    }
+    this.host.askUser(seat, question, options);
+    return 'The user sees your question. Finish what does not depend on it, then end your turn. Do not guess the answer and do not wait: it arrives as the next message to you.';
   }
 
   private async waitFor(id: string): Promise<string> {

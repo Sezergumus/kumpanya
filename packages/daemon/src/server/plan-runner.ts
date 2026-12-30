@@ -2,9 +2,11 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import {
   getFinalText,
+  getOpenQuestion,
   type Orchestration,
   type OrchestrationSubtask,
   type OrchestrationSubtaskStatus,
+  type PlanMessage,
   type RunRecord,
   type Task,
 } from '@kumpanya/protocol';
@@ -125,15 +127,37 @@ export class PlanRunner {
     let room =
       limit - active.flatMap((o) => o.subtasks).filter((s) => s.status === 'running').length;
     for (const orch of active) {
-      for (const job of orch.subtasks) {
+      // Answered questions come first, their bots are in the middle of something.
+      const answered = orch.subtasks.filter(isAnswered);
+      for (const job of [...answered, ...orch.subtasks]) {
         if (room <= 0) return;
-        if (job.status !== 'pending' || !isUnlocked(job, orch.subtasks)) continue;
+        const goesOn = isAnswered(job);
+        if (!goesOn && (job.status !== 'pending' || !isUnlocked(job, orch.subtasks))) continue;
         if (job.taskId && this.host.isBusy(job.taskId)) continue;
+        if (this.read(orch.id, job.id).job.status !== job.status) continue;
         room -= 1;
         this.patch(orch.id, job.id, { status: 'running' });
-        this.track(this.startJob(orch.id, job.id));
+        this.track(goesOn ? this.goOn(orch.id, job.id) : this.startJob(orch.id, job.id));
       }
     }
+  }
+
+  /** Notes down what a bot wants to know. Its run ends, and the answer starts the next one. */
+  askUser(planId: string, jobId: string, text: string, options: string[]): void {
+    const { job } = this.read(planId, jobId);
+    if (getOpenQuestion(job)) {
+      throw new Error('Your last question is still open. End your turn, the answer comes to you.');
+    }
+    const question = {
+      id: `q_${crypto.randomUUID()}`,
+      at: new Date().toISOString(),
+      text,
+      options,
+    };
+    this.patch(planId, jobId, {
+      questions: [...(job.questions ?? []), question],
+      openQuestionId: question.id,
+    });
   }
 
   /** Passes on what the user wrote: at once to a bot that is free, else after its current run. */
@@ -148,11 +172,12 @@ export class PlanRunner {
     );
     if (jobs.length === 0) throw new Error('All jobs are done. Pick the bot you want to write to.');
     const ids = jobs.map((s) => s.id);
+    const messageId = `msg_${crypto.randomUUID()}`;
     store.updateOrchestration(orch.id, {
       messages: [
         ...orch.messages,
         {
-          id: `msg_${crypto.randomUUID()}`,
+          id: messageId,
           at: new Date().toISOString(),
           text,
           jobIds: ids,
@@ -166,7 +191,19 @@ export class PlanRunner {
       jobIds?.includes(s.id) && (s.status === 'error' || s.status === 'cancelled');
     this.save(
       orch.id,
-      orch.subtasks.map((s) => (again(s) ? { ...s, status: 'pending', error: undefined } : s)),
+      orch.subtasks.map((s) => {
+        if (again(s)) return { ...s, status: 'pending', error: undefined };
+        // Only words meant for this bot answer it, not a message to everyone.
+        const question = jobIds?.includes(s.id) ? getOpenQuestion(s) : undefined;
+        if (!question) return s;
+        return {
+          ...s,
+          openQuestionId: undefined,
+          questions: s.questions?.map((q) =>
+            q.id === question.id ? { ...q, answerId: messageId } : q,
+          ),
+        };
+      }),
     );
     for (const job of jobs) if (job.status === 'done') this.deliver(orch.id, job.id);
     this.next();
@@ -211,14 +248,27 @@ export class PlanRunner {
       // The user may have stopped the plan meanwhile.
       if (this.read(planId, jobId).job.status !== 'running' || this.host.isClosing()) return;
       this.takeMessages(planId, jobId);
+      this.patch(planId, jobId, { openQuestionId: undefined });
       const written = this.read(planId, jobId).orch.messages.filter((m) =>
         m.jobIds.includes(jobId),
       );
       const wishes =
         written.length > 0
-          ? `\n\n## The user added\n${written.map((m) => m.text).join('\n\n')}`
+          ? `\n\n## The user added\n${written.map((m) => wordsFor(job, m)).join('\n\n')}`
           : '';
       this.startRun(planId, job, task.id, job.prompt + this.reportsBefore(orch, job) + wishes);
+    } catch (err) {
+      this.patch(planId, jobId, { status: 'error', error: message(err) });
+      this.next();
+    }
+  }
+
+  /** Brings the answer to a bot that waited for it. */
+  private async goOn(planId: string, jobId: string): Promise<void> {
+    try {
+      if (this.deliver(planId, jobId)) return;
+      // Its folder or its message is gone, so the job starts from its text.
+      await this.startJob(planId, jobId);
     } catch (err) {
       this.patch(planId, jobId, { status: 'error', error: message(err) });
       this.next();
@@ -282,9 +332,10 @@ export class PlanRunner {
       if (!conflict) {
         this.patch(planId, jobId, { error: undefined, conflict: undefined });
         // Jobs behind this one wait until its bot has also done what the user wrote meanwhile.
-        const isStopped = this.read(planId, jobId).job.status === 'cancelled';
-        if (!isStopped && this.deliver(planId, jobId)) return;
-        this.patch(planId, jobId, { status: 'done' });
+        const now = this.read(planId, jobId).job;
+        if (now.status !== 'cancelled' && this.deliver(planId, jobId)) return;
+        const waits = now.status === 'running' && getOpenQuestion(now);
+        this.patch(planId, jobId, { status: waits ? 'waiting' : 'done' });
         return;
       }
       const stopped = job.status === 'running' && this.read(planId, jobId).job.status !== 'running';
@@ -319,6 +370,8 @@ export class PlanRunner {
   private deliver(planId: string, jobId: string): boolean {
     const { job } = this.read(planId, jobId);
     const task = this.host.store.getTask(job.taskId ?? '');
+    // Going on without the answer would be the guess the bot did not want to make.
+    if (getOpenQuestion(job)) return false;
     if (!task || this.host.isBusy(task.id) || this.host.isClosing()) return false;
     const texts = this.takeMessages(planId, jobId);
     if (texts.length === 0) return false;
@@ -338,7 +391,8 @@ export class PlanRunner {
       messages: messages.map((m) => ({ ...m, unreadBy: m.unreadBy.filter((id) => id !== jobId) })),
     });
     if (updated) this.host.planChanged(updated);
-    return unread.map((m) => m.text);
+    const { job } = this.read(planId, jobId);
+    return unread.map((m) => wordsFor(job, m));
   }
 
   /** Adds the work of a job to the result. Returns the files where that needs a decision. */
@@ -437,7 +491,9 @@ export class PlanRunner {
   private save(planId: string, subtasks: Job[]): void {
     const { store } = this.host;
     const has = (status: OrchestrationSubtaskStatus) => subtasks.some((s) => s.status === status);
-    const canGoOn = subtasks.some((s) => s.status === 'pending' && isUnlocked(s, subtasks));
+    const canGoOn = subtasks.some(
+      (s) => s.status === 'waiting' || (s.status === 'pending' && isUnlocked(s, subtasks)),
+    );
     const status =
       has('running') || canGoOn
         ? 'running'
@@ -470,6 +526,17 @@ export class PlanRunner {
     this.pending.add(work);
     void work.catch(() => {}).finally(() => this.pending.delete(work));
   }
+}
+
+/** The bot asked the user something and has the answer now. */
+function isAnswered(job: Job): boolean {
+  return job.status === 'waiting' && !job.openQuestionId;
+}
+
+/** A message as its bot reads it. An answer alone, such as "Yes", would say too little. */
+function wordsFor(job: Job, { id, text }: PlanMessage): string {
+  const question = job.questions?.find((q) => q.answerId === id);
+  return question ? `You asked the user: ${question.text}\nThe answer: ${text}` : text;
 }
 
 /** Every job it waits for is done. */

@@ -7,6 +7,7 @@ import {
   BOT_DEFAULT_NAMES,
   deriveBotAvatarFromId,
   getAvatarLikeness,
+  getOpenQuestion,
   pickDistinctAvatar,
   pickFreeBotName,
   type Bot,
@@ -111,6 +112,19 @@ process.stdin.on('data', (d) => (input += d)).on('end', async () => {
     }
     const go = path.join(__dirname, 'go-' + /job-\\w/.exec(input)[0]);
     while (!fs.existsSync(go)) await new Promise((r) => setTimeout(r, 20));
+    if (input.includes('WONDER') && !input.includes('The answer: ')) {
+      const config = process.argv[process.argv.indexOf('--mcp-config') + 1];
+      const ask = async (question) => {
+        const res = await fetch(JSON.parse(config).mcpServers.kumpanya_crew.url, {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + process.env.KUMPANYA_CREW_TOKEN },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'ask_user', arguments: { question, options: ['Red', 'Blue', 'Red'] } } }),
+        });
+        return (await res.json()).result.content[0].text;
+      };
+      await ask('Which color?');
+      return say(await ask('And which size?'));
+    }
     for (const [, name, text] of input.matchAll(/WRITE (\\S+) (\\S+)/g)) fs.writeFileSync(name, text + '\\n');
     const see = /SEE (\\S+)/.exec(input)?.[1];
     if (input.includes('FAIL') && !fs.existsSync(path.join(__dirname, 'fixed'))) process.exit(1);
@@ -416,6 +430,46 @@ describe('plans', () => {
     expect((await plan()).status).toBe('completed');
     await rpc('task.merge', { taskId: done.resultTaskId! });
     expect(await write('too late', [a]).catch(String)).toContain('not at work');
+  }, 60_000);
+
+  it('holds a job back until the user has answered its bot', async () => {
+    // Asking the user does not depend on bots asking each other.
+    await rpc('settings.update', { botTalk: false, maxParallelJobs: 1 });
+    const made = await makePlan(
+      planText([
+        job('job-a', { prompt: 'job-a WONDER WRITE a.txt one' }),
+        job('job-b', { prompt: 'job-b SEE a.txt', after: [1] }),
+        job('job-c'),
+      ]),
+    );
+    const [a] = made.subtasks.map((s) => s.id) as [string];
+    const write = (text: string, jobIds?: string[]) =>
+      rpc('orchestration.message', { orchestrationId: made.id, text, jobIds });
+    go('a', 'b');
+    await rpc('orchestration.execute', { orchestrationId: made.id });
+    // It makes room for another job while it waits, but not for the one behind it.
+    await jobs('waiting pending running');
+    const asked = (await plan()).subtasks[0]!;
+    expect(getOpenQuestion(asked)).toMatchObject({ text: 'Which color?', options: ['Red', 'Blue'] });
+    const runsOf = async () => rpc('run.list', { taskId: asked.taskId! });
+    const said = await rpc('run.events', { runId: (await runsOf())[0]!.id });
+    expect(JSON.stringify(said)).toContain('still open');
+
+    // A message to everyone is no answer, and the answer waits for a free place.
+    await write('Be kind');
+    expect((await plan()).messages[0]?.unreadBy).toContain(a);
+    const answered = (await write('Blue', [a])).subtasks[0]!;
+    expect(getOpenQuestion(answered)).toBeUndefined();
+    expect(answered.status).toBe('waiting');
+    expect(await runsOf()).toHaveLength(1);
+    go('c');
+    await finished();
+    expect((await plan()).status).toBe('completed');
+    const last = (await runsOf()).at(-1);
+    expect(last?.prompt).toContain(
+      'Be kind\n\nYou asked the user: Which color?\nThe answer: Blue',
+    );
+    expect(await resultFiles()).toEqual(['a.txt']);
   }, 60_000);
 
   it('starts nothing for a message to everyone after the user stopped the plan', async () => {

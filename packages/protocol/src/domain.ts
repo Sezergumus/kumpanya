@@ -102,9 +102,22 @@ export type OrchestrationStatus =
 export type OrchestrationSubtaskStatus =
   | 'pending'
   | 'running'
+  /** The bot asked the user something and goes on with the answer. */
+  | 'waiting'
   | 'done'
   | 'error'
   | 'cancelled';
+
+/** What a bot of a plan wants to know from the user. */
+export interface JobQuestion {
+  id: string;
+  at: string;
+  text: string;
+  /** Answers to pick from. The user can always write another one. */
+  options: string[];
+  /** The message of the plan that answered it. */
+  answerId?: string;
+}
 
 /** A bot the planner made for one plan. It joins the crew only when the user adds it. */
 export interface GuestBot {
@@ -140,6 +153,16 @@ export interface OrchestrationSubtask {
   snapshot?: string;
   /** The bot is settling lines that other jobs changed too. */
   conflict?: { mine: string; theirs: string; files: string[]; round: number };
+  /** Everything the bot asked the user in this job. */
+  questions?: JobQuestion[];
+  /** The one it still needs an answer to. */
+  openQuestionId?: string;
+}
+
+/** The question a bot waits with. A job that was stopped asks again when it needs to. */
+export function getOpenQuestion(job: OrchestrationSubtask): JobQuestion | undefined {
+  if (!['running', 'waiting', 'done'].includes(job.status)) return undefined;
+  return job.questions?.find((q) => q.id === job.openQuestionId);
 }
 
 /** What the user wrote to the bots of a running plan. */

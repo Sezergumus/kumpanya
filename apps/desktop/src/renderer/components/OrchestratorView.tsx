@@ -1,8 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   FileDiff,
   GitBranch,
+  LampDesk,
   Layers,
+  List,
   MessageSquare,
   MessagesSquare,
   Play,
@@ -18,6 +21,7 @@ import {
   PERMISSION_MODE_ORDER,
   PROVIDER_LABELS,
   PROVIDER_SHORT_LABELS,
+  getOpenQuestion,
   type Bot,
   type DetectedCli,
   type EffortLevel,
@@ -33,10 +37,13 @@ import {
 import { ModelSelector } from './ModelSelector';
 import { EffortSelector, getSupportedEfforts } from './EffortSelector';
 import { usePresence } from '../lib/usePresence';
+import { hasPlanStarted, type PlanView } from '../lib/planView';
+import { Atelier } from './Atelier';
 import { BotAvatar } from './BotAvatar';
 import { Button } from './Button';
 import { PlanChat } from './PlanChat';
 import { ProviderIcon } from './ProviderIcon';
+import { QuestionAnswers } from './QuestionAnswers';
 import { Select } from './Select';
 
 const CHAT_KEY = 'kumpanya.planChat';
@@ -76,6 +83,13 @@ interface OrchestratorViewProps {
   onOpenTaskStream: (taskId: string) => void;
   onOpenTaskDiff: (taskId: string) => void;
   onVerifyTask: (taskId: string) => void;
+  /** How a plan that has started is shown. */
+  view: PlanView;
+  onViewChange: (view: PlanView) => void;
+  /** Place in the title bar for the buttons of the Atelier. */
+  roomSlot: HTMLElement | null;
+  /** Called when the Atelier and the chat are both open and need the width. */
+  onNeedRoom: () => void;
 }
 
 function SubtaskDot({ status }: { status: OrchestrationSubtask['status'] }) {
@@ -94,7 +108,9 @@ function SubtaskDot({ status }: { status: OrchestrationSubtask['status'] }) {
         ? 'var(--status-verified)'
         : status === 'error'
           ? 'var(--status-error)'
-          : 'var(--status-idle)';
+          : status === 'waiting'
+            ? 'var(--status-waiting)'
+            : 'var(--status-idle)';
   return (
     <span
       className={`inline-block h-[7px] w-[7px] shrink-0 rounded-full ${
@@ -127,6 +143,10 @@ export function OrchestratorView({
   onOpenTaskStream,
   onOpenTaskDiff,
   onVerifyTask,
+  view,
+  onViewChange,
+  roomSlot,
+  onNeedRoom,
 }: OrchestratorViewProps) {
   const [goal, setGoal] = useState('');
   const [plannerProvider, setPlannerProvider] = useState<ProviderId>(defaultProvider);
@@ -137,7 +157,9 @@ export function OrchestratorView({
   );
   const [chatJobId, setChatJobId] = useState<string | null>(null);
   const planId = orchestration?.id;
-  const hasStarted = Boolean(orchestration?.subtasks.some((s) => s.taskId || s.status !== 'pending'));
+  const [writeRequest, setWriteRequest] = useState(0);
+  const hasStarted = Boolean(orchestration && hasPlanStarted(orchestration));
+  const inAtelier = hasStarted && view === 'atelier';
   const chatOpen = hasStarted && chatWanted;
   const chat = usePresence<HTMLElement>(chatOpen, 'marginRight', { scope: planId });
   const showChat = (open: boolean, jobId: string | null = null) => {
@@ -145,6 +167,13 @@ export function OrchestratorView({
     setChatJobId(jobId);
     window.localStorage.setItem(CHAT_KEY, open ? 'open' : 'closed');
   };
+  const writeTo = (jobId: string) => {
+    showChat(true, jobId);
+    setWriteRequest((n) => n + 1);
+  };
+  useEffect(() => {
+    if (inAtelier && chatOpen) onNeedRoom();
+  }, [inAtelier, chatOpen, onNeedRoom]);
 
   // State 1: Compose new orchestration goal
   if (!orchestration) {
@@ -273,7 +302,141 @@ export function OrchestratorView({
     tasks.some((t) => t.id === job.taskId && t.status === 'running');
   // A bot that is done can still be answering a message.
   const isWorking = isRunning || orchestration.subtasks.some(isAnswering);
+  const isOver = isMerged || !result;
+  const answer = (jobId: string, text: string) => onSendMessage(orchestration.id, text, [jobId]);
   const doneCount = orchestration.subtasks.filter((s) => s.status === 'done').length;
+
+  const statusBadge = (
+    <span
+      className="tabular-nums shrink-0 rounded-[5px] px-2 py-0.5 text-[11.5px] font-medium capitalize"
+      style={{
+        backgroundColor:
+          orchestration.status === 'completed'
+            ? 'var(--diff-add-bg)'
+            : orchestration.status === 'running'
+              ? 'var(--accent-subtle)'
+              : orchestration.status === 'failed'
+                ? 'var(--diff-del-bg)'
+                : 'var(--bg-subtle)',
+        color:
+          orchestration.status === 'completed'
+            ? 'var(--status-verified)'
+            : orchestration.status === 'running'
+              ? 'var(--accent)'
+              : orchestration.status === 'failed'
+                ? 'var(--status-error)'
+                : 'var(--text-secondary)',
+      }}
+    >
+      {orchestration.status === 'awaiting_approval'
+        ? 'Awaiting approval'
+        : isRunning
+          ? `Running ${doneCount}/${orchestration.subtasks.length}`
+          : isMerged
+            ? 'Merged'
+            : orchestration.status}
+    </span>
+  );
+  // The list shows these above the jobs, the Atelier in the title bar.
+  const planButtons = (
+    <>
+      {isWorking && (
+        <Button variant="danger" onClick={() => onCancel(orchestration.id)}>
+          <Square size={11} fill="currentColor" />
+          <span>Stop all</span>
+        </Button>
+      )}
+      {canContinue && (
+        <Button
+          variant="secondary"
+          disabled={executingBusy}
+          title="Run the jobs that failed or were stopped, and the ones behind them"
+          onClick={() => onExecute(orchestration.id)}
+        >
+          <RotateCcw size={13} strokeWidth={1.6} />
+          <span>Continue</span>
+        </Button>
+      )}
+      {!isWorking && result && !isMerged && result.changedFilesCount > 0 && (
+        <Button variant="primary" onClick={() => onOpenTaskDiff(result.id)}>
+          <FileDiff size={13} strokeWidth={1.6} />
+          <span>Review changes</span>
+        </Button>
+      )}
+      {!isApproval && !isRunning && (
+        <Button variant="secondary" onClick={onNewPlan}>
+          <Layers size={13} strokeWidth={1.6} />
+          <span>New plan</span>
+        </Button>
+      )}
+    </>
+  );
+  const chatButton = (
+    <Button
+      aria-pressed={chatOpen}
+      style={chatOpen ? { color: 'var(--ac-fg)' } : undefined}
+      onClick={() => showChat(!chatOpen)}
+    >
+      <MessagesSquare size={13} strokeWidth={1.6} />
+      <span>Chat</span>
+    </Button>
+  );
+  const chatPanel = chat.present && (
+    <PlanChat
+      ref={chat.ref}
+      open={chatOpen}
+      plan={orchestration}
+      bots={bots}
+      runsByTask={runsByTask}
+      eventsByRun={eventsByRun}
+      jobId={orchestration.subtasks.some((s) => s.id === chatJobId) ? chatJobId : null}
+      onSelectJob={setChatJobId}
+      closedNote={
+        isMerged
+          ? 'This plan is merged. Make a new plan for more work.'
+          : result
+            ? null
+            : 'The result of this plan is gone, so its bots have nothing to work on.'
+      }
+      writeRequest={writeRequest}
+      onSend={(text, jobIds) => onSendMessage(orchestration.id, text, jobIds)}
+      onClose={() => showChat(false)}
+    />
+  );
+
+  if (inAtelier) {
+    return (
+      <div className="flex min-h-0 flex-1 overflow-clip">
+        {roomSlot &&
+          createPortal(
+            <>
+              {statusBadge}
+              {planButtons}
+              {chatButton}
+              <Button onClick={() => onViewChange('list')} title="See the jobs as a list">
+                <List size={14} strokeWidth={1.6} />
+                <span>List</span>
+              </Button>
+            </>,
+            roomSlot,
+          )}
+        <Atelier
+          key={orchestration.id}
+          plan={orchestration}
+          isOver={isOver}
+          bots={bots}
+          tasks={tasks}
+          runsByTask={runsByTask}
+          eventsByRun={eventsByRun}
+          selectedJobId={chatOpen ? chatJobId : null}
+          onSelectJob={(jobId) => showChat(true, chatOpen && chatJobId === jobId ? null : jobId)}
+          onAnswer={answer}
+          onWriteAnswer={writeTo}
+        />
+        {chatPanel}
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-0 flex-1 overflow-clip">
@@ -289,35 +452,7 @@ export function OrchestratorView({
                 >
                   {orchestration.title}
                 </h1>
-                <span
-                  className="tabular-nums shrink-0 rounded-[5px] px-2 py-0.5 text-[11.5px] font-medium capitalize"
-                  style={{
-                    backgroundColor:
-                      orchestration.status === 'completed'
-                        ? 'var(--diff-add-bg)'
-                        : orchestration.status === 'running'
-                          ? 'var(--accent-subtle)'
-                          : orchestration.status === 'failed'
-                            ? 'var(--diff-del-bg)'
-                            : 'var(--bg-subtle)',
-                    color:
-                      orchestration.status === 'completed'
-                        ? 'var(--status-verified)'
-                        : orchestration.status === 'running'
-                          ? 'var(--accent)'
-                          : orchestration.status === 'failed'
-                            ? 'var(--status-error)'
-                            : 'var(--text-secondary)',
-                  }}
-                >
-                  {orchestration.status === 'awaiting_approval'
-                    ? 'Awaiting approval'
-                    : isRunning
-                      ? `Running ${doneCount}/${orchestration.subtasks.length}`
-                      : isMerged
-                        ? 'Merged'
-                        : orchestration.status}
-                </span>
+                {statusBadge}
               </div>
               {orchestration.planSummary && (
                 <p
@@ -355,39 +490,12 @@ export function OrchestratorView({
                   </Button>
                 </>
               )}
-              {isWorking && (
-                <Button variant="danger" onClick={() => onCancel(orchestration.id)}>
-                  <Square size={11} fill="currentColor" />
-                  <span>Stop all</span>
-                </Button>
-              )}
-              {canContinue && (
-                <Button
-                  variant="secondary"
-                  disabled={executingBusy}
-                  title="Run the jobs that failed or were stopped, and the ones behind them"
-                  onClick={() => onExecute(orchestration.id)}
-                >
-                  <RotateCcw size={13} strokeWidth={1.6} />
-                  <span>Continue</span>
-                </Button>
-              )}
-              {!isWorking && result && !isMerged && result.changedFilesCount > 0 && (
-                <Button variant="primary" onClick={() => onOpenTaskDiff(result.id)}>
-                  <FileDiff size={13} strokeWidth={1.6} />
-                  <span>Review changes</span>
-                </Button>
-              )}
-              {!isApproval && !isRunning && (
-                <Button variant="secondary" onClick={onNewPlan}>
-                  <Layers size={13} strokeWidth={1.6} />
-                  <span>New plan</span>
-                </Button>
-              )}
-              {hasStarted && !chatWanted && (
-                <Button onClick={() => showChat(true)}>
-                  <MessagesSquare size={13} strokeWidth={1.6} />
-                  <span>Chat</span>
+              {planButtons}
+              {hasStarted && !chatWanted && chatButton}
+              {hasStarted && (
+                <Button onClick={() => onViewChange('atelier')} title="See the bots at their desks">
+                  <LampDesk size={14} strokeWidth={1.6} />
+                  <span>Atelier</span>
                 </Button>
               )}
             </div>
@@ -403,6 +511,7 @@ export function OrchestratorView({
               const before = orchestration.subtasks.filter((s) => sub.dependsOn?.includes(s.id));
               const openBefore = before.filter((s) => s.status !== 'done');
               const waitsFor = (jobs: OrchestrationSubtask[]) => jobs.map((s) => s.title).join(', ');
+              const question = isOver ? undefined : getOpenQuestion(sub);
               const linkedTask = sub.taskId ? tasks.find((t) => t.id === sub.taskId) : undefined;
               return (
                 <div
@@ -561,6 +670,23 @@ export function OrchestratorView({
                     )}
                   </div>
 
+                  {question && (
+                    <div className="mt-2.5 text-[13px]" style={{ color: 'var(--text-primary)' }}>
+                      <p className="mb-1.5">
+                        <span className="font-medium" style={{ color: 'var(--status-waiting)' }}>
+                          {bot?.name ?? 'The bot'} asks:
+                        </span>{' '}
+                        {question.text}
+                      </p>
+                      <QuestionAnswers
+                        key={question.id}
+                        options={question.options}
+                        onAnswer={(text) => answer(sub.id, text)}
+                        onWrite={() => writeTo(sub.id)}
+                      />
+                    </div>
+                  )}
+
                   {sub.ownedPaths.length > 0 && (
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {sub.ownedPaths.map((p) => (
@@ -692,27 +818,7 @@ export function OrchestratorView({
           </div>
         </div>
       </div>
-      {chat.present && (
-        <PlanChat
-          ref={chat.ref}
-          open={chatOpen}
-          plan={orchestration}
-          bots={bots}
-          runsByTask={runsByTask}
-          eventsByRun={eventsByRun}
-          jobId={orchestration.subtasks.some((s) => s.id === chatJobId) ? chatJobId : null}
-          onSelectJob={setChatJobId}
-          closedNote={
-            isMerged
-              ? 'This plan is merged. Make a new plan for more work.'
-              : result
-                ? null
-                : 'The result of this plan is gone, so its bots have nothing to work on.'
-          }
-          onSend={(text, jobIds) => onSendMessage(orchestration.id, text, jobIds)}
-          onClose={() => showChat(false)}
-        />
-      )}
+      {chatPanel}
     </div>
   );
 }

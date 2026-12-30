@@ -126,6 +126,10 @@ interface TitleBarProps {
     onOpenChat?: () => void;
   };
   onOpenReview: () => void;
+  /** Title of the plan while its Atelier fills the window. */
+  roomTitle?: string;
+  /** Holds the buttons of the Atelier. */
+  roomSlotRef: React.Ref<HTMLDivElement>;
   /** Shown for a few seconds in the place of the project name. */
   message: HeaderMessage | null;
   onMessageDone: () => void;
@@ -148,6 +152,8 @@ export function TitleBar({
   onEditBot,
   botHeader,
   onOpenReview,
+  roomTitle,
+  roomSlotRef,
   message,
   onMessageDone,
 }: TitleBarProps) {
@@ -199,11 +205,11 @@ export function TitleBar({
       task.kind === 'bot' &&
       activeBot,
   );
-  const hasBackAction = (activeView === 'commits' || activeView === 'orchestrate') && hasActiveProject;
+  const hasBackAction = !roomTitle && (activeView === 'commits' || activeView === 'orchestrate') && hasActiveProject;
   const hasSidePanel =
     isWorkspaceReview || Boolean(task && activeView === 'stream' && onToggleSidePanel);
   const hasRightActions =
-    hasBotActions || hasWorkspaceActions || hasBotChatActions || hasBackAction || hasSidePanel;
+    hasBotActions || hasWorkspaceActions || hasBotChatActions || hasBackAction || hasSidePanel || roomTitle;
 
   return (
     <header
@@ -250,9 +256,9 @@ export function TitleBar({
         ) : activeView === 'orchestrate' ? (
           <div className="flex min-w-0 items-center gap-2">
             <span className="truncate text-[13.5px] font-[550]" style={{ color: 'var(--ink)' }}>
-              Orchestrator
+              {roomTitle ?? 'Orchestrator'}
             </span>
-            {!message && activeProject && (
+            {!message && !roomTitle && activeProject && (
               <span className="truncate text-[13px]" style={{ color: 'var(--fa)' }}>
                 {activeProject.name}
               </span>
@@ -394,6 +400,8 @@ export function TitleBar({
             <PanelRight size={15} strokeWidth={1.7} />
           </IconButton>
         )}
+
+        {roomTitle && <div ref={roomSlotRef} className="flex shrink-0 items-center gap-1.5" />}
 
         {hasBackAction && (
           <div className="flex shrink-0 items-center gap-2">

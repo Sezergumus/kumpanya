@@ -1,6 +1,12 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUp, Users, X } from 'lucide-react';
-import type { AgentEvent, Bot, Orchestration, RunRecord } from '@kumpanya/protocol';
+import {
+  getOpenQuestion,
+  type AgentEvent,
+  type Bot,
+  type Orchestration,
+  type RunRecord,
+} from '@kumpanya/protocol';
 import { clearDraft, useDraft } from '../lib/drafts';
 import {
   applyComposerTrigger,
@@ -29,6 +35,7 @@ export function PlanChat({
   jobId,
   onSelectJob,
   closedNote,
+  writeRequest,
   onSend,
   onClose,
 }: {
@@ -44,6 +51,8 @@ export function PlanChat({
   onSelectJob: (jobId: string | null) => void;
   /** Why nobody can be written to any more. */
   closedNote: string | null;
+  /** Goes up each time the user asks to write, and moves the cursor into the message box. */
+  writeRequest: number;
   /** False when it could not be sent. */
   onSend: (text: string, jobIds?: string[]) => Promise<boolean>;
   onClose: () => void;
@@ -56,6 +65,10 @@ export function PlanChat({
   const [sending, setSending] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (writeRequest > 0) textRef.current?.focus();
+  }, [writeRequest]);
 
   const planBots = useMemo(() => {
     const working = new Set(plan.subtasks.map((s) => s.botId));
@@ -181,6 +194,7 @@ export function PlanChat({
         label="Plan chat"
         items={items}
         empty="Nothing was said here yet."
+        onAnswer={closedNote ? undefined : (id, text) => onSend(text, [id])}
       />
 
       <div className="shrink-0 p-3">
@@ -214,9 +228,11 @@ export function PlanChat({
                 onKeyDown={onKeyDown}
                 aria-label="Message to the bots"
                 placeholder={
-                  job
-                    ? `Write to ${botOf(job.botId)?.name ?? 'the bot'}`
-                    : 'Write to everyone, or @ one of them'
+                  job && getOpenQuestion(job)
+                    ? `Answer ${botOf(job.botId)?.name ?? 'the bot'} in your own words`
+                    : job
+                      ? `Write to ${botOf(job.botId)?.name ?? 'the bot'}`
+                      : 'Write to everyone, or @ one of them'
                 }
                 className="block min-w-0 flex-1 resize-none bg-transparent px-3 py-2.5 text-[13.5px] leading-[1.5] outline-none placeholder:text-[var(--fa)]"
                 style={

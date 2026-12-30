@@ -1,4 +1,5 @@
 import {
+  getOpenQuestion,
   guestAsBot,
   splitPromptAttachments,
   type AgentEvent,
@@ -64,6 +65,22 @@ export function buildPlanTalk(
   }
 
   for (const job of plan.subtasks) {
+    const open = getOpenQuestion(job);
+    for (const { id, at, text, options } of job.questions ?? []) {
+      timed.push({
+        at,
+        jobIds: [job.id],
+        item: {
+          type: 'message',
+          id,
+          from: botById(job.botId),
+          to: 'user',
+          text,
+          job: job.title,
+          question: id === open?.id ? { jobId: job.id, options } : undefined,
+        },
+      });
+    }
     const runs = (job.taskId && runsByTask[job.taskId]) || [];
     for (const run of runs) {
       if (run.kind === 'verify') continue;
@@ -112,6 +129,8 @@ function describeUnread(
   if (unread.length === 0) return undefined;
   const names = (jobs: typeof unread) =>
     new Intl.ListFormat('en').format(new Set(jobs.map((s) => nameOf(s.botId))));
+  const asking = unread.filter(getOpenQuestion);
+  if (asking.length > 0) return `${names(asking)} will read this together with your answer`;
   if (plan.status === 'running') {
     // Whoever is at work now reads it first, the others with their job.
     const working = unread.filter((s) => s.status === 'running');

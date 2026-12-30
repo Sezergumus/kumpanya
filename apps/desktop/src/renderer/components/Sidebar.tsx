@@ -28,6 +28,7 @@ import {
 import {
   PROVIDER_LABELS,
   PROVIDER_ORDER,
+  getOpenQuestion,
   type Bot,
   type CliUsageSummary,
   type DetectedCli,
@@ -767,6 +768,7 @@ export function Sidebar({
 
   const renderOrchestrationRow = (orc: Orchestration) => {
     const done = orc.subtasks.filter((s) => s.status === 'done').length;
+    const asks = orc.status !== 'cancelled' && orc.subtasks.some(getOpenQuestion);
     const selected =
       activeView === 'orchestrate'
         ? activeOrchestrationId === orc.id
@@ -828,12 +830,17 @@ export function Sidebar({
         <span className="min-w-0 flex-1 truncate text-[13px] font-medium" style={{ color: 'var(--ink)' }}>
           {orc.title}
         </span>
-        <span className="tabular-nums shrink-0 text-[12px]" style={{ color: 'var(--fa)' }}>
-          {orc.status === 'awaiting_approval'
-            ? 'plan'
-            : orc.status === 'planning'
-              ? '…'
-              : `${done}/${orc.subtasks.length}`}
+        <span
+          className="tabular-nums shrink-0 text-[12px]"
+          style={{ color: asks ? 'var(--am)' : 'var(--fa)' }}
+        >
+          {asks
+            ? 'asks you'
+            : orc.status === 'awaiting_approval'
+              ? 'plan'
+              : orc.status === 'planning'
+                ? '…'
+                : `${done}/${orc.subtasks.length}`}
         </span>
       </button>
     );
