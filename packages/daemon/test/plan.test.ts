@@ -360,4 +360,85 @@ describe('plans', () => {
       'merged or deleted',
     );
   }, 60_000);
+
+  it('passes on what the user writes between two runs of a bot', async () => {
+    const made = await makePlan(
+      planText([
+        job('job-a', { prompt: 'job-a WRITE a.txt one' }),
+        job('job-b', { prompt: 'job-b SEE more.txt', after: [1] }),
+      ]),
+    );
+    const [a, b] = made.subtasks.map((s) => s.id) as [string, string];
+    const write = (text: string, jobIds?: string[]) =>
+      rpc('orchestration.message', { orchestrationId: made.id, text, jobIds });
+    expect(await write('too early').catch(String)).toContain('not at work');
+    await rpc('orchestration.execute', { orchestrationId: made.id });
+    await until(async () => (await rpc('health', {})).activeRuns === 1);
+
+    await write('WRITE more.txt two', [a]);
+    const all = await write('Keep it short');
+    expect(all.messages.map((m) => [m.toAll, m.unreadBy])).toEqual([
+      [false, [a]],
+      [true, [a, b]],
+    ]);
+    go('a', 'b');
+    await finished();
+
+    // The bot goes on with the messages, and only then the job behind it starts.
+    const done = await plan();
+    expect(done.status).toBe('completed');
+    expect(done.messages.flatMap((m) => m.unreadBy)).toEqual([]);
+    expect(await resultFiles()).toEqual(['a.txt', 'more.txt']);
+    const runsOf = async (id: string) => {
+      const { taskId } = (await plan()).subtasks.find((s) => s.id === id)!;
+      return rpc('run.list', { taskId: taskId! });
+    };
+    const first = await runsOf(a);
+    expect(first).toHaveLength(2);
+    expect(first[1]?.prompt).toContain('WRITE more.txt two\n\nKeep it short');
+    expect(done.subtasks[0]?.runIds).toEqual(first.map((r) => r.id));
+    const second = await runsOf(b);
+    expect(second).toHaveLength(1);
+    expect(second[0]?.prompt).toContain('## The user added\nKeep it short');
+    expect(JSON.stringify(await rpc('run.events', { runId: second[0]!.id }))).toContain('saw true');
+
+    // A bot that is done takes a message at once, and its new work reaches the result too.
+    expect(await write('hello all').catch(String)).toContain('Pick the bot');
+    await write('WRITE late.txt three', [b]);
+    await until(async () => (await resultFiles()).includes('late.txt'));
+    await until(async () => (await rpc('health', {})).activeRuns === 0);
+
+    // Stopping such an answer does not turn the finished plan into a stopped one.
+    fs.rmSync(file('go-job-b'));
+    await write('one more', [b]);
+    await rpc('orchestration.cancel', { orchestrationId: made.id });
+    expect((await runsOf(b)).map((r) => r.status)).toEqual(['success', 'success', 'cancelled']);
+    expect((await plan()).status).toBe('completed');
+    await rpc('task.merge', { taskId: done.resultTaskId! });
+    expect(await write('too late', [a]).catch(String)).toContain('not at work');
+  }, 60_000);
+
+  it('starts nothing for a message to everyone after the user stopped the plan', async () => {
+    const made = await makePlan(planText([job('job-a'), job('job-b')]));
+    await rpc('orchestration.execute', { orchestrationId: made.id });
+    await until(async () => (await rpc('health', {})).activeRuns === 2);
+    const write = (text: string, jobIds?: string[]) =>
+      rpc('orchestration.message', { orchestrationId: made.id, text, jobIds });
+    await write('unread', [made.subtasks[0]!.id]);
+    await rpc('orchestration.cancel', { orchestrationId: made.id });
+    await write('for later');
+    expect(await plan()).toMatchObject({ status: 'cancelled' });
+    expect((await rpc('health', {})).activeRuns).toBe(0);
+
+    // Written to one bot, it is a wish to go on.
+    go('a', 'b');
+    await write('go on', [made.subtasks[1]!.id]);
+    await finished();
+    expect((await plan()).subtasks.map((s) => s.status)).toEqual(['cancelled', 'done']);
+    await rpc('orchestration.execute', { orchestrationId: made.id });
+    await finished();
+    const { taskId } = (await plan()).subtasks[0]!;
+    const last = (await rpc('run.list', { taskId: taskId! })).at(-1);
+    expect(last?.prompt).toContain('unread\n\nfor later');
+  }, 60_000);
 });

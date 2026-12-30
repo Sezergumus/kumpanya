@@ -134,10 +134,25 @@ export interface OrchestrationSubtask {
   status: OrchestrationSubtaskStatus;
   /** Why the job failed, when it was not the bot. */
   error?: string;
+  /** Runs the plan started. Others in the same task come from the user writing there. */
+  runIds?: string[];
   /** The job's work as it was last added to the result. */
   snapshot?: string;
   /** The bot is settling lines that other jobs changed too. */
   conflict?: { mine: string; theirs: string; files: string[]; round: number };
+}
+
+/** What the user wrote to the bots of a running plan. */
+export interface PlanMessage {
+  id: string;
+  at: string;
+  text: string;
+  /** Jobs it was written to. */
+  jobIds: string[];
+  /** True when it was for everyone still at work, not for bots picked by the user. */
+  toAll: boolean;
+  /** Jobs whose bot has not read it yet. A bot reads between two runs, never during one. */
+  unreadBy: string[];
 }
 
 export interface Orchestration {
@@ -152,6 +167,7 @@ export interface Orchestration {
   status: OrchestrationStatus;
   subtasks: OrchestrationSubtask[];
   guests: GuestBot[];
+  messages: PlanMessage[];
   /** The task that holds the combined work of all jobs. */
   resultTaskId?: string;
   /** Snapshot of the combined work, only for merging. */
@@ -507,6 +523,11 @@ export interface RpcMethodMap {
   };
   'orchestration.execute': {
     params: { orchestrationId: string };
+    result: Orchestration;
+  };
+  /** Writes to the bots of a started plan. Without jobs, to everyone who is not done. */
+  'orchestration.message': {
+    params: { orchestrationId: string; text: string; jobIds?: string[] };
     result: Orchestration;
   };
   /** Adds a guest of a plan to the crew. */

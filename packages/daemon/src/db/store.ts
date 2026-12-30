@@ -17,6 +17,7 @@ import {
   type Orchestration,
   type OrchestrationStatus,
   type OrchestrationSubtask,
+  type PlanMessage,
   type PermissionMode,
   type Project,
   type ProviderId,
@@ -139,6 +140,7 @@ interface OrchestrationRow {
   status: OrchestrationStatus;
   subtasks_json: string;
   guests_json: string | null;
+  messages_json: string | null;
   result_task_id: string | null;
   result_commit: string | null;
   created_at: string;
@@ -247,6 +249,12 @@ function mapOrchestration(row: OrchestrationRow): Orchestration {
   } catch {
     // The plan still works without them.
   }
+  let messages: PlanMessage[] = [];
+  try {
+    messages = JSON.parse(row.messages_json ?? '[]') as PlanMessage[];
+  } catch {
+    // The plan still works without them.
+  }
   const orch: Orchestration = {
     id: row.id,
     projectId: row.project_id,
@@ -256,6 +264,7 @@ function mapOrchestration(row: OrchestrationRow): Orchestration {
     status: row.status,
     subtasks,
     guests,
+    messages,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -555,6 +564,7 @@ export interface UpdateOrchestrationPatch {
   resultTaskId?: string | null;
   resultCommit?: string;
   guests?: GuestBot[];
+  messages?: PlanMessage[];
 }
 
 export interface UpdateRunPatch {
@@ -734,6 +744,7 @@ export class DaemonStore {
     this.ensureColumn('runs', 'bot_id', 'TEXT');
     this.ensureColumn('runs', 'parent_run_id', 'TEXT');
     this.ensureColumn('orchestrations', 'guests_json', 'TEXT');
+    this.ensureColumn('orchestrations', 'messages_json', 'TEXT');
     this.ensureColumn('orchestrations', 'result_task_id', 'TEXT');
     this.ensureColumn('orchestrations', 'result_commit', 'TEXT');
     this.ensureColumn('tasks', 'pr_url', 'TEXT');
@@ -1605,6 +1616,10 @@ export class DaemonStore {
     if (patch.guests !== undefined) {
       sets.push('guests_json = ?');
       values.push(JSON.stringify(patch.guests));
+    }
+    if (patch.messages !== undefined) {
+      sets.push('messages_json = ?');
+      values.push(JSON.stringify(patch.messages));
     }
     if (patch.resultTaskId !== undefined) {
       sets.push('result_task_id = ?');

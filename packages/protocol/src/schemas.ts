@@ -233,6 +233,11 @@ export const RpcParamSchemas = {
   'orchestration.execute': z.object({
     orchestrationId: z.string().min(1),
   }),
+  'orchestration.message': z.object({
+    orchestrationId: z.string().min(1),
+    text: z.string().trim().min(1).max(16000),
+    jobIds: z.array(z.string().min(1)).min(1).max(8).optional(),
+  }),
   'orchestration.keepGuest': z.object({
     orchestrationId: z.string().min(1),
     guestId: z.string().min(1),

@@ -487,7 +487,13 @@ export function App() {
           c.rpc('run.list', { taskId }),
           c.rpc('verification.list', { taskId }),
         ]);
-        setRunsByTask((prev) => ({ ...prev, [taskId]: runs }));
+        // Messages that arrived while this was loading are newer than what was asked for.
+        setRunsByTask((prev) => {
+          const live = (prev[taskId] ?? []).filter(
+            (r) => r.status !== 'running' || !runs.some((other) => other.id === r.id),
+          );
+          return { ...prev, [taskId]: live.reduce((list, run) => upsertById(list, run), runs) };
+        });
         setVerificationsByTask((prev) => ({ ...prev, [taskId]: verifications }));
 
         const eventPairs = await Promise.all(
@@ -503,7 +509,7 @@ export function App() {
         setEventsByRun((prev) => {
           const next = { ...prev };
           for (const [runId, evs] of eventPairs) {
-            next[runId] = evs;
+            if ((next[runId]?.length ?? 0) <= evs.length) next[runId] = evs;
           }
           return next;
         });
@@ -513,6 +519,22 @@ export function App() {
     },
     [notify]
   );
+
+  // The chat of a plan is made of what its bots did in all of its jobs.
+  const openPlanTasks = useMemo(() => {
+    const plan =
+      activeView === 'orchestrate' && orchestrations.find((o) => o.id === activeOrchestrationId);
+    return plan ? plan.subtasks.flatMap((s) => s.taskId ?? []).join(' ') : '';
+  }, [activeView, orchestrations, activeOrchestrationId]);
+  const loadedPlanTasksRef = useRef(new Set<string>());
+  useEffect(() => {
+    if (!client || !openPlanTasks) return;
+    for (const taskId of openPlanTasks.split(' ')) {
+      if (loadedPlanTasksRef.current.has(taskId)) continue;
+      loadedPlanTasksRef.current.add(taskId);
+      void loadTaskDetails(client, taskId);
+    }
+  }, [client, openPlanTasks, loadTaskDetails]);
 
   const refreshTasks = useCallback(async (c: DaemonClient) => {
     try {
@@ -770,7 +792,9 @@ export function App() {
           if (run.kind === 'author' && run.status !== 'running') {
             // The plan has its own news when all of its jobs are through.
             const isPlanJob = orchestrationsRef.current.some(
-              (o) => o.status === 'running' && o.subtasks.some((s) => s.taskId === runTaskId),
+              (o) =>
+                (o.status === 'running' || o.id === openPlanIdRef.current) &&
+                o.subtasks.some((s) => s.taskId === runTaskId),
             );
             if (!isPlanJob && (run.status === 'success' || run.status === 'error')) {
               const body =
@@ -1406,6 +1430,21 @@ export function App() {
       }
     },
     [client, refreshTasks, notify],
+  );
+
+  const handleSendPlanMessage = useCallback(
+    async (orchestrationId: string, text: string, jobIds?: string[]) => {
+      if (!client) return false;
+      try {
+        const plan = await client.rpc('orchestration.message', { orchestrationId, text, jobIds });
+        setOrchestrations((prev) => upsertById(prev, plan));
+        return true;
+      } catch (err) {
+        notify(err instanceof Error ? err.message : 'Failed to send the message', 'error');
+        return false;
+      }
+    },
+    [client, notify],
   );
 
   const handleCancelOrchestration = useCallback(
@@ -2303,6 +2342,8 @@ export function App() {
                 }
                 tasks={tasks}
                 bots={bots}
+                runsByTask={runsByTask}
+                eventsByRun={eventsByRun}
                 clis={clis}
                 defaultProvider={settings.defaultProvider}
                 planningBusy={orchPlanningBusy}
@@ -2316,6 +2357,7 @@ export function App() {
                 onCancel={(oid) => void handleCancelOrchestration(oid)}
                 onDelete={(oid) => void handleDeleteOrchestration(oid)}
                 onNewPlan={() => setActiveOrchestrationId(null)}
+                onSendMessage={handleSendPlanMessage}
                 onOpenTaskStream={(tid) => {
                   handleSelectTask(tid);
                   setActiveView('stream');

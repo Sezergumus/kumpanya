@@ -668,8 +668,8 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
 
   function startAuthorRun(
     params: RpcMethodMap['task.run']['params'],
-    /** The planner wrote this message, so a bot name in it is not a call for that bot. */
-    fromPlan = false,
+    /** Set for messages of a plan. Its text is not the user's, so a bot name in it is not a call for that bot. */
+    fromPlan?: { runId: string },
   ): RunRecord {
     const task = requireTask(params.taskId);
     if (getTaskActiveRunIds(task.id).length > 0) {
@@ -702,7 +702,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       isDelegatedBot && leadBot ? leadBot.permissionMode : (params.permissionMode ?? task.permissionMode);
     const adapter = getAdapter(provider);
     const settings = store.getSettings();
-    const runId = `run_${crypto.randomUUID()}`;
+    const runId = fromPlan?.runId ?? `run_${crypto.randomUUID()}`;
     const seat: CrewSeat | undefined = leadBot && {
       runId,
       rootRunId: runId,
@@ -1767,7 +1767,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
 
   const plans = new PlanRunner({
     store,
-    startRun: (job, taskId, prompt) => {
+    startRun: (job, taskId, prompt, runId) => {
       startAuthorRun(
         {
           taskId,
@@ -1777,7 +1777,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
           effort: job.effort,
           permissionMode: job.permissionMode,
         },
-        true,
+        { runId },
       );
     },
     isBusy: (taskId) => getTaskActiveRunIds(taskId).length > 0,
@@ -2232,6 +2232,20 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         return (await executeOrchestration(p.orchestrationId)) as RpcMethodMap[M]['result'];
       }
 
+      case 'orchestration.message': {
+        const p = params as RpcMethodMap['orchestration.message']['params'];
+        const orch = store.getOrchestration(p.orchestrationId);
+        if (!orch) {
+          throw new RpcError('NOT_FOUND', `Orchestration not found: ${p.orchestrationId}`);
+        }
+        try {
+          plans.sendMessage(orch, p.text, p.jobIds);
+        } catch (err) {
+          throw new RpcError('CONFLICT', err instanceof Error ? err.message : String(err));
+        }
+        return store.getOrchestration(orch.id)! as RpcMethodMap[M]['result'];
+      }
+
       case 'orchestration.keepGuest': {
         const p = params as RpcMethodMap['orchestration.keepGuest']['params'];
         return keepGuest(p.orchestrationId, p.guestId) as RpcMethodMap[M]['result'];
@@ -2243,7 +2257,9 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         if (!orch) {
           throw new RpcError('NOT_FOUND', `Orchestration not found: ${p.orchestrationId}`);
         }
-        await stopPlan(orch);
+        // A finished plan stays finished when only an answer to a later message is stopped.
+        if (orch.resultTaskId && orch.status !== 'running') await stopJobs(orch);
+        else await stopPlan(orch);
         return { ok: true } as RpcMethodMap[M]['result'];
       }
 

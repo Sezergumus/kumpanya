@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import type { AgentEvent, Bot, RunRecord } from '@kumpanya/protocol';
-import { buildTalk, type TalkMessage } from '../lib/crew';
+import { buildTalk, type TalkItem, type TalkMessage } from '../lib/crew';
 import { MarkdownProse } from '../lib/markdown';
 import { BotAvatar } from './BotAvatar';
 
@@ -24,7 +24,11 @@ function Message({ item, last }: { item: TalkMessage; last: boolean }) {
           <span className="font-semibold" style={{ color: 'var(--ink)' }}>
             {from === 'user' ? 'You' : (from?.name ?? 'Deleted bot')}
           </span>
-          <span style={{ color: 'var(--mu)' }}> to {to === 'user' ? 'you' : (to?.name ?? 'a deleted bot')}</span>
+          <span style={{ color: 'var(--mu)' }}>
+            {' to '}
+            {to === 'user' ? 'you' : to === 'all' ? 'everyone' : (to?.name ?? 'a deleted bot')}
+            {item.job && `, ${item.job}`}
+          </span>
         </div>
         {item.work && (
           <div className="text-[12px]" style={{ color: 'var(--mu)' }}>
@@ -41,6 +45,11 @@ function Message({ item, last }: { item: TalkMessage; last: boolean }) {
             <p className="whitespace-pre-wrap">{item.text}</p>
           )}
         </div>
+        {item.unread && (
+          <div className="mt-0.5 text-[12px]" style={{ color: 'var(--mu)' }}>
+            {item.unread}
+          </div>
+        )}
       </div>
     </li>
   );
@@ -57,6 +66,25 @@ export function CrewTalk({
   bots: readonly Bot[];
 }) {
   const items = useMemo(() => buildTalk(runs, eventsByRun, bots), [runs, eventsByRun, bots]);
+  return (
+    <TalkList
+      label="Crew talk"
+      items={items}
+      empty="Bots have not talked to each other here yet. When one asks another for help, you can read it here."
+    />
+  );
+}
+
+/** A conversation that stays at its newest message unless the user scrolled up. */
+export function TalkList({
+  label,
+  items,
+  empty,
+}: {
+  label: string;
+  items: readonly TalkItem[];
+  empty: string;
+}) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const nearBottom = useRef(true);
   const lastId = items.at(-1)?.id;
@@ -65,6 +93,17 @@ export function CrewTalk({
     const el = scrollRef.current;
     if (el && nearBottom.current) el.scrollTop = el.scrollHeight;
   }, [items.length, lastId]);
+
+  // The list also gets shorter, when the message box below it grows.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => {
+      if (nearBottom.current) el.scrollTop = el.scrollHeight;
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   const running = items.some((item) => item.type === 'activity');
   return (
@@ -78,11 +117,10 @@ export function CrewTalk({
     >
       {items.length === 0 ? (
         <p className="px-4 py-2 text-[13px] leading-[1.5]" style={{ color: 'var(--mu)' }}>
-          Bots have not talked to each other here yet. When one asks another for help, you can read
-          it here.
+          {empty}
         </p>
       ) : (
-        <ul aria-label="Crew talk">
+        <ul aria-label={label}>
           {items.map((item, idx) =>
             item.type === 'message' ? (
               <Message
@@ -90,6 +128,14 @@ export function CrewTalk({
                 item={item}
                 last={!running && idx === items.length - 1 && !item.failed}
               />
+            ) : item.type === 'note' ? (
+              <li
+                key={item.id}
+                className="py-1 pr-4 pl-[54px] text-[12px]"
+                style={{ color: 'var(--mu)' }}
+              >
+                {item.text}
+              </li>
             ) : (
               <li key={item.id} className="flex items-center gap-2.5 px-4 py-2 text-[13px]">
                 <BotAvatar avatar={item.bot.avatar} size={28} mood="work" />

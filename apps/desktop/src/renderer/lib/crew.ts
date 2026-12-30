@@ -12,11 +12,15 @@ export interface TalkMessage {
   id: string;
   /** Null is a bot that was deleted since. */
   from: Bot | 'user' | null;
-  to: Bot | 'user' | null;
+  to: Bot | 'user' | 'all' | null;
   text: string;
   failed?: boolean;
   /** What the sender did before writing this, such as "Read 3 files". */
   work?: string;
+  /** Title of the job in a plan it is about. */
+  job?: string;
+  /** Who has not read it yet and when that happens. */
+  unread?: string;
 }
 
 export interface TalkActivity {
@@ -27,7 +31,16 @@ export interface TalkActivity {
   text: string;
 }
 
-export type TalkItem = TalkMessage | TalkActivity;
+/** Something that happened, said by nobody. */
+export interface TalkNote {
+  type: 'note';
+  id: string;
+  text: string;
+}
+
+export type TalkItem = TalkMessage | TalkActivity | TalkNote;
+
+type BotOfRun = (run: RunRecord | undefined) => Bot | null;
 
 /** "ask_teammate" under the different names CLIs give to MCP tools. */
 export function crewToolOf(tool: ToolCallItem): 'ask' | 'wait' | null {
@@ -40,7 +53,18 @@ export function askedName(tool: ToolCallItem): string {
   return typeof name === 'string' ? name : 'a teammate';
 }
 
+// A list of events never changes, a new event makes a new list.
+const toolCache = new WeakMap<AgentEvent[], ToolCallItem[]>();
+
 function toolsOf(run: RunRecord, events: AgentEvent[]): ToolCallItem[] {
+  let tools = run.status === 'running' ? undefined : toolCache.get(events);
+  if (tools) return tools;
+  tools = readTools(run, events);
+  if (run.status !== 'running') toolCache.set(events, tools);
+  return tools;
+}
+
+function readTools(run: RunRecord, events: AgentEvent[]): ToolCallItem[] {
   return buildRunStream(run, events).items.flatMap((item) =>
     item.type === 'tool' ? [item] : item.type === 'exploration' ? item.calls : [],
   );
@@ -77,6 +101,49 @@ function describeWork(tools: readonly ToolCallItem[]): string | undefined {
   return text ? text[0]!.toUpperCase() + text.slice(1) : undefined;
 }
 
+/** What a bot is doing in a run right now. */
+export function activityOf(
+  run: RunRecord,
+  runs: readonly RunRecord[],
+  events: AgentEvent[],
+  botOf: BotOfRun,
+): TalkActivity | null {
+  const bot = botOf(run);
+  if (!bot) return null;
+  const waiting = runs
+    .filter((r) => r.parentRunId === run.id && r.status === 'running')
+    .flatMap((r) => botOf(r)?.name ?? []);
+  const text =
+    waiting.length > 0
+      ? `waiting for ${waiting.join(' and ')}`
+      : describeNow(toolsOf(run, events));
+  return { type: 'activity', id: `${run.id}:now`, bot, text };
+}
+
+/** What a bot said at the end of a run. */
+export function answerOf(
+  run: RunRecord,
+  events: AgentEvent[],
+  from: Bot | null,
+  to: Bot | 'user' | null,
+): TalkMessage {
+  const said = getFinalText(events);
+  return {
+    type: 'message',
+    id: `${run.id}:a`,
+    from,
+    to,
+    text:
+      run.status === 'success'
+        ? said || 'Done.'
+        : run.status === 'cancelled'
+          ? 'Stopped before it finished.'
+          : said || 'Could not finish.',
+    failed: run.status !== 'success',
+    work: describeWork(toolsOf(run, events)),
+  };
+}
+
 export function hasTalk(runs: readonly RunRecord[]): boolean {
   return runs.some((run) => run.kind === 'ask');
 }
@@ -87,7 +154,7 @@ export function buildTalk(
   eventsByRun: Record<string, AgentEvent[]>,
   bots: readonly Bot[],
 ): TalkItem[] {
-  const botOf = (run: RunRecord | undefined) => bots.find((b) => b.id === run?.botId) ?? null;
+  const botOf: BotOfRun = (run) => bots.find((b) => b.id === run?.botId) ?? null;
   const asking = new Set(runs.flatMap((run) => run.parentRunId ?? []));
   const timed: Array<{ at: string; item: TalkItem }> = [];
   const activity: TalkActivity[] = [];
@@ -98,7 +165,6 @@ export function buildTalk(
     const bot = botOf(run);
     const other = run.kind === 'author' ? 'user' : botOf(parent);
     const events = eventsByRun[run.id] ?? [];
-    const tools = toolsOf(run, events);
     timed.push({
       at: run.startedAt,
       item: {
@@ -110,36 +176,13 @@ export function buildTalk(
       },
     });
     if (run.status === 'running') {
-      const waiting = runs
-        .filter((r) => r.parentRunId === run.id && r.status === 'running')
-        .flatMap((r) => botOf(r)?.name ?? []);
-      if (bot) {
-        activity.push({
-          type: 'activity',
-          id: `${run.id}:now`,
-          bot,
-          text: waiting.length > 0 ? `waiting for ${waiting.join(' and ')}` : describeNow(tools),
-        });
-      }
+      const now = activityOf(run, runs, events, botOf);
+      if (now) activity.push(now);
       continue;
     }
-    const said = getFinalText(events);
     timed.push({
       at: run.completedAt ?? run.startedAt,
-      item: {
-        type: 'message',
-        id: `${run.id}:a`,
-        from: bot,
-        to: other,
-        text:
-          run.status === 'success'
-            ? said || 'Done.'
-            : run.status === 'cancelled'
-              ? 'Stopped before it finished.'
-              : said || 'Could not finish.',
-        failed: run.status !== 'success',
-        work: describeWork(tools),
-      },
+      item: answerOf(run, events, bot, other),
     });
   }
   timed.sort((a, b) => a.at.localeCompare(b.at));

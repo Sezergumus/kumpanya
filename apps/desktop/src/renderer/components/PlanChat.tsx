@@ -1,0 +1,261 @@
+import React, { useMemo, useRef, useState } from 'react';
+import { ArrowUp, Users, X } from 'lucide-react';
+import type { AgentEvent, Bot, Orchestration, RunRecord } from '@kumpanya/protocol';
+import { clearDraft, useDraft } from '../lib/drafts';
+import {
+  applyComposerTrigger,
+  detectComposerTrigger,
+  filterBotsForQuery,
+  findActiveMentions,
+  getBotMentionToken,
+} from '../lib/mentions';
+import { botsOfPlan, buildPlanTalk } from '../lib/planChat';
+import { BotAvatar } from './BotAvatar';
+import { Button, IconButton } from './Button';
+import { ComposerSuggestPopover } from './ComposerSuggestPopover';
+import { TalkList } from './CrewTalk';
+import { Select } from './Select';
+
+const EVERYONE = 'everyone';
+
+/** The user and all bots of a plan in one conversation. */
+export function PlanChat({
+  ref,
+  open,
+  plan,
+  bots,
+  runsByTask,
+  eventsByRun,
+  jobId,
+  onSelectJob,
+  closedNote,
+  onSend,
+  onClose,
+}: {
+  ref: React.Ref<HTMLElement>;
+  /** False while it slides out. */
+  open: boolean;
+  plan: Orchestration;
+  bots: readonly Bot[];
+  runsByTask: Record<string, RunRecord[]>;
+  eventsByRun: Record<string, AgentEvent[]>;
+  /** The job whose conversation is shown and written to. Null is everyone. */
+  jobId: string | null;
+  onSelectJob: (jobId: string | null) => void;
+  /** Why nobody can be written to any more. */
+  closedNote: string | null;
+  /** False when it could not be sent. */
+  onSend: (text: string, jobIds?: string[]) => Promise<boolean>;
+  onClose: () => void;
+}) {
+  const draftKey = `plan:${plan.id}`;
+  const [draft, setDraft] = useDraft(draftKey);
+  const [cursor, setCursor] = useState(0);
+  const [dismissed, setDismissed] = useState(false);
+  const [suggestIdx, setSuggestIdx] = useState(0);
+  const [sending, setSending] = useState(false);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const textRef = useRef<HTMLTextAreaElement>(null);
+
+  const planBots = useMemo(() => {
+    const working = new Set(plan.subtasks.map((s) => s.botId));
+    return botsOfPlan(plan, bots).filter((b) => working.has(b.id));
+  }, [plan, bots]);
+  const botOf = (id: string | undefined) => planBots.find((b) => b.id === id);
+  const talk = useMemo(
+    () => buildPlanTalk(plan, runsByTask, eventsByRun, bots),
+    [plan, runsByTask, eventsByRun, bots],
+  );
+  const items = useMemo(
+    () => talk.filter((t) => !jobId || t.jobIds.includes(jobId)).map((t) => t.item),
+    [talk, jobId],
+  );
+
+  const job = plan.subtasks.find((s) => s.id === jobId);
+  const mentioned = findActiveMentions(draft, planBots, []).bots;
+  // A bot can have several jobs: the open ones are meant, or the last one when all are done.
+  const mentionedJobs = mentioned.flatMap((bot) => {
+    const jobs = plan.subtasks.filter((s) => s.botId === bot.id);
+    const openJobs = jobs.filter((s) => s.status !== 'done');
+    return openJobs.length > 0 ? openJobs : jobs.slice(-1);
+  });
+  const recipients = mentionedJobs.length > 0 ? mentionedJobs : job ? [job] : null;
+  const nobodyLeft = !recipients && plan.subtasks.every((s) => s.status === 'done');
+  const canSend = Boolean(draft.trim()) && !nobodyLeft && !sending;
+
+  const trigger = dismissed ? null : detectComposerTrigger(draft, cursor);
+  const suggested = trigger?.kind === 'bot' ? filterBotsForQuery(planBots, trigger.query) : [];
+  const activeIdx = Math.min(suggestIdx, suggested.length - 1);
+
+  const mention = (bot: Bot) => {
+    if (!trigger) return;
+    const { nextText, nextCursor } = applyComposerTrigger(
+      draft,
+      trigger,
+      `@${getBotMentionToken(bot)}`,
+    );
+    setDraft(nextText);
+    setCursor(nextCursor);
+    window.requestAnimationFrame(() => {
+      textRef.current?.focus();
+      textRef.current?.setSelectionRange(nextCursor, nextCursor);
+    });
+  };
+
+  const send = async () => {
+    if (!canSend) return;
+    setSending(true);
+    const sent = await onSend(draft.trim(), recipients?.map((s) => s.id));
+    if (sent) clearDraft(draftKey);
+    setSending(false);
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (suggested.length > 0) {
+      const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+      const pick = (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) || e.key === 'Tab';
+      if (step || pick || e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (step) setSuggestIdx((activeIdx + step + suggested.length) % suggested.length);
+        else if (pick) mention(suggested[activeIdx]!);
+        else setDismissed(true);
+        return;
+      }
+    }
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+      e.preventDefault();
+      void send();
+    }
+  };
+
+  const hint = nobodyLeft
+    ? 'All jobs are done. Pick a bot above or type @ to give one more work.'
+    : mentionedJobs.length > 0
+      ? `Goes to ${mentionedJobs.map((s) => `${botOf(s.botId)?.name} (${s.title})`).join(', ')}`
+      : null;
+
+  return (
+    <aside
+      ref={ref}
+      inert={!open}
+      aria-label="Plan chat"
+      className="flex w-[360px] shrink-0 flex-col border-l"
+      style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--ln)' }}
+    >
+      <div
+        className="flex h-[48px] shrink-0 items-center gap-2 border-b pr-2 pl-3"
+        style={{ borderColor: 'var(--ln)' }}
+      >
+        <div className="min-w-0 flex-1">
+          <Select
+            ariaLabel="Whose conversation"
+            minMenuWidth={280}
+            value={jobId ?? EVERYONE}
+            onChange={(value) => onSelectJob(value === EVERYONE ? null : value)}
+            options={[
+              {
+                value: EVERYONE,
+                label: 'Everyone',
+                icon: <Users size={16} strokeWidth={1.6} />,
+              },
+              ...plan.subtasks.map((s) => {
+                const bot = botOf(s.botId);
+                return {
+                  value: s.id,
+                  label: bot?.name ?? 'No bot',
+                  description: s.title,
+                  icon: bot && <BotAvatar avatar={bot.avatar} size={22} />,
+                };
+              }),
+            ]}
+          />
+        </div>
+        <IconButton title="Close chat" aria-label="Close chat" onClick={onClose}>
+          <X size={15} strokeWidth={1.7} />
+        </IconButton>
+      </div>
+
+      <TalkList
+        key={`${plan.id}:${jobId ?? ''}`}
+        label="Plan chat"
+        items={items}
+        empty="Nothing was said here yet."
+      />
+
+      <div className="shrink-0 p-3">
+        {closedNote ? (
+          <p className="px-1 text-[12.5px]" style={{ color: 'var(--mu)' }}>
+            {closedNote}
+          </p>
+        ) : (
+          <>
+            {hint && (
+              <p className="mb-1.5 px-1 text-[12px]" style={{ color: 'var(--mu)' }}>
+                {hint}
+              </p>
+            )}
+            <div
+              ref={cardRef}
+              className="kumpanya-composer flex items-end rounded-[11px] border pr-2"
+              style={{ backgroundColor: 'var(--in)', borderColor: 'var(--l2)' }}
+            >
+              <textarea
+                ref={textRef}
+                rows={2}
+                value={draft}
+                onChange={(e) => {
+                  setDraft(e.target.value);
+                  setCursor(e.target.selectionStart);
+                  setDismissed(false);
+                  setSuggestIdx(0);
+                }}
+                onSelect={(e) => setCursor(e.currentTarget.selectionStart)}
+                onKeyDown={onKeyDown}
+                aria-label="Message to the bots"
+                placeholder={
+                  job
+                    ? `Write to ${botOf(job.botId)?.name ?? 'the bot'}`
+                    : 'Write to everyone, or @ one of them'
+                }
+                className="block min-w-0 flex-1 resize-none bg-transparent px-3 py-2.5 text-[13.5px] leading-[1.5] outline-none placeholder:text-[var(--fa)]"
+                style={
+                  {
+                    color: 'var(--ink)',
+                    minHeight: '62px',
+                    maxHeight: '180px',
+                    fieldSizing: 'content',
+                  } as React.CSSProperties
+                }
+              />
+              <Button
+                variant="primary"
+                disabled={!canSend}
+                onClick={() => void send()}
+                aria-label="Send"
+                title="Send (Ctrl+Enter)"
+                style={{ padding: 0 }}
+                className="mb-2 h-[28px] w-[28px] shrink-0 rounded-[7px]"
+              >
+                <ArrowUp size={15} strokeWidth={2} />
+              </Button>
+            </div>
+            {trigger?.kind === 'bot' && (
+              <ComposerSuggestPopover
+                kind="bot"
+                bots={suggested}
+                skills={[]}
+                activeIndex={activeIdx}
+                anchorRef={cardRef}
+                onHoverIndex={setSuggestIdx}
+                onSelectBot={mention}
+                onSelectSkill={() => {}}
+                onClose={() => setDismissed(true)}
+              />
+            )}
+          </>
+        )}
+      </div>
+    </aside>
+  );
+}

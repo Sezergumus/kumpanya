@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import {
   getFinalText,
@@ -29,7 +30,7 @@ type Job = OrchestrationSubtask;
 export interface PlanHost {
   store: DaemonStore;
   /** Starts the bot of a job. Throws when it cannot start. */
-  startRun: (job: Job, taskId: string, prompt: string) => void;
+  startRun: (job: Job, taskId: string, prompt: string, runId: string) => void;
   isBusy: (taskId: string) => boolean;
   isClosing: () => boolean;
   planChanged: (orch: Orchestration) => void;
@@ -135,6 +136,42 @@ export class PlanRunner {
     }
   }
 
+  /** Passes on what the user wrote: at once to a bot that is free, else after its current run. */
+  sendMessage(orch: Orchestration, text: string, jobIds?: readonly string[]): void {
+    const { store } = this.host;
+    const result = store.getTask(orch.resultTaskId ?? '');
+    if (!result || result.status === 'settled' || !fs.existsSync(result.worktreePath)) {
+      throw new Error('This plan is not at work. Its result was merged, deleted or never started.');
+    }
+    const jobs = orch.subtasks.filter((s) =>
+      jobIds ? jobIds.includes(s.id) : s.status !== 'done',
+    );
+    if (jobs.length === 0) throw new Error('All jobs are done. Pick the bot you want to write to.');
+    const ids = jobs.map((s) => s.id);
+    store.updateOrchestration(orch.id, {
+      messages: [
+        ...orch.messages,
+        {
+          id: `msg_${crypto.randomUUID()}`,
+          at: new Date().toISOString(),
+          text,
+          jobIds: ids,
+          toAll: !jobIds,
+          unreadBy: ids,
+        },
+      ],
+    });
+    // A message to everyone does not start stopped jobs again, that is what Continue is for.
+    const again = (s: Job) =>
+      jobIds?.includes(s.id) && (s.status === 'error' || s.status === 'cancelled');
+    this.save(
+      orch.id,
+      orch.subtasks.map((s) => (again(s) ? { ...s, status: 'pending', error: undefined } : s)),
+    );
+    for (const job of jobs) if (job.status === 'done') this.deliver(orch.id, job.id);
+    this.next();
+  }
+
   /** Called when any run in the task of a job has ended. */
   jobEnded(taskId: string, status: RunRecord['status']): void {
     const orch = this.host.store.getOrchestrationByTaskId(taskId);
@@ -173,7 +210,15 @@ export class PlanRunner {
         earlier && fs.existsSync(earlier.worktreePath) ? earlier : await this.openTask(orch, job);
       // The user may have stopped the plan meanwhile.
       if (this.read(planId, jobId).job.status !== 'running' || this.host.isClosing()) return;
-      this.host.startRun(job, task.id, job.prompt + this.reportsBefore(orch, job));
+      this.takeMessages(planId, jobId);
+      const written = this.read(planId, jobId).orch.messages.filter((m) =>
+        m.jobIds.includes(jobId),
+      );
+      const wishes =
+        written.length > 0
+          ? `\n\n## The user added\n${written.map((m) => m.text).join('\n\n')}`
+          : '';
+      this.startRun(planId, job, task.id, job.prompt + this.reportsBefore(orch, job) + wishes);
     } catch (err) {
       this.patch(planId, jobId, { status: 'error', error: message(err) });
       this.next();
@@ -224,7 +269,10 @@ export class PlanRunner {
       const { orch, job } = this.read(planId, jobId);
       if (status !== 'success') {
         // What it did before is still in the result, so a later message cannot undo "done".
-        if (job.status === 'done') return;
+        if (job.status === 'done') {
+          if (status === 'error') this.deliver(planId, jobId);
+          return;
+        }
         this.patch(planId, jobId, { status: status === 'cancelled' ? 'cancelled' : 'error' });
         return;
       }
@@ -232,13 +280,18 @@ export class PlanRunner {
         this.addToResult(planId, jobId, reopen),
       );
       if (!conflict) {
-        this.patch(planId, jobId, { status: 'done', error: undefined, conflict: undefined });
+        this.patch(planId, jobId, { error: undefined, conflict: undefined });
+        // Jobs behind this one wait until its bot has also done what the user wrote meanwhile.
+        const isStopped = this.read(planId, jobId).job.status === 'cancelled';
+        if (!isStopped && this.deliver(planId, jobId)) return;
+        this.patch(planId, jobId, { status: 'done' });
         return;
       }
       const stopped = job.status === 'running' && this.read(planId, jobId).job.status !== 'running';
       if (stopped || this.host.isClosing()) return;
       this.patch(planId, jobId, { status: 'running' });
-      this.host.startRun(
+      this.startRun(
+        planId,
         job,
         job.taskId!,
         [
@@ -252,6 +305,40 @@ export class PlanRunner {
     } finally {
       this.next();
     }
+  }
+
+  private startRun(planId: string, job: Job, taskId: string, prompt: string): void {
+    // Known before it starts, so nobody takes it for a message of the user.
+    const runId = `run_${crypto.randomUUID()}`;
+    const { runIds = [] } = this.read(planId, job.id).job;
+    this.patch(planId, job.id, { runIds: [...runIds, runId] });
+    this.host.startRun(job, taskId, prompt, runId);
+  }
+
+  /** Starts a run with the messages the bot of a job has not read. False when there is none. */
+  private deliver(planId: string, jobId: string): boolean {
+    const { job } = this.read(planId, jobId);
+    const task = this.host.store.getTask(job.taskId ?? '');
+    if (!task || this.host.isBusy(task.id) || this.host.isClosing()) return false;
+    const texts = this.takeMessages(planId, jobId);
+    if (texts.length === 0) return false;
+    // Without a session the bot would not know what this is about.
+    const intro = task.sessionId ? '' : `Your job in this folder was:\n${job.prompt}\n\n`;
+    this.startRun(planId, job, task.id, `${intro}${texts.join('\n\n')}`);
+    return true;
+  }
+
+  /** The unread messages of a job, which count as read from here on. */
+  private takeMessages(planId: string, jobId: string): string[] {
+    const { store } = this.host;
+    const messages = store.getOrchestration(planId)?.messages ?? [];
+    const unread = messages.filter((m) => m.unreadBy.includes(jobId));
+    if (unread.length === 0) return [];
+    const updated = store.updateOrchestration(planId, {
+      messages: messages.map((m) => ({ ...m, unreadBy: m.unreadBy.filter((id) => id !== jobId) })),
+    });
+    if (updated) this.host.planChanged(updated);
+    return unread.map((m) => m.text);
   }
 
   /** Adds the work of a job to the result. Returns the files where that needs a decision. */
