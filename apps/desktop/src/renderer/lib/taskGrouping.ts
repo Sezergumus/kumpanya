@@ -57,10 +57,25 @@ export function getLatestAuthorRun(runs: readonly RunRecord[] | undefined): RunR
   return undefined;
 }
 
+/** Bots that are answering a teammate right now, inside that teammate's task. */
+export function getHelpingBotIds(runsByTask: Record<string, RunRecord[]>): Set<string> {
+  const ids = new Set<string>();
+  for (const runs of Object.values(runsByTask)) {
+    for (const run of runs) {
+      if (run.kind === 'ask' && run.status === 'running' && run.botId) ids.add(run.botId);
+    }
+  }
+  return ids;
+}
+
 export function getBotStatusInfo(
   task: Task | undefined,
   latestAuthorRun: RunRecord | undefined,
+  helping = false,
 ): BotStatusInfo {
+  if (helping && task?.status !== 'running') {
+    return { label: 'Helping a teammate', isRunning: true, tone: 'running' };
+  }
   if (!task) {
     return { label: 'Has not run yet', isRunning: false, tone: 'muted' };
   }

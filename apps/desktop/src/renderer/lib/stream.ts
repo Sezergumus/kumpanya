@@ -335,6 +335,8 @@ export function summarizeToolInput(tool: ToolCallItem): string {
   if (typeof input === 'string') return input.slice(0, 140);
   if (typeof input === 'object' && input !== null) {
     const rec = input as Record<string, unknown>;
+    if (tool.toolName.endsWith('ask_teammate')) return String(rec.message ?? '').slice(0, 140);
+    if (tool.kind === 'mcp') return (tool.toolName.split(/__|[.:]/).pop() ?? '').replaceAll('_', ' ');
     const candidate =
       rec.command ??
       rec.cmd ??

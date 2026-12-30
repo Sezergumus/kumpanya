@@ -210,6 +210,7 @@ describe('DaemonStore', () => {
       cliOverrides: {},
       notifications: true,
       agentBrowser: true,
+      botTalk: true,
       autoTitles: true,
       hiddenParts: [],
     });

@@ -12,8 +12,7 @@ import {
   type AdapterRunOptions,
   type AdapterVerifyOptions,
   type CliAdapter,
-  BROWSER_MCP_NAME,
-  BROWSER_TOKEN_ENV,
+  mcpTokenEnv,
 } from './types.js';
 
 function createCopilotParser(ctx: AdapterParserContext): AdapterParser {
@@ -140,6 +139,7 @@ export const copilotAdapter: CliAdapter = {
   label: 'Copilot CLI',
   supportsResume: true,
   supportsVerify: true,
+  supportsMcp: true,
 
   buildRunSpec(opts: AdapterRunOptions): AdapterInvocationSpec {
     const args = [
@@ -163,17 +163,19 @@ export const copilotAdapter: CliAdapter = {
     if (opts.effort) {
       args.push('--reasoning-effort', opts.effort);
     }
-    if (opts.browser) {
-      const server = {
-        type: 'http',
-        url: opts.browser.url,
-        headers: { Authorization: `Bearer \${${BROWSER_TOKEN_ENV}}` },
-        tools: ['*'],
-      };
-      args.push(
-        '--additional-mcp-config',
-        JSON.stringify({ mcpServers: { [BROWSER_MCP_NAME]: server } }),
+    if (opts.mcpServers?.length) {
+      const mcpServers = Object.fromEntries(
+        opts.mcpServers.map(({ name, url, tokenEnv }) => [
+          name,
+          {
+            type: 'http',
+            url,
+            headers: { Authorization: `Bearer \${${tokenEnv}}` },
+            tools: ['*'],
+          },
+        ]),
       );
+      args.push('--additional-mcp-config', JSON.stringify({ mcpServers }));
     }
     for (const dir of opts.extraDirs ?? []) {
       args.push('--add-dir', dir);
@@ -184,7 +186,7 @@ export const copilotAdapter: CliAdapter = {
     return {
       binName: 'copilot',
       args,
-      env: opts.browser ? { [BROWSER_TOKEN_ENV]: opts.browser.token } : undefined,
+      env: mcpTokenEnv(opts.mcpServers),
     };
   },
 

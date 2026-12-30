@@ -13,8 +13,7 @@ import {
   type AdapterRunOptions,
   type AdapterVerifyOptions,
   type CliAdapter,
-  BROWSER_MCP_NAME,
-  BROWSER_TOKEN_ENV,
+  mcpTokenEnv,
 } from './types.js';
 
 function createCodexParser(ctx: AdapterParserContext): AdapterParser {
@@ -365,21 +364,19 @@ export const codexAdapter: CliAdapter = {
   label: 'Codex',
   supportsResume: true,
   supportsVerify: true,
+  supportsMcp: true,
 
   buildRunSpec(opts: AdapterRunOptions): AdapterInvocationSpec {
     const model = opts.model?.trim();
-    const server = `mcp_servers.${BROWSER_MCP_NAME}`;
-    const browserArgs = opts.browser
-      ? [
-          '-c',
-          `${server}.url="${opts.browser.url}"`,
-          '-c',
-          `${server}.bearer_token_env_var="${BROWSER_TOKEN_ENV}"`,
-          '-c',
-          `${server}.default_tools_approval_mode="approve"`,
-        ]
-      : [];
-    const env = opts.browser ? { [BROWSER_TOKEN_ENV]: opts.browser.token } : undefined;
+    const mcpArgs = (opts.mcpServers ?? []).flatMap(({ name, url, tokenEnv }) => [
+      '-c',
+      `mcp_servers.${name}.url="${url}"`,
+      '-c',
+      `mcp_servers.${name}.bearer_token_env_var="${tokenEnv}"`,
+      '-c',
+      `mcp_servers.${name}.default_tools_approval_mode="approve"`,
+    ]);
+    const env = mcpTokenEnv(opts.mcpServers);
 
     if (opts.sessionId) {
       const resumeArgs = ['exec', 'resume', '--json', '--skip-git-repo-check'];
@@ -395,7 +392,7 @@ export const codexAdapter: CliAdapter = {
         const sandbox = opts.permissionMode === 'plan' ? 'read-only' : 'workspace-write';
         resumeArgs.push('-c', `sandbox_mode="${sandbox}"`);
       }
-      resumeArgs.push(...browserArgs, opts.sessionId, '-');
+      resumeArgs.push(...mcpArgs, opts.sessionId, '-');
       return {
         binName: 'codex',
         args: resumeArgs,
@@ -419,7 +416,7 @@ export const codexAdapter: CliAdapter = {
     if (opts.effort) {
       args.push('-c', `model_reasoning_effort="${opts.effort}"`);
     }
-    args.push(...browserArgs, '--color', 'never', '-');
+    args.push(...mcpArgs, '--color', 'never', '-');
 
     return {
       binName: 'codex',

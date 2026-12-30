@@ -13,8 +13,7 @@ import {
   type AdapterRunOptions,
   type AdapterVerifyOptions,
   type CliAdapter,
-  BROWSER_MCP_NAME,
-  BROWSER_TOKEN_ENV,
+  mcpTokenEnv,
 } from './types.js';
 
 function permissionArgs(mode?: PermissionMode): string[] {
@@ -375,6 +374,7 @@ export const claudeAdapter: CliAdapter = {
   label: 'Claude Code',
   supportsResume: true,
   supportsVerify: true,
+  supportsMcp: true,
 
   buildRunSpec(opts: AdapterRunOptions): AdapterInvocationSpec {
     const args = [
@@ -394,17 +394,18 @@ export const claudeAdapter: CliAdapter = {
     if (opts.effort) {
       args.push('--effort', opts.effort);
     }
-    if (opts.browser) {
-      const server = {
-        type: 'http',
-        url: opts.browser.url,
-        headers: { Authorization: `Bearer \${${BROWSER_TOKEN_ENV}}` },
-      };
+    if (opts.mcpServers?.length) {
+      const mcpServers = Object.fromEntries(
+        opts.mcpServers.map(({ name, url, tokenEnv }) => [
+          name,
+          { type: 'http', url, headers: { Authorization: `Bearer \${${tokenEnv}}` } },
+        ]),
+      );
       args.push(
         '--mcp-config',
-        JSON.stringify({ mcpServers: { [BROWSER_MCP_NAME]: server } }),
+        JSON.stringify({ mcpServers }),
         '--allowedTools',
-        `mcp__${BROWSER_MCP_NAME}`,
+        opts.mcpServers.map((s) => `mcp__${s.name}`).join(','),
       );
     }
     for (const dir of opts.extraDirs ?? []) {
@@ -417,7 +418,7 @@ export const claudeAdapter: CliAdapter = {
       binName: 'claude',
       args,
       stdinPrompt: opts.prompt,
-      env: opts.browser ? { [BROWSER_TOKEN_ENV]: opts.browser.token } : undefined,
+      env: mcpTokenEnv(opts.mcpServers),
     };
   },
 

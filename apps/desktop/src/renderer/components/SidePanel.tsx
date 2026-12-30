@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Globe, LayoutList, Plus, SquareTerminal, X } from 'lucide-react';
+import { Globe, LayoutList, MessagesSquare, Plus, SquareTerminal, X } from 'lucide-react';
 import type { SideTabs, ToolKind, ToolTab } from '../lib/sideTabs';
 import { IconButton } from './Button';
 import { ContextMenu } from './ContextMenu';
 import { anchorRect } from '../lib/anchorRect';
+
+const TOOL_ICONS = { browser: Globe, terminal: SquareTerminal, talk: MessagesSquare };
 
 /** The one panel on the right: an overview, plus the pages and shells opened from it. */
 export function SidePanel({
@@ -57,7 +59,11 @@ export function SidePanel({
       aria-label="Side panel"
       // Pages and shells need more room than the overview, so the width follows the tab.
       className={`flex shrink-0 flex-col border-l ${
-        tabs.active ? 'w-[52%] min-w-[340px]' : 'w-[280px] xl:w-[324px]'
+        !tabs.active
+          ? 'w-[280px] xl:w-[324px]'
+          : tabs.tools.find((tool) => tool.id === tabs.active)?.kind === 'talk'
+            ? 'w-[40%] max-w-[460px] min-w-[300px]'
+            : 'w-[52%] min-w-[340px]'
       }`}
       style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--ln)' }}
     >
@@ -78,7 +84,7 @@ export function SidePanel({
           {tabs.tools.map((tool) => {
             const selected = tool.id === tabs.active;
             const label = titles[tool.id] || tool.label;
-            const Icon = tool.kind === 'browser' ? Globe : SquareTerminal;
+            const Icon = TOOL_ICONS[tool.kind];
             return (
               <div
                 key={tool.id}

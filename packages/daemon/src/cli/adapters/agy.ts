@@ -361,6 +361,7 @@ export const agyAdapter: CliAdapter = {
   label: 'Antigravity',
   supportsResume: true,
   supportsVerify: true,
+  supportsMcp: false,
 
   buildRunSpec(opts: AdapterRunOptions): AdapterInvocationSpec {
     const args = ['--output-format', 'stream-json', ...permissionArgs(opts.permissionMode)];

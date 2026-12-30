@@ -85,3 +85,13 @@ export type AgentEventPayload =
     };
 
 export type AgentEvent = AgentEventBase & AgentEventPayload;
+
+/** The last thing an agent said in a run. */
+export function getFinalText(events: readonly AgentEvent[]): string {
+  let text = '';
+  for (const event of events) {
+    if (event.type === 'text.completed' && !event.parentCallId) text = event.text;
+    else if (event.type === 'run.completed' && event.finalText) text = event.finalText;
+  }
+  return text.trim();
+}

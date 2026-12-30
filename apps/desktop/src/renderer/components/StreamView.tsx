@@ -14,10 +14,12 @@ import {
   FilePen,
   FilePlus,
   GitBranch,
+  MessagesSquare,
   LoaderCircle,
   Search,
   Square,
   Terminal,
+  Wrench,
   X,
 } from 'lucide-react';
 import {
@@ -39,6 +41,7 @@ import {
   type VerificationRecord,
 } from '@kumpanya/protocol';
 import { copyToClipboard } from '../lib/client';
+import { askedName, crewToolOf } from '../lib/crew';
 import { useFlash } from '../lib/useFlash';
 import { MarkdownProse } from '../lib/markdown';
 import {
@@ -125,6 +128,16 @@ function getStepVerbAndIcon(tool: ToolCallItem): { verb: string; icon: React.Rea
   if (tool.kind === 'file_read' || name === 'Read' || name === 'read_file') {
     return { verb: 'Read', icon: <Eye size={14} strokeWidth={1.6} /> };
   }
+  const crew = crewToolOf(tool);
+  if (crew) {
+    return {
+      verb: crew === 'ask' ? `Asked ${askedName(tool)}` : 'Waited for the answer',
+      icon: <MessagesSquare size={14} strokeWidth={1.6} />,
+    };
+  }
+  if (tool.kind === 'mcp') {
+    return { verb: 'Used', icon: <Wrench size={14} strokeWidth={1.6} /> };
+  }
   const added = tool.changedFiles?.some((f) => f.kind === 'add');
   if (added || name === 'Write' || name === 'write_file') {
     return { verb: 'Created', icon: <FilePlus size={14} strokeWidth={1.6} /> };
@@ -139,7 +152,7 @@ function ToolStepRow({ tool }: { tool: ToolCallItem }) {
   const hasDetails = Boolean(
     tool.output.trim() || tool.error || (tool.changedFiles && tool.changedFiles.length > 0),
   );
-  const useMono = tool.kind !== 'web';
+  const useMono = tool.kind !== 'web' && !crewToolOf(tool);
 
   const statusText =
     tool.status === 'running' ? null : tool.status === 'error' ? (

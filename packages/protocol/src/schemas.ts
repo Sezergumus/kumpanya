@@ -285,6 +285,7 @@ export const RpcParamSchemas = {
     cliOverrides: z.partialRecord(ProviderIdSchema, z.string()).optional(),
     notifications: z.boolean().optional(),
     agentBrowser: z.boolean().optional(),
+    botTalk: z.boolean().optional(),
     autoTitles: z.boolean().optional(),
     hiddenParts: z.array(z.enum(UI_PARTS)).optional(),
   }),

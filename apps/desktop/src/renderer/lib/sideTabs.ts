@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 
-export type ToolKind = 'browser' | 'terminal';
+export type ToolKind = 'browser' | 'terminal' | 'talk';
 
 export interface ToolTab {
   /** Also names the page or shell in the main process. An agent's page uses the bare task id. */
@@ -16,7 +16,11 @@ export interface SideTabs {
 }
 
 const EMPTY: SideTabs = { tools: [], active: null };
-const LABELS: Record<ToolKind, string> = { browser: 'Browser', terminal: 'Terminal' };
+const LABELS: Record<ToolKind, string> = {
+  browser: 'Browser',
+  terminal: 'Terminal',
+  talk: 'Crew talk',
+};
 
 function addTool(current: SideTabs, taskId: string, kind: ToolKind): SideTabs {
   let number = 1;
@@ -66,18 +70,19 @@ export function useSideTabs() {
   const close = useCallback(
     (taskId: string, tool: ToolTab) => {
       if (tool.kind === 'browser') void window.kumpanyaHost?.browser.command(tool.id, 'close');
-      else void window.kumpanyaHost?.terminal.close(tool.id);
+      else if (tool.kind === 'terminal') void window.kumpanyaHost?.terminal.close(tool.id);
       update(taskId, (current) => removeTool(current, tool.id));
     },
     [update],
   );
 
-  /** An agent opened a page. Show it only if the user has not chosen anything here yet. */
-  const showAgentPage = useCallback((taskId: string) => {
+  /** An agent opened a page or asked a bot. Show it only if the user has not chosen anything here yet. */
+  const showAgentTab = useCallback((taskId: string, kind: 'browser' | 'talk') => {
     setByTask((prev) => {
       const current = prev[taskId];
-      if (current?.tools.some((tool) => tool.id === taskId)) return prev;
-      const next = addTool(current ?? EMPTY, taskId, 'browser');
+      const isOpen = (tool: ToolTab) => (kind === 'browser' ? tool.id === taskId : tool.kind === kind);
+      if (current?.tools.some(isOpen)) return prev;
+      const next = addTool(current ?? EMPTY, taskId, kind);
       return { ...prev, [taskId]: current ? { ...next, active: current.active } : next };
     });
   }, []);
@@ -97,5 +102,5 @@ export function useSideTabs() {
 
   const get = (taskId: string): SideTabs => byTask[taskId] ?? EMPTY;
 
-  return { get, select, add, show, close, showAgentPage, closeTerminals };
+  return { get, select, add, show, close, showAgentTab, closeTerminals };
 }

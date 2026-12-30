@@ -41,6 +41,7 @@ import {
 import type { KumpanyaPlatform } from '../env';
 import {
   getBotStatusInfo,
+  getHelpingBotIds,
   getLatestAuthorRun,
   getNeedsYouReason,
   getTaskBucket,
@@ -396,10 +397,15 @@ export function Sidebar({
 
   // Bots that failed or wait for an answer come first, then running ones, then by recency.
   const sortedBots = useMemo(() => {
+    const helping = getHelpingBotIds(runsByTask);
     return bots
       .map((bot) => {
         const task = taskById.get(bot.taskId);
-        const status = getBotStatusInfo(task, getLatestAuthorRun(runsByTask[bot.taskId]));
+        const status = getBotStatusInfo(
+          task,
+          getLatestAuthorRun(runsByTask[bot.taskId]),
+          helping.has(bot.id),
+        );
         const time = Math.max(Date.parse(bot.updatedAt) || 0, Date.parse(task?.updatedAt ?? '') || 0);
         return { bot, task, status, time };
       })
@@ -1205,7 +1211,9 @@ export function Sidebar({
                   activeView !== 'commits' &&
                   activeView !== 'orchestrate' &&
                   activeView !== 'bot');
-              const mood = getBotAvatarMood(botTask, recentlyFinishedTaskIds.has(bot.taskId));
+              const mood = status.isRunning
+                ? 'work'
+                : getBotAvatarMood(botTask, recentlyFinishedTaskIds.has(bot.taskId));
               const nextRun = formatNextRun(bot.schedule);
               const showLabel = status.tone === 'error' || status.tone === 'waiting';
               return (

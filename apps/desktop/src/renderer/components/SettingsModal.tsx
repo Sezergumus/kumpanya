@@ -57,6 +57,7 @@ export function SettingsModal({
   });
   const [notifications, setNotifications] = useState(settings.notifications);
   const [agentBrowser, setAgentBrowser] = useState(settings.agentBrowser);
+  const [botTalk, setBotTalk] = useState(settings.botTalk);
   const [autoTitles, setAutoTitles] = useState(settings.autoTitles);
   const [hiddenParts, setHiddenParts] = useState(settings.hiddenParts);
   const [saving, setSaving] = useState(false);
@@ -87,6 +88,7 @@ export function SettingsModal({
       setCliOverrides({ ...settings.cliOverrides });
       setNotifications(settings.notifications);
       setAgentBrowser(settings.agentBrowser);
+      setBotTalk(settings.botTalk);
       setAutoTitles(settings.autoTitles);
       setHiddenParts(settings.hiddenParts);
     }
@@ -126,6 +128,7 @@ export function SettingsModal({
         cliOverrides: nextOverrides,
         notifications,
         agentBrowser,
+        botTalk,
         autoTitles,
         hiddenParts,
       });
@@ -313,6 +316,22 @@ export function SettingsModal({
                     checked={agentBrowser}
                     onChange={setAgentBrowser}
                   />
+                </div>
+
+                <div className="border-t" style={{ borderColor: 'var(--ln)' }} />
+
+                {/* Bots asking bots */}
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <div className="text-[13px] font-medium" style={{ color: 'var(--ink)' }}>
+                      Bots can ask each other
+                    </div>
+                    <div className="mt-0.5 text-[12px]" style={{ color: 'var(--mu)' }}>
+                      Up to 12 messages for each of yours. Each one runs the other bot's CLI and uses
+                      its quota.
+                    </div>
+                  </div>
+                  <Switch label="Bots can ask each other" checked={botTalk} onChange={setBotTalk} />
                 </div>
 
                 <div className="border-t" style={{ borderColor: 'var(--ln)' }} />

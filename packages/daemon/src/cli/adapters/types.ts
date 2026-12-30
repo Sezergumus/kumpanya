@@ -7,14 +7,21 @@ import type {
   ToolKind,
 } from '@kumpanya/protocol';
 
-export interface BrowserMcp {
+/** Tools of Kumpanya that an agent reaches over MCP. */
+export interface McpServerRef {
+  name: string;
   url: string;
   token: string;
+  /** Agents read the token from here, so it never shows up in a process list. */
+  tokenEnv: string;
 }
 
-export const BROWSER_MCP_NAME = 'kumpanya_browser';
-/** Agents read the token from here, so it never shows up in a process list. */
-export const BROWSER_TOKEN_ENV = 'KUMPANYA_BROWSER_TOKEN';
+export function mcpTokenEnv(
+  servers: readonly McpServerRef[] | undefined,
+): Record<string, string> | undefined {
+  if (!servers?.length) return undefined;
+  return Object.fromEntries(servers.map((s) => [s.tokenEnv, s.token]));
+}
 
 export interface AdapterRunOptions {
   cwd: string;
@@ -25,8 +32,7 @@ export interface AdapterRunOptions {
   permissionMode?: PermissionMode;
   /** Folders outside cwd the agent may read, for attached files. */
   extraDirs?: string[];
-  /** Built-in browser, reached over MCP. */
-  browser?: BrowserMcp;
+  mcpServers?: readonly McpServerRef[];
 }
 
 export interface AdapterVerifyOptions {
@@ -61,6 +67,8 @@ export interface CliAdapter {
   label: string;
   supportsResume: boolean;
   supportsVerify: boolean;
+  /** False when MCP servers cannot be passed to a single run. */
+  supportsMcp: boolean;
   buildRunSpec(opts: AdapterRunOptions): AdapterInvocationSpec;
   buildVerifySpec(opts: AdapterVerifyOptions): AdapterInvocationSpec;
   createParser(ctx: AdapterParserContext): AdapterParser;

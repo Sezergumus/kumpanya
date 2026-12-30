@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   FileDiff,
   FolderOpen,
+  MessagesSquare,
   Globe,
   RefreshCw,
   SquareTerminal,
@@ -42,6 +43,7 @@ import {
   type ConnectionStatus,
 } from './lib/client';
 import { applyLook, readLastLook, readOwnPicture, saveLastLook, THEMES } from './lib/look';
+import { hasTalk } from './lib/crew';
 import { getTaskBucket } from './lib/taskGrouping';
 import { clearDraft, restoreDraft } from './lib/drafts';
 import { isPrimaryMod } from './lib/shortcuts';
@@ -54,6 +56,7 @@ import { TitleBar, type MainView } from './components/TitleBar';
 import { ReviewMenu } from './components/ReviewMenu';
 import { Sidebar } from './components/Sidebar';
 import { Backdrop } from './components/Backdrop';
+import { CrewTalk } from './components/CrewTalk';
 import { TaskInspector } from './components/TaskInspector';
 import { StreamView } from './components/StreamView';
 import { DiffView, type JumpTarget } from './components/DiffView';
@@ -91,6 +94,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   cliOverrides: {},
   notifications: true,
   agentBrowser: true,
+  botTalk: true,
   autoTitles: true,
   hiddenParts: [],
 };
@@ -201,7 +205,7 @@ export function App() {
   };
   const [rightPanelOpen, setRightPanelOpen] = useState(true);
   const sideTabs = useSideTabs();
-  const { showAgentPage, closeTerminals } = sideTabs;
+  const { showAgentTab, closeTerminals } = sideTabs;
   /** Chats and bots open their side panel one by one, since most never need it. */
   const [chatPanelOpen, setChatPanelOpen] = useState<Record<string, boolean>>({});
   const [isWideForSplit, setIsWideForSplit] = useState(() =>
@@ -391,6 +395,8 @@ export function App() {
     () => (activeTaskId ? runsByTask[activeTaskId] ?? [] : []),
     [runsByTask, activeTaskId]
   );
+  // What a bot does for a teammate is in the crew talk, not in the main conversation.
+  const mainRuns = useMemo(() => activeRuns.filter((r) => r.kind !== 'ask'), [activeRuns]);
 
   const activeVerifications = useMemo(
     () => (activeTaskId ? verificationsByTask[activeTaskId] ?? [] : []),
@@ -729,6 +735,10 @@ export function App() {
             const list = prev[runTaskId] ?? [];
             return { ...prev, [runTaskId]: upsertById(list, run) };
           });
+          if (run.kind === 'ask' && run.status === 'running') {
+            showAgentTab(runTaskId, 'talk');
+            setChatPanelOpen((prev) => (runTaskId in prev ? prev : { ...prev, [runTaskId]: true }));
+          }
           if (run.kind === 'verify' && run.status !== 'running') {
             setVerifyRunningByTask((prev) => ({ ...prev, [runTaskId]: false }));
           }
@@ -881,10 +891,10 @@ export function App() {
   useEffect(
     () =>
       window.kumpanyaHost?.browser.onUsed((taskId) => {
-        showAgentPage(taskId);
+        showAgentTab(taskId, 'browser');
         setChatPanelOpen((prev) => (taskId in prev ? prev : { ...prev, [taskId]: true }));
       }),
-    [showAgentPage],
+    [showAgentTab],
   );
 
   const handleOpenProjectPath = useCallback(
@@ -1983,6 +1993,14 @@ export function App() {
         onSelect: () => handleViewChange('diff'),
       });
     }
+    if (hasTools && hasTalk(activeRuns)) {
+      panelActions.push({
+        id: 'talk',
+        label: 'Crew talk',
+        icon: <MessagesSquare size={15} strokeWidth={1.6} />,
+        onSelect: () => sideTabs.show(id, 'talk'),
+      });
+    }
     if (hasTools) {
       panelActions.push(
         {
@@ -2278,7 +2296,7 @@ export function App() {
                   }
                   bots={bots}
                   skills={skills}
-                  runs={activeRuns}
+                  runs={mainRuns}
                   eventsByRun={eventsByRun}
                   latestVerification={latestVerification}
                   verifyRunning={activeVerifyRunning}
@@ -2338,6 +2356,8 @@ export function App() {
                   >
                     {activeTool?.kind === 'browser' ? (
                       <BrowserPanel key={activeTool.id} taskId={activeTool.id} onNotify={notifyTask} />
+                    ) : activeTool?.kind === 'talk' ? (
+                      <CrewTalk runs={activeRuns} eventsByRun={eventsByRun} bots={bots} />
                     ) : activeTool?.kind === 'terminal' ? (
                       <TerminalPanel
                         key={activeTool.id}
@@ -2411,7 +2431,7 @@ export function App() {
                     }
                     bots={bots}
                     skills={skills}
-                    runs={activeRuns}
+                    runs={mainRuns}
                     eventsByRun={eventsByRun}
                     latestVerification={latestVerification}
                     verifyRunning={activeVerifyRunning}

@@ -13,8 +13,7 @@ import {
   type AdapterRunOptions,
   type AdapterVerifyOptions,
   type CliAdapter,
-  BROWSER_MCP_NAME,
-  BROWSER_TOKEN_ENV,
+  mcpTokenEnv,
 } from './types.js';
 
 function createOpenCodeParser(ctx: AdapterParserContext): AdapterParser {
@@ -166,6 +165,7 @@ export const opencodeAdapter: CliAdapter = {
   label: 'OpenCode',
   supportsResume: true,
   supportsVerify: true,
+  supportsMcp: true,
 
   buildRunSpec(opts: AdapterRunOptions): AdapterInvocationSpec {
     const args = ['run', '--format', 'json', '--standalone'];
@@ -186,19 +186,22 @@ export const opencodeAdapter: CliAdapter = {
     return {
       binName: 'opencode',
       args,
-      env: opts.browser
+      env: opts.mcpServers?.length
         ? {
-            [BROWSER_TOKEN_ENV]: opts.browser.token,
+            ...mcpTokenEnv(opts.mcpServers),
             OPENCODE_CONFIG_CONTENT: JSON.stringify({
               mcp: {
-                servers: {
-                  [BROWSER_MCP_NAME]: {
-                    type: 'remote',
-                    url: opts.browser.url,
-                    oauth: false,
-                    headers: { Authorization: `Bearer {env:${BROWSER_TOKEN_ENV}}` },
-                  },
-                },
+                servers: Object.fromEntries(
+                  opts.mcpServers.map(({ name, url, tokenEnv }) => [
+                    name,
+                    {
+                      type: 'remote',
+                      url,
+                      oauth: false,
+                      headers: { Authorization: `Bearer {env:${tokenEnv}}` },
+                    },
+                  ]),
+                ),
               },
             }),
           }

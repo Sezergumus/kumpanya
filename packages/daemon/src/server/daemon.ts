@@ -4,12 +4,15 @@ import http from 'node:http';
 import os from 'node:os';
 import {
   checkSchedule,
+  getFinalText,
+  PERMISSION_MODE_ORDER,
   DEFAULT_SCHEDULE_PROMPT,
   joinPromptAttachments,
   NEW_CHAT_TITLE,
   splitPromptAttachments,
   RpcParamSchemas,
   type AgentEvent,
+  type Bot,
   type CliUsageSummary,
   type DaemonWsMessage,
   type DetectedCli,
@@ -37,11 +40,13 @@ import {
 } from '../cli/adapters/index.js';
 import { prepareAttachments, removeOldPastedFiles, savePastedFile } from '../attachments.js';
 import { buildTitlePrompt, parseTitle, pickTitleModel, titleFromMessage } from '../cli/chat-title.js';
+import type { McpServerRef } from '../cli/adapters/types.js';
 import { RunProcessManager } from '../cli/process.js';
 import { detectInstalledClis, enrichCliModels, resolveExecutable } from '../cli/resolve.js';
 import { collectCliUsage } from '../cli/usage.js';
 import { searchMessages } from '../db/search.js';
 import { DaemonStore } from '../db/store.js';
+import { Crew, type CrewSeat } from './crew.js';
 import { getBranchInfo, listPullRequests, pushBranch } from '../git/github.js';
 import {
   commitWorktree,
@@ -74,6 +79,8 @@ export interface StartDaemonOptions {
   kumpanyaHome?: string;
   /** MCP address of the built-in browser, when a desktop window hosts one. */
   browser?: { url: string; token: string };
+  /** How long one tool call waits for a teammate. */
+  crewWaitMs?: number;
 }
 
 export interface RunningDaemon {
@@ -212,6 +219,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   let cachedUsageAt = 0;
   let pendingUsageFetch: Promise<CliUsageSummary[]> | null = null;
   let closePromise: Promise<void> | null = null;
+  let crewUrl = '';
 
   function broadcast(message: DaemonWsMessage): void {
     const frame = JSON.stringify(message);
@@ -462,6 +470,190 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     });
   }
 
+  function crewOf(seat: CrewSeat): Bot[] {
+    return store.listBots().filter((bot) => !seat.chain.includes(bot.id));
+  }
+
+  function canAskCrew(seat: CrewSeat, provider: ProviderId): boolean {
+    return (
+      store.getSettings().botTalk && getAdapter(provider).supportsMcp && crewOf(seat).length > 0
+    );
+  }
+
+  /** Nobody waits for these once the run that asked has ended. */
+  async function stopAskedRuns(runId: string): Promise<void> {
+    team.leave(runId);
+    const asked = getTaskActiveRunIds(runTaskIndex.get(runId) ?? '').filter(
+      (id) => store.getRun(id)?.parentRunId === runId,
+    );
+    for (const id of asked) {
+      cancelledRunIds.add(id);
+      processManager.cancel(id);
+    }
+    await Promise.all(asked.map((id) => waitForRunExit(id, DISCARD_CANCEL_WAIT_MS)));
+  }
+
+  /** Runs a bot inside a teammate's task, in the same folder, to answer one message. */
+  function startAskRun(asker: CrewSeat, bot: Bot, message: string): string {
+    const task = requireTask(asker.taskId);
+    const { provider } = bot;
+    const adapter = getAdapter(provider);
+    const settings = store.getSettings();
+    // Asking a bot with more rights must not be a way around the limits of this run.
+    const permissionMode =
+      PERMISSION_MODE_ORDER.find((m) => m === bot.permissionMode || m === asker.permissionMode) ??
+      'plan';
+    const earlier = store
+      .listRuns(task.id)
+      .findLast((r) => r.kind === 'ask' && r.botId === bot.id && r.status === 'success');
+    const sessionId =
+      adapter.supportsResume && earlier?.provider === provider ? earlier.sessionId : undefined;
+
+    const intro = sessionId
+      ? `${asker.bot.name} has another message for you.`
+      : [
+          `<bot-instructions name="${bot.name.replace(/"/g, '&quot;')}">`,
+          store.readBotInstructions(bot).trim() || `Respond as ${bot.name}.`,
+          '</bot-instructions>',
+          '',
+          `Your teammate ${asker.bot.name} is working in this folder for the user and needs you. Do only what the message asks. Your last message goes to ${asker.bot.name}: keep it short and concrete, with files and lines where they help.`,
+        ].join('\n');
+
+    const runId = `run_${crypto.randomUUID()}`;
+    const seat: CrewSeat = {
+      runId,
+      rootRunId: asker.rootRunId,
+      taskId: task.id,
+      bot,
+      permissionMode,
+      chain: [...asker.chain, bot.id],
+    };
+    const attachmentsDir = store.getTaskAttachmentsDir(task.id);
+    const spec = adapter.buildRunSpec({
+      cwd: task.worktreePath,
+      prompt: `${intro}\n\nMessage from ${asker.bot.name}:\n${message}`,
+      model: bot.model,
+      effort: bot.effort,
+      sessionId,
+      permissionMode,
+      extraDirs: fs.existsSync(attachmentsDir) ? [attachmentsDir] : [],
+      mcpServers: canAskCrew(seat, provider) ? [team.open(seat, crewUrl)] : [],
+    });
+    const resolved = resolveExecutable(spec.binName, settings.cliOverrides[provider]);
+    if (!resolved) {
+      team.leave(runId);
+      throw new Error(`${bot.name} cannot work: "${spec.binName}" is not installed.`);
+    }
+
+    const run = store.createRun({
+      id: runId,
+      taskId: task.id,
+      kind: 'ask',
+      provider,
+      model: bot.model ?? null,
+      effort: bot.effort ?? null,
+      botId: bot.id,
+      parentRunId: asker.runId,
+      prompt: message,
+      status: 'running',
+      sessionId,
+    });
+    broadcast({ type: 'run.updated', run });
+    registerActiveRun(task.id, runId);
+
+    let seq = 0;
+    let failed = false;
+    let completed = false;
+    let ended = false;
+    let nextSessionId = sessionId;
+    let costUsd: number | undefined;
+    let durationMs: number | undefined;
+    const nextSeq = () => ++seq;
+    const parser = adapter.createParser({ runId, taskId: task.id, provider, nextSeq });
+    const base = () => ({
+      seq: nextSeq(),
+      ts: new Date().toISOString(),
+      runId,
+      taskId: task.id,
+      provider,
+    });
+    const emit = (event: AgentEvent) => {
+      try {
+        store.runLog.append(runId, event);
+      } catch {
+        // The task may have been deleted meanwhile.
+      }
+      broadcast({ type: 'agent.event', event });
+      if (event.type === 'session.started') nextSessionId = event.sessionId;
+      else if (event.type === 'usage.reported') {
+        costUsd = event.costUsd ?? costUsd;
+        durationMs = event.durationMs ?? durationMs;
+      } else if (event.type === 'error' && event.severity === 'fatal') failed = true;
+      else if (event.type === 'run.completed') completed = true;
+    };
+    const finish = async (exitCode: number | null, error?: Error) => {
+      if (ended) return;
+      ended = true;
+      const cancelled = cancelledRunIds.has(runId);
+      await stopAskedRuns(runId);
+      parser.flush().forEach(emit);
+      if (error) emit({ ...base(), type: 'error', severity: 'fatal', message: error.message });
+      const status = cancelled ? 'cancelled' : exitCode === 0 && !failed ? 'success' : 'error';
+      if (!completed) emit({ ...base(), type: 'run.completed', status, exitCode });
+      const updated = store.updateRun(runId, {
+        status,
+        exitCode,
+        sessionId: nextSessionId ?? null,
+        costUsd: costUsd ?? null,
+        durationMs: durationMs ?? null,
+        completedAt: new Date().toISOString(),
+      });
+      if (updated) broadcast({ type: 'run.updated', run: updated });
+      unregisterActiveRun(task.id, runId);
+    };
+
+    try {
+      processManager.start({
+        runId,
+        command: resolved.command,
+        args: [...resolved.prefixArgs, ...spec.args],
+        cwd: task.worktreePath,
+        stdinPrompt: spec.stdinPrompt,
+        env: spec.env,
+        onStdoutLine: (line) => parser.pushLine(line).forEach(emit),
+        onStderrLine: (line) => emit({ ...base(), type: 'stderr.line', line }),
+        onClose: (code) => void finish(code),
+        onError: (err) => void finish(null, err),
+      });
+    } catch (err) {
+      const error = err instanceof Error ? err : new Error(String(err));
+      void finish(null, error);
+      throw new Error(`${bot.name} could not start: ${error.message}`);
+    }
+    return runId;
+  }
+
+  const team = new Crew(
+    {
+      teammates: crewOf,
+      ask: startAskRun,
+      busyRunId: (seat, bot) =>
+        getTaskActiveRunIds(seat.taskId).find((id) => store.getRun(id)?.botId === bot.id),
+      answer: async (runId, waitMs) => {
+        await waitForRunExit(runId, waitMs);
+        const run = store.getRun(runId);
+        if (!run) throw new Error('The task was deleted.');
+        if (run.status === 'running') return null;
+        const text = getFinalText(store.runLog.read(runId));
+        if (run.status === 'success') return text || 'Done, without a message.';
+        throw new Error(
+          `Your teammate ${run.status === 'cancelled' ? 'was stopped' : 'failed'} before it finished.${text ? ` Its last words: ${text}` : ''}`,
+        );
+      },
+    },
+    options.crewWaitMs,
+  );
+
   function startAuthorRun(params: RpcMethodMap['task.run']['params']): RunRecord {
     const task = requireTask(params.taskId);
     if (getTaskActiveRunIds(task.id).length > 0) {
@@ -493,6 +685,16 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       isDelegatedBot && leadBot ? leadBot.permissionMode : (params.permissionMode ?? task.permissionMode);
     const adapter = getAdapter(provider);
     const settings = store.getSettings();
+    const runId = `run_${crypto.randomUUID()}`;
+    const seat: CrewSeat | undefined = leadBot && {
+      runId,
+      rootRunId: runId,
+      taskId: task.id,
+      bot: leadBot,
+      permissionMode,
+      chain: [leadBot.id],
+    };
+    const crew = seat && canAskCrew(seat, provider);
     const switchingProvider = !isDelegatedBot && provider !== task.provider;
     const resumeSessionId =
       !isDelegatedBot && !switchingProvider && adapter.supportsResume ? task.sessionId : undefined;
@@ -507,6 +709,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         `<bot-instructions name="${nameAttr}"${roleAttr}>\n${instructions || `Respond as ${leadBot.name}.`}\n</bot-instructions>`,
       );
       if (mentionedBots.length > 1) {
+        const hint = crew ? 'The user wants these teammates involved. Use ask_teammate.\n' : '';
         const others = mentionedBots
           .slice(1)
           .map((b) => {
@@ -514,7 +717,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
             return `- ${b.name}${b.role ? ` (${b.role})` : ''}: ${bi || 'No extra instructions.'}`;
           })
           .join('\n');
-        promptSections.push(`<mentioned-bots>\n${others}\n</mentioned-bots>`);
+        promptSections.push(`<mentioned-bots>\n${hint}${others}\n</mentioned-bots>`);
       }
     } else if (!resumeSessionId && task.kind === 'bot' && leadBot) {
       const instructions = store.readBotInstructions(leadBot).trim();
@@ -558,6 +761,17 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     const effectivePrompt =
       promptSections.length > 0 ? `${promptSections.join('\n\n')}\n\n${userPrompt}` : userPrompt;
 
+    const mcpServers: McpServerRef[] = [];
+    if (options.browser && settings.agentBrowser && permissionMode !== 'plan') {
+      mcpServers.push({
+        name: 'kumpanya_browser',
+        url: `${options.browser.url}/${task.id}`,
+        token: options.browser.token,
+        tokenEnv: 'KUMPANYA_BROWSER_TOKEN',
+      });
+    }
+    if (crew && seat) mcpServers.push(team.open(seat, crewUrl));
+
     const spec = adapter.buildRunSpec({
       cwd: task.worktreePath,
       prompt: effectivePrompt,
@@ -567,14 +781,12 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       permissionMode,
       // Files from earlier messages stay readable for the whole conversation.
       extraDirs: fs.existsSync(attachmentsDir) ? [attachmentsDir] : [],
-      browser:
-        options.browser && settings.agentBrowser && permissionMode !== 'plan'
-          ? { url: `${options.browser.url}/${task.id}`, token: options.browser.token }
-          : undefined,
+      mcpServers,
     });
 
     const resolved = resolveExecutable(spec.binName, settings.cliOverrides[provider]);
     if (!resolved) {
+      team.leave(runId);
       throw new RpcError(
         'CLI_NOT_FOUND',
         `Executable for "${spec.binName}" not found. Check PATH or CLI overrides in settings.`,
@@ -582,6 +794,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     }
 
     const run = store.createRun({
+      id: runId,
       taskId: task.id,
       kind: 'author',
       provider,
@@ -666,6 +879,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       finalized = true;
 
       const wasCancelled = cancelledRunIds.has(run.id);
+      await stopAskedRuns(run.id);
 
       for (const evt of parser.flush()) {
         emitEvent(evt);
@@ -2286,6 +2500,21 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       return;
     }
 
+    if (reqUrl.pathname === '/crew') {
+      // Web pages always send an Origin on a POST. Agent CLIs do not.
+      if (origin) return sendJson(res, 404, {});
+      if (req.method !== 'POST') return sendJson(res, 405, {});
+      try {
+        const token = extractBearerToken(req.headers.authorization) ?? '';
+        const reply = await team.handle(token, (await readJsonBody(req)) as object);
+        if (reply.body) sendJson(res, reply.status, reply.body);
+        else res.writeHead(reply.status).end();
+      } catch {
+        if (!res.headersSent) sendJson(res, 400, {});
+      }
+      return;
+    }
+
     if (req.method === 'POST' && reqUrl.pathname === '/rpc') {
       const bearer = extractBearerToken(req.headers.authorization);
       if (!constantTimeTokenMatch(bearer, token)) {
@@ -2422,6 +2651,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   if (!addr || typeof addr === 'string') {
     throw new Error('Failed to determine bound daemon port.');
   }
+  crewUrl = `http://127.0.0.1:${addr.port}/crew`;
 
   removeOldPastedFiles(store.attachmentsDir);
   const scheduleTimer = setInterval(runDueSchedules, SCHEDULE_TICK_MS);

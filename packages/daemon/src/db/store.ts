@@ -44,6 +44,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   cliOverrides: {},
   notifications: true,
   agentBrowser: true,
+  botTalk: true,
   autoTitles: true,
   hiddenParts: [],
 };
@@ -107,11 +108,12 @@ interface TaskRow {
 interface RunRow {
   id: string;
   task_id: string | null;
-  kind: 'author' | 'verify';
+  kind: RunRecord['kind'];
   provider: ProviderId;
   model: string | null;
   effort: EffortLevel | null;
   bot_id: string | null;
+  parent_run_id: string | null;
   prompt: string;
   status: 'running' | 'success' | 'error' | 'cancelled';
   session_id: string | null;
@@ -329,6 +331,9 @@ function mapRun(row: RunRow): RunRecord {
   if (row.bot_id !== null && row.bot_id.trim()) {
     run.botId = row.bot_id;
   }
+  if (row.parent_run_id !== null) {
+    run.parentRunId = row.parent_run_id;
+  }
   if (row.session_id !== null) {
     run.sessionId = row.session_id;
   }
@@ -499,11 +504,12 @@ export interface UpdateBotPatch {
 export interface CreateRunInput {
   id?: string;
   taskId: string | null;
-  kind: 'author' | 'verify';
+  kind: RunRecord['kind'];
   provider: ProviderId;
   model?: string | null;
   effort?: EffortLevel | null;
   botId?: string | null;
+  parentRunId?: string;
   prompt: string;
   status?: 'running' | 'success' | 'error' | 'cancelled';
   sessionId?: string;
@@ -705,6 +711,7 @@ export class DaemonStore {
     this.ensureColumn('bots', 'avatar_json', 'TEXT');
     this.ensureColumn('runs', 'effort', 'TEXT');
     this.ensureColumn('runs', 'bot_id', 'TEXT');
+    this.ensureColumn('runs', 'parent_run_id', 'TEXT');
     this.ensureColumn('tasks', 'pr_url', 'TEXT');
     this.ensureColumn('tasks', 'archived', 'INTEGER NOT NULL DEFAULT 0');
     this.ensureColumn('bots', 'schedule_json', 'TEXT');
@@ -1351,9 +1358,9 @@ export class DaemonStore {
     const now = new Date().toISOString();
     const stmt = this.db.prepare(`
       INSERT INTO runs (
-        id, task_id, kind, provider, model, effort, bot_id, prompt, status, session_id,
+        id, task_id, kind, provider, model, effort, bot_id, parent_run_id, prompt, status, session_id,
         exit_code, cost_usd, duration_ms, started_at, completed_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, NULL)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, NULL)
     `);
     stmt.run(
       id,
@@ -1363,6 +1370,7 @@ export class DaemonStore {
       input.model?.trim() || null,
       input.effort ?? null,
       input.botId ?? null,
+      input.parentRunId ?? null,
       input.prompt,
       input.status ?? 'running',
       input.sessionId ?? null,
@@ -1612,6 +1620,7 @@ export class DaemonStore {
         cliOverrides: cliOverrides as Partial<Record<ProviderId, string>>,
         notifications: parsed.notifications !== false,
         agentBrowser: parsed.agentBrowser !== false,
+        botTalk: parsed.botTalk !== false,
         autoTitles: parsed.autoTitles !== false,
         hiddenParts: UI_PARTS.filter((part) => parsed.hiddenParts?.includes(part)),
       };
@@ -1644,6 +1653,7 @@ export class DaemonStore {
           : { ...current.cliOverrides },
       notifications: patch.notifications ?? current.notifications,
       agentBrowser: patch.agentBrowser ?? current.agentBrowser,
+      botTalk: patch.botTalk ?? current.botTalk,
       autoTitles: patch.autoTitles ?? current.autoTitles,
       hiddenParts: patch.hiddenParts ?? current.hiddenParts,
     };

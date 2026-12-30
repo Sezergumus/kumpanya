@@ -137,7 +137,10 @@ export interface Orchestration {
 export interface RunRecord {
   id: string;
   taskId: string | null;
-  kind: 'author' | 'verify';
+  /** 'ask' is a bot answering a teammate inside another bot's run. */
+  kind: 'author' | 'verify' | 'ask';
+  /** The run that asked. Only for 'ask'. */
+  parentRunId?: string;
   provider: ProviderId;
   model?: string;
   effort?: EffortLevel;
@@ -239,6 +242,8 @@ export interface AppSettings {
   notifications: boolean;
   /** Let agents use the built-in browser. */
   agentBrowser: boolean;
+  /** Let bots ask each other for help while they work. */
+  botTalk: boolean;
   /** Let a small model name new chats. */
   autoTitles: boolean;
   hiddenParts: UiPart[];
