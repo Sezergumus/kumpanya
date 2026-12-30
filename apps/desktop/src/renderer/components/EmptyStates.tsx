@@ -43,6 +43,7 @@ import type { PergelPlatform } from '../env';
 
 import { ModelSelector } from './ModelSelector';
 import { EffortSelector } from './EffortSelector';
+import { anchorRect } from '../lib/anchorRect';
 
 interface NoProjectEmptyStateProps {
   clis: DetectedCli[];
@@ -336,7 +337,7 @@ export function NewTaskEmptyState({
     const updatePosition = () => {
       const el = permBtnRef.current;
       if (!el) return;
-      const rect = el.getBoundingClientRect();
+      const rect = anchorRect(el);
       const vw = window.innerWidth;
       const vh = window.innerHeight;
       const width = Math.min(248, vw - 20);
@@ -530,7 +531,6 @@ export function NewTaskEmptyState({
                           left: `${permPos.left}px`,
                           bottom: `${permPos.bottom}px`,
                           width: `${permPos.width}px`,
-                          '--popover-origin': 'bottom left',
                           backgroundColor: 'var(--in)',
                           borderColor: 'var(--l2)',
                           boxShadow: 'var(--shadow-popover)',

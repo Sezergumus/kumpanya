@@ -169,7 +169,7 @@ export function SettingsModal({
                 className="relative inline-flex h-[36px] items-center gap-1.5 rounded-t-[6px] px-2.5 text-[13px] transition-colors hover:bg-[var(--hv)] hover:text-[var(--ink)]"
                 style={{
                   color: selected ? 'var(--ink)' : 'var(--mu)',
-                  fontWeight: selected ? 550 : 450,
+                  fontWeight: 500,
                 }}
               >
                 <span style={{ color: selected ? 'var(--ink)' : 'var(--fa)' }}>{tab.icon}</span>
@@ -198,7 +198,7 @@ export function SettingsModal({
         </div>
 
         {/* Fixed-height tab panel so switching tabs never jumps modal size */}
-        <div className="h-[380px] overflow-y-auto px-5 py-4">
+        <div className="h-[380px] overflow-y-auto px-5 py-4 [scrollbar-gutter:stable]">
           {activeTab === 'general' && (
             <div
               role="tabpanel"
@@ -235,7 +235,7 @@ export function SettingsModal({
                         }`}
                         style={{
                           color: active ? 'var(--ink)' : 'var(--mu)',
-                          fontWeight: active ? 550 : 450,
+                          fontWeight: 500,
                           boxShadow: active ? '0 1px 2px rgba(0, 0, 0, 0.14)' : 'none',
                         }}
                       >

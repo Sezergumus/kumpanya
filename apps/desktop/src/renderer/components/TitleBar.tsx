@@ -24,6 +24,7 @@ import type { PergelPlatform } from '../env';
 import { BotAvatar, type BotAvatarMood } from './BotAvatar';
 import { Button, IconButton } from './Button';
 import { ProviderIcon } from './ProviderIcon';
+import { anchorRect } from '../lib/anchorRect';
 
 export type MainView = 'stream' | 'diff' | 'commits' | 'orchestrate' | 'bot';
 
@@ -208,7 +209,7 @@ export function TitleBar({
     const updatePosition = () => {
       const el = verifyBtnRef.current;
       if (!el) return;
-      const rect = el.getBoundingClientRect();
+      const rect = anchorRect(el);
       const vw = window.innerWidth;
       const width = Math.min(256, vw - 20);
       const right = Math.max(10, Math.min(vw - rect.right, vw - width - 10));
@@ -444,7 +445,6 @@ export function TitleBar({
                         top: `${verifyPos.top}px`,
                         right: `${verifyPos.right}px`,
                         width: `${verifyPos.width}px`,
-                        '--popover-origin': 'top right',
                         backgroundColor: 'var(--in)',
                         borderColor: 'var(--l2)',
                         boxShadow: 'var(--shadow-popover)',

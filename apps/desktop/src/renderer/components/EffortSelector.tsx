@@ -8,6 +8,7 @@ import {
   type EffortLevel,
   type ProviderId,
 } from '@pergel/protocol';
+import { anchorRect } from '../lib/anchorRect';
 
 export interface SupportedEffortsInfo {
   levels: readonly EffortLevel[];
@@ -98,7 +99,7 @@ export function EffortSelector({
     const updatePosition = () => {
       const el = triggerRef.current;
       if (!el) return;
-      const rect = el.getBoundingClientRect();
+      const rect = anchorRect(el);
       const vw = window.innerWidth;
       const vh = window.innerHeight;
       const width = 176;
@@ -171,7 +172,7 @@ export function EffortSelector({
       >
         <span className="inline-flex items-center gap-1.5">
           <SlidersHorizontal size={11.5} strokeWidth={1.6} />
-          <span className={value ? 'font-medium' : ''}>
+          <span className="font-medium">
             {value ? EFFORT_LABELS[value] : 'Effort'}
           </span>
         </span>
@@ -193,8 +194,6 @@ export function EffortSelector({
                   width: `${pos.width}px`,
                   top: pos.actualPlacement === 'down' ? `${pos.top}px` : undefined,
                   bottom: pos.actualPlacement === 'up' ? `${pos.bottom}px` : undefined,
-                  '--popover-origin':
-                    pos.actualPlacement === 'up' ? 'bottom left' : 'top left',
                   backgroundColor: 'var(--bg-surface)',
                   borderColor: 'var(--border)',
                   boxShadow: 'var(--shadow-popover)',

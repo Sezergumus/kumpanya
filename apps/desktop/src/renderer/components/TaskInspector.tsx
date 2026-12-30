@@ -31,6 +31,7 @@ import {
 import { Button } from './Button';
 import { ConfirmDialog } from './ConfirmDialog';
 import { PanelActions, type PanelAction } from './SidePanel';
+import { anchorRect } from '../lib/anchorRect';
 
 export interface TaskInspectorProps {
   task: Task;
@@ -106,7 +107,7 @@ export function TaskInspector({
     const updatePosition = () => {
       const el = branchBtnRef.current;
       if (!el) return;
-      const rect = el.getBoundingClientRect();
+      const rect = anchorRect(el);
       const vw = window.innerWidth;
       const vh = window.innerHeight;
       const width = Math.min(248, vw - 24);
@@ -326,7 +327,6 @@ export function TaskInspector({
                         left: `${menuPos.left}px`,
                         bottom: `${menuPos.bottom}px`,
                         width: `${menuPos.width}px`,
-                        '--popover-origin': 'bottom left',
                         backgroundColor: 'var(--in)',
                         borderColor: 'var(--l2)',
                         boxShadow: 'var(--shadow-popover)',

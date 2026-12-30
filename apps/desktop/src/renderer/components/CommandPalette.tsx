@@ -382,7 +382,7 @@ export function CommandPalette({
           </span>
         </div>
 
-        <div className="max-h-[340px] overflow-y-auto p-1.5">
+        <div className="max-h-[340px] overflow-y-auto p-1.5 [scrollbar-gutter:stable]">
           {filtered.length === 0 ? (
             <div className="py-8 text-center text-[13px]" style={{ color: 'var(--text-muted)' }}>
               No matches

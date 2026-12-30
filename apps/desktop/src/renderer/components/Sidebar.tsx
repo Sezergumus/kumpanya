@@ -55,6 +55,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { ProviderIcon } from './ProviderIcon';
 import { formatNextRun } from './ScheduleEditor';
+import { anchorRect } from '../lib/anchorRect';
 
 type SidebarGroupBy = 'status' | 'project';
 
@@ -338,7 +339,7 @@ export function Sidebar({
     const updatePosition = () => {
       const el = cliBtnRef.current;
       if (!el) return;
-      const rect = el.getBoundingClientRect();
+      const rect = anchorRect(el);
       const vw = window.innerWidth;
       const vh = window.innerHeight;
       const width = Math.min(304, vw - 20);
@@ -432,7 +433,7 @@ export function Sidebar({
   };
 
   const openMenuBelow = (e: React.MouseEvent<HTMLElement>, items: ContextMenuItem[]) => {
-    const rect = e.currentTarget.getBoundingClientRect();
+    const rect = anchorRect(e.currentTarget);
     setCliPopoverOpen(false);
     setContextMenu({ x: rect.left, y: rect.bottom + 5, items });
   };
@@ -1308,7 +1309,6 @@ export function Sidebar({
                       bottom: `${cliPos.bottom}px`,
                       width: `${cliPos.width}px`,
                       maxHeight: `${cliPos.maxHeight}px`,
-                      '--popover-origin': 'bottom left',
                       backgroundColor: 'var(--in)',
                       borderColor: 'var(--l2)',
                       boxShadow: 'var(--shadow-popover)',

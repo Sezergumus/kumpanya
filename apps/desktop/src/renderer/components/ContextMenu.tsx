@@ -49,7 +49,8 @@ export function ContextMenu({ x, y, above = false, items, onClose }: ContextMenu
   useLayoutEffect(() => {
     const el = menuRef.current;
     if (!el) return;
-    const rect = el.getBoundingClientRect();
+    // Layout size, which stays the same while the menu animates in.
+    const rect = { width: el.offsetWidth, height: el.offsetHeight };
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     let left = x;
@@ -62,7 +63,7 @@ export function ContextMenu({ x, y, above = false, items, onClose }: ContextMenu
     }
     left = Math.max(MENU_MARGIN, Math.min(left, vw - rect.width - MENU_MARGIN));
     top = Math.max(MENU_MARGIN, Math.min(top, vh - rect.height - MENU_MARGIN));
-    setPos({ left, top, ready: true });
+    setPos({ left: Math.round(left), top: Math.round(top), ready: true });
   }, [x, y, above, items]);
 
   const activateItem = (item: Exclude<ContextMenuItem, { type: 'separator' }>) => {
@@ -136,7 +137,6 @@ export function ContextMenu({ x, y, above = false, items, onClose }: ContextMenu
             left: `${pos.left}px`,
             top: `${pos.top}px`,
             opacity: pos.ready ? 1 : 0,
-            '--popover-origin': above ? 'bottom left' : 'top left',
             backgroundColor: 'var(--in)',
             borderColor: 'var(--l2)',
             boxShadow: 'var(--shadow-popover)',

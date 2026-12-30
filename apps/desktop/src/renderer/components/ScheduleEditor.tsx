@@ -82,8 +82,8 @@ export function ScheduleEditor({
                     // A schedule without days would never start.
                     if (days.length > 0) onChange({ ...value, days });
                   }}
-                  className={`h-[28px] rounded-[7px] px-2.5 text-[12.5px] transition-colors ${
-                    selected ? 'bg-[var(--sl)] font-medium' : 'hover:bg-[var(--hv)]'
+                  className={`h-[28px] rounded-[7px] px-2.5 text-[12.5px] font-medium transition-colors ${
+                    selected ? 'bg-[var(--sl)]' : 'hover:bg-[var(--hv)]'
                   }`}
                   style={{ color: selected ? 'var(--ink)' : 'var(--fa)' }}
                 >

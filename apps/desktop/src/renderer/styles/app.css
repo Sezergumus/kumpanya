@@ -258,53 +258,20 @@
   box-shadow: var(--composer-focus-ring);
 }
 
-/* Centered dialog modal */
-.pergel-modal {
-  transform-origin: center;
-  opacity: 1;
-  transform: scale(1);
-  transition:
-    opacity 180ms var(--ease-out),
-    transform 180ms var(--ease-out);
-}
-
-@starting-style {
-  .pergel-modal {
-    opacity: 0;
-    transform: scale(0.96);
-  }
-}
-
-/* Origin-aware popovers */
-.pergel-popover {
-  transform-origin: var(--popover-origin, top right);
-  opacity: 1;
-  transform: scale(1) translateY(0);
-  transition:
-    opacity var(--dur-popover) var(--ease-out),
-    transform var(--dur-popover) var(--ease-out);
-}
-
-@starting-style {
-  .pergel-popover {
-    opacity: 0;
-    transform: scale(0.96) translateY(-4px);
-  }
-}
-
+/* Dialogs and menus only fade in. Scaling them redraws the text at its final size when the
+   animation ends, which looks like the content jumping. */
+.pergel-modal,
+.pergel-popover,
 .pergel-popover-up {
-  transform-origin: var(--popover-origin, bottom left);
   opacity: 1;
-  transform: scale(1) translateY(0);
-  transition:
-    opacity var(--dur-popover) var(--ease-out),
-    transform var(--dur-popover) var(--ease-out);
+  transition: opacity 120ms ease-out;
 }
 
 @starting-style {
+  .pergel-modal,
+  .pergel-popover,
   .pergel-popover-up {
     opacity: 0;
-    transform: scale(0.96) translateY(4px);
   }
 }
 
@@ -429,9 +396,6 @@
   .pergel-btn-secondary:active:not(:disabled),
   .pergel-btn-danger:active:not(:disabled),
   .pergel-icon-btn:active:not(:disabled),
-  .pergel-popover,
-  .pergel-popover-up,
-  .pergel-modal,
   .pergel-drawer,
   .pergel-toast {
     transform: none !important;

@@ -11,6 +11,7 @@ import {
 } from '@pergel/protocol';
 import { IconButton } from './Button';
 import { ProviderIcon } from './ProviderIcon';
+import { anchorRect } from '../lib/anchorRect';
 
 export interface UsageBarProps {
   usage: CliUsageSummary[];
@@ -147,7 +148,7 @@ export function UsageBar({ usage, loading, onRefresh }: UsageBarProps) {
     const updatePosition = () => {
       const el = barRef.current;
       if (!el) return;
-      const rect = el.getBoundingClientRect();
+      const rect = anchorRect(el);
       const vw = window.innerWidth;
       const vh = window.innerHeight;
       const width = Math.min(392, vw - POPOVER_MARGIN * 2);
@@ -221,7 +222,6 @@ export function UsageBar({ usage, loading, onRefresh }: UsageBarProps) {
                   left: `${pos.left}px`,
                   bottom: `${pos.bottom}px`,
                   width: `${pos.width}px`,
-                  '--popover-origin': 'bottom left',
                   backgroundColor: 'var(--in)',
                   borderColor: 'var(--l2)',
                   color: 'var(--ink)',

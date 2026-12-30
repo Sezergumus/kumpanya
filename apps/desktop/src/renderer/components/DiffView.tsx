@@ -35,6 +35,7 @@ import { Button, IconButton } from './Button';
 import { ConfirmDialog } from './ConfirmDialog';
 import { EmptyDiffState } from './EmptyStates';
 import { ProviderIcon } from './ProviderIcon';
+import { anchorRect } from '../lib/anchorRect';
 
 export interface JumpTarget {
   file: string;
@@ -275,7 +276,7 @@ export function DiffView({
     const updatePosition = () => {
       const el = mergeBtnRef.current;
       if (!el) return;
-      const rect = el.getBoundingClientRect();
+      const rect = anchorRect(el);
       const vw = window.innerWidth;
       const vh = window.innerHeight;
       const width = Math.min(244, vw - 20);
@@ -539,7 +540,7 @@ export function DiffView({
                   }`}
                   style={{
                     color: active ? 'var(--ink)' : 'var(--mu)',
-                    fontWeight: active ? 500 : 400,
+                    fontWeight: 500,
                   }}
                 >
                   {m}
@@ -1028,7 +1029,6 @@ export function DiffView({
                       right: `${mergePos.right}px`,
                       bottom: `${mergePos.bottom}px`,
                       width: `${mergePos.width}px`,
-                      '--popover-origin': 'bottom right',
                       backgroundColor: 'var(--in)',
                       borderColor: 'var(--l2)',
                       boxShadow: 'var(--shadow-popover)',

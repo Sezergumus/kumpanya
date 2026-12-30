@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { AtSign, Paperclip, Plus, Slash } from 'lucide-react';
 import { IconButton } from './Button';
 import { ContextMenu } from './ContextMenu';
+import { anchorRect } from '../lib/anchorRect';
 
 /** Everything that can be added to a message, behind one button. */
 export function ComposerAddMenu({
@@ -24,7 +25,7 @@ export function ComposerAddMenu({
         aria-haspopup="menu"
         aria-expanded={menu !== null}
         onClick={() => {
-          const rect = buttonRef.current?.getBoundingClientRect();
+          const rect = buttonRef.current && anchorRect(buttonRef.current);
           if (rect) setMenu({ x: rect.left, y: rect.top - 6 });
         }}
       >

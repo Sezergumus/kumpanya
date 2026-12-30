@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown } from 'lucide-react';
+import { anchorRect } from '../lib/anchorRect';
 
 export interface SelectOption<T extends string> {
   value: T;
@@ -122,7 +123,7 @@ export function Select<T extends string>({
     const updatePosition = () => {
       const el = triggerRef.current;
       if (!el) return;
-      const rect = el.getBoundingClientRect();
+      const rect = anchorRect(el);
       const vw = window.innerWidth;
       const vh = window.innerHeight;
       const desiredWidth = Math.max(rect.width, minMenuWidth ?? 180);
@@ -176,7 +177,8 @@ export function Select<T extends string>({
   useEffect(() => {
     if (!open || highlightedIndex < 0) return;
     const item = menuRef.current?.querySelector<HTMLElement>(`[data-option-index="${highlightedIndex}"]`);
-    item?.scrollIntoView({ block: 'nearest' });
+    // Only the arrow keys may scroll the list, never the pointer resting on a cut-off row.
+    if (item && !item.matches(':hover')) item.scrollIntoView({ block: 'nearest' });
   }, [open, highlightedIndex]);
 
   const sizeClass =
@@ -240,8 +242,6 @@ export function Select<T extends string>({
                   maxHeight: `${pos.maxHeight}px`,
                   top: pos.actualPlacement === 'down' ? `${pos.top}px` : undefined,
                   bottom: pos.actualPlacement === 'up' ? `${pos.bottom}px` : undefined,
-                  '--popover-origin':
-                    pos.actualPlacement === 'up' ? 'bottom left' : 'top left',
                   backgroundColor: 'var(--in)',
                   borderColor: 'var(--l2)',
                   boxShadow: 'var(--shadow-popover)',

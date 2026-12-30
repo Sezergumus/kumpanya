@@ -3,6 +3,7 @@ import { Globe, LayoutList, Plus, SquareTerminal, X } from 'lucide-react';
 import type { SideTabs, ToolKind, ToolTab } from '../lib/sideTabs';
 import { IconButton } from './Button';
 import { ContextMenu } from './ContextMenu';
+import { anchorRect } from '../lib/anchorRect';
 
 /** The one panel on the right: an overview, plus the pages and shells opened from it. */
 export function SidePanel({
@@ -112,7 +113,7 @@ export function SidePanel({
             aria-haspopup="menu"
             aria-expanded={menu !== null}
             onClick={() => {
-              const rect = addRef.current?.getBoundingClientRect();
+              const rect = addRef.current && anchorRect(addRef.current);
               if (rect) setMenu({ x: rect.left, y: rect.bottom + 6 });
             }}
           >

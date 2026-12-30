@@ -10,6 +10,7 @@ import {
   type ProviderId,
 } from '@pergel/protocol';
 import { ProviderIcon } from './ProviderIcon';
+import { anchorRect } from '../lib/anchorRect';
 
 interface ModelSelectorProps {
   provider: ProviderId;
@@ -156,7 +157,7 @@ export function ModelSelector({
     const updatePosition = () => {
       const el = triggerRef.current;
       if (!el) return;
-      const rect = el.getBoundingClientRect();
+      const rect = anchorRect(el);
       const vw = window.innerWidth;
       const vh = window.innerHeight;
       const width = Math.min(468, vw - POPOVER_MARGIN * 2);
@@ -277,8 +278,6 @@ export function ModelSelector({
                   width: `${pos.width}px`,
                   top: pos.actualPlacement === 'down' ? `${pos.top}px` : undefined,
                   bottom: pos.actualPlacement === 'up' ? `${pos.bottom}px` : undefined,
-                  '--popover-origin':
-                    pos.actualPlacement === 'up' ? 'bottom left' : 'top left',
                   backgroundColor: 'var(--bg-surface)',
                   borderColor: 'var(--border)',
                   boxShadow: 'var(--shadow-popover)',
@@ -315,7 +314,7 @@ export function ModelSelector({
             </div>
 
             {isSearching ? (
-              <div className="h-[320px] overflow-y-auto p-1.5">
+              <div className="h-[320px] overflow-y-auto p-1.5 [scrollbar-gutter:stable]">
                 {searchResults.length === 0 ? (
                   <div
                     className="flex h-full items-center justify-center text-[12.5px]"
@@ -453,7 +452,7 @@ export function ModelSelector({
                             <ProviderIcon provider={id} size={13} decorative />
                             <span
                               className={`truncate text-[12.5px] ${
-                                isPreview || isActive ? 'font-medium' : ''
+                                isActive ? 'font-medium' : ''
                               }`}
                             >
                               {PROVIDER_LABELS[id]}
@@ -466,13 +465,12 @@ export function ModelSelector({
                             >
                               {countText}
                             </span>
-                            {isPreview && (
-                              <ChevronRight
-                                size={11.5}
-                                strokeWidth={1.7}
-                                style={{ color: 'var(--text-muted)' }}
-                              />
-                            )}
+                            <ChevronRight
+                              size={11.5}
+                              strokeWidth={1.7}
+                              className={isPreview ? '' : 'invisible'}
+                              style={{ color: 'var(--text-muted)' }}
+                            />
                           </div>
                         </button>
                       );
@@ -482,7 +480,7 @@ export function ModelSelector({
 
                 {/* Right pane: models for previewProvider */}
                 <div className="flex min-w-0 flex-1 flex-col">
-                  <div className="flex-1 overflow-y-auto p-1.5">
+                  <div className="flex-1 overflow-y-auto p-1.5 [scrollbar-gutter:stable]">
                     <button
                       type="button"
                       disabled={previewDisabled}

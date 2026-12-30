@@ -5,6 +5,7 @@ import type { Bot, SkillInfo } from '@pergel/protocol';
 import type { ComposerTriggerKind } from '../lib/mentions';
 import { BotAvatar } from './BotAvatar';
 import { ProviderIcon } from './ProviderIcon';
+import { anchorRect } from '../lib/anchorRect';
 
 export interface ComposerSuggestPopoverProps {
   kind: ComposerTriggerKind;
@@ -47,7 +48,7 @@ export function ComposerSuggestPopover({
     const updatePosition = () => {
       const el = anchorRef.current;
       if (!el) return;
-      const rect = el.getBoundingClientRect();
+      const rect = anchorRect(el);
       const vw = window.innerWidth;
       const vh = window.innerHeight;
       const width = Math.min(340, vw - POPOVER_MARGIN * 2);
@@ -67,7 +68,8 @@ export function ComposerSuggestPopover({
 
   useEffect(() => {
     const activeEl = listRef.current?.querySelector<HTMLElement>(`[data-suggest-idx="${activeIndex}"]`);
-    activeEl?.scrollIntoView({ block: 'nearest' });
+    // Only the arrow keys may scroll the list, never the pointer resting on a cut-off row.
+    if (activeEl && !activeEl.matches(':hover')) activeEl.scrollIntoView({ block: 'nearest' });
   }, [activeIndex, kind, bots.length, skills.length]);
 
   if (!pos) return null;
@@ -89,7 +91,6 @@ export function ComposerSuggestPopover({
             bottom: `${pos.bottom}px`,
             width: `${pos.width}px`,
             maxHeight: `${pos.maxHeight}px`,
-            '--popover-origin': 'bottom left',
             backgroundColor: 'var(--in)',
             borderColor: 'var(--l2)',
             boxShadow: 'var(--shadow-popover)',

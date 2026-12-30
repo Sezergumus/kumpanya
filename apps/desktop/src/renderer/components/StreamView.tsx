@@ -70,6 +70,7 @@ import { ActiveContextChips, ComposerSuggestPopover } from './ComposerSuggestPop
 import { EffortSelector } from './EffortSelector';
 import { ModelSelector } from './ModelSelector';
 import { ProviderIcon } from './ProviderIcon';
+import { anchorRect } from '../lib/anchorRect';
 
 export interface StreamViewProps {
   platform: PergelPlatform;
@@ -897,7 +898,7 @@ export function StreamView({
     const updatePosition = () => {
       const el = permBtnRef.current;
       if (!el) return;
-      const rect = el.getBoundingClientRect();
+      const rect = anchorRect(el);
       const vw = window.innerWidth;
       const vh = window.innerHeight;
       const width = Math.min(248, vw - 20);
@@ -1025,7 +1026,7 @@ export function StreamView({
       style={{ backgroundColor: 'var(--bg)' }}
     >
       {/* Scrollable conversation */}
-      <div ref={scrollRef} onScroll={handleScroll} className="relative flex-1 overflow-y-auto">
+      <div ref={scrollRef} onScroll={handleScroll} className="relative flex-1 overflow-y-auto [scrollbar-gutter:stable]">
         <div
           className={`mx-auto w-full max-w-[760px] px-6 pt-6 pb-5 ${
             blocks.length === 0 ? 'flex min-h-full flex-col items-center justify-center' : ''
@@ -1426,7 +1427,6 @@ export function StreamView({
                         right: `${permPos.right}px`,
                         bottom: `${permPos.bottom}px`,
                         width: `${permPos.width}px`,
-                        '--popover-origin': 'bottom right',
                         backgroundColor: 'var(--in)',
                         borderColor: 'var(--l2)',
                         boxShadow: 'var(--shadow-popover)',
