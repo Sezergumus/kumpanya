@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check } from 'lucide-react';
+import { Check, Info, Lightbulb, OctagonAlert, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { CodeBlock } from '../components/CodeBlock';
 import { DataTable } from '../components/DataTable';
 import { MermaidBlock } from '../components/MermaidBlock';
@@ -54,7 +54,7 @@ function renderInline(text: string, key: string, context: Context): React.ReactN
           <code
             key={id}
             className="no-ligatures rounded-[5px] px-[5px] py-[2px] font-mono text-[0.88em] font-medium"
-            style={{ backgroundColor: 'var(--cd)', color: 'var(--cc)' }}
+            style={{ backgroundColor: 'var(--me)' }}
           >
             {code}
           </code>
@@ -70,7 +70,7 @@ function renderInline(text: string, key: string, context: Context): React.ReactN
       const label = g['label'] ?? '';
       if (target) {
         nodes.push(
-          <FileLink key={id} target={target} taskId={context.taskId} isName={false}>
+          <FileLink key={id} target={target} taskId={context.taskId}>
             {label.replaceAll('`', '')}
           </FileLink>,
         );
@@ -111,8 +111,7 @@ function WebLink({ href, children }: { href: string; children: React.ReactNode }
       href={href}
       target="_blank"
       rel="noreferrer"
-      className="break-words underline decoration-[var(--border-strong)] underline-offset-2 hover:decoration-[var(--accent)]"
-      style={{ color: 'var(--accent)' }}
+      className="break-words underline decoration-[var(--fa)] underline-offset-[3px] transition-colors hover:text-[var(--ac-fg)] hover:decoration-current"
     >
       {children}
     </a>
@@ -162,18 +161,18 @@ const RULE_RE = /^\s*([-*_])(\s*\1){2,}\s*$/;
 const ITEM_RE = /^(\s*)([-*+]|\d{1,9}[.)])(\s+)(.*)$/;
 const TABLE_RULE_RE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
 
-const NOTES: Record<string, { label: string; color: string }> = {
-  note: { label: 'Note', color: 'var(--ac-fg)' },
-  tip: { label: 'Tip', color: 'var(--gr)' },
-  important: { label: 'Important', color: 'var(--ac-fg)' },
-  warning: { label: 'Warning', color: 'var(--am)' },
-  caution: { label: 'Caution', color: 'var(--rd)' },
+const NOTES: Record<string, { label: string; color: string; Icon: LucideIcon }> = {
+  note: { label: 'Note', color: 'var(--ac-fg)', Icon: Info },
+  tip: { label: 'Tip', color: 'var(--gr)', Icon: Lightbulb },
+  important: { label: 'Important', color: 'var(--ac-fg)', Icon: Info },
+  warning: { label: 'Warning', color: 'var(--am)', Icon: TriangleAlert },
+  caution: { label: 'Caution', color: 'var(--rd)', Icon: OctagonAlert },
 };
 
 const HEADING_CLASSES = [
-  'mt-4 mb-2 text-[17px] font-semibold tracking-[-0.015em]',
-  'mt-4 mb-1.5 text-[15px] font-semibold tracking-[-0.01em]',
-  'mt-3 mb-1 text-[14px] font-semibold',
+  'mt-6 mb-2 text-[19px] leading-[1.3] font-semibold tracking-[-0.015em] first:mt-0',
+  'mt-6 mb-2 text-[17px] leading-[1.35] font-semibold tracking-[-0.012em] first:mt-0',
+  'mt-5 mb-1.5 text-[15px] font-semibold first:mt-0',
 ];
 
 function splitRow(line: string): string[] {
@@ -326,17 +325,17 @@ function renderBlocks(lines: readonly string[], key: string, context: Context, i
           key={id}
           // Numbers go on after a code block between two items.
           start={isOrdered ? parseInt(first[2]!, 10) : undefined}
-          className={`space-y-1 pl-5 text-[14px] leading-[1.6] ${isOrdered ? 'list-decimal' : 'list-disc'} ${
-            inItem ? 'mt-1' : 'my-2'
+          className={`space-y-1 pl-[22px] text-[14.5px] leading-[1.6] marker:text-[var(--fa)] ${isOrdered ? 'list-decimal' : 'list-disc'} ${
+            inItem ? 'mt-1' : 'my-3'
           }`}
         >
           {items.map((item, n) => {
             const box = /^\[([ xX])\]\s+/.exec(item[0]!);
             const body = box ? [item[0]!.slice(box[0].length), ...item.slice(1)] : item;
             return (
-              <li key={n} className={box ? '-ml-5 flex list-none gap-2' : undefined}>
+              <li key={n} className={box ? '-ml-[22px] flex list-none gap-[9px]' : undefined}>
                 {box && <TaskBox done={box[1] !== ' '} />}
-                <div className="min-w-0 flex-1">{renderBlocks(body, `${id}_${n}`, context, true)}</div>
+                <div className="min-w-0 flex-1" style={box && box[1] !== ' ' ? { color: 'var(--mu)' } : undefined}>{renderBlocks(body, `${id}_${n}`, context, true)}</div>
               </li>
             );
           })}
@@ -353,18 +352,32 @@ function renderBlocks(lines: readonly string[], key: string, context: Context, i
       }
       const note = NOTES[/^\[!(\w+)\]\s*$/.exec(quoted[0]!)?.[1]?.toLowerCase() ?? ''];
       blocks.push(
-        <blockquote
-          key={id}
-          className="my-2.5 border-l-2 pl-3.5"
-          style={{ borderColor: note?.color ?? 'var(--border-strong)', color: note ? undefined : 'var(--text-secondary)' }}
-        >
-          {note && (
-            <div className="text-[13px] font-semibold" style={{ color: note.color }}>
-              {note.label}
-            </div>
-          )}
-          {renderBlocks(note ? quoted.slice(1) : quoted, id, context)}
-        </blockquote>,
+        note ? (
+          <div
+            key={id}
+            role="note"
+            aria-label={note.label}
+            className="my-4 flex gap-2.5 rounded-[9px] px-3.5 py-2.5"
+            style={{ backgroundColor: `color-mix(in srgb, ${note.color}, transparent 90%)` }}
+          >
+            <note.Icon
+              size={16}
+              strokeWidth={1.8}
+              aria-hidden="true"
+              className="mt-[4px] shrink-0"
+              style={{ color: note.color }}
+            />
+            <div className="min-w-0 flex-1">{renderBlocks(quoted.slice(1), id, context)}</div>
+          </div>
+        ) : (
+          <blockquote
+            key={id}
+            className="my-3 border-l-2 pl-3.5"
+            style={{ borderColor: 'var(--l2)', color: 'var(--mu)' }}
+          >
+            {renderBlocks(quoted, id, context)}
+          </blockquote>
+        ),
       );
       continue;
     }
@@ -378,7 +391,7 @@ function renderBlocks(lines: readonly string[], key: string, context: Context, i
     blocks.push(
       <p
         key={id}
-        className={`text-[14px] leading-[1.62] whitespace-pre-line first:mt-0 last:mb-0 ${inItem ? 'my-1' : 'my-2'}`}
+        className={`text-[14.5px] leading-[1.62] whitespace-pre-line first:mt-0 last:mb-0 ${inItem ? 'my-1' : 'my-3'}`}
       >
         {renderInline(paragraph.map((part) => part.trim()).join('\n'), id, context)}
       </p>,
@@ -392,7 +405,7 @@ function TaskBox({ done }: { done: boolean }) {
     <span
       role="img"
       aria-label={done ? 'Done' : 'Open'}
-      className="mt-[4px] grid h-[14px] w-[14px] shrink-0 place-items-center rounded-[4px] border"
+      className="mt-[4px] grid h-[16px] w-[16px] shrink-0 place-items-center rounded-[5px] border-[1.5px]"
       style={{
         borderColor: done ? 'var(--gr)' : 'var(--border-strong)',
         backgroundColor: done ? 'var(--gr)' : undefined,

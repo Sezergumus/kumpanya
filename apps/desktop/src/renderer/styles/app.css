@@ -237,6 +237,39 @@
   margin: 0 auto;
 }
 
+/* Mermaid sets its own styles by id, so these need the weight. */
+.kumpanya-diagram .node rect,
+.kumpanya-diagram-large .node rect {
+  rx: 9px;
+  ry: 9px;
+}
+
+.kumpanya-diagram .edgeLabel,
+.kumpanya-diagram-large .edgeLabel,
+.kumpanya-diagram .edgeLabel text,
+.kumpanya-diagram-large .edgeLabel text {
+  color: var(--mu) !important;
+  fill: var(--mu) !important;
+}
+
+.kumpanya-diagram .edgeLabel :is(rect, .labelBkg, foreignObject > div),
+.kumpanya-diagram-large .edgeLabel :is(rect, .labelBkg, foreignObject > div) {
+  stroke: none !important;
+  border: 0 !important;
+}
+
+/* A block of code. Its head is one tone darker, there is no line between them. */
+.kumpanya-code {
+  overflow: hidden;
+  border-radius: 9px;
+  background: var(--me);
+  color: var(--ink);
+}
+
+.kumpanya-code-head {
+  background: color-mix(in srgb, var(--ink), transparent 95%);
+}
+
 .kumpanya-diagram-large svg {
   width: 100%;
   height: 100%;
@@ -249,15 +282,10 @@
 
 .kumpanya-file-link {
   display: inline;
-  padding: 1px 5px;
-  border-radius: 5px;
-  background: var(--accent-soft);
   color: var(--ac-fg);
   font-weight: 500;
   text-align: left;
   overflow-wrap: anywhere;
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
   cursor: pointer;
 }
 

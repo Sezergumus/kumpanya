@@ -7,6 +7,12 @@ export const useTerminalInsert = () => useContext(TerminalInsertContext);
 
 const POSIX_RE = /^(bash|sh|zsh|shell|console|terminal)$/;
 const POWERSHELL_RE = /^(powershell|ps1|pwsh)$/;
+
+export function isShellLanguage(language: string): boolean {
+  const name = language.toLowerCase();
+  return POSIX_RE.test(name) || POWERSHELL_RE.test(name);
+}
+
 const PROMPT_RE = /^\s*(?:\$|PS [^>\n]*>)\s+/;
 /** Commands that only make sense together with the lines around them. */
 const SCRIPT_RE = /<<|@['"]\s*$|[{(|]\s*$|^\s*(?:if|for|foreach|while|until|case|function|do|done|then|fi|esac|else|elif|[{})])(?=\W|$)/;

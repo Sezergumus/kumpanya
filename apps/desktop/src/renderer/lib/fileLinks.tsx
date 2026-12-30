@@ -147,13 +147,10 @@ export function useFileOpener(
 export function FileLink({
   target,
   taskId,
-  isName = true,
   children,
 }: {
   target: FileTarget;
   taskId?: string;
-  /** False when the text is not the name of the file. */
-  isName?: boolean;
   children: React.ReactNode;
 }) {
   const links = useFileLinks();
@@ -162,7 +159,7 @@ export function FileLink({
       type="button"
       title={`Open ${target.path}`}
       onClick={() => links?.open(target, taskId)}
-      className={`kumpanya-file-link ${isName ? 'no-ligatures font-mono text-[0.88em]' : ''}`}
+      className="kumpanya-file-link"
     >
       <span className="mr-[4px] inline-block align-[-2px]">
         <FileIcon path={target.path} size={13} />

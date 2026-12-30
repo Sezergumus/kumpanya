@@ -4,6 +4,8 @@ import { Code, Maximize2, Workflow, X } from 'lucide-react';
 import { CodeBlock, CopyButton } from './CodeBlock';
 import { IconButton } from './Button';
 
+const MIN_SCALE = 0.65;
+
 let nextId = 0;
 /** Mermaid keeps its settings in one place, so diagrams are drawn one by one. */
 let queue: Promise<unknown> = Promise.resolve();
@@ -26,24 +28,25 @@ function readColor(name: string): string {
 async function draw(code: string): Promise<string> {
   // Large, so it is only loaded for the first diagram.
   const { default: mermaid } = await import('mermaid');
-  const [ink, muted, line, panel, back, soft] = ['--ink', '--mu', '--l2', '--pn', '--in', '--sl'].map(readColor);
+  const [ink, muted, line, fill, back] = ['--ink', '--mu', '--l2', '--me', '--bg'].map(readColor);
   mermaid.initialize({
     startOnLoad: false,
     securityLevel: 'strict',
     suppressErrorRendering: true,
     fontFamily: getComputedStyle(document.body).fontFamily,
     theme: 'base',
+    flowchart: { rankSpacing: 42, nodeSpacing: 36 },
     themeVariables: {
       darkMode: document.documentElement.dataset.theme === 'dark',
       background: back,
-      primaryColor: panel,
+      primaryColor: fill,
       primaryTextColor: ink,
-      primaryBorderColor: muted,
-      secondaryColor: soft,
+      primaryBorderColor: line,
+      secondaryColor: fill,
       tertiaryColor: back,
       lineColor: muted,
       textColor: ink,
-      noteBkgColor: soft,
+      noteBkgColor: fill,
       noteTextColor: ink,
       noteBorderColor: line,
       edgeLabelBackground: back,
@@ -51,7 +54,10 @@ async function draw(code: string): Promise<string> {
     },
   });
   nextId += 1;
-  return (await mermaid.render(`kumpanya-diagram-${nextId}`, code)).svg;
+  const { svg } = await mermaid.render(`kumpanya-diagram-${nextId}`, code);
+  // Wide diagrams scroll before their text gets too small to read.
+  const width = Number(/viewBox="[-\d.]+ [-\d.]+ ([\d.]+)/.exec(svg)?.[1] ?? 0);
+  return svg.replace(/style="/, `style="min-width: ${Math.round(width * MIN_SCALE)}px; `);
 }
 
 function useThemeVersion(): number {
@@ -100,10 +106,25 @@ export function MermaidBlock({ code }: { code: string }) {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [enlarged]);
 
-  if (failed || showCode) {
+  if (failed && !showCode) {
+    return (
+      <p className="my-3 flex items-center gap-2 text-[13.5px]" style={{ color: 'var(--mu)' }}>
+        <Workflow size={14} strokeWidth={1.6} className="shrink-0" />
+        <span>This diagram could not be drawn.</span>
+        <button
+          type="button"
+          onClick={() => setShowCode(true)}
+          className="underline underline-offset-[3px] hover:text-[var(--ink)]"
+        >
+          Show source
+        </button>
+      </p>
+    );
+  }
+  if (showCode) {
     return (
       <CodeBlock
-        language={failed ? 'mermaid, could not be drawn' : 'mermaid'}
+        language="mermaid"
         code={code}
         actions={
           !failed && (
@@ -117,14 +138,13 @@ export function MermaidBlock({ code }: { code: string }) {
   }
   return (
     <figure
-      className="my-3 overflow-hidden rounded-[8px] border"
-      style={{ backgroundColor: 'var(--in)', borderColor: 'var(--border)' }}
+      aria-label="Diagram"
+      className="group/diagram relative my-5"
     >
       <div
-        className="flex h-8 items-center gap-0.5 border-b pr-1.5 pl-3 text-[12px]"
-        style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
+        className="absolute -top-3 right-0 z-[1] flex items-center gap-0.5 rounded-[8px] px-1 py-0.5 opacity-0 transition-opacity duration-150 group-focus-within/diagram:opacity-100 group-hover/diagram:opacity-100"
+        style={{ backgroundColor: 'var(--me)', color: 'var(--mu)' }}
       >
-        <span className="flex-1">Diagram</span>
         <IconButton size="sm" title="Show source" aria-label="Show source" onClick={() => setShowCode(true)}>
           <Code size={13} strokeWidth={1.6} />
         </IconButton>
@@ -135,7 +155,7 @@ export function MermaidBlock({ code }: { code: string }) {
       </div>
       {/* Mermaid cleans what it draws: no scripts, no links that run code. */}
       <div
-        className="kumpanya-diagram min-h-[80px] overflow-x-auto p-4"
+        className="kumpanya-diagram min-h-[80px] overflow-x-auto py-3"
         dangerouslySetInnerHTML={{ __html: svg ?? '' }}
       />
       {enlarged &&
