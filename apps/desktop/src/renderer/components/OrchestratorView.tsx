@@ -537,7 +537,7 @@ export function OrchestratorView({
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="flex min-w-0 flex-1 items-center gap-2">
                       <SubtaskDot status={isAnswering(sub) ? 'running' : sub.status} />
-                      <span className="tabular-nums text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                      <span className="tabular-nums text-[13.5px]" style={{ color: 'var(--text-muted)' }}>
                         {idx + 1}.
                       </span>
                       <span
@@ -548,6 +548,15 @@ export function OrchestratorView({
                       </span>
                     </div>
 
+                    {sub.status === 'pending' && (before.length > 0 || isRunning) && (
+                      <span className="max-w-[50%] shrink-0 truncate text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                        {isApproval
+                          ? `Starts after ${waitsFor(before)}`
+                          : openBefore.length > 0
+                            ? `Waits for ${waitsFor(openBefore)}`
+                            : 'Waiting for its turn'}
+                      </span>
+                    )}
                     {!isApproval && linkedTask && (
                       <div className="flex shrink-0 items-center gap-1.5">
                         {(linkedTask.diffAdded > 0 || linkedTask.diffRemoved > 0) && (
@@ -646,9 +655,20 @@ export function OrchestratorView({
                         Guest for this plan, {guest.role}
                       </span>
                     )}
+                    {sub.status === 'running' && sub.conflict && (
+                      <span className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                        Settling lines that another job changed too
+                      </span>
+                    )}
+                    {sub.status === 'error' && (
+                      <span className="text-[12px]" style={{ color: 'var(--status-error)' }}>
+                        {sub.error ?? 'The bot stopped with an error'}
+                      </span>
+                    )}
                     {isGuestHere && (
                       <Button
                         size="sm"
+                        className="ml-auto shrink-0"
                         disabled={keepingId !== null}
                         onClick={() => {
                           setKeepingId(guest.id);
@@ -660,25 +680,6 @@ export function OrchestratorView({
                         <UserPlus size={12.5} strokeWidth={1.6} />
                         <span>Add to crew</span>
                       </Button>
-                    )}
-                    {sub.status === 'pending' && (before.length > 0 || isRunning) && (
-                      <span className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                        {isApproval
-                          ? `Starts after ${waitsFor(before)}`
-                          : openBefore.length > 0
-                            ? `Waits for ${waitsFor(openBefore)}`
-                            : 'Waiting for its turn'}
-                      </span>
-                    )}
-                    {sub.status === 'running' && sub.conflict && (
-                      <span className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                        Settling lines that another job changed too
-                      </span>
-                    )}
-                    {sub.status === 'error' && (
-                      <span className="text-[12px]" style={{ color: 'var(--status-error)' }}>
-                        {sub.error ?? 'The bot stopped with an error'}
-                      </span>
                     )}
                   </div>
 
