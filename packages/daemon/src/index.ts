@@ -14,7 +14,16 @@ async function main(): Promise<void> {
   const port = parsePort(process.env.PERGEL_PORT);
   const token = process.env.PERGEL_TOKEN?.trim() || crypto.randomBytes(24).toString('hex');
 
-  const daemon = await startDaemon({ port, token });
+  const browserUrl = process.env.PERGEL_BROWSER_MCP_URL;
+  const browserToken = process.env.PERGEL_BROWSER_MCP_TOKEN;
+  // Agents inherit this environment and must not be able to control the daemon.
+  delete process.env.PERGEL_TOKEN;
+  delete process.env.PERGEL_BROWSER_MCP_URL;
+  delete process.env.PERGEL_BROWSER_MCP_TOKEN;
+  const browser =
+    browserUrl && browserToken ? { url: browserUrl, token: browserToken } : undefined;
+
+  const daemon = await startDaemon({ port, token, browser });
 
   let shuttingDown = false;
   const shutdown = (exitCode = 0) => {

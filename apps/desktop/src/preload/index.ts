@@ -6,7 +6,36 @@ export interface PergelBootstrap {
   platform: NodeJS.Platform;
 }
 
+export interface BrowserState {
+  taskId: string;
+  url: string;
+  title: string;
+  loading: boolean;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  error: string | null;
+}
+
+export interface BrowserTarget {
+  taskId: string;
+  bounds: { x: number; y: number; width: number; height: number };
+}
+
+export type BrowserAction = 'back' | 'forward' | 'reload' | 'stop' | 'openExternal' | 'close';
+
+export interface PergelBrowserApi {
+  /** Places the task's page over the given area. Null hides it. */
+  show: (target: BrowserTarget | null) => Promise<void>;
+  getState: (taskId: string) => Promise<BrowserState>;
+  navigate: (taskId: string, address: string) => Promise<{ ok: boolean; error?: string }>;
+  command: (taskId: string, action: BrowserAction) => Promise<void>;
+  onState: (cb: (state: BrowserState) => void) => () => void;
+  /** Called when an agent uses the browser of a task. */
+  onUsed: (cb: (taskId: string) => void) => () => void;
+}
+
 export interface PergelHostApi {
+  browser: PergelBrowserApi;
   platform: NodeJS.Platform;
   getBootstrap: () => Promise<PergelBootstrap>;
   setTheme: (theme: 'light' | 'dark') => Promise<{ ok: boolean }>;
@@ -29,7 +58,32 @@ export interface PergelHostApi {
   onWindowMaximizedChange: (cb: (maximized: boolean) => void) => () => void;
 }
 
+function subscribe<T>(channel: string, cb: (payload: T) => void): () => void {
+  const listener = (_event: Electron.IpcRendererEvent, payload: T) => cb(payload);
+  ipcRenderer.on(channel, listener);
+  return () => {
+    ipcRenderer.removeListener(channel, listener);
+  };
+}
+
 const hostApi: PergelHostApi = {
+  browser: {
+    show: async (target) => {
+      await ipcRenderer.invoke('pergel:browserShow', target);
+    },
+    getState: (taskId) =>
+      ipcRenderer.invoke('pergel:browserState', taskId) as Promise<BrowserState>,
+    navigate: (taskId, address) =>
+      ipcRenderer.invoke('pergel:browserNavigate', taskId, address) as Promise<{
+        ok: boolean;
+        error?: string;
+      }>,
+    command: async (taskId, action) => {
+      await ipcRenderer.invoke('pergel:browserCommand', taskId, action);
+    },
+    onState: (cb) => subscribe('pergel:browserState', cb),
+    onUsed: (cb) => subscribe('pergel:browserUsed', cb),
+  },
   platform: process.platform,
   getBootstrap: () => ipcRenderer.invoke('pergel:getBootstrap') as Promise<PergelBootstrap>,
   setTheme: (theme) => ipcRenderer.invoke('pergel:setTheme', theme) as Promise<{ ok: boolean }>,
@@ -48,13 +102,7 @@ const hostApi: PergelHostApi = {
   notify: async (payload) => {
     await ipcRenderer.invoke('pergel:notify', payload);
   },
-  onOpenTask: (cb) => {
-    const listener = (_event: Electron.IpcRendererEvent, taskId: string) => cb(taskId);
-    ipcRenderer.on('pergel:openTask', listener);
-    return () => {
-      ipcRenderer.removeListener('pergel:openTask', listener);
-    };
-  },
+  onOpenTask: (cb) => subscribe('pergel:openTask', cb),
   getPathForFile: (file) => webUtils.getPathForFile(file),
   minimizeWindow: async () => {
     await ipcRenderer.invoke('pergel:windowMinimize');
@@ -74,15 +122,10 @@ const hostApi: PergelHostApi = {
     };
     return Boolean(res?.maximized);
   },
-  onWindowMaximizedChange: (cb) => {
-    const listener = (_event: Electron.IpcRendererEvent, payload: { maximized?: boolean }) => {
-      cb(Boolean(payload?.maximized));
-    };
-    ipcRenderer.on('pergel:windowState', listener);
-    return () => {
-      ipcRenderer.removeListener('pergel:windowState', listener);
-    };
-  },
+  onWindowMaximizedChange: (cb) =>
+    subscribe<{ maximized?: boolean }>('pergel:windowState', (payload) =>
+      cb(Boolean(payload?.maximized)),
+    ),
 };
 
 contextBridge.exposeInMainWorld('pergelHost', hostApi);

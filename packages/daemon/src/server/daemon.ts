@@ -68,6 +68,8 @@ export interface StartDaemonOptions {
   port?: number;
   token?: string;
   pergelHome?: string;
+  /** MCP address of the built-in browser, when a desktop window hosts one. */
+  browser?: { url: string; token: string };
 }
 
 export interface RunningDaemon {
@@ -505,6 +507,10 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       permissionMode,
       // Files from earlier messages stay readable for the whole conversation.
       extraDirs: fs.existsSync(attachmentsDir) ? [attachmentsDir] : [],
+      browser:
+        options.browser && settings.agentBrowser && permissionMode !== 'plan'
+          ? { url: `${options.browser.url}/${task.id}`, token: options.browser.token }
+          : undefined,
     });
 
     const resolved = resolveExecutable(spec.binName, settings.cliOverrides[provider]);

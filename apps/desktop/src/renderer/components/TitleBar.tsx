@@ -5,6 +5,7 @@ import {
   ChevronDown,
   FileDiff,
   PanelLeft,
+  Globe,
   PanelRight,
   Settings,
   ShieldCheck,
@@ -121,6 +122,8 @@ interface TitleBarProps {
   activeView: MainView;
   rightPanelOpen: boolean;
   onToggleRightPanel: () => void;
+  browserOpen: boolean;
+  onToggleBrowser?: () => void;
   onViewChange: (view: Exclude<MainView, 'bot'>) => void;
   onRenameTask: (taskId: string, title: string) => void;
   onEditBot: (bot: Bot) => void;
@@ -154,6 +157,8 @@ export function TitleBar({
   activeView,
   rightPanelOpen,
   onToggleRightPanel,
+  browserOpen,
+  onToggleBrowser,
   onViewChange,
   onRenameTask,
   onEditBot,
@@ -541,6 +546,17 @@ export function TitleBar({
               <span>Edit bot</span>
             </Button>
           </div>
+        )}
+
+        {activeView === 'stream' && task && onToggleBrowser && (
+          <IconButton
+            active={browserOpen}
+            onClick={onToggleBrowser}
+            title="Toggle browser"
+            aria-label="Toggle browser"
+          >
+            <Globe size={15} strokeWidth={1.7} />
+          </IconButton>
         )}
 
         {hasBackAction && (

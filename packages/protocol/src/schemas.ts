@@ -269,5 +269,6 @@ export const RpcParamSchemas = {
     worktreeRoot: z.string().optional(),
     cliOverrides: z.partialRecord(ProviderIdSchema, z.string()).optional(),
     notifications: z.boolean().optional(),
+    agentBrowser: z.boolean().optional(),
   }),
 } as const;

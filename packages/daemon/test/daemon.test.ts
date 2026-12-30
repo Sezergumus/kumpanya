@@ -334,4 +334,35 @@ describe('daemon server', () => {
     const runs = await rpc('run.list', { taskId: bot.taskId });
     expect(runs.map((r) => r.prompt)).toEqual(['Check mail']);
   });
+
+  it('gives the browser to agents that may edit, without exposing its token', async () => {
+    const argsFile = path.join(rootDir, 'args.json');
+    fs.writeFileSync(
+      path.join(rootDir, 'hang.js'),
+      `const fs = require('node:fs');
+fs.writeFileSync(${JSON.stringify(argsFile)} + '.tmp', JSON.stringify({ args: process.argv.slice(2), token: process.env.PERGEL_BROWSER_TOKEN }));
+fs.renameSync(${JSON.stringify(argsFile)} + '.tmp', ${JSON.stringify(argsFile)});`,
+    );
+    daemon = await startDaemon({
+      pergelHome: home,
+      browser: { url: 'http://127.0.0.1:1/mcp', token: 'browser-secret' },
+    });
+    await rpc('settings.update', { cliOverrides: { claude: cliPath } });
+    const start = async (permissionMode: 'plan' | 'auto') => {
+      fs.rmSync(argsFile, { force: true });
+      const task = await rpc('task.create', { projectId: null, title: 'Web', provider: 'claude' });
+      await rpc('task.run', { taskId: task.id, prompt: 'go', permissionMode });
+      await waitFor(() => fs.existsSync(argsFile));
+      return { task, ...(JSON.parse(fs.readFileSync(argsFile, 'utf8')) as { args: string[]; token?: string }) };
+    };
+
+    const editing = await start('auto');
+    expect(editing.args.join(' ')).toContain(`/mcp/${editing.task.id}`);
+    expect(editing.args.join(' ')).not.toContain('browser-secret');
+    expect(editing.token).toBe('browser-secret');
+
+    const planning = await start('plan');
+    expect(planning.args).not.toContain('--mcp-config');
+    expect(planning.token).toBeUndefined();
+  });
 });

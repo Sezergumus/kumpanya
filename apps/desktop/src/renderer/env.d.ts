@@ -8,7 +8,36 @@ export interface PergelBootstrap {
   platform: PergelPlatform;
 }
 
+export interface BrowserState {
+  taskId: string;
+  url: string;
+  title: string;
+  loading: boolean;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  error: string | null;
+}
+
+export interface BrowserTarget {
+  taskId: string;
+  bounds: { x: number; y: number; width: number; height: number };
+}
+
+export type BrowserAction = 'back' | 'forward' | 'reload' | 'stop' | 'openExternal' | 'close';
+
+export interface PergelBrowserApi {
+  /** Places the task's page over the given area. Null hides it. */
+  show: (target: BrowserTarget | null) => Promise<void>;
+  getState: (taskId: string) => Promise<BrowserState>;
+  navigate: (taskId: string, address: string) => Promise<{ ok: boolean; error?: string }>;
+  command: (taskId: string, action: BrowserAction) => Promise<void>;
+  onState: (cb: (state: BrowserState) => void) => () => void;
+  /** Called when an agent uses the browser of a task. */
+  onUsed: (cb: (taskId: string) => void) => () => void;
+}
+
 export interface PergelHostApi {
+  browser: PergelBrowserApi;
   platform: PergelPlatform;
   getBootstrap: () => Promise<PergelBootstrap>;
   setTheme: (theme: 'light' | 'dark') => Promise<{ ok: boolean }>;

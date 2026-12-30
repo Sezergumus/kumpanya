@@ -207,6 +207,7 @@ describe('DaemonStore', () => {
       defaultProvider: 'claude',
       cliOverrides: {},
       notifications: true,
+      agentBrowser: true,
     });
 
     const updated = store.updateSettings({

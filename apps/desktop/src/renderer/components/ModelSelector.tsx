@@ -220,7 +220,7 @@ export function ModelSelector({
   };
 
   return (
-    <div className={`relative ${fullWidth ? 'w-full' : ''}`}>
+    <div className={`relative flex min-w-0 ${fullWidth ? 'w-full' : ''}`}>
       <button
         ref={triggerRef}
         type="button"
@@ -246,7 +246,7 @@ export function ModelSelector({
             </>
           ) : (
             <>
-              <span className="shrink-0 font-medium">{PROVIDER_LABELS[provider]}</span>
+              <span className="truncate font-medium">{PROVIDER_LABELS[provider]}</span>
               <span style={{ color: 'var(--text-muted)' }}>·</span>
               <span className="truncate" style={{ color: 'var(--text-muted)' }}>
                 Default

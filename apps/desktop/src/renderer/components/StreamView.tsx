@@ -1380,7 +1380,7 @@ export function StreamView({
               style={{ backgroundColor: 'var(--ln)' }}
             />
 
-            <div className="min-w-0 shrink">
+            <div className="min-w-[64px] shrink overflow-hidden">
               <ModelSelector
                 provider={selectedProvider}
                 value={selectedModel}

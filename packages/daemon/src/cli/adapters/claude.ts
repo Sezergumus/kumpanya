@@ -13,6 +13,8 @@ import {
   type AdapterRunOptions,
   type AdapterVerifyOptions,
   type CliAdapter,
+  BROWSER_MCP_NAME,
+  BROWSER_TOKEN_ENV,
 } from './types.js';
 
 function permissionArgs(mode?: PermissionMode): string[] {
@@ -392,6 +394,19 @@ export const claudeAdapter: CliAdapter = {
     if (opts.effort) {
       args.push('--effort', opts.effort);
     }
+    if (opts.browser) {
+      const server = {
+        type: 'http',
+        url: opts.browser.url,
+        headers: { Authorization: `Bearer \${${BROWSER_TOKEN_ENV}}` },
+      };
+      args.push(
+        '--mcp-config',
+        JSON.stringify({ mcpServers: { [BROWSER_MCP_NAME]: server } }),
+        '--allowedTools',
+        `mcp__${BROWSER_MCP_NAME}`,
+      );
+    }
     for (const dir of opts.extraDirs ?? []) {
       args.push('--add-dir', dir);
     }
@@ -402,6 +417,7 @@ export const claudeAdapter: CliAdapter = {
       binName: 'claude',
       args,
       stdinPrompt: opts.prompt,
+      env: opts.browser ? { [BROWSER_TOKEN_ENV]: opts.browser.token } : undefined,
     };
   },
 

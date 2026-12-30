@@ -13,6 +13,8 @@ import {
   type AdapterRunOptions,
   type AdapterVerifyOptions,
   type CliAdapter,
+  BROWSER_MCP_NAME,
+  BROWSER_TOKEN_ENV,
 } from './types.js';
 
 function createCodexParser(ctx: AdapterParserContext): AdapterParser {
@@ -366,6 +368,18 @@ export const codexAdapter: CliAdapter = {
 
   buildRunSpec(opts: AdapterRunOptions): AdapterInvocationSpec {
     const model = opts.model?.trim();
+    const server = `mcp_servers.${BROWSER_MCP_NAME}`;
+    const browserArgs = opts.browser
+      ? [
+          '-c',
+          `${server}.url="${opts.browser.url}"`,
+          '-c',
+          `${server}.bearer_token_env_var="${BROWSER_TOKEN_ENV}"`,
+          '-c',
+          `${server}.default_tools_approval_mode="approve"`,
+        ]
+      : [];
+    const env = opts.browser ? { [BROWSER_TOKEN_ENV]: opts.browser.token } : undefined;
 
     if (opts.sessionId) {
       const resumeArgs = ['exec', 'resume', '--json', '--skip-git-repo-check'];
@@ -381,11 +395,12 @@ export const codexAdapter: CliAdapter = {
         const sandbox = opts.permissionMode === 'plan' ? 'read-only' : 'workspace-write';
         resumeArgs.push('-c', `sandbox_mode="${sandbox}"`);
       }
-      resumeArgs.push(opts.sessionId, '-');
+      resumeArgs.push(...browserArgs, opts.sessionId, '-');
       return {
         binName: 'codex',
         args: resumeArgs,
         stdinPrompt: opts.prompt,
+        env,
       };
     }
 
@@ -404,12 +419,13 @@ export const codexAdapter: CliAdapter = {
     if (opts.effort) {
       args.push('-c', `model_reasoning_effort="${opts.effort}"`);
     }
-    args.push('--color', 'never', '-');
+    args.push(...browserArgs, '--color', 'never', '-');
 
     return {
       binName: 'codex',
       args,
       stdinPrompt: opts.prompt,
+      env,
     };
   },
 

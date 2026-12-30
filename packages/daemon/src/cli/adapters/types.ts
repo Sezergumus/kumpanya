@@ -7,6 +7,15 @@ import type {
   ToolKind,
 } from '@pergel/protocol';
 
+export interface BrowserMcp {
+  url: string;
+  token: string;
+}
+
+export const BROWSER_MCP_NAME = 'pergel_browser';
+/** Agents read the token from here, so it never shows up in a process list. */
+export const BROWSER_TOKEN_ENV = 'PERGEL_BROWSER_TOKEN';
+
 export interface AdapterRunOptions {
   cwd: string;
   prompt: string;
@@ -16,6 +25,8 @@ export interface AdapterRunOptions {
   permissionMode?: PermissionMode;
   /** Folders outside cwd the agent may read, for attached files. */
   extraDirs?: string[];
+  /** Built-in browser, reached over MCP. */
+  browser?: BrowserMcp;
 }
 
 export interface AdapterVerifyOptions {

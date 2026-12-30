@@ -41,6 +41,7 @@ export function SettingsModal({
     ...settings.cliOverrides,
   });
   const [notifications, setNotifications] = useState(settings.notifications);
+  const [agentBrowser, setAgentBrowser] = useState(settings.agentBrowser);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -51,6 +52,7 @@ export function SettingsModal({
       setWorktreeRoot(settings.worktreeRoot ?? '');
       setCliOverrides({ ...settings.cliOverrides });
       setNotifications(settings.notifications);
+      setAgentBrowser(settings.agentBrowser);
     }
   }, [open, settings]);
 
@@ -83,6 +85,7 @@ export function SettingsModal({
         worktreeRoot: worktreeRoot.trim(),
         cliOverrides: nextOverrides,
         notifications,
+        agentBrowser,
       });
       onClose();
     } finally {
@@ -277,6 +280,25 @@ export function SettingsModal({
                   label="Desktop notifications"
                   checked={notifications}
                   onChange={setNotifications}
+                />
+              </div>
+
+              <div className="border-t" style={{ borderColor: 'var(--ln)' }} />
+
+              {/* Browser */}
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <div className="text-[13px] font-medium" style={{ color: 'var(--ink)' }}>
+                    Agents can use the browser
+                  </div>
+                  <div className="mt-0.5 text-[12px]" style={{ color: 'var(--mu)' }}>
+                    Except in Plan mode. They can act on sites you sign in to there.
+                  </div>
+                </div>
+                <Switch
+                  label="Agents can use the browser"
+                  checked={agentBrowser}
+                  onChange={setAgentBrowser}
                 />
               </div>
             </div>

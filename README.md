@@ -33,7 +33,12 @@ pergel/
 - **Commit Reviewer:** Browse recent commits (`git log`), inspect their diffs, run read-only reviews with any installed CLI, and spawn an isolated fix task straight from any finding.
 - **3-Level Permission Modes:** Switch cleanly between `Plan` (read-only), `Auto-edit` (file edits), and `Turbo` (full access including shell commands and tests) directly in the composer and bot editor.
 - **Model Selection:** Choose per-task, per-bot, and per-worker models (`Default (CLI)`, provider presets, or any custom model ID) across all 5 CLIs (`--model` / `-m`).
-- **Projects-First Sidebar:** All opened repositories live directly under `PROJECTS` as expandable groups with inline `Commits`, `Orchestrate`, and `+` actions, followed by collapsible `CHATS` and `BOTS`.
+- **Tasks-first sidebar:** Tasks and chats are grouped by status or by project, with the reason shown for anything that needs you. Bots sit in a foldable section above Settings. Finished work can be archived.
+- **Attachments:** Attach, drop or paste files and images. Files from outside the worktree are copied, so an agent sees only that file.
+- **Built-in browser:** Each task has a browser panel. Claude Code, Codex, OpenCode and Copilot can use it over a loopback MCP server, except in `Plan` mode. Its cookies are separate from your own browser, and it can be turned off in Settings.
+- **Scheduled bots:** Start a bot on chosen days at a set time while Pergel is open, with an option to run missed starts.
+- **GitHub:** Push a task branch and open a pull request through the `gh` CLI. Without `gh`, the pull request page opens in your browser.
+- **Search and notifications:** The command palette also searches message text. A desktop notification appears when an agent finishes in the background.
 - **Orchestrator Mode:** A 3-phase multi-agent workflow — a read-only Lead Planner splits a goal into disjoint file-ownership subtasks, you review/edit prompts and assign a Provider, Model, and Permission mode to each worker, then launch all workers concurrently in isolated Git worktrees.
 
 ## Supported Local CLIs (BYOS)

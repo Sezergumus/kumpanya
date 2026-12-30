@@ -45,6 +45,7 @@ import { StreamView } from './components/StreamView';
 import { DiffView, type JumpTarget } from './components/DiffView';
 import { CommitReviewView } from './components/CommitReviewView';
 import { OrchestratorView } from './components/OrchestratorView';
+import { BrowserPanel } from './components/BrowserPanel';
 import { BotPage, type BotFormValues } from './components/BotPage';
 import {
   getBotAvatarMood,
@@ -67,6 +68,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   defaultProvider: 'claude',
   cliOverrides: {},
   notifications: true,
+  agentBrowser: true,
 };
 
 function deriveTaskTitle(prompt: string): string {
@@ -163,6 +165,8 @@ export function App() {
   const [activeView, setActiveView] = useState<MainView>('stream');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [rightPanelOpen, setRightPanelOpen] = useState(true);
+  /** Unset means never opened, so an agent that starts using the browser may open it. */
+  const [browserOpenByTask, setBrowserOpenByTask] = useState<Record<string, boolean>>({});
   const [isWideForSplit, setIsWideForSplit] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1180 : true,
   );
@@ -538,6 +542,7 @@ export function App() {
         }
         case 'task.deleted': {
           const deletedId = msg.taskId;
+          void window.pergelHost?.browser.command(deletedId, 'close');
           setTasks((prev) => prev.filter((t) => t.id !== deletedId));
           setDiffByTask((prev) => {
             const next = { ...prev };
@@ -726,6 +731,18 @@ export function App() {
   );
 
   useEffect(() => window.pergelHost?.onOpenTask(handleSelectTask), [handleSelectTask]);
+
+  const setBrowserOpen = useCallback((taskId: string, open: boolean) => {
+    setBrowserOpenByTask((prev) => ({ ...prev, [taskId]: open }));
+  }, []);
+
+  useEffect(
+    () =>
+      window.pergelHost?.browser.onUsed((taskId) =>
+        setBrowserOpenByTask((prev) => (taskId in prev ? prev : { ...prev, [taskId]: true })),
+      ),
+    [],
+  );
 
   const handleOpenProjectPath = useCallback(
     async (repoPath: string) => {
@@ -1775,6 +1792,7 @@ export function App() {
   }
 
   const canPickDirectory = Boolean(window.pergelHost?.pickDirectory);
+  const browserOpen = Boolean(activeTask && browserOpenByTask[activeTask.id]);
   const activeVerifyRunning = Boolean(activeTask && verifyRunningByTask[activeTask.id]);
 
   return (
@@ -1865,8 +1883,21 @@ export function App() {
           }
           hasActiveProject={Boolean(activeProject)}
           activeView={activeView}
-          rightPanelOpen={rightPanelOpen}
-          onToggleRightPanel={() => setRightPanelOpen((v) => !v)}
+          rightPanelOpen={rightPanelOpen && !browserOpen}
+          onToggleRightPanel={() => {
+            if (activeTask && browserOpen) {
+              setBrowserOpen(activeTask.id, false);
+              setRightPanelOpen(true);
+            } else {
+              setRightPanelOpen((v) => !v);
+            }
+          }}
+          browserOpen={browserOpen}
+          onToggleBrowser={
+            activeTask && window.pergelHost?.browser
+              ? () => setBrowserOpen(activeTask.id, !browserOpen)
+              : undefined
+          }
           onViewChange={handleViewChange}
           onRenameTask={(id, title) => void handleRenameTask(id, title)}
           onEditBot={openEditBotPage}
@@ -2009,7 +2040,7 @@ export function App() {
                   eventsByRun={eventsByRun}
                   latestVerification={latestVerification}
                   verifyRunning={activeVerifyRunning}
-                  rightPanelOpen={rightPanelOpen}
+                  rightPanelOpen={rightPanelOpen && !browserOpen}
                   inReviewSplit={false}
                   clis={clis}
                   onRefreshClis={() => void handleRescanClis()}
@@ -2051,7 +2082,14 @@ export function App() {
                   composerRef={composerRef}
                   onNotify={notify}
                 />
-                {activeTask.kind === 'workspace' && rightPanelOpen && (
+                {browserOpen && (
+                  <BrowserPanel
+                    taskId={activeTask.id}
+                    onClose={() => setBrowserOpen(activeTask.id, false)}
+                    onNotify={notify}
+                  />
+                )}
+                {activeTask.kind === 'workspace' && rightPanelOpen && !browserOpen && (
                   <TaskInspector
                     task={activeTask}
                     diff={diffByTask[activeTask.id] ?? null}

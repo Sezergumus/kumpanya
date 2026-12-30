@@ -15,6 +15,9 @@ import {
   type UtilityProcess,
 } from 'electron';
 
+import { TaskBrowser } from './browser';
+import { startBrowserMcp } from './browserMcp';
+
 interface BootstrapInfo {
   port: number;
   token: string;
@@ -83,6 +86,15 @@ function resolveAppIcon(): Electron.NativeImage | undefined {
   return undefined;
 }
 
+function sendToWindow(channel: string, payload: unknown): void {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
+}
+
+const browser = new TaskBrowser(
+  () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : null),
+  (state) => sendToWindow('pergel:browserState', state),
+);
+
 async function startDaemon(): Promise<BootstrapInfo> {
   const envPort = process.env.PERGEL_DAEMON_PORT;
   const envToken = process.env.PERGEL_DAEMON_TOKEN;
@@ -95,6 +107,9 @@ async function startDaemon(): Promise<BootstrapInfo> {
 
   const token = crypto.randomBytes(24).toString('hex');
   const daemonEntry = resolveDaemonEntry();
+  const browserMcp = await startBrowserMcp(browser, (taskId) =>
+    sendToWindow('pergel:browserUsed', taskId),
+  );
 
   return new Promise<BootstrapInfo>((resolve, reject) => {
     let settled = false;
@@ -108,6 +123,8 @@ async function startDaemon(): Promise<BootstrapInfo> {
         ...process.env,
         PERGEL_PORT: '0',
         PERGEL_TOKEN: token,
+        PERGEL_BROWSER_MCP_URL: browserMcp.url,
+        PERGEL_BROWSER_MCP_TOKEN: browserMcp.token,
       },
     });
     daemonProcess = child;
@@ -337,6 +354,7 @@ function createWindow(): BrowserWindow {
   });
 
   win.on('closed', () => {
+    browser.forgetAll();
     if (mainWindow === win) {
       mainWindow = null;
     }
@@ -498,6 +516,53 @@ function registerIpcHandlers(): void {
       }
     }
     return { ok: false, error: 'No supported terminal emulator found.' };
+  });
+
+  ipcMain.handle('pergel:browserShow', (_event, target: unknown) => {
+    const { taskId, bounds } = (target ?? {}) as { taskId?: unknown; bounds?: Electron.Rectangle };
+    if (typeof taskId !== 'string' || !bounds || !mainWindow) {
+      browser.show(null);
+      return;
+    }
+    // The renderer measures in CSS pixels, which differ once the window is zoomed.
+    const zoom = mainWindow.webContents.getZoomFactor();
+    const scale = (value: number) => Math.round(value * zoom);
+    browser.show({
+      taskId,
+      bounds: {
+        x: scale(bounds.x),
+        y: scale(bounds.y),
+        width: scale(bounds.width),
+        height: scale(bounds.height),
+      },
+    });
+  });
+
+  ipcMain.handle('pergel:browserState', (_event, taskId: unknown) =>
+    browser.getState(String(taskId)),
+  );
+
+  ipcMain.handle('pergel:browserNavigate', async (_event, taskId: unknown, address: unknown) => {
+    try {
+      await browser.navigate(String(taskId), String(address));
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  });
+
+  ipcMain.handle('pergel:browserCommand', (_event, taskId: unknown, action: unknown) => {
+    if (action === 'close') {
+      browser.close(String(taskId));
+    } else if (
+      action === 'back' ||
+      action === 'forward' ||
+      action === 'reload' ||
+      action === 'stop' ||
+      action === 'openExternal'
+    ) {
+      browser.command(String(taskId), action);
+    }
   });
 
   ipcMain.handle('pergel:notify', (_event, payload: unknown) => {

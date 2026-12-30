@@ -38,6 +38,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   defaultProvider: 'claude',
   cliOverrides: {},
   notifications: true,
+  agentBrowser: true,
 };
 
 const SAFE_RUN_ID_RE = /^[a-zA-Z0-9_-]+$/;
@@ -1601,6 +1602,7 @@ export class DaemonStore {
         defaultProvider,
         cliOverrides: cliOverrides as Partial<Record<ProviderId, string>>,
         notifications: parsed.notifications !== false,
+        agentBrowser: parsed.agentBrowser !== false,
       };
       if (parsed.defaultModels) {
         const defaultModels: Record<string, string> = { ...parsed.defaultModels };
@@ -1629,6 +1631,7 @@ export class DaemonStore {
           ? { ...current.cliOverrides, ...patch.cliOverrides }
           : { ...current.cliOverrides },
       notifications: patch.notifications ?? current.notifications,
+      agentBrowser: patch.agentBrowser ?? current.agentBrowser,
     };
 
     if (patch.defaultModels !== undefined || current.defaultModels !== undefined) {

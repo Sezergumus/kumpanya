@@ -202,6 +202,8 @@ export interface AppSettings {
   cliOverrides: Partial<Record<ProviderId, string>>;
   /** Desktop notification when an agent finishes in the background. */
   notifications: boolean;
+  /** Let agents use the built-in browser. */
+  agentBrowser: boolean;
 }
 
 export type MergeStrategy = 'squash' | 'rebase' | 'merge';
