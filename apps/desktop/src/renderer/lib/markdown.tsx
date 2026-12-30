@@ -1,125 +1,149 @@
-import React, { useState } from 'react';
-import { Check, Copy } from 'lucide-react';
-import { copyToClipboard } from './client';
-import { FileLink, linkFiles, useFileLinks, type FileLinks } from './fileLinks';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Check } from 'lucide-react';
+import { CodeBlock } from '../components/CodeBlock';
+import { DataTable } from '../components/DataTable';
+import { MermaidBlock } from '../components/MermaidBlock';
+import { FileLink, linkFiles, useFileLinks, type FileLinks, type FileTarget } from './fileLinks';
 
-function CodeBlock({ language, code }: { language: string; code: string }) {
-  const [copied, setCopied] = useState(false);
+interface Context {
+  links: FileLinks | null;
+  /** The task the text comes from, where that is not the open one. */
+  taskId?: string;
+}
 
-  const handleCopy = async () => {
-    const ok = await copyToClipboard(code);
-    if (ok) {
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
+const INLINE_RE = new RegExp(
+  [
+    '(?<ticks>`+)(?<code>.+?)(?<!`)\\k<ticks>(?!`)',
+    '!\\[(?<alt>[^\\]]*)\\]\\(<?(?<image>[^)>\\s]+)>?(?:\\s+"[^"]*")?\\)',
+    '\\[(?<label>(?:`[^`]*`|[^\\]`])+)\\]\\(<?(?<href>(?:[^()<>\\n"]|\\([^()\\n]*\\))+?)>?(?:\\s+"[^"]*")?\\)',
+    '\\*\\*(?=\\S)(?<bold>.+?)(?<=\\S)\\*\\*(?!\\*)',
+    '(?<!\\w)__(?=\\S)(?<bold2>[^_].*?)(?<=\\S)__(?![\\w.])',
+    '(?<![\\w*])\\*(?=[^\\s*])(?<italic>[^*]+?)(?<=\\S)\\*(?![\\w*])',
+    '(?<!\\w)_(?=[^\\s_])(?<italic2>[^_]+?)(?<=\\S)_(?!\\w)',
+    '~~(?=\\S)(?<gone>.+?)(?<=\\S)~~',
+    '(?<url>https?:\\/\\/[^\\s<>`"]+)',
+    '\\\\(?<escaped>[*`~|#[\\]])',
+  ].join('|'),
+  'gs',
+);
+
+function renderInline(text: string, key: string, context: Context): React.ReactNode[] {
+  const nodes: React.ReactNode[] = [];
+  const plain = (part: string, at: number) =>
+    nodes.push(...linkFiles(part, context.links, `${key}_${at}`, context.taskId));
+  let end = 0;
+
+  for (const match of text.matchAll(INLINE_RE)) {
+    const at = match.index;
+    const id = `${key}_${at}`;
+    const g = match.groups!;
+    let length = match[0].length;
+    if (at > end) plain(text.slice(end, at), end);
+
+    if (g['code'] !== undefined) {
+      const code = g['code'].replace(/^ (.*[^ ].*) $/s, '$1');
+      const target = context.links?.resolve(code);
+      nodes.push(
+        target ? (
+          <FileLink key={id} target={target} taskId={context.taskId}>
+            {code}
+          </FileLink>
+        ) : (
+          <code
+            key={id}
+            className="no-ligatures rounded-[5px] px-[5px] py-[2px] font-mono text-[0.88em] font-medium"
+            style={{ backgroundColor: 'var(--cd)', color: 'var(--cc)' }}
+          >
+            {code}
+          </code>
+        ),
+      );
+    } else if (g['image'] !== undefined) {
+      const target = context.links?.resolve(decodePath(g['image']));
+      if (target) nodes.push(<Picture key={id} target={target} alt={g['alt'] ?? ''} taskId={context.taskId} />);
+      else if (isWebAddress(g['image'])) nodes.push(<WebLink key={id} href={g['image']}>{g['alt'] || g['image']}</WebLink>);
+      else nodes.push(g['alt']);
+    } else if (g['href'] !== undefined) {
+      const target = isWebAddress(g['href']) ? null : context.links?.resolve(decodePath(g['href']));
+      const label = g['label'] ?? '';
+      if (target) {
+        nodes.push(
+          <FileLink key={id} target={target} taskId={context.taskId} isName={false}>
+            {label.replaceAll('`', '')}
+          </FileLink>,
+        );
+      } else {
+        const content = renderInline(label, id, { links: null });
+        // Neither a web address nor a file that exists stays plain text.
+        nodes.push(isWebAddress(g['href']) ? <WebLink key={id} href={g['href']}>{content}</WebLink> : content);
+      }
+    } else if (g['url']) {
+      // The end of the sentence is not part of the address.
+      let url = g['url'].replace(/[.,;:!?'*_~]+$/, '');
+      if (url.endsWith(')') && !url.includes('(')) url = url.replace(/\)+$/, '');
+      length = url.length;
+      nodes.push(<WebLink key={id} href={url}>{url}</WebLink>);
+      if (length < match[0].length) plain(match[0].slice(length), at + length);
+      length = match[0].length;
+    } else if (g['escaped']) {
+      nodes.push(g['escaped']);
+    } else {
+      const bold = g['bold'] ?? g['bold2'];
+      const italic = g['italic'] ?? g['italic2'];
+      const content = renderInline(bold ?? italic ?? g['gone'] ?? '', id, context);
+      if (bold !== undefined) nodes.push(<strong key={id} className="font-semibold">{content}</strong>);
+      else if (italic !== undefined) nodes.push(<em key={id}>{content}</em>);
+      else nodes.push(<del key={id}>{content}</del>);
     }
-  };
+    end = at + length;
+  }
+  if (end < text.length) plain(text.slice(end), end);
+  return nodes;
+}
 
+const isWebAddress = (href: string) => /^https?:\/\/\S+$/i.test(href);
+
+function WebLink({ href, children }: { href: string; children: React.ReactNode }) {
   return (
-    <div
-      className="my-3 overflow-hidden rounded-[8px] border"
-      style={{
-        backgroundColor: 'var(--bg-surface)',
-        borderColor: 'var(--border)',
-      }}
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className="break-words underline decoration-[var(--border-strong)] underline-offset-2 hover:decoration-[var(--accent)]"
+      style={{ color: 'var(--accent)' }}
     >
-      <div
-        className="flex h-8 items-center justify-between border-b px-3 text-[12px]"
-        style={{
-          borderColor: 'var(--border-subtle)',
-          color: 'var(--text-muted)',
-        }}
-      >
-        <span className="font-mono no-ligatures">{language || 'text'}</span>
-        <button
-          type="button"
-          onClick={() => void handleCopy()}
-          className="kumpanya-press inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[12px] hover:bg-[var(--bg-hover)]"
-          style={{ color: copied ? 'var(--status-verified)' : 'var(--text-secondary)' }}
-        >
-          {copied ? <Check size={12} strokeWidth={1.75} /> : <Copy size={12} strokeWidth={1.5} />}
-          <span>{copied ? 'Copied' : 'Copy'}</span>
-        </button>
-      </div>
-      <pre className="no-ligatures overflow-x-auto px-3.5 py-3 text-[12.5px] leading-[1.55] font-mono">
-        <code>{code}</code>
-      </pre>
-    </div>
+      {children}
+    </a>
   );
 }
 
-function renderText(
-  text: string,
-  keyPrefix: string,
-  links: FileLinks | null,
-  taskId: string | undefined,
-): React.ReactNode[] {
-  const nodes: React.ReactNode[] = [];
-  const pattern = /(`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*|\[([^\]]+)\]\(<?([^)>\n]+)>?\))/g;
-  const plain = (part: string) => linkFiles(part, links, `${keyPrefix}_${idx}`, taskId);
-  let lastIndex = 0;
-  let match: RegExpExecArray | null;
-  let idx = 0;
-
-  while ((match = pattern.exec(text)) !== null) {
-    if (match.index > lastIndex) {
-      nodes.push(...plain(text.slice(lastIndex, match.index)));
-    }
-    const token = match[0];
-    idx += 1;
-    const isCode = token.startsWith('`') && token.endsWith('`');
-    const target = isCode
-      ? links?.resolve(token.slice(1, -1))
-      : match[3] && !/^https?:/i.test(match[3])
-        ? links?.resolve(decodePath(match[3]))
-        : null;
-    if (target) {
-      nodes.push(
-        <FileLink key={`${keyPrefix}_l_${idx}`} target={target} taskId={taskId} isName={isCode}>
-          {isCode ? token.slice(1, -1) : match[2]!.replaceAll('`', '')}
-        </FileLink>,
-      );
-    } else if (isCode) {
-      nodes.push(
-        <code
-          key={`${keyPrefix}_c_${idx}`}
-          className="no-ligatures rounded-[5px] px-[5px] py-[2px] font-mono text-[0.88em] font-medium"
-          style={{ backgroundColor: 'var(--cd)', color: 'var(--cc)' }}
-        >
-          {token.slice(1, -1)}
-        </code>
-      );
-    } else if (token.startsWith('**') && token.endsWith('**')) {
-      nodes.push(
-        <strong key={`${keyPrefix}_b_${idx}`} className="font-semibold">
-          {plain(token.slice(2, -2))}
-        </strong>
-      );
-    } else if (token.startsWith('*') && token.endsWith('*')) {
-      nodes.push(<em key={`${keyPrefix}_i_${idx}`}>{plain(token.slice(1, -1))}</em>);
-    } else if (match[2] && match[3] && !/^https?:\/\/\S+$/i.test(match[3])) {
-      // Neither a web address nor a file that exists.
-      nodes.push(match[2]);
-    } else if (match[2] && match[3]) {
-      nodes.push(
-        <a
-          key={`${keyPrefix}_a_${idx}`}
-          href={match[3]}
-          target="_blank"
-          rel="noreferrer"
-          className="underline decoration-[var(--border-strong)] underline-offset-2 hover:decoration-[var(--accent)]"
-          style={{ color: 'var(--accent)' }}
-        >
-          {match[2]}
-        </a>
-      );
-    }
-    lastIndex = match.index + token.length;
-  }
-
-  if (lastIndex < text.length) {
-    nodes.push(...plain(text.slice(lastIndex)));
-  }
-  return nodes;
+/** A picture from the folder of the task. A click opens it next to the chat. */
+function Picture({ target, alt, taskId }: { target: FileTarget; alt: string; taskId?: string }) {
+  const links = useFileLinks();
+  const getAddress = links?.getAddress;
+  const [address, setAddress] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    getAddress?.(target.path, taskId).then(
+      (url) => active && setAddress(url),
+      () => {},
+    );
+    return () => {
+      active = false;
+    };
+  }, [getAddress, target.path, taskId]);
+  if (!address) return <FileLink target={target} taskId={taskId}>{alt || target.path}</FileLink>;
+  return (
+    <button
+      type="button"
+      title={`Open ${target.path}`}
+      onClick={() => links?.open(target, taskId)}
+      className="my-1.5 block max-w-full cursor-pointer overflow-hidden rounded-[8px] border"
+      style={{ borderColor: 'var(--border)' }}
+    >
+      <img src={address} alt={alt} onError={() => setAddress(null)} className="max-h-[360px] max-w-full" />
+    </button>
+  );
 }
 
 function decodePath(text: string): string {
@@ -130,7 +154,25 @@ function decodePath(text: string): string {
   }
 }
 
+const FENCE_RE = /^\s*(`{3,}|~{3,})\s*([^`]*)$/;
+const HEADING_RE = /^\s{0,3}(#{1,6})\s+(.+?)(?:\s+#+)?\s*$/;
+const RULE_RE = /^\s*([-*_])(\s*\1){2,}\s*$/;
+const ITEM_RE = /^(\s*)([-*+]|\d{1,9}[.)])(\s+)(.*)$/;
 const TABLE_RULE_RE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+
+const NOTES: Record<string, { label: string; color: string }> = {
+  note: { label: 'Note', color: 'var(--ac-fg)' },
+  tip: { label: 'Tip', color: 'var(--gr)' },
+  important: { label: 'Important', color: 'var(--ac-fg)' },
+  warning: { label: 'Warning', color: 'var(--am)' },
+  caution: { label: 'Caution', color: 'var(--rd)' },
+};
+
+const HEADING_CLASSES = [
+  'mt-4 mb-2 text-[17px] font-semibold tracking-[-0.015em]',
+  'mt-4 mb-1.5 text-[15px] font-semibold tracking-[-0.01em]',
+  'mt-3 mb-1 text-[14px] font-semibold',
+];
 
 function splitRow(line: string): string[] {
   return line
@@ -140,188 +182,232 @@ function splitRow(line: string): string[] {
     .map((cell) => cell.trim().replaceAll('\\|', '|'));
 }
 
-/** `taskId` is the task the text comes from, where that is not the open one. */
-export function MarkdownProse({ content, taskId }: { content: string; taskId?: string }) {
-  const links = useFileLinks();
-  const renderInline = (text: string, keyPrefix: string) => renderText(text, keyPrefix, links, taskId);
+const isTableStart = (lines: readonly string[], i: number) =>
+  Boolean(lines[i]?.includes('|') && lines[i + 1]?.includes('|') && TABLE_RULE_RE.test(lines[i + 1]!));
+
+/** A line that ends the paragraph before it. */
+function startsBlock(lines: readonly string[], i: number): boolean {
+  const line = lines[i]!;
+  return (
+    !line.trim() ||
+    FENCE_RE.test(line) ||
+    HEADING_RE.test(line) ||
+    RULE_RE.test(line) ||
+    ITEM_RE.test(line) ||
+    line.startsWith('>') ||
+    isTableStart(lines, i)
+  );
+}
+
+const indentOf = (line: string) => line.length - line.trimStart().length;
+
+/** `inItem` leaves out the space around paragraphs, for lists. */
+function renderBlocks(lines: readonly string[], key: string, context: Context, inItem = false): React.ReactNode[] {
   const blocks: React.ReactNode[] = [];
-  const lines = content.replace(/\r\n/g, '\n').split('\n');
   let i = 0;
-  let blockIdx = 0;
 
   while (i < lines.length) {
-    const line = lines[i] ?? '';
-
-    if (line.trimStart().startsWith('```')) {
-      const lang = line.trimStart().slice(3).trim();
-      const codeLines: string[] = [];
-      i += 1;
-      while (i < lines.length && !(lines[i] ?? '').trimStart().startsWith('```')) {
-        codeLines.push(lines[i] ?? '');
-        i += 1;
-      }
-      i += 1;
-      blockIdx += 1;
-      blocks.push(<CodeBlock key={`cb_${blockIdx}`} language={lang} code={codeLines.join('\n')} />);
-      continue;
-    }
-
+    const line = lines[i]!;
+    const id = `${key}_${i}`;
     if (!line.trim()) {
       i += 1;
       continue;
     }
 
-    const headingMatch = /^(#{1,6})\s+(.+)$/.exec(line);
-    if (headingMatch?.[1] && headingMatch[2]) {
-      const level = headingMatch[1].length;
-      blockIdx += 1;
-      const cls =
-        level === 1
-          ? 'mt-4 mb-2 text-[17px] font-semibold tracking-[-0.015em]'
-          : level === 2
-            ? 'mt-4 mb-1.5 text-[15px] font-semibold tracking-[-0.01em]'
-            : 'mt-3 mb-1 text-[14px] font-semibold';
-      blocks.push(
-        <div key={`h_${blockIdx}`} className={cls} style={{ color: 'var(--text-primary)' }}>
-          {renderInline(headingMatch[2], `h_${blockIdx}`)}
-        </div>
-      );
+    const fence = FENCE_RE.exec(line);
+    if (fence) {
+      const [, marks = '', info = ''] = fence;
+      const indent = indentOf(line);
+      const code: string[] = [];
+      const isEnd = (text: string) => {
+        const end = text.trim();
+        return end.length >= marks.length && end === marks[0]!.repeat(end.length);
+      };
       i += 1;
-      continue;
-    }
-
-    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) {
-      blockIdx += 1;
-      blocks.push(<hr key={`hr_${blockIdx}`} className="my-4 border-[var(--border)]" />);
-      i += 1;
-      continue;
-    }
-
-    if (line.includes('|') && TABLE_RULE_RE.test(lines[i + 1] ?? '') && (lines[i + 1] ?? '').includes('|')) {
-      const head = splitRow(line);
-      const rows: string[][] = [];
-      i += 2;
-      while (i < lines.length && (lines[i] ?? '').includes('|')) {
-        rows.push(splitRow(lines[i] ?? ''));
+      while (i < lines.length && !isEnd(lines[i]!)) {
+        const text = lines[i]!;
+        code.push(text.slice(Math.min(indent, indentOf(text))));
         i += 1;
       }
-      blockIdx += 1;
-      const table = `t_${blockIdx}`;
+      // While it is still being written, a diagram is only half there.
+      const isDone = i < lines.length;
+      i += 1;
+      const language = info.trim().split(/\s/)[0] ?? '';
       blocks.push(
-        <div key={table} className="my-3 overflow-x-auto">
-          <table className="border-collapse text-[13.5px] leading-[1.5]">
-            <thead>
-              <tr>
-                {head.map((cell, c) => (
-                  <th
-                    key={c}
-                    className="border-b py-1.5 pr-5 text-left font-semibold"
-                    style={{ borderColor: 'var(--border-strong)' }}
-                  >
-                    {renderInline(cell, `${table}_h${c}`)}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row, r) => (
-                <tr key={r}>
-                  {head.map((_, c) => (
-                    <td
-                      key={c}
-                      className="border-b py-1.5 pr-5 align-top"
-                      style={{ borderColor: 'var(--border-subtle)' }}
-                    >
-                      {renderInline(row[c] ?? '', `${table}_${r}_${c}`)}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        isDone && language.toLowerCase() === 'mermaid' ? (
+          <MermaidBlock key={id} code={code.join('\n')} />
+        ) : (
+          <CodeBlock key={id} language={language} code={code.join('\n')} />
+        ),
+      );
+      continue;
+    }
+
+    const heading = HEADING_RE.exec(line);
+    if (heading) {
+      const level = heading[1]!.length;
+      blocks.push(
+        <div
+          key={id}
+          role="heading"
+          aria-level={level}
+          className={HEADING_CLASSES[Math.min(level, 3) - 1]}
+          style={{ color: 'var(--text-primary)' }}
+        >
+          {renderInline(heading[2]!, id, context)}
         </div>,
       );
+      i += 1;
       continue;
     }
 
-    if (/^\s*[-*]\s+/.test(line)) {
-      const items: string[] = [];
-      while (i < lines.length && /^\s*[-*]\s+/.test(lines[i] ?? '')) {
-        items.push((lines[i] ?? '').replace(/^\s*[-*]\s+/, ''));
+    if (RULE_RE.test(line)) {
+      blocks.push(<hr key={id} className="my-4 border-[var(--border)]" />);
+      i += 1;
+      continue;
+    }
+
+    if (isTableStart(lines, i)) {
+      const head = splitRow(line);
+      const align = splitRow(lines[i + 1]!).map((rule) =>
+        rule.endsWith(':') ? (rule.startsWith(':') ? 'center' : 'right') : undefined,
+      );
+      const rows: string[][] = [];
+      i += 2;
+      while (i < lines.length && lines[i]!.includes('|')) {
+        rows.push(splitRow(lines[i]!));
         i += 1;
       }
-      blockIdx += 1;
       blocks.push(
-        <ul key={`ul_${blockIdx}`} className="my-2 list-disc space-y-1 pl-5 text-[14px] leading-[1.6]">
-          {items.map((item, idx) => (
-            <li key={`li_${blockIdx}_${idx}`}>{renderInline(item, `li_${blockIdx}_${idx}`)}</li>
-          ))}
-        </ul>
+        <DataTable
+          key={id}
+          align={align}
+          head={head.map((cell, c) => renderInline(cell, `${id}_h${c}`, context))}
+          rows={rows.map((row, r) => row.map((cell, c) => renderInline(cell, `${id}_${r}_${c}`, context)))}
+          text={[head, ...rows].map((row) => row.map((cell) => cell.replace(/`|\*\*/g, '')))}
+        />,
       );
       continue;
     }
 
-    if (/^\s*\d+\.\s+/.test(line)) {
-      const items: string[] = [];
-      while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i] ?? '')) {
-        items.push((lines[i] ?? '').replace(/^\s*\d+\.\s+/, ''));
+    const first = ITEM_RE.exec(line);
+    if (first) {
+      const base = first[1]!.length;
+      const isOrdered = /\d/.test(first[2]!);
+      const items: string[][] = [];
+      let content = 0;
+      while (i < lines.length) {
+        const text = lines[i]!;
+        const item = ITEM_RE.exec(text);
+        if (item && item[1]!.length < base + 2 && item[1]!.length >= base && !RULE_RE.test(text)) {
+          if (/\d/.test(item[2]!) !== isOrdered) break;
+          content = item[1]!.length + item[2]!.length + 1;
+          items.push([item[4]!]);
+        } else if (!text.trim()) {
+          // A blank line only belongs to the list when the list goes on after it.
+          let next = i + 1;
+          while (next < lines.length && !lines[next]!.trim()) next += 1;
+          const after = lines[next];
+          if (after === undefined || (indentOf(after) < base + 2 && !ITEM_RE.test(after))) break;
+          if (ITEM_RE.test(after) && indentOf(after) < base) break;
+          items.at(-1)!.push('');
+        } else if (indentOf(text) >= base + 2) {
+          items.at(-1)!.push(text.slice(Math.min(content, indentOf(text))));
+        } else if (lines[i - 1]!.trim() && !startsBlock(lines, i)) {
+          items.at(-1)!.push(text);
+        } else break;
         i += 1;
       }
-      blockIdx += 1;
+      const List = isOrdered ? 'ol' : 'ul';
       blocks.push(
-        <ol
-          key={`ol_${blockIdx}`}
-          className="my-2 list-decimal space-y-1 pl-5 text-[14px] leading-[1.6]"
+        <List
+          key={id}
+          // Numbers go on after a code block between two items.
+          start={isOrdered ? parseInt(first[2]!, 10) : undefined}
+          className={`space-y-1 pl-5 text-[14px] leading-[1.6] ${isOrdered ? 'list-decimal' : 'list-disc'} ${
+            inItem ? 'mt-1' : 'my-2'
+          }`}
         >
-          {items.map((item, idx) => (
-            <li key={`oli_${blockIdx}_${idx}`}>{renderInline(item, `oli_${blockIdx}_${idx}`)}</li>
-          ))}
-        </ol>
+          {items.map((item, n) => {
+            const box = /^\[([ xX])\]\s+/.exec(item[0]!);
+            const body = box ? [item[0]!.slice(box[0].length), ...item.slice(1)] : item;
+            return (
+              <li key={n} className={box ? '-ml-5 flex list-none gap-2' : undefined}>
+                {box && <TaskBox done={box[1] !== ' '} />}
+                <div className="min-w-0 flex-1">{renderBlocks(body, `${id}_${n}`, context, true)}</div>
+              </li>
+            );
+          })}
+        </List>,
       );
       continue;
     }
 
     if (line.startsWith('>')) {
-      const qLines: string[] = [];
-      while (i < lines.length && (lines[i] ?? '').startsWith('>')) {
-        qLines.push((lines[i] ?? '').replace(/^>\s?/, ''));
+      const quoted: string[] = [];
+      while (i < lines.length && lines[i]!.startsWith('>')) {
+        quoted.push(lines[i]!.replace(/^>\s?/, ''));
         i += 1;
       }
-      blockIdx += 1;
+      const note = NOTES[/^\[!(\w+)\]\s*$/.exec(quoted[0]!)?.[1]?.toLowerCase() ?? ''];
       blocks.push(
         <blockquote
-          key={`bq_${blockIdx}`}
-          className="my-2.5 border-l-2 pl-3.5 text-[13.5px] leading-[1.55]"
-          style={{ borderColor: 'var(--border-strong)', color: 'var(--text-secondary)' }}
+          key={id}
+          className="my-2.5 border-l-2 pl-3.5"
+          style={{ borderColor: note?.color ?? 'var(--border-strong)', color: note ? undefined : 'var(--text-secondary)' }}
         >
-          {renderInline(qLines.join(' '), `bq_${blockIdx}`)}
-        </blockquote>
+          {note && (
+            <div className="text-[13px] font-semibold" style={{ color: note.color }}>
+              {note.label}
+            </div>
+          )}
+          {renderBlocks(note ? quoted.slice(1) : quoted, id, context)}
+        </blockquote>,
       );
       continue;
     }
 
-    const paraLines: string[] = [line];
+    const paragraph = [line];
     i += 1;
-    while (
-      i < lines.length &&
-      (lines[i] ?? '').trim() !== '' &&
-      !(lines[i] ?? '').trimStart().startsWith('```') &&
-      !/^(#{1,6})\s+/.test(lines[i] ?? '') &&
-      !/^\s*[-*]\s+/.test(lines[i] ?? '') &&
-      !/^\s*\d+\.\s+/.test(lines[i] ?? '') &&
-      !(lines[i] ?? '').startsWith('>') &&
-      !((lines[i] ?? '').includes('|') && TABLE_RULE_RE.test(lines[i + 1] ?? ''))
-    ) {
-      paraLines.push(lines[i] ?? '');
+    while (i < lines.length && !startsBlock(lines, i)) {
+      paragraph.push(lines[i]!);
       i += 1;
     }
-    blockIdx += 1;
     blocks.push(
-      <p key={`p_${blockIdx}`} className="my-2 text-[14px] leading-[1.62] first:mt-0 last:mb-0">
-        {renderInline(paraLines.join('\n'), `p_${blockIdx}`)}
-      </p>
+      <p
+        key={id}
+        className={`text-[14px] leading-[1.62] whitespace-pre-line first:mt-0 last:mb-0 ${inItem ? 'my-1' : 'my-2'}`}
+      >
+        {renderInline(paragraph.map((part) => part.trim()).join('\n'), id, context)}
+      </p>,
     );
   }
+  return blocks;
+}
 
+function TaskBox({ done }: { done: boolean }) {
+  return (
+    <span
+      role="img"
+      aria-label={done ? 'Done' : 'Open'}
+      className="mt-[4px] grid h-[14px] w-[14px] shrink-0 place-items-center rounded-[4px] border"
+      style={{
+        borderColor: done ? 'var(--gr)' : 'var(--border-strong)',
+        backgroundColor: done ? 'var(--gr)' : undefined,
+        color: 'var(--bg)',
+      }}
+    >
+      {done && <Check size={10} strokeWidth={3} />}
+    </span>
+  );
+}
+
+/** `taskId` is the task the text comes from, where that is not the open one. */
+export function MarkdownProse({ content, taskId }: { content: string; taskId?: string }) {
+  const links = useFileLinks();
+  const blocks = useMemo(
+    () => renderBlocks(content.replace(/\r\n/g, '\n').split('\n'), 'b', { links, taskId }),
+    [content, links, taskId],
+  );
   return <div className="min-w-0 break-words">{blocks}</div>;
 }

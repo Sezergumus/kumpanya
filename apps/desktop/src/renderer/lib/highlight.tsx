@@ -1,44 +1,60 @@
 import React from 'react';
 
-const TOKEN_RE =
-  /('(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`)|(\/\/.*$)|\b(import|from|export|interface|type|async|await|function|const|let|var|for|of|in|if|else|return|throw|new|as|try|catch|finally|switch|case|break|default|class|extends|implements|null|undefined|true|false)\b|\b(string|number|boolean|unknown|void|never|any|Promise|Record|Array|Readonly|Map|Set|Error|[A-Z][A-Za-z0-9_]*)\b|(\b[a-z_][A-Za-z0-9_]*)(?=\s*\(|\s*<[^>]+>\s*\()|\b(\d+(?:\.\d+)?)\b/g;
+const SCRIPT_WORDS =
+  'import|from|export|interface|type|async|await|function|const|let|var|for|of|in|if|else|return|throw|new|as|try|catch|finally|switch|case|break|default|class|extends|implements|null|undefined|true|false';
+const MORE_WORDS =
+  'def|elif|pass|lambda|None|True|False|and|or|not|is|with|while|continue|yield|raise|except|global|del|self|fn|pub|impl|struct|enum|match|mut|use|mod|trait|func|package|defer|go|range|map|chan|nil|public|private|protected|static|final|void|using|namespace|override|this|super|do|then|fi|done|esac|echo|local|foreach|param|begin|end|require|module|select|insert|update|delete|create|table|where|join|left|inner|on|group|order|by|limit|set|values|into|alter|drop|primary|key';
 
-/** Safely tokenizes a line of code into React spans using draft syntax tokens. */
-export function highlightCodeLine(line: string): React.ReactNode {
+/** Languages by how they are read. Others stay plain, wrong colors are worse than none. */
+const SCRIPT_RE = /^(js|jsx|ts|tsx|mjs|cjs|mts|cts|javascript|typescript|json|jsonc|json5|vue|svelte)$/;
+const SLASH_RE = /^(java|kotlin|kt|c|h|cpp|c\+\+|hpp|cs|csharp|go|rust|rs|swift|dart|scala|php|css|scss|less|groovy)$/;
+const HASH_RE = /^(py|python|sh|bash|zsh|shell|console|powershell|ps1|pwsh|rb|ruby|yaml|yml|toml|ini|env|dockerfile|makefile|r|perl|elixir)$/;
+const DASH_RE = /^(sql|lua|postgresql|mysql|sqlite)$/;
+
+function buildPattern(comment: string, words: string, flags = 'g'): RegExp {
+  return new RegExp(
+    `('(?:\\\\.|[^'\\\\])*'|"(?:\\\\.|[^"\\\\])*"|\`(?:\\\\.|[^\`\\\\])*\`)|(${comment})|\\b(${words})\\b|\\b(string|number|boolean|unknown|void|never|any|Promise|Record|Array|Readonly|Map|Set|Error|[A-Z][A-Za-z0-9_]*)\\b|(\\b[a-z_][A-Za-z0-9_]*)(?=\\s*\\(|\\s*<[^>]+>\\s*\\()|\\b(\\d+(?:\\.\\d+)?)\\b`,
+    flags,
+  );
+}
+
+const SCRIPT = buildPattern('\\/\\/.*$', SCRIPT_WORDS);
+const SLASH = buildPattern('\\/\\/.*$|\\/\\*.*?\\*\\/', `${SCRIPT_WORDS}|${MORE_WORDS}`);
+const HASH = buildPattern('(?<!\\S)#.*$', `${SCRIPT_WORDS}|${MORE_WORDS}`);
+const DASH = buildPattern('--.*$', MORE_WORDS, 'gi');
+
+export function isKnownLanguage(name: string): boolean {
+  const word = name.split(' ')[0]!;
+  return SCRIPT_RE.test(word) || SLASH_RE.test(word) || HASH_RE.test(word) || DASH_RE.test(word);
+}
+
+/** Colors a line of code. Without a language it is read as TypeScript. */
+export function highlightCodeLine(line: string, language = 'ts'): React.ReactNode {
   if (!line) return ' ';
+  const name = language.split(' ')[0]!;
+  const pattern = SLASH_RE.test(name) ? SLASH : HASH_RE.test(name) ? HASH : DASH_RE.test(name) ? DASH : SCRIPT;
   const nodes: React.ReactNode[] = [];
-  let lastIndex = 0;
-  let match: RegExpExecArray | null;
-  let key = 0;
-  TOKEN_RE.lastIndex = 0;
-
-  while ((match = TOKEN_RE.exec(line)) !== null) {
-    if (match.index > lastIndex) {
-      nodes.push(line.slice(lastIndex, match.index));
-    }
-    const text = match[0];
-    let color: string | undefined;
-    if (match[1]) color = 'var(--syn-str)';
-    else if (match[2]) color = 'var(--fa)';
-    else if (match[3]) color = 'var(--syn-kw)';
-    else if (match[4]) color = 'var(--syn-ty)';
-    else if (match[5]) color = 'var(--syn-fn)';
-    else if (match[6]) color = 'var(--syn-nu)';
-
-    if (color) {
-      nodes.push(
-        <span key={key++} style={{ color }}>
-          {text}
-        </span>,
-      );
-    } else {
-      nodes.push(text);
-    }
-    lastIndex = match.index + text.length;
+  let end = 0;
+  for (const match of line.matchAll(pattern)) {
+    if (match.index > end) nodes.push(line.slice(end, match.index));
+    const color = match[1]
+      ? 'var(--syn-str)'
+      : match[2]
+        ? 'var(--fa)'
+        : match[3]
+          ? 'var(--syn-kw)'
+          : match[4]
+            ? 'var(--syn-ty)'
+            : match[5]
+              ? 'var(--syn-fn)'
+              : 'var(--syn-nu)';
+    nodes.push(
+      <span key={match.index} style={{ color }}>
+        {match[0]}
+      </span>,
+    );
+    end = match.index + match[0].length;
   }
-
-  if (lastIndex < line.length) {
-    nodes.push(line.slice(lastIndex));
-  }
+  if (end < line.length) nodes.push(line.slice(end));
   return nodes;
 }

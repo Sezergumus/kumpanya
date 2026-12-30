@@ -72,6 +72,7 @@ import { hasPlanStarted, readPlanView, savePlanView, type PlanView } from './lib
 import { useSideTabs, type ToolKind } from './lib/sideTabs';
 import {
   FileLinksProvider,
+  toFileAddress,
   useFileIndex,
   useFileOpener,
   type FileSource,
@@ -2332,6 +2333,12 @@ export function App() {
     fileIndex,
     madeHere,
     openFile,
+    async (path, taskId = activeTask?.id) => {
+      const file = client && taskId ? await client.rpc('file.read', { taskId, path }) : null;
+      const folder = file && (await window.kumpanyaHost?.shareFolder(file.root));
+      if (!folder) throw new Error('No address');
+      return toFileAddress(folder, file);
+    },
   );
   const artifacts = activeTask && (
     <ArtifactSection

@@ -119,7 +119,7 @@ export interface Artifact {
 }
 
 const ARTIFACT_RE =
-  /\.(html?|mdx?|pdf|svg|png|jpe?g|gif|webp|csv|docx?|xlsx?|pptx?|mp4|m4v|webm|mov|mp3|wav|ogg|m4a|aac|flac|opus)$/i;
+  /\.(html?|mdx?|pdf|svg|png|jpe?g|gif|webp|csv|docx?|xlsx?|pptx?|mp4|m4v|webm|mov|mp3|wav|ogg|m4a|aac|flac|opus|ipynb|mmd|mermaid)$/i;
 
 /** Files people look at, unlike source code. */
 export function isArtifactPath(file: string): boolean {

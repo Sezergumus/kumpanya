@@ -12,6 +12,8 @@ const MAX_WALK_FILES = 5000;
 const MAX_WALK_DEPTH = 6;
 const MAX_TEXT_BYTES = 1024 * 1024;
 const MAX_REFERENCES = 20;
+/** Notebooks carry their pictures inside, and half a notebook cannot be read. */
+const MAX_NOTEBOOK_BYTES = 30 * 1024 * 1024;
 const MAX_OFFICE_BYTES = 50 * 1024 * 1024;
 const MEDIA = [
   ['video', /\.(mp4|m4v|webm|mov)$/i],
@@ -94,12 +96,13 @@ export async function readFileIn(
 
     const handle = await fsp.open(real);
     try {
-      const buffer = Buffer.alloc(Math.min(size, MAX_TEXT_BYTES));
+      const limit = /\.ipynb$/i.test(file) ? MAX_NOTEBOOK_BYTES : MAX_TEXT_BYTES;
+      const buffer = Buffer.alloc(Math.min(size, limit));
       const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
       const data = buffer.subarray(0, bytesRead);
       if (data.subarray(0, 8000).includes(0)) return { ...base, kind: 'binary' };
       const text = data.toString('utf8');
-      const truncated = size > MAX_TEXT_BYTES;
+      const truncated = size > limit;
       if (/\.csv$/i.test(file)) {
         const sheet = readCsv(text);
         return { ...base, kind: 'sheets', sheets: [{ ...sheet, isCut: sheet.isCut || truncated }], text, truncated };

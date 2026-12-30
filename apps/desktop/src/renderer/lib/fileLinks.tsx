@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { Artifact } from '@kumpanya/protocol';
+import { FileIcon } from '../components/FileIcon';
 import type { DaemonClient } from './client';
 
 export interface FileTarget {
@@ -15,6 +16,8 @@ export interface FileLinks {
   resolve: (text: string) => FileTarget | null;
   /** `taskId` is the task the text comes from, where that is not the open one. */
   open: (target: FileTarget, taskId?: string) => void;
+  /** Where a picture can be loaded from. */
+  getAddress: (path: string, taskId?: string) => Promise<string>;
 }
 
 const FileLinksContext = createContext<FileLinks | null>(null);
@@ -63,6 +66,10 @@ export function buildFileIndex(folders: readonly Folder[]): FileIndex {
     return matches.length === 1 ? { path: matches[0]!, line } : null;
   };
   return { files, resolve };
+}
+
+export function toFileAddress(folder: string, file: { path: string; version: number }): string {
+  return `${folder}${file.path.split('/').map(encodeURIComponent).join('/')}?v=${file.version}`;
 }
 
 export function nameOf(file: string): string {
@@ -115,11 +122,16 @@ export function useFileOpener(
   index: FileIndex,
   /** One list for each task on screen. */
   artifacts: readonly (readonly Artifact[])[],
-  onOpen: (target: FileTarget, taskId?: string) => void,
+  onOpen: FileLinks['open'],
+  onGetAddress: FileLinks['getAddress'],
 ): FileLinks {
-  const latest = useRef(onOpen);
-  latest.current = onOpen;
-  const open = useCallback<FileLinks['open']>((target, taskId) => latest.current(target, taskId), []);
+  const latest = useRef({ onOpen, onGetAddress });
+  latest.current = { onOpen, onGetAddress };
+  const open = useCallback<FileLinks['open']>((target, taskId) => latest.current.onOpen(target, taskId), []);
+  const getAddress = useCallback<FileLinks['getAddress']>(
+    (path, taskId) => latest.current.onGetAddress(path, taskId),
+    [],
+  );
   const paths = artifacts
     .flat()
     .sort((a, b) => b.at.localeCompare(a.at))
@@ -128,8 +140,8 @@ export function useFileOpener(
   return useMemo(() => {
     const files = new Set(index.files);
     const recent = [...new Set(paths.split('\0'))].filter((path) => files.has(path));
-    return { ...index, recent, open };
-  }, [index, paths, open]);
+    return { ...index, recent, open, getAddress };
+  }, [index, paths, open, getAddress]);
 }
 
 export function FileLink({
@@ -152,6 +164,9 @@ export function FileLink({
       onClick={() => links?.open(target, taskId)}
       className={`kumpanya-file-link ${isName ? 'no-ligatures font-mono text-[0.88em]' : ''}`}
     >
+      <span className="mr-[4px] inline-block align-[-2px]">
+        <FileIcon path={target.path} size={13} />
+      </span>
       {children}
     </button>
   );

@@ -2,10 +2,13 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Code, ExternalLink, Eye, FileQuestion, FileText, FolderOpen, SquarePen } from 'lucide-react';
 import { isArtifactPath, type FileContent } from '@kumpanya/protocol';
 import type { DaemonClient } from '../lib/client';
-import { nameOf } from '../lib/fileLinks';
-import { highlightCodeLine } from '../lib/highlight';
+import { nameOf, toFileAddress } from '../lib/fileLinks';
+import { highlightCodeLine, isKnownLanguage } from '../lib/highlight';
 import { MarkdownProse } from '../lib/markdown';
 import { Button, IconButton } from './Button';
+import { FileIcon } from './FileIcon';
+import { MermaidBlock } from './MermaidBlock';
+import { NotebookView } from './NotebookView';
 import { SheetsView, WordView } from './OfficeViews';
 import type { Notify } from './Messages';
 
@@ -14,7 +17,6 @@ const MAX_LINES = 10_000;
 /** Lines are drawn in groups, so the window can skip those out of sight. */
 const LINES_PER_GROUP = 200;
 const LINE_HEIGHT = 20;
-const PLAIN_RE = /\.(md|mdx|txt|csv|log|html?|svg|xml|lock)$/i;
 
 /** A file next to the conversation. Follows the file while a bot changes it. */
 export function FilePanel({
@@ -39,7 +41,7 @@ export function FilePanel({
   const [unplayable, setUnplayable] = useState<number | null>(null);
   const [folder, setFolder] = useState<string | null>(null);
   const isPage = /\.html?$/i.test(path);
-  const canPreview = isPage || /\.(mdx?|svg|csv)$/i.test(path);
+  const canPreview = isPage || /\.(mdx?|svg|csv|ipynb|mmd|mermaid)$/i.test(path);
   // Programs and scripts must never start from here.
   const canOpenOutside = isArtifactPath(path);
   const [showCode, setShowCode] = useState(!canPreview || line !== undefined);
@@ -86,8 +88,7 @@ export function FilePanel({
     };
   }, [host, root]);
 
-  const address =
-    file && folder ? `${folder}${path.split('/').map(encodeURIComponent).join('/')}?v=${file.version}` : null;
+  const address = file && folder ? toFileAddress(folder, file) : null;
 
   const openOutside = async (target: string) => {
     const problem = await host?.openPath(target);
@@ -100,6 +101,9 @@ export function FilePanel({
         className="flex h-[44px] shrink-0 items-center gap-1 border-b pr-2 pl-3.5"
         style={{ borderColor: 'var(--ln)' }}
       >
+        <span className="mr-1 shrink-0" style={{ color: 'var(--mu)' }}>
+          <FileIcon path={path} size={15} />
+        </span>
         <span className="min-w-0 flex-1 truncate text-[13px]" title={file?.absolutePath ?? path}>
           <span className="font-medium" style={{ color: 'var(--ink)' }}>
             {nameOf(path)}
@@ -214,6 +218,12 @@ export function FilePanel({
         <div className="grid min-h-0 flex-1 place-items-center overflow-auto p-5">
           {address && <img src={address} alt={nameOf(path)} className="max-h-full max-w-full object-contain" />}
         </div>
+      ) : /\.ipynb$/i.test(path) ? (
+        <NotebookView text={file.text ?? ''} />
+      ) : /\.(mmd|mermaid)$/i.test(path) ? (
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-2">
+          <MermaidBlock code={file.text ?? ''} />
+        </div>
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5" style={{ color: 'var(--ink)' }}>
           <div className="mx-auto max-w-[720px]">
@@ -255,7 +265,8 @@ function CodeText({ file, line, request }: { file: FileContent; line?: number; r
     for (let i = 0; i < shown.length; i += LINES_PER_GROUP) parts.push(shown.slice(i, i + LINES_PER_GROUP));
     return { groups: parts, isCut: Boolean(file.truncated) || lines.length > MAX_LINES };
   }, [file]);
-  const isPlain = PLAIN_RE.test(file.path);
+  const language = (/\.([^./]+)$/.exec(file.path)?.[1] ?? nameOf(file.path)).toLowerCase();
+  const isPlain = !isKnownLanguage(language);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -292,7 +303,7 @@ function CodeText({ file, line, request }: { file: FileContent; line?: number; r
                   >
                     {number}
                   </span>
-                  <span className="pr-4">{isPlain ? text || ' ' : highlightCodeLine(text)}</span>
+                  <span className="pr-4">{isPlain ? text || ' ' : highlightCodeLine(text, language)}</span>
                 </div>
               );
             })}
