@@ -559,6 +559,11 @@ function RunBlockView({
     if (ok) flashCopied();
   };
 
+  const [sentCopied, flashSentCopied] = useFlash();
+  const handleCopySent = async () => {
+    if (await copyToClipboard(sent.text)) flashSentCopied();
+  };
+
   const assistantBody = (
     <div className="min-w-0">
       {/* Collapsible tool steps header */}
@@ -690,7 +695,7 @@ function RunBlockView({
       {run.status !== 'running' && (
         <div
           className={`mt-2 flex flex-wrap items-center gap-1.5 text-[12px] leading-none ${
-            allText || onUndo ? '-ml-[5px]' : ''
+            allText ? '-ml-[5px]' : ''
           }`}
           style={{ color: 'var(--fa)' }}
         >
@@ -706,16 +711,6 @@ function RunBlockView({
               ) : (
                 <Copy size={13.5} strokeWidth={1.65} />
               )}
-            </IconButton>
-          )}
-          {onUndo && (
-            <IconButton
-              size="sm"
-              onClick={onUndo}
-              title="Take back this message and its changes"
-              aria-label="Take back this message"
-            >
-              <Undo2 size={13.5} strokeWidth={1.65} />
             </IconButton>
           )}
           {run.undone && (
@@ -746,43 +741,73 @@ function RunBlockView({
   return (
     <article className={`mb-7 last:mb-2 ${run.undone ? 'opacity-50' : ''}`}>
       {/* Right-aligned user message bubble */}
-      <div
-        className="mb-5 ml-auto w-fit max-w-[82%] rounded-[10px] px-3.5 py-[9px] text-[14.5px] leading-[1.55] whitespace-pre-wrap"
-        style={{ backgroundColor: 'var(--me)', color: 'var(--ink)' }}
-      >
-        {promptSegments.map((seg, idx) => {
-          if (seg.type === 'bot') {
-            return (
-              <span
-                key={`b_${idx}`}
-                className="mx-0.5 inline-flex items-center gap-1 rounded-[5px] px-1.5 py-[1px] align-baseline text-[13.5px] font-medium"
-                style={{
-                  backgroundColor: 'var(--accent-soft)',
-                  color: 'var(--ac-fg)',
-                }}
-              >
-                <BotAvatar avatar={seg.bot.avatar} size={15} mood="open" />
-                <span>{seg.raw}</span>
-              </span>
-            );
-          }
-          if (seg.type === 'skill') {
-            return (
-              <span
-                key={`s_${idx}`}
-                className="no-ligatures mx-0.5 inline-flex items-center rounded-[5px] px-1.5 py-[1px] align-baseline font-mono text-[13px] font-medium"
-                style={{
-                  backgroundColor: 'var(--cd)',
-                  color: 'var(--cc)',
-                }}
-              >
-                {seg.raw}
-              </span>
-            );
-          }
-          return <React.Fragment key={`t_${idx}`}>{seg.text}</React.Fragment>;
-        })}
-        <AttachmentChips files={sent.files} className="mt-2" />
+      <div className="group/sent mb-1 ml-auto w-fit max-w-[82%]">
+        <div
+          className="ml-auto w-fit rounded-[10px] px-3.5 py-[9px] text-[14.5px] leading-[1.55] whitespace-pre-wrap"
+          style={{ backgroundColor: 'var(--me)', color: 'var(--ink)' }}
+        >
+          {promptSegments.map((seg, idx) => {
+            if (seg.type === 'bot') {
+              return (
+                <span
+                  key={`b_${idx}`}
+                  className="mx-0.5 inline-flex items-center gap-1 rounded-[5px] px-1.5 py-[1px] align-baseline text-[13.5px] font-medium"
+                  style={{
+                    backgroundColor: 'var(--accent-soft)',
+                    color: 'var(--ac-fg)',
+                  }}
+                >
+                  <BotAvatar avatar={seg.bot.avatar} size={15} mood="open" />
+                  <span>{seg.raw}</span>
+                </span>
+              );
+            }
+            if (seg.type === 'skill') {
+              return (
+                <span
+                  key={`s_${idx}`}
+                  className="no-ligatures mx-0.5 inline-flex items-center rounded-[5px] px-1.5 py-[1px] align-baseline font-mono text-[13px] font-medium"
+                  style={{
+                    backgroundColor: 'var(--cd)',
+                    color: 'var(--cc)',
+                  }}
+                >
+                  {seg.raw}
+                </span>
+              );
+            }
+            return <React.Fragment key={`t_${idx}`}>{seg.text}</React.Fragment>;
+          })}
+          <AttachmentChips files={sent.files} className="mt-2" />
+        </div>
+        {/* The row keeps its place, so nothing moves when it shows. */}
+        <div
+          className="mt-0.5 flex h-[24px] justify-end gap-0.5 opacity-0 transition-opacity duration-150 group-focus-within/sent:opacity-100 group-hover/sent:opacity-100"
+          style={{ color: 'var(--fa)' }}
+        >
+          <IconButton
+            size="sm"
+            onClick={() => void handleCopySent()}
+            title={sentCopied ? 'Copied' : 'Copy'}
+            aria-label={sentCopied ? 'Copied' : 'Copy your message'}
+          >
+            {sentCopied ? (
+              <Check size={13.5} strokeWidth={2} style={{ color: 'var(--gr)' }} />
+            ) : (
+              <Copy size={13.5} strokeWidth={1.65} />
+            )}
+          </IconButton>
+          {onUndo && (
+            <IconButton
+              size="sm"
+              onClick={onUndo}
+              title="Take back this message and its changes"
+              aria-label="Take back this message"
+            >
+              <Undo2 size={13.5} strokeWidth={1.65} />
+            </IconButton>
+          )}
+        </div>
       </div>
 
       {/* Assistant message, with bot avatar/name/role header for bot threads or @bot replies */}

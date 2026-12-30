@@ -17,6 +17,7 @@ import {
   type CliUsageSummary,
   type DaemonWsMessage,
   type DetectedCli,
+  type DiffResult,
   type GuestBot,
   type Orchestration,
   type OrchestrationSubtask,
@@ -302,23 +303,38 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     });
   }
 
+  /** In a shared folder a task only counts the files its own bots changed. */
+  async function countChanges(task: Task, diff: DiffResult) {
+    let { files } = diff;
+    if (!task.useWorktree && files.length > 0) {
+      const own = new Set<string>();
+      for (const { before, after, undone } of store.listRuns(task.id)) {
+        if (!before || !after || undone) continue;
+        const changed = await changedFiles(task.worktreePath, before, after).catch(() => []);
+        for (const file of changed) own.add(file);
+      }
+      files = files.filter((f) => own.has(f.path) || (f.oldPath && own.has(f.oldPath)));
+    }
+    return {
+      diffAdded: files.reduce((sum, f) => sum + f.added, 0),
+      diffRemoved: files.reduce((sum, f) => sum + f.removed, 0),
+      changedFilesCount: files.length,
+    };
+  }
+
   async function refreshTaskDiffStats(task: Task): Promise<Task> {
     if (!fs.existsSync(task.worktreePath)) {
       return task;
     }
     try {
       const diff = await getWorktreeDiff(task.worktreePath);
-      const changedFilesCount = diff.files.length;
+      const counts = await countChanges(task, diff);
       if (
-        diff.totalAdded !== task.diffAdded ||
-        diff.totalRemoved !== task.diffRemoved ||
-        changedFilesCount !== task.changedFilesCount
+        counts.diffAdded !== task.diffAdded ||
+        counts.diffRemoved !== task.diffRemoved ||
+        counts.changedFilesCount !== task.changedFilesCount
       ) {
-        const updated = store.updateTask(task.id, {
-          diffAdded: diff.totalAdded,
-          diffRemoved: diff.totalRemoved,
-          changedFilesCount,
-        });
+        const updated = store.updateTask(task.id, counts);
         if (updated) {
           broadcast({ type: 'task.updated', task: updated });
           return updated;
@@ -1003,12 +1019,11 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         let diffAdded = currentTask.diffAdded;
         let diffRemoved = currentTask.diffRemoved;
         let changedFilesCount = currentTask.changedFilesCount;
-        if (currentTask.projectId && currentTask.useWorktree && fs.existsSync(currentTask.worktreePath)) {
+        const hasFolder = currentTask.useWorktree || currentTask.kind === 'workspace';
+        if (currentTask.projectId && hasFolder && fs.existsSync(currentTask.worktreePath)) {
           try {
             const diff = await getWorktreeDiff(currentTask.worktreePath);
-            diffAdded = diff.totalAdded;
-            diffRemoved = diff.totalRemoved;
-            changedFilesCount = diff.files.length;
+            ({ diffAdded, diffRemoved, changedFilesCount } = await countChanges(currentTask, diff));
           } catch {
             // Keep prior diff stats if diff computation fails.
           }
@@ -1314,9 +1329,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
           const finalTask = store.updateTask(currentTask.id, {
             status: verdictToTaskStatus(parsed.verdict),
             latestVerifyVerdict: parsed.verdict,
-            diffAdded: postDiff.totalAdded,
-            diffRemoved: postDiff.totalRemoved,
-            changedFilesCount: postDiff.files.length,
+            ...(await countChanges(currentTask, postDiff)),
           });
           if (finalTask) {
             broadcast({ type: 'task.updated', task: finalTask });
@@ -1324,9 +1337,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         } else if (currentTask) {
           const finalTask = store.updateTask(currentTask.id, {
             status: finalStatus === 'cancelled' ? 'waiting' : 'error',
-            diffAdded: postDiff.totalAdded,
-            diffRemoved: postDiff.totalRemoved,
-            changedFilesCount: postDiff.files.length,
+            ...(await countChanges(currentTask, postDiff)),
           });
           if (finalTask) {
             broadcast({ type: 'task.updated', task: finalTask });
@@ -2427,17 +2438,13 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         const p = params as RpcMethodMap['task.diff']['params'];
         const task = requireTask(p.taskId);
         const diff = await getWorktreeDiff(task.worktreePath);
-        const changedFilesCount = diff.files.length;
+        const counts = await countChanges(task, diff);
         if (
-          diff.totalAdded !== task.diffAdded ||
-          diff.totalRemoved !== task.diffRemoved ||
-          changedFilesCount !== task.changedFilesCount
+          counts.diffAdded !== task.diffAdded ||
+          counts.diffRemoved !== task.diffRemoved ||
+          counts.changedFilesCount !== task.changedFilesCount
         ) {
-          const updated = store.updateTask(task.id, {
-            diffAdded: diff.totalAdded,
-            diffRemoved: diff.totalRemoved,
-            changedFilesCount,
-          });
+          const updated = store.updateTask(task.id, counts);
           if (updated) {
             broadcast({ type: 'task.updated', task: updated });
           }
@@ -2449,7 +2456,18 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         const p = params as RpcMethodMap['task.commit']['params'];
         const task = requireTask(p.taskId);
         const result = await commitWorktree(task.worktreePath, p.message);
-        await refreshTaskDiffStats(task);
+        // A commit in the project itself takes the work of all tasks there with it.
+        const sharing = task.useWorktree
+          ? [task]
+          : store
+              .listTasks()
+              .filter((t) => t.kind === 'workspace' && t.worktreePath === task.worktreePath);
+        for (const one of sharing) {
+          const { status, changedFilesCount } = await refreshTaskDiffStats(one);
+          if (one.useWorktree || status !== 'waiting' || changedFilesCount > 0) continue;
+          const done = store.updateTask(one.id, { status: 'idle' });
+          if (done) broadcast({ type: 'task.updated', task: done });
+        }
         return result as RpcMethodMap[M]['result'];
       }
 
@@ -2730,7 +2748,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       ...(isStart ? { sessionId: null } : {}),
     });
     if (updated) broadcast({ type: 'task.updated', task: updated });
-    if (task.useWorktree) await refreshTaskDiffStats(requireTask(taskId));
+    if (task.kind === 'workspace') await refreshTaskDiffStats(requireTask(taskId));
   }
 
   async function redoRuns(taskId: string): Promise<void> {
@@ -2751,7 +2769,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     markUndone(store.listRuns(taskId).filter((r) => undo.runIds.includes(r.id)), false);
     const updated = store.updateTask(taskId, { undo: null, sessionId: undo.sessionId ?? null });
     if (updated) broadcast({ type: 'task.updated', task: updated });
-    if (task.useWorktree) await refreshTaskDiffStats(requireTask(taskId));
+    if (task.kind === 'workspace') await refreshTaskDiffStats(requireTask(taskId));
   }
 
   function startQueued(taskId: string, message: QueuedMessage, interrupted?: RunRecord): void {

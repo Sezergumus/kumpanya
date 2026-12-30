@@ -982,14 +982,15 @@ export function DiffView({
         )}
 
         <Button
-          variant="secondary"
+          variant={task.useWorktree ? 'secondary' : 'primary'}
           disabled={isSettled || busyAction !== null || !hasChanges || !commitMsg.trim()}
           onClick={() => void runCommitOnly()}
         >
           {busyAction === 'commit' ? 'Committing…' : 'Commit'}
         </Button>
 
-        <div className="relative inline-flex shrink-0">
+        {/* Work in the project itself has nowhere to merge to. */}
+        <div className={task.useWorktree ? 'relative inline-flex shrink-0' : 'hidden'}>
           <Button
             variant="primary"
             disabled={isSettled || busyAction !== null || !canMerge || !commitMsg.trim()}

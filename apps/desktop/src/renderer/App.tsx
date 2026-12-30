@@ -258,7 +258,7 @@ export function App() {
   const [newTaskModel, setNewTaskModel] = useState<string | null>(null);
   const [newTaskEffort, setNewTaskEffort] = useState<EffortLevel | null>(null);
   const [newTaskPermission, setNewTaskPermission] = useState<PermissionMode>('auto');
-  const [newTaskUseWorktree, setNewTaskUseWorktree] = useState(true);
+  const [newTaskUseWorktree, setNewTaskUseWorktree] = useState(false);
   const [taskComposerProvider, setTaskComposerProvider] = useState<ProviderId>('claude');
   const [taskComposerModel, setTaskComposerModel] = useState<string | null>(null);
   const [taskComposerEffort, setTaskComposerEffort] = useState<EffortLevel | null>(null);
@@ -1054,6 +1054,8 @@ export function App() {
         });
         createdTaskId = task.id;
         clearDraft(`new:${activeProject.id}`);
+        // A worktree is chosen for one task, the next one starts in the project again.
+        setNewTaskUseWorktree(false);
         setTasks((prev) => upsertById(prev, task, true));
         setActiveTaskId(task.id);
         setActiveView('stream');
@@ -2857,6 +2859,7 @@ export function App() {
                 onWorktreeChange={setNewTaskUseWorktree}
                 onStartTask={(prompt, files) => void handleStartNewTask(prompt, files)}
                 openTasks={openTasks}
+                tasks={tasks}
                 commits={recentCommits}
                 onSelectTask={handleSelectTask}
                 onSelectCommit={(hash) => {

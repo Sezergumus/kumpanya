@@ -162,6 +162,23 @@ describe('taking back messages', () => {
     expect(lastHeard()).toEqual({ input: 'Again\n0', resumed: false });
   });
 
+  it('counts only its own files in a shared folder and is done after a commit', async () => {
+    fs.writeFileSync(path.join(repo, 'mine.txt'), 'by hand\n');
+    const [one, two] = [await newTask(false), await newTask(false)];
+    await run(one.id, "One\nfs.writeFileSync('page.txt', 'y\\n')");
+    await run(two.id, 'Two\n0');
+    const counts = async () =>
+      (await rpc('task.list', {}))
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+        .map((t) => [t.changedFilesCount, t.status]);
+    expect(await counts()).toEqual([
+      [1, 'waiting'],
+      [0, 'waiting'],
+    ]);
+    await rpc('task.commit', { taskId: one.id, message: 'Change the page' });
+    expect((await counts())[0]).toEqual([0, 'idle']);
+  });
+
   it('refuses while a bot works in the folder', async () => {
     const task = await newTask(false);
     const other = await newTask(false);

@@ -50,6 +50,7 @@ import { ModelSelector } from './ModelSelector';
 import { ProviderIcon } from './ProviderIcon';
 import { EffortSelector } from './EffortSelector';
 import { anchorRect } from '../lib/anchorRect';
+import { getWorktreeHint } from '../lib/worktreeHint';
 import { ErrorStrip, type Notify } from './Messages';
 
 interface NoProjectEmptyStateProps {
@@ -206,6 +207,7 @@ interface NewTaskEmptyStateProps {
   onStartTask: (prompt: string, files: readonly string[]) => void;
   /** Unfinished tasks of this project, the most urgent first. */
   openTasks: readonly Task[];
+  tasks: readonly Task[];
   commits: readonly CommitSummary[];
   onSelectTask: (taskId: string) => void;
   onSelectCommit: (hash: string) => void;
@@ -275,6 +277,7 @@ export function NewTaskEmptyState({
   onWorktreeChange,
   onStartTask,
   openTasks,
+  tasks,
   commits,
   onSelectTask,
   onSelectCommit,
@@ -407,6 +410,8 @@ export function NewTaskEmptyState({
       window.removeEventListener('scroll', updatePosition, true);
     };
   }, [permOpen]);
+
+  const worktreeHint = useWorktree ? null : getWorktreeHint(prompt, projectId, tasks);
 
   const submit = () => {
     const trimmed = prompt.trim();
@@ -652,7 +657,7 @@ export function NewTaskEmptyState({
                   className="no-ligatures min-w-0 truncate font-mono text-[11.5px]"
                   style={{ color: 'var(--fa)' }}
                 >
-                  from {baseBranch}
+                  {useWorktree ? 'from' : 'on'} {baseBranch}
                 </span>
               </div>
             </div>
@@ -670,6 +675,20 @@ export function NewTaskEmptyState({
             </Button>
           </div>
         </div>
+
+        {worktreeHint && (
+          <div
+            role="note"
+            className="kumpanya-glass mt-2 flex items-center gap-3 rounded-[9px] py-1 pr-1 pl-3.5 text-[13px]"
+            style={{ color: 'var(--mu)' }}
+          >
+            <span className="min-w-0 flex-1">{worktreeHint}</span>
+            <Button size="sm" className="shrink-0" onClick={() => onWorktreeChange(true)}>
+              <GitBranch size={12.5} strokeWidth={1.6} />
+              <span>Use a worktree</span>
+            </Button>
+          </div>
+        )}
 
         {(openTasks.length > 0 || commits.length > 0) && (
           <div className="kumpanya-glass kumpanya-glass-list">
