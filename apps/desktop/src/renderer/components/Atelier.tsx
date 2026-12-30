@@ -304,8 +304,10 @@ function useRoomNews(
 
     if (said.length > 0) {
       const ids = new Set(said.map((s) => s.id));
-      const jobIds = new Set(said.map((s) => s.jobId));
-      setWords((prev) => [...prev.filter((w) => !jobIds.has(w.jobId)), ...said]);
+      // One bubble for each desk, the newest one.
+      setWords((prev) => [
+        ...new Map([...prev, ...said].map((w) => [w.jobId, w] as const)).values(),
+      ]);
       const timer = window.setTimeout(() => {
         timers.current.delete(timer);
         setWords((prev) => prev.filter((w) => !ids.has(w.id)));
@@ -605,6 +607,8 @@ function Bubble({
   delayed?: boolean;
 }) {
   const left = Math.max(6, Math.min(layout.width - BUBBLE_WIDTH - 6, x - BUBBLE_WIDTH / 2));
+  // Rows that stand close leave no room for more without covering the plate behind.
+  const lines = layout.rowHeight < 236 ? 'line-clamp-2' : 'line-clamp-3';
   // Marks of Markdown would only be noise in a line or two.
   const plain = text.replace(/[*`#]+/g, '').trim();
   return (
@@ -617,7 +621,7 @@ function Bubble({
     >
       <div className="flex h-full items-end justify-center p-2">
         <div className="kumpanya-room-bubble">
-          <p className="line-clamp-3">{plain}</p>
+          <p className={lines}>{plain}</p>
         </div>
       </div>
     </foreignObject>

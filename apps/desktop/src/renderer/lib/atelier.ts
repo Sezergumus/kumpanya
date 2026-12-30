@@ -161,6 +161,7 @@ export interface RoomLayout {
   floor: number;
   columns: number;
   columnWidth: number;
+  rowHeight: number;
   boardColumns: number;
   boardWidth: number;
   /** Middle of each desk at the height of its top. */
@@ -200,6 +201,7 @@ export function layoutRoom(roomWidth: number, roomHeight: number, count: number)
       floor,
       columns,
       columnWidth,
+      rowHeight,
       boardColumns,
       boardWidth: boardColumns === 2 ? 700 : 400,
       desks: Array.from({ length: count }, (_, i) => [
