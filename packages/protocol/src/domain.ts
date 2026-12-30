@@ -247,6 +247,8 @@ export interface JobChecks {
   reviewFails: number;
   /** The state of the files that passed. The same files are never checked twice. */
   passedWork?: string;
+  /** The tests also passed on this work combined with the work of the jobs before it. */
+  together?: boolean;
 }
 
 /** A bot the planner made for one plan. It joins the crew only when the user adds it. */
@@ -306,6 +308,8 @@ export function getOpenQuestion(job: OrchestrationSubtask): JobQuestion | undefi
 export const INTERRUPTION_START = 'The user interrupted your last step';
 /** How prompts start that send a bot back to its work after a check. */
 export const TESTS_FAILED_START = 'The app ran the tests on your work and they failed';
+export const TOGETHER_FAILED_START =
+  'Your work passed the tests alone. The app ran them again with the work of the other jobs and they failed';
 export const REVIEW_FAILED_START = 'Another model reviewed your work and found problems';
 
 /** What the user wrote to the bots of a running plan. */

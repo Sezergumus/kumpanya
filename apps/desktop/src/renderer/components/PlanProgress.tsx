@@ -52,6 +52,10 @@ export function PlanProgress({ plan, bots }: { plan: Orchestration; bots: readon
       ),
     ),
   ];
+  // Jobs that changed nothing have no checks and no part in this.
+  const checked = plan.subtasks.filter((job) => job.checks);
+  const worksTogether =
+    plan.status === 'completed' && checked.length > 1 && checked.every((job) => job.checks?.together);
   return (
     <div className="shrink-0 border-b" style={{ borderColor: 'var(--ln)' }}>
       <div className="mx-auto w-full max-w-[816px] px-5">
@@ -116,6 +120,11 @@ export function PlanProgress({ plan, bots }: { plan: Orchestration; bots: readon
                 );
               })}
             </ul>
+            {worksTogether && (
+              <p className="mt-1 text-[12px]" style={{ color: 'var(--mu)' }}>
+                The tests also pass with the work of all jobs together.
+              </p>
+            )}
             {skipped.map((note) => (
               <p key={note} className="mt-1 text-[12px]" style={{ color: 'var(--mu)' }}>
                 {note}

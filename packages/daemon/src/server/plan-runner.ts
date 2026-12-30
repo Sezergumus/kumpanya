@@ -17,6 +17,7 @@ import {
   type VerificationRecord,
   REVIEW_FAILED_START,
   TESTS_FAILED_START,
+  TOGETHER_FAILED_START,
   type CheckResult,
   type JobChecks,
 } from '@kumpanya/protocol';
@@ -26,6 +27,7 @@ import {
   combineSnapshots,
   dropConflict,
   getHead,
+  moveOnto,
   openConflict,
   pinSnapshot,
   restoreWork,
@@ -49,10 +51,14 @@ const STAY_INSIDE =
 
 const KEEP_CHANGES = 'Keep them';
 const ACCEPT_WORK = 'Leave it as it is';
-const BROKEN_TESTS = 'They already fail without the work of the bots';
+const BROKEN_TESTS = 'They also fail without the work of this job';
 const MAX_SHOWN_OUTPUT = 1200;
+const KEEP_TESTS = 'Do not remove or weaken tests to make them pass. Change nothing else.';
 
 type Job = OrchestrationSubtask;
+
+/** What still has to happen before the work of a job is in the result. */
+type JoinStep = { conflicts: string[] } | { untested: string; folder: string };
 
 export interface PlanHost {
   store: DaemonStore;
@@ -84,7 +90,7 @@ export class PlanRunner {
   private readonly checking = new Map<string, AbortController>();
   /** Tests run one after another. Several at once would slow each other down until they fail. */
   private testTurn: Promise<unknown> = Promise.resolve();
-  /** Plans whose tests fail without any work of the bots. */
+  /** Plans whose tests fail on what a job started from. */
   private readonly brokenTests = new Set<string>();
 
   constructor(private readonly host: PlanHost) {}
@@ -513,20 +519,23 @@ export class PlanRunner {
         return;
       }
       if (!job.conflict && !(await this.isReady(planId, jobId))) return;
-      const conflict = await this.inTurn(orch.projectId, () =>
-        this.addToResult(planId, jobId, reopen),
-      );
-      if (!conflict) {
+      const { outcome, wasStopped } = await this.join(planId, jobId, reopen);
+      if (outcome === 'held') return;
+      if (outcome === 'joined') {
         this.patch(planId, jobId, { error: undefined, conflict: undefined });
         // Jobs behind this one wait until its bot has also done what the user wrote meanwhile.
         const now = this.read(planId, jobId).job;
-        if (now.status !== 'cancelled' && this.deliver(planId, jobId)) return;
+        if (now.status !== 'cancelled' && !wasStopped && this.deliver(planId, jobId)) return;
         const waits = now.status === 'running' && getOpenQuestion(now);
         this.patch(planId, jobId, { status: waits ? 'waiting' : 'done' });
         return;
       }
       const stopped = job.status === 'running' && this.read(planId, jobId).job.status !== 'running';
-      if (stopped || this.host.isClosing()) return;
+      if (stopped || wasStopped || this.host.isClosing()) {
+        // New work of a finished job is not in the result yet, so "Continue" has to reach it.
+        if (job.status === 'done') this.patch(planId, jobId, { status: 'cancelled' });
+        return;
+      }
       this.patch(planId, jobId, { status: 'running' });
       this.startRun(
         planId,
@@ -535,7 +544,7 @@ export class PlanRunner {
         [
           'Other jobs of this plan changed the same lines while you worked. Git has started a merge in this folder.',
           'Resolve the conflict markers so that your change and theirs both work. Do not commit, do not abort the merge and do not change anything else.',
-          `Files:\n${conflict.map((file) => `- ${file}`).join('\n')}`,
+          `Files:\n${outcome.map((file) => `- ${file}`).join('\n')}`,
         ].join('\n\n'),
       );
     } catch (err) {
@@ -612,18 +621,115 @@ export class PlanRunner {
       });
       return false;
     }
+    if (isReview) {
+      this.sendBack(
+        planId,
+        jobId,
+        REVIEW_FAILED_START,
+        `${problem}\n\nFix what is right about this. If a point is wrong, leave the code and say why in one sentence. Change nothing else.`,
+      );
+    } else {
+      this.sendBack(
+        planId,
+        jobId,
+        TESTS_FAILED_START,
+        `\`\`\`\n${problem}\n\`\`\`\n\nFix the cause. ${KEEP_TESTS}`,
+      );
+    }
+    return false;
+  }
+
+  /** Lets the bot of a job fix what a check found. */
+  private sendBack(planId: string, jobId: string, start: string, problem: string): void {
     this.setChecks(planId, jobId, { stage: 'fix' });
+    const { job } = this.read(planId, jobId);
     const task = this.host.store.getTask(job.taskId!)!;
     const intro = task.sessionId ? '' : `\n\nYour job in this folder was:\n${job.prompt}`;
-    this.startRun(
-      planId,
-      job,
-      task.id,
-      isReview
-        ? `${REVIEW_FAILED_START}.${intro}\n\n${problem}\n\nFix what is right about this. If a point is wrong, leave the code and say why in one sentence. Change nothing else.`
-        : `${TESTS_FAILED_START}.${intro}\n\n\`\`\`\n${problem}\n\`\`\`\n\nFix the cause. Do not remove or weaken tests to make them pass. Change nothing else.`,
-    );
-    return false;
+    this.startRun(planId, job, task.id, `${start}.${intro}\n\n${problem}`);
+  }
+
+  /**
+   * Brings the work of a job into the result. Jobs that pass alone can still break each other, so
+   * the tests run on the combined files first, one job at a time. That way the result always works
+   * and the next jobs start from something that does.
+   */
+  private async join(
+    planId: string,
+    jobId: string,
+    reopen: boolean,
+  ): Promise<{ outcome: 'joined' | 'held' | string[]; wasStopped: boolean }> {
+    const { orch } = this.read(planId, jobId);
+    const check = new AbortController();
+    this.checking.set(jobId, check);
+    const { signal } = check;
+    try {
+      const outcome = await this.inTurn(`join ${planId}`, async () => {
+        for (;;) {
+          const step = await this.inTurn(orch.projectId, () =>
+            this.addToResult(planId, jobId, reopen),
+          );
+          if (step === null) {
+            const { checks } = this.read(planId, jobId).job;
+            if (checks?.tests?.state === 'passed') this.setChecks(planId, jobId, { together: true });
+            return 'joined';
+          }
+          if ('conflicts' in step) return step.conflicts;
+          this.setChecks(planId, jobId, { stage: 'test' });
+          const { tests, problem } = await this.testJob(planId, jobId, step.folder, step.untested, signal);
+          if (!this.isAtWork(planId, jobId)) return 'held';
+          if (problem !== undefined) {
+            this.sendBack(
+              planId,
+              jobId,
+              TOGETHER_FAILED_START,
+              `\`\`\`\n${problem}\n\`\`\`\n\nThis folder now holds the changes of the other jobs too. Fix it so that yours and theirs both work, and do not take theirs back. ${KEEP_TESTS}`,
+            );
+            return 'held';
+          }
+          const passedWork = await treeOf(step.folder, step.untested);
+          this.setChecks(planId, jobId, { stage: undefined, tests, passedWork });
+          // The user may have changed the result meanwhile, so it is combined once more.
+        }
+      });
+      // A stop does not take back finished work, but nothing new may start after it.
+      return { outcome, wasStopped: signal.aborted };
+    } catch (err) {
+      if (signal.aborted) return { outcome: 'held', wasStopped: true };
+      throw err;
+    } finally {
+      this.checking.delete(jobId);
+    }
+  }
+
+  /** Runs the tests of the project in the folder of a job. The problem is set when they failed. */
+  private async testJob(
+    planId: string,
+    jobId: string,
+    folder: string,
+    work: string,
+    signal: AbortSignal,
+  ): Promise<{ tests: CheckResult; problem?: string }> {
+    const { orch, job } = this.read(planId, jobId);
+    const { checks } = this.host.store.getProject(orch.projectId) ?? {};
+    const broken: CheckResult = { state: 'skipped', note: BROKEN_TESTS };
+    if (this.brokenTests.has(planId)) return { tests: broken };
+    if (!checks?.test) {
+      return { tests: { state: 'skipped', note: 'No test command is set for this project' } };
+    }
+    const turn = this.testTurn.then(async () => {
+      const result = await runTests(folder, checks, signal).finally(() => restoreWork(folder, work));
+      if (result.ok || (await this.testsWork(orch, job, checks, signal))) return result;
+      this.brokenTests.add(planId);
+      return null;
+    });
+    this.testTurn = turn.catch(() => {});
+    const result = await turn;
+    if (!result) return { tests: broken };
+    if (result.ok) return { tests: { state: 'passed' } };
+    const tests: CheckResult = { state: 'failed' };
+    const { testFails = 0 } = this.read(planId, jobId).job.checks ?? {};
+    this.setChecks(planId, jobId, { tests, testFails: testFails + 1 });
+    return { tests, problem: result.output || 'The command failed without any output.' };
   }
 
   /** Tests first, because they cost nothing, then the review. Returns what is wrong. */
@@ -636,30 +742,14 @@ export class PlanRunner {
   ): Promise<string | null> {
     const { store } = this.host;
     const { orch, job } = this.read(planId, jobId);
-    const { checks } = store.getProject(orch.projectId) ?? {};
-    this.setChecks(planId, jobId, { stage: 'test', tests: undefined, review: undefined });
-
-    let tests: CheckResult = { state: 'skipped', note: 'No test command is set for this project' };
-    if (this.brokenTests.has(planId)) tests = { state: 'skipped', note: BROKEN_TESTS };
-    else if (checks?.test) {
-      const turn = this.testTurn.then(async () => {
-        const result = await runTests(folder, checks, signal);
-        await restoreWork(folder, work);
-        if (result.ok || (await this.testsWork(orch, job, checks, signal))) return result;
-        this.brokenTests.add(planId);
-        return null;
-      });
-      this.testTurn = turn.catch(() => {});
-      const result = await turn;
-      tests = result
-        ? { state: result.ok ? 'passed' : 'failed' }
-        : { state: 'skipped', note: BROKEN_TESTS };
-      if (result && !result.ok) {
-        const { testFails = 0 } = this.read(planId, jobId).job.checks ?? {};
-        this.setChecks(planId, jobId, { tests, testFails: testFails + 1 });
-        return result.output || 'The command failed without any output.';
-      }
-    }
+    this.setChecks(planId, jobId, {
+      stage: 'test',
+      tests: undefined,
+      review: undefined,
+      together: undefined,
+    });
+    const { tests, problem } = await this.testJob(planId, jobId, folder, work, signal);
+    if (problem !== undefined) return problem;
     if (!store.getSettings().reviewJobs) {
       this.setChecks(planId, jobId, { tests, review: { state: 'skipped', note: 'Turned off in the settings' } });
       return null;
@@ -765,12 +855,12 @@ export class PlanRunner {
     return unread.map((m) => wordsFor(job, m));
   }
 
-  /** Adds the work of a job to the result. Returns the files where that needs a decision. */
+  /** Adds the work of a job to the result. Returns what has to happen first, if anything. */
   private async addToResult(
     planId: string,
     jobId: string,
     reopen: boolean,
-  ): Promise<string[] | null> {
+  ): Promise<JoinStep | null> {
     const { store } = this.host;
     const { orch, job } = this.read(planId, jobId);
     const task = store.getTask(job.taskId ?? '');
@@ -808,7 +898,17 @@ export class PlanRunner {
         snapshot,
         conflict: { mine: snapshot, theirs: current, files, round },
       });
-      return files;
+      return { conflicts: files };
+    }
+
+    const { checks } = job;
+    const tree = await treeOf(result.worktreePath, combined.commit);
+    // Without tests that passed before, a failure would say nothing about this combination.
+    const isNew = tree !== checks?.passedWork && tree !== (await treeOf(result.worktreePath, current));
+    if (checks?.tests?.state === 'passed' && isNew) {
+      await moveOnto(task.worktreePath, combined.commit, current);
+      this.patch(planId, jobId, { snapshot: combined.commit, base: current, conflict: undefined });
+      return { untested: combined.commit, folder: task.worktreePath };
     }
 
     await showSnapshot(result.worktreePath, combined.commit);

@@ -166,7 +166,7 @@ describe('plans', () => {
   }
   const plan = async () => (await rpc('orchestration.list', {}))[0]!;
   const until = async (check: () => Promise<boolean>) => {
-    const deadline = Date.now() + 12_000;
+    const deadline = Date.now() + 30_000;
     while (!(await check())) {
       if (Date.now() > deadline) throw new Error(`Timed out: ${JSON.stringify(await plan())}`);
       await new Promise((r) => setTimeout(r, 30));
@@ -445,11 +445,17 @@ describe('plans', () => {
     await until(async () => (await resultFiles()).includes('late.txt'));
     await until(async () => (await rpc('health', {})).activeRuns === 0);
 
-    // Stopping such an answer does not turn the finished plan into a stopped one.
+    // Nothing starts after a stop, also when the work before the message was still on its way.
     fs.rmSync(file('go-job-b'));
     await write('one more', [b]);
     await rpc('orchestration.cancel', { orchestrationId: made.id });
-    expect((await runsOf(b)).map((r) => r.status)).toEqual(['success', 'success', 'cancelled']);
+    expect((await rpc('health', {})).activeRuns).toBe(0);
+
+    // Stopping such an answer does not turn the finished plan into a stopped one.
+    await write('and another', [b]);
+    await until(async () => (await rpc('health', {})).activeRuns === 1);
+    await rpc('orchestration.cancel', { orchestrationId: made.id });
+    expect((await runsOf(b)).at(-1)?.status).toBe('cancelled');
     expect((await plan()).status).toBe('completed');
     await rpc('task.merge', { taskId: done.resultTaskId! });
     expect(await write('too late', [a]).catch(String)).toContain('not at work');
@@ -611,12 +617,87 @@ describe('plans', () => {
       await start('good', [], `${node} -e "process.exit(1)"`);
       await finished();
       expect((await first()).checks).toMatchObject({
-        tests: { state: 'skipped', note: 'They already fail without the work of the bots' },
+        tests: { state: 'skipped', note: 'They also fail without the work of this job' },
         // An answer nobody can read is not a pass.
         review: { state: 'skipped' },
       });
       expect(await kinds()).toEqual(['author', 'verify']);
       expect(git('worktree', 'list')).not.toContain('test-check');
+    }, 60_000);
+
+    /** Two jobs that are fine alone. The tests fail on "one" and "two" together, until a.txt is "good". */
+    const startPair = async (a: string, b: string) => {
+      fs.writeFileSync(
+        file('test.cjs'),
+        `const fs = require('fs'), read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '');
+        fs.appendFileSync(${JSON.stringify(file('tests.txt'))}, 'x');
+        const all = read('a.txt') + read('b.txt') + read('shared.txt');
+        const clash = /one/.test(all) && /two/.test(all) && !/good/.test(all);
+        if (clash) console.log('a and b do not fit');
+        if (clash && fs.existsSync(${JSON.stringify(file('slow'))})) return void setTimeout(() => {}, 20000);
+        process.exit(clash ? 1 : 0)`,
+      );
+      fs.writeFileSync(file('next.json'), JSON.stringify(['good']));
+      await rpc('project.setChecks', { projectId, checks: { test: `${node} "${file('test.cjs')}"`, setup: '' } });
+      const made = await makePlan(
+        planText([job('job-a', { prompt: `job-a WRITE ${a} one` }), job('job-b', { prompt: `job-b WRITE ${b} two` })]),
+      );
+      await rpc('orchestration.execute', { orchestrationId: made.id });
+      await jobs('running running');
+      go('a');
+      await jobs('done running');
+      go('b');
+    };
+    const testRuns = () => fs.readFileSync(file('tests.txt'), 'utf8').length;
+    const result = async (name: string) => {
+      const task = (await rpc('task.list', {})).find((t) => t.title === 'Goal')!;
+      return fs.readFileSync(path.join(task.worktreePath, name), 'utf8').trim();
+    };
+
+    it('tests jobs together before the second one joins the result', async () => {
+      await startPair('a.txt', 'b.txt');
+      await finished();
+      const { status, subtasks } = await plan();
+      expect(status).toBe('completed');
+      expect(subtasks.map((s) => s.checks?.together)).toEqual([true, true]);
+      const fixes = fs.readFileSync(file('fixes.txt'), 'utf8').split('=====');
+      expect(fixes).toHaveLength(2);
+      expect(fixes[0]).toContain('Your work passed the tests alone');
+      expect(fixes[0]).toContain('a and b do not fit');
+      expect([await result('a.txt'), await result('b.txt')]).toEqual(['good', 'two']);
+      // a, b, both, the result without b, and the fix. The same files are not tested again.
+      expect(testRuns()).toBe(5);
+      // The folder of the second job shows only what it did itself.
+      const task = (await rpc('task.list', {})).find((t) => t.id === subtasks[1]!.taskId)!;
+      const changed = execFileSync('git', ['status', '--porcelain'], { cwd: task.worktreePath }).toString();
+      expect(changed.match(/\S+\.txt/g)).toEqual(['a.txt', 'b.txt']);
+    }, 60_000);
+
+    it('does not let work join when the plan stops during that test', async () => {
+      fs.writeFileSync(file('slow'), '');
+      await startPair('a.txt', 'b.txt');
+      const second = async () => (await plan()).subtasks[1]!;
+      await until(async () => (await second()).checks?.stage === 'test' && testRuns() === 3);
+      const { id } = await plan();
+      await rpc('orchestration.cancel', { orchestrationId: id });
+      expect((await second()).status).toBe('cancelled');
+      expect(await resultFiles()).toEqual(['a.txt']);
+      fs.rmSync(file('slow'));
+      await rpc('orchestration.execute', { orchestrationId: id });
+      await finished();
+      expect((await plan()).status).toBe('completed');
+      expect([await result('a.txt'), await result('b.txt')]).toEqual(['good', 'two']);
+      expect(fs.readFileSync(file('workers.txt'), 'utf8').match(/job-b WRITE/g)).toHaveLength(1);
+    }, 60_000);
+
+    it('tests again after a conflict was settled', async () => {
+      await startPair('shared.txt', 'shared.txt');
+      await finished();
+      expect((await plan()).status).toBe('completed');
+      expect(fs.readFileSync(file('workers.txt'), 'utf8')).toContain('conflict markers');
+      expect(fs.readFileSync(file('fixes.txt'), 'utf8')).toContain('a and b do not fit');
+      expect((await result('shared.txt')).split(/\s+/).sort()).toEqual(['one', 'two']);
+      expect((await plan()).subtasks[1]!.conflict).toBeUndefined();
     }, 60_000);
 
     it('goes on with the checks, not with the job, after a stop', async () => {

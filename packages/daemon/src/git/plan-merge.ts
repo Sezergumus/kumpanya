@@ -83,6 +83,12 @@ export async function showSnapshot(cwd: string, commit: string): Promise<void> {
   await runGit(['read-tree', '--reset', '-u', commit], { cwd });
 }
 
+/** Brings the folder of a job up to the result: it holds both, and its changes are its own work. */
+export async function moveOnto(cwd: string, combined: string, result: string): Promise<void> {
+  await showSnapshot(cwd, combined);
+  await runGit(['reset', '-q', result], { cwd });
+}
+
 /** Takes back what a check left in a folder, such as reports or a changed lock file. */
 export async function restoreWork(cwd: string, work: string): Promise<void> {
   const now = await takeSnapshot(cwd, [work]);
