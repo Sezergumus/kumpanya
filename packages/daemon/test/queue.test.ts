@@ -145,4 +145,26 @@ describe('message queue', () => {
     expect(heard()[1]?.resumed).toBe(false);
     expect(heard()[1]?.input).toMatch(/You were working on:\nNOSESSION big work[^]*urgent/);
   }, 40_000);
+
+  it('tells another CLI what was said before', async () => {
+    go('one', 'two', 'three');
+    await rpc('task.run', { taskId, prompt: 'Make it blue one' });
+    await idle();
+    await rpc('task.run', { taskId, prompt: 'Now go on two', provider: 'codex' });
+    await idle();
+    const told = heard()[1]!.input;
+    expect(told).toContain('User:\nMake it blue one\n\nAssistant:\nok');
+    expect(told.trim().endsWith('Now go on two')).toBe(true);
+    expect(heard()[0]!.input).not.toContain('conversation-so-far');
+  });
+
+  it('does not repeat the conversation to a CLI that remembers it', async () => {
+    go('one', 'two');
+    await rpc('task.run', { taskId, prompt: 'one' });
+    await idle();
+    await rpc('task.run', { taskId, prompt: 'two' });
+    await idle();
+    expect(heard()[1]).toMatchObject({ resumed: true });
+    expect(heard()[1]!.input).not.toContain('conversation-so-far');
+  });
 });

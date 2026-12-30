@@ -2704,6 +2704,7 @@ export function App() {
                   rightPanelOpen={changesOpen}
                   inReviewSplit={false}
                   clis={clis}
+                  usage={cliUsage}
                   onRefreshClis={() => void handleRescanClis()}
                   selectedProvider={taskComposerProvider}
                   selectedModel={taskComposerModel ?? undefined}
@@ -2859,6 +2860,7 @@ export function App() {
                     rightPanelOpen={false}
                     inReviewSplit
                     clis={clis}
+                    usage={cliUsage}
                     onRefreshClis={() => void handleRescanClis()}
                     selectedProvider={taskComposerProvider}
                     selectedModel={taskComposerModel ?? undefined}
@@ -2987,6 +2989,7 @@ export function App() {
                 }}
                 onSavePastedFile={handleSavePastedFile}
                 onNotify={notify}
+                usage={cliUsage}
                 onLoadIssues={() => client.rpc('issue.list', { projectId: activeProject.id })}
                 onReadIssue={async (number) =>
                   (await client.rpc('issue.read', { projectId: activeProject.id, number })).message

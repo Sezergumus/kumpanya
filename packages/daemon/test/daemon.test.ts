@@ -362,6 +362,7 @@ else {
       ahead: 1,
       hasRemote: true,
       isGithub: false,
+      unpushed: 0,
     });
   });
 

@@ -53,6 +53,7 @@ import { Crew, type CrewSeat } from './crew.js';
 import { interruptionNote, undoNote } from './interruption.js';
 import { PlanRunner } from './plan-runner.js';
 import { assignWorkers, keepGuestDistinct } from './plan-workers.js';
+import { handoverNote } from './handover.js';
 import { prepareRun, suggestRun } from '../git/project-run.js';
 import {
   describeFailedChecks,
@@ -805,6 +806,12 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     const earlier = resumeSessionId ? store.listRuns(task.id).filter((r) => r.kind === 'author') : [];
     const undone = earlier[earlier.findLastIndex((r) => !r.undone) + 1];
     if (undone) promptSections.push(undoNote(undone.prompt));
+
+    // A CLI knows only its own sessions, so one that joins later has to be told.
+    if (!isDelegatedBot && (switchingProvider || (adapter.supportsResume && !resumeSessionId))) {
+      const note = handoverNote(store.listRuns(task.id), (id) => store.runLog.read(id));
+      if (note) promptSections.push(note);
+    }
 
     if (interrupted) {
       const remembers = Boolean(resumeSessionId) && interrupted.sessionId === resumeSessionId;

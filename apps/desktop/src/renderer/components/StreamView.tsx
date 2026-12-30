@@ -33,6 +33,7 @@ import {
   splitPromptAttachments,
   type AgentEvent,
   type Bot,
+  type CliUsageSummary,
   type DetectedCli,
   type EffortLevel,
   type PermissionMode,
@@ -79,6 +80,7 @@ import { formatVerificationCardTitle } from '../lib/verification';
 import type { KumpanyaPlatform } from '../env';
 import { AttachmentChips, useAttachments, type SavePastedFile } from './Attachments';
 import { BotAvatar, type BotAvatarMood } from './BotAvatar';
+import { QuotaHintRow } from './QuotaHintRow';
 import { ComposerAddMenu } from './ComposerAddMenu';
 import { Button, IconButton } from './Button';
 import { ActiveContextChips, ComposerSuggestPopover } from './ComposerSuggestPopover';
@@ -108,6 +110,7 @@ export interface StreamViewProps {
   rightPanelOpen: boolean;
   inReviewSplit: boolean;
   clis: DetectedCli[];
+  usage: readonly CliUsageSummary[];
   onRefreshClis?: () => void;
   selectedProvider: ProviderId;
   selectedModel?: string;
@@ -859,6 +862,7 @@ export function StreamView({
   rightPanelOpen,
   inReviewSplit,
   clis,
+  usage,
   onRefreshClis,
   selectedProvider,
   selectedModel,
@@ -1299,6 +1303,16 @@ export function StreamView({
           </Button>
         </div>
       )}
+
+      <QuotaHintRow
+        provider={selectedProvider}
+        model={selectedModel}
+        usage={usage}
+        clis={clis}
+        hasHistory={runs.length > 0}
+        onSwitch={(next) => onProviderModelChange(next, null)}
+        className="mx-auto mb-2 w-[calc(100%-40px)] max-w-[776px] shrink-0"
+      />
 
       {error && (
         <ErrorStrip

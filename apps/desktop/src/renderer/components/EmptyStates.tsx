@@ -17,6 +17,7 @@ import {
   PROVIDER_ORDER,
   PROVIDER_SHORT_LABELS,
   type Bot,
+  type CliUsageSummary,
   type CommitSummary,
   type DetectedCli,
   type EffortLevel,
@@ -40,6 +41,7 @@ import { AttachmentChips, useAttachments, type SavePastedFile } from './Attachme
 import { BrandMark } from './BrandMark';
 import { Button } from './Button';
 import { ComposerAddMenu } from './ComposerAddMenu';
+import { QuotaHintRow } from './QuotaHintRow';
 import { IssuePicker } from './IssuePicker';
 import { ActiveContextChips, ComposerSuggestPopover } from './ComposerSuggestPopover';
 import { useDraft } from '../lib/drafts';
@@ -215,6 +217,7 @@ interface NewTaskEmptyStateProps {
   onSelectCommit: (hash: string) => void;
   onSavePastedFile: SavePastedFile;
   onNotify: Notify;
+  usage: readonly CliUsageSummary[];
   onLoadIssues: () => Promise<Issue[]>;
   /** Gives the issue as the first message of a task. */
   onReadIssue: (number: number) => Promise<string>;
@@ -288,6 +291,7 @@ export function NewTaskEmptyState({
   onSelectCommit,
   onSavePastedFile,
   onNotify,
+  usage,
   onLoadIssues,
   onReadIssue,
   error,
@@ -699,6 +703,16 @@ export function NewTaskEmptyState({
             onClose={() => setPickingIssue(false)}
           />
         )}
+
+        <QuotaHintRow
+          provider={provider}
+          model={model}
+          usage={usage}
+          clis={clis}
+          hasHistory={false}
+          onSwitch={(next) => onProviderModelChange(next, null)}
+          className="mt-2"
+        />
 
         {worktreeHint && (
           <div
