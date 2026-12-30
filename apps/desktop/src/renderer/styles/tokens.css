@@ -50,8 +50,6 @@
   --text-secondary: var(--mu);
   --text-muted: var(--fa);
 
-  --brand-ink: var(--ink);
-  --brand-arc: var(--ac);
 
   --accent: var(--ac-fg);
   --accent-hover: #2255ca;

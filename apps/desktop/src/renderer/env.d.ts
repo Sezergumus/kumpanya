@@ -1,11 +1,11 @@
 /// <reference types="vite/client" />
 
-export type PergelPlatform = 'win32' | 'darwin' | 'linux' | string;
+export type KumpanyaPlatform = 'win32' | 'darwin' | 'linux' | string;
 
-export interface PergelBootstrap {
+export interface KumpanyaBootstrap {
   port: number;
   token: string;
-  platform: PergelPlatform;
+  platform: KumpanyaPlatform;
 }
 
 export interface BrowserState {
@@ -25,7 +25,7 @@ export interface BrowserTarget {
 
 export type BrowserAction = 'back' | 'forward' | 'reload' | 'stop' | 'openExternal' | 'close' | 'closeTask';
 
-export interface PergelBrowserApi {
+export interface KumpanyaBrowserApi {
   /** Places the task's page over the given area. Null hides it. */
   show: (target: BrowserTarget | null) => Promise<void>;
   getState: (taskId: string) => Promise<BrowserState>;
@@ -53,7 +53,7 @@ export interface TerminalSnapshot {
   windowsBuild?: number;
 }
 
-export interface PergelTerminalApi {
+export interface KumpanyaTerminalApi {
   /** Starts a shell for the task, or returns the running one with its recent output. */
   open: (taskId: string, cwd: string, cols: number, rows: number) => Promise<TerminalSnapshot>;
   write: (taskId: string, data: string) => Promise<void>;
@@ -65,11 +65,11 @@ export interface PergelTerminalApi {
   onExit: (cb: (taskId: string) => void) => () => void;
 }
 
-export interface PergelHostApi {
-  terminal: PergelTerminalApi;
-  browser: PergelBrowserApi;
-  platform: PergelPlatform;
-  getBootstrap: () => Promise<PergelBootstrap>;
+export interface KumpanyaHostApi {
+  terminal: KumpanyaTerminalApi;
+  browser: KumpanyaBrowserApi;
+  platform: KumpanyaPlatform;
+  getBootstrap: () => Promise<KumpanyaBootstrap>;
   setTheme: (theme: 'light' | 'dark') => Promise<{ ok: boolean }>;
   pickDirectory: () => Promise<string | null>;
   openPath: (targetPath: string) => Promise<string>;
@@ -92,7 +92,7 @@ export interface PergelHostApi {
 
 declare global {
   interface Window {
-    pergelHost?: PergelHostApi;
+    kumpanyaHost?: KumpanyaHostApi;
   }
 }
 

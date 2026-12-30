@@ -39,8 +39,8 @@ function shellCommand(): { file: string; args: string[] } {
 function shellEnv(): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
-    // Pergel's own settings and tokens are not for programs run in the terminal.
-    if (value !== undefined && !/^(PERGEL|ELECTRON)_/i.test(key)) env[key] = value;
+    // Kumpanya's own settings and tokens are not for programs run in the terminal.
+    if (value !== undefined && !/^(KUMPANYA|ELECTRON)_/i.test(key)) env[key] = value;
   }
   return env;
 }

@@ -6,7 +6,7 @@ import {
   PROVIDER_ORDER,
   type DetectedCli,
   type ProviderId,
-} from '@pergel/protocol';
+} from '@kumpanya/protocol';
 import { getAdapter } from './adapters/index.js';
 import { discoverFastCliModels, discoverSlowCliModels } from './models.js';
 

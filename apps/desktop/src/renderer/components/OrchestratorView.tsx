@@ -23,7 +23,7 @@ import {
   type Project,
   type ProviderId,
   type Task,
-} from '@pergel/protocol';
+} from '@kumpanya/protocol';
 import { ModelSelector } from './ModelSelector';
 import { EffortSelector, getSupportedEfforts } from './EffortSelector';
 import { Button } from './Button';
@@ -80,7 +80,7 @@ function SubtaskDot({ status }: { status: OrchestrationSubtask['status'] }) {
   return (
     <span
       className={`inline-block h-[7px] w-[7px] shrink-0 rounded-full ${
-        status === 'running' ? 'pergel-dot-running' : ''
+        status === 'running' ? 'kumpanya-dot-running' : ''
       }`}
       style={{ backgroundColor: color }}
     />
@@ -194,7 +194,7 @@ export function OrchestratorView({
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <span
-                className="pergel-dot-running inline-block h-[8px] w-[8px] rounded-full"
+                className="kumpanya-dot-running inline-block h-[8px] w-[8px] rounded-full"
                 style={{ backgroundColor: 'var(--status-running)' }}
               />
               <h2 className="text-[14px] font-semibold" style={{ color: 'var(--text-primary)' }}>
@@ -361,7 +361,7 @@ export function OrchestratorView({
                       <button
                         type="button"
                         onClick={() => onOpenTaskStream(linkedTask.id)}
-                        className="pergel-press inline-flex h-7 items-center gap-1 rounded-[6px] border px-2 text-[12px] hover:bg-[var(--bg-hover)]"
+                        className="kumpanya-press inline-flex h-7 items-center gap-1 rounded-[6px] border px-2 text-[12px] hover:bg-[var(--bg-hover)]"
                         style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
                       >
                         <MessageSquare size={11.5} strokeWidth={1.6} />
@@ -370,7 +370,7 @@ export function OrchestratorView({
                       <button
                         type="button"
                         onClick={() => onOpenTaskDiff(linkedTask.id)}
-                        className="pergel-press inline-flex h-7 items-center gap-1 rounded-[6px] border px-2 text-[12px] hover:bg-[var(--bg-hover)]"
+                        className="kumpanya-press inline-flex h-7 items-center gap-1 rounded-[6px] border px-2 text-[12px] hover:bg-[var(--bg-hover)]"
                         style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
                       >
                         <FileDiff size={11.5} strokeWidth={1.6} />
@@ -379,7 +379,7 @@ export function OrchestratorView({
                       <button
                         type="button"
                         onClick={() => onVerifyTask(linkedTask.id)}
-                        className="pergel-press inline-flex h-7 items-center gap-1 rounded-[6px] border px-2 text-[12px] hover:bg-[var(--bg-hover)]"
+                        className="kumpanya-press inline-flex h-7 items-center gap-1 rounded-[6px] border px-2 text-[12px] hover:bg-[var(--bg-hover)]"
                         style={{
                           borderColor: 'var(--verify-border)',
                           color: 'var(--verify-accent)',

@@ -106,7 +106,7 @@
 }
 
 /* Shared button system: 1px ring, soft shadow, top-lit gradient on primary */
-.pergel-btn {
+.kumpanya-btn {
   height: 30px;
   padding: 0 11px;
   border-radius: 7px;
@@ -128,68 +128,68 @@
     transform var(--dur-press) var(--ease-out);
 }
 
-.pergel-btn:disabled {
+.kumpanya-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
 
-.pergel-btn-sm {
+.kumpanya-btn-sm {
   height: 26px;
   padding: 0 9px;
   border-radius: 7px;
   font-size: 13px;
 }
 
-.pergel-btn-secondary {
+.kumpanya-btn-secondary {
   background: var(--bb);
   color: var(--ink);
   box-shadow: var(--shadow-btn);
 }
 
-.pergel-btn-secondary:hover:not(:disabled) {
+.kumpanya-btn-secondary:hover:not(:disabled) {
   background: color-mix(in srgb, var(--bb), var(--ink) 5%);
 }
 
-.pergel-btn-danger {
+.kumpanya-btn-danger {
   background: var(--bb);
   color: var(--rd);
   box-shadow: var(--shadow-btn);
 }
 
-.pergel-btn-danger:hover:not(:disabled) {
+.kumpanya-btn-danger:hover:not(:disabled) {
   background: color-mix(in srgb, var(--bb), var(--ink) 5%);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--rd), transparent 60%), 0 1px 2px #0000000f;
 }
 
-.pergel-btn-primary {
+.kumpanya-btn-primary {
   color: #fff;
   background: linear-gradient(#4d7ff0, #2a62e4);
   box-shadow: inset 0 1px 0 #ffffff47, 0 0 0 1px #2255ca, 0 1px 2px #0003;
   text-shadow: 0 1px 1px #0002;
 }
 
-.pergel-btn-primary:hover:not(:disabled) {
+.kumpanya-btn-primary:hover:not(:disabled) {
   background: #2a62e4;
 }
 
-.pergel-btn-ghost {
+.kumpanya-btn-ghost {
   background: transparent;
   color: var(--mu);
 }
 
-.pergel-btn-ghost:hover:not(:disabled),
-.pergel-btn-ghost[data-active='true'] {
+.kumpanya-btn-ghost:hover:not(:disabled),
+.kumpanya-btn-ghost[data-active='true'] {
   background: var(--hv);
   color: var(--ink);
 }
 
-.pergel-btn-primary:active:not(:disabled),
-.pergel-btn-secondary:active:not(:disabled),
-.pergel-btn-danger:active:not(:disabled) {
+.kumpanya-btn-primary:active:not(:disabled),
+.kumpanya-btn-secondary:active:not(:disabled),
+.kumpanya-btn-danger:active:not(:disabled) {
   transform: scale(0.97);
 }
 
-.pergel-icon-btn {
+.kumpanya-icon-btn {
   width: 28px;
   height: 28px;
   border-radius: 7px;
@@ -207,33 +207,33 @@
     transform var(--dur-press) var(--ease-out);
 }
 
-.pergel-icon-btn:active:not(:disabled) {
+.kumpanya-icon-btn:active:not(:disabled) {
   transform: scale(0.95);
 }
 
-.pergel-icon-btn-sm {
+.kumpanya-icon-btn-sm {
   width: 24px;
   height: 24px;
   border-radius: 6px;
 }
 
-.pergel-icon-btn:hover:not(:disabled) {
+.kumpanya-icon-btn:hover:not(:disabled) {
   background: var(--hv);
   color: var(--ink);
 }
 
-.pergel-icon-btn[data-active='true'] {
+.kumpanya-icon-btn[data-active='true'] {
   background: var(--hv);
   color: var(--ink);
 }
 
-.pergel-icon-btn:disabled {
+.kumpanya-icon-btn:disabled {
   opacity: 0.4;
   cursor: not-allowed;
 }
 
 /* Tactile button press (legacy utility kept for non-Button controls) */
-.pergel-press {
+.kumpanya-press {
   transition:
     transform var(--dur-press) var(--ease-out),
     background-color 140ms ease,
@@ -242,41 +242,41 @@
     opacity 140ms ease;
 }
 
-.pergel-press:active:not(:disabled) {
+.kumpanya-press:active:not(:disabled) {
   transform: scale(0.97);
 }
 
 /* Composer focus-within ring */
-.pergel-composer {
+.kumpanya-composer {
   transition:
     border-color 140ms ease,
     box-shadow 160ms var(--ease-out);
 }
 
-.pergel-composer:focus-within {
+.kumpanya-composer:focus-within {
   border-color: var(--ac) !important;
   box-shadow: var(--composer-focus-ring);
 }
 
 /* Dialogs and menus only fade in. Scaling them redraws the text at its final size when the
    animation ends, which looks like the content jumping. */
-.pergel-modal,
-.pergel-popover,
-.pergel-popover-up {
+.kumpanya-modal,
+.kumpanya-popover,
+.kumpanya-popover-up {
   opacity: 1;
   transition: opacity 120ms ease-out;
 }
 
 @starting-style {
-  .pergel-modal,
-  .pergel-popover,
-  .pergel-popover-up {
+  .kumpanya-modal,
+  .kumpanya-popover,
+  .kumpanya-popover-up {
     opacity: 0;
   }
 }
 
 /* Right verify drawer */
-.pergel-drawer {
+.kumpanya-drawer {
   transform: translateX(0);
   opacity: 1;
   transition:
@@ -285,7 +285,7 @@
 }
 
 @starting-style {
-  .pergel-drawer {
+  .kumpanya-drawer {
     transform: translateX(24px);
     opacity: 0;
   }
@@ -293,7 +293,7 @@
 
 /* Toasts sit over the conversation column. The browser page covers anything drawn on top of it,
    so they follow the column instead of the window. The innermost anchor wins. */
-.pergel-toasts {
+.kumpanya-toasts {
   position-anchor: --toasts;
   top: calc(anchor(top) + 12px);
   justify-self: anchor-center;
@@ -301,7 +301,7 @@
   max-width: min(440px, calc(anchor-size(width) - 32px));
 }
 
-.pergel-toast {
+.kumpanya-toast {
   opacity: 1;
   transform: translateY(0);
   transition:
@@ -309,30 +309,30 @@
     transform 180ms var(--ease-out);
 }
 
-.pergel-toast[data-leaving] {
+.kumpanya-toast[data-leaving] {
   opacity: 0;
   transform: translateY(-8px);
 }
 
 @starting-style {
-  .pergel-toast {
+  .kumpanya-toast {
     opacity: 0;
     transform: translateY(-8px);
   }
 }
 
 /* Running indicators */
-@keyframes pergel-spin {
+@keyframes kumpanya-spin {
   to {
     transform: rotate(360deg);
   }
 }
 
-.pergel-spin {
-  animation: pergel-spin 1s linear infinite;
+.kumpanya-spin {
+  animation: kumpanya-spin 1s linear infinite;
 }
 
-@keyframes pergel-breath {
+@keyframes kumpanya-breath {
   0%,
   100% {
     opacity: 1;
@@ -342,17 +342,17 @@
   }
 }
 
-.pergel-dot-running {
-  animation: pergel-breath 2s ease-in-out infinite;
+.kumpanya-dot-running {
+  animation: kumpanya-breath 2s ease-in-out infinite;
 }
 
 /* Hold-to-confirm destructive discard button */
-.pergel-hold-btn {
+.kumpanya-hold-btn {
   position: relative;
   overflow: hidden;
 }
 
-.pergel-hold-btn .pergel-hold-fill {
+.kumpanya-hold-btn .kumpanya-hold-fill {
   position: absolute;
   inset: 0;
   background-color: var(--rd);
@@ -362,7 +362,7 @@
   opacity: 0.16;
 }
 
-.pergel-hold-btn[data-holding='true'] .pergel-hold-fill {
+.kumpanya-hold-btn[data-holding='true'] .kumpanya-hold-fill {
   clip-path: inset(0 0 0 0);
   transition: clip-path 1400ms linear;
 }
@@ -389,22 +389,22 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pergel-dot-running,
-  .pergel-spin {
+  .kumpanya-dot-running,
+  .kumpanya-spin {
     animation: none;
   }
 
-  .pergel-dot-running {
+  .kumpanya-dot-running {
     opacity: 0.9;
   }
 
-  .pergel-press:active:not(:disabled),
-  .pergel-btn-primary:active:not(:disabled),
-  .pergel-btn-secondary:active:not(:disabled),
-  .pergel-btn-danger:active:not(:disabled),
-  .pergel-icon-btn:active:not(:disabled),
-  .pergel-drawer,
-  .pergel-toast {
+  .kumpanya-press:active:not(:disabled),
+  .kumpanya-btn-primary:active:not(:disabled),
+  .kumpanya-btn-secondary:active:not(:disabled),
+  .kumpanya-btn-danger:active:not(:disabled),
+  .kumpanya-icon-btn:active:not(:disabled),
+  .kumpanya-drawer,
+  .kumpanya-toast {
     transform: none !important;
   }
 }

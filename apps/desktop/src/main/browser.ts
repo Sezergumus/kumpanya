@@ -18,7 +18,7 @@ interface Page {
   usedAt: number;
 }
 
-const PARTITION = 'persist:pergel-browser';
+const PARTITION = 'persist:kumpanya-browser';
 /** Keeps the page apart from scripts that belong to the site. */
 const ISOLATED_WORLD = 1001;
 const HIDDEN_SIZE = { x: 0, y: 0, width: 1280, height: 800 };
@@ -44,7 +44,7 @@ function isWebAddress(url: string): boolean {
 
 /** Lists what a person could read or use on the page. Runs inside the page. */
 const SNAPSHOT_SCRIPT = `(() => {
-  const refs = (globalThis.__pergelRefs = []);
+  const refs = (globalThis.__kumpanyaRefs = []);
   const lines = [];
   const selector = 'a[href],button,input,textarea,select,summary,[role=button],[role=link],[role=tab],[role=menuitem],[role=checkbox],[role=switch],[contenteditable=true]';
   for (const el of document.querySelectorAll(selector)) {
@@ -64,7 +64,7 @@ const SNAPSHOT_SCRIPT = `(() => {
 
 function actionScript(ref: number, body: string): string {
   return `(() => {
-    const el = globalThis.__pergelRefs?.[${ref}];
+    const el = globalThis.__kumpanyaRefs?.[${ref}];
     if (!el || !el.isConnected) return 'Element ${ref} is gone. Take a new snapshot.';
     if (el.disabled) return 'Element ${ref} is disabled.';
     el.scrollIntoView({ block: 'center' });
@@ -100,7 +100,7 @@ export class TaskBrowser {
       return existing;
     }
     const window = this.getWindow();
-    if (!window) throw new Error('The Pergel window is closed.');
+    if (!window) throw new Error('The Kumpanya window is closed.');
     this.prepareSession();
     this.closeLeastUsed();
 

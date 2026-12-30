@@ -1,10 +1,10 @@
 import React from 'react';
-import type { PergelPlatform } from '../env';
+import type { KumpanyaPlatform } from '../env';
 import { isMac } from '../lib/shortcuts';
 import { WindowControls } from './TitleBar';
 
 /** The empty window frame, shown while the daemon connects. Matches Sidebar and TitleBar. */
-export function StartFrame({ platform }: { platform: PergelPlatform }) {
+export function StartFrame({ platform }: { platform: KumpanyaPlatform }) {
   const mac = isMac(platform);
   return (
     <div className="flex h-screen w-screen" style={{ backgroundColor: 'var(--bg)', color: 'var(--ink)' }}>
@@ -13,7 +13,7 @@ export function StartFrame({ platform }: { platform: PergelPlatform }) {
         style={{ backgroundColor: 'var(--sd)', borderColor: 'var(--ln)' }}
       >
         <div className={`app-drag flex h-[48px] items-center ${mac ? 'pl-[76px]' : 'pl-4'}`}>
-          <span className="text-[14px] font-semibold tracking-[-0.02em] select-none">Pergel</span>
+          <span className="text-[14px] font-semibold tracking-[-0.02em] select-none">Kumpanya</span>
         </div>
       </div>
       <div className="min-w-0 flex-1">
@@ -21,7 +21,7 @@ export function StartFrame({ platform }: { platform: PergelPlatform }) {
           className="app-drag flex h-[48px] items-center justify-end border-b pr-2"
           style={{ borderColor: 'var(--ln)' }}
         >
-          {!mac && window.pergelHost?.closeWindow && <WindowControls />}
+          {!mac && window.kumpanyaHost?.closeWindow && <WindowControls />}
         </div>
       </div>
     </div>

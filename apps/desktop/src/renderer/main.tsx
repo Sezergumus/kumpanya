@@ -3,6 +3,17 @@ import { createRoot } from 'react-dom/client';
 import './styles/app.css';
 import { App } from './App';
 
+// The app was called Pergel until 2026-12-30. Keep the layout choices saved under that name.
+for (const oldKey of Object.keys(window.localStorage)) {
+  if (!oldKey.startsWith('pergel.')) continue;
+  const key = oldKey.replace('pergel.', 'kumpanya.');
+  const value = window.localStorage.getItem(oldKey);
+  if (value !== null && window.localStorage.getItem(key) === null) {
+    window.localStorage.setItem(key, value);
+  }
+  window.localStorage.removeItem(oldKey);
+}
+
 const rootEl = document.getElementById('root');
 if (!rootEl) {
   throw new Error('Root element #root not found.');

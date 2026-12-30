@@ -131,7 +131,7 @@ export function ContextMenu({ x, y, above = false, items, onClose }: ContextMenu
         ref={menuRef}
         role="menu"
         data-context-menu=""
-        className="pergel-popover fixed z-[80] max-w-[260px] min-w-[196px] rounded-[10px] border p-1"
+        className="kumpanya-popover fixed z-[80] max-w-[260px] min-w-[196px] rounded-[10px] border p-1"
         style={
           {
             left: `${pos.left}px`,

@@ -33,8 +33,8 @@ function hashFile(filePath: string): string {
 function initRepo(dir: string, withCommit = true): void {
   fs.mkdirSync(dir, { recursive: true });
   git(dir, ['init', '-b', 'main']);
-  git(dir, ['config', 'user.name', 'Pergel Test']);
-  git(dir, ['config', 'user.email', 'test@pergel.local']);
+  git(dir, ['config', 'user.name', 'Kumpanya Test']);
+  git(dir, ['config', 'user.email', 'test@kumpanya.local']);
   git(dir, ['config', 'core.autocrlf', 'false']);
   if (withCommit) {
     fs.writeFileSync(path.join(dir, 'README.md'), 'line 1\nline 2\n', 'utf8');
@@ -50,7 +50,7 @@ describe('git worktree utilities', () => {
   let wtRoot: string;
 
   beforeEach(() => {
-    rootDir = fs.mkdtempSync(path.join(os.tmpdir(), `pergel-wt-${crypto.randomUUID()}-`));
+    rootDir = fs.mkdtempSync(path.join(os.tmpdir(), `kumpanya-wt-${crypto.randomUUID()}-`));
     repoDir = path.join(rootDir, 'repo');
     wtRoot = path.join(rootDir, 'wt');
     initRepo(repoDir, true);
@@ -85,9 +85,9 @@ describe('git worktree utilities', () => {
     const first = await createWorktree(repoDir, 'Fix Bug', 'main', wtRoot);
     const second = await createWorktree(repoDir, 'Fix Bug', 'main', wtRoot);
 
-    expect(first.branchName).toBe('pergel/fix-bug');
+    expect(first.branchName).toBe('kumpanya/fix-bug');
     expect(second.branchName).not.toBe(first.branchName);
-    expect(second.branchName).toMatch(/^pergel\/fix-bug-[0-9a-f]{4}$/);
+    expect(second.branchName).toMatch(/^kumpanya\/fix-bug-[0-9a-f]{4}$/);
     expect(fs.existsSync(first.worktreePath)).toBe(true);
     expect(fs.existsSync(second.worktreePath)).toBe(true);
 

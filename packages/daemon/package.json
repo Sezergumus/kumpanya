@@ -1,5 +1,5 @@
 {
-  "name": "@pergel/daemon",
+  "name": "@kumpanya/daemon",
   "version": "0.1.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -10,7 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@pergel/protocol": "workspace:*",
+    "@kumpanya/protocol": "workspace:*",
     "ws": "^8.23.4",
     "zod": "^4.6.7"
   },

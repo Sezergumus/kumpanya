@@ -1,4 +1,4 @@
-import type { MessageMatch } from '@pergel/protocol';
+import type { MessageMatch } from '@kumpanya/protocol';
 import type { DaemonStore } from './store.js';
 
 const MAX_RUNS = 400;

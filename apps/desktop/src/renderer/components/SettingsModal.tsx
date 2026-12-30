@@ -7,7 +7,7 @@ import {
   type DetectedCli,
   type ProviderId,
   type UiPart,
-} from '@pergel/protocol';
+} from '@kumpanya/protocol';
 import { Button, IconButton } from './Button';
 import { ProviderIcon } from './ProviderIcon';
 import { Select } from './Select';
@@ -132,7 +132,7 @@ export function SettingsModal({
         role="dialog"
         aria-modal="true"
         aria-label="Settings"
-        className="pergel-modal flex max-h-[85vh] w-full max-w-[560px] flex-col overflow-hidden rounded-[12px] border"
+        className="kumpanya-modal flex max-h-[85vh] w-full max-w-[560px] flex-col overflow-hidden rounded-[12px] border"
         style={{
           backgroundColor: 'var(--in)',
           borderColor: 'var(--l2)',
@@ -289,7 +289,7 @@ export function SettingsModal({
                     Desktop notifications
                   </div>
                   <div className="mt-0.5 text-[12px]" style={{ color: 'var(--mu)' }}>
-                    When an agent finishes and Pergel is in the background
+                    When an agent finishes and Kumpanya is in the background
                   </div>
                 </div>
                 <Switch
@@ -408,7 +408,7 @@ export function SettingsModal({
                   type="text"
                   value={worktreeRoot}
                   onChange={(e) => setWorktreeRoot(e.target.value)}
-                  placeholder="~/.pergel/worktrees"
+                  placeholder="~/.kumpanya/worktrees"
                   className="no-ligatures mt-2.5 h-9 w-full rounded-[7px] border px-3 font-mono text-[12px] outline-none placeholder:text-[var(--fa)] focus:border-[var(--ac)]"
                   style={{
                     backgroundColor: 'var(--bg)',
@@ -435,14 +435,14 @@ export function SettingsModal({
                     className="no-ligatures rounded-[4px] px-1 py-0.5 font-mono text-[11.5px]"
                     style={{ backgroundColor: 'var(--sl)', color: 'var(--ink)' }}
                   >
-                    ~/.pergel/worktrees
+                    ~/.kumpanya/worktrees
                   </code>{' '}
                   using branch prefix{' '}
                   <code
                     className="no-ligatures rounded-[4px] px-1 py-0.5 font-mono text-[11.5px]"
                     style={{ backgroundColor: 'var(--sl)', color: 'var(--ink)' }}
                   >
-                    pergel/&lt;slug&gt;
+                    kumpanya/&lt;slug&gt;
                   </code>
                   .
                 </p>
@@ -471,7 +471,7 @@ export function SettingsModal({
                   disabled={rescanning}
                   onClick={onRescanClis}
                 >
-                  <RefreshCw size={12} strokeWidth={1.6} className={rescanning ? 'pergel-spin' : ''} />
+                  <RefreshCw size={12} strokeWidth={1.6} className={rescanning ? 'kumpanya-spin' : ''} />
                   <span>{rescanning ? 'Scanning…' : 'Rescan'}</span>
                 </Button>
               </div>

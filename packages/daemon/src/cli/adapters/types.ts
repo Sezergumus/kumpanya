@@ -5,16 +5,16 @@ import type {
   PermissionMode,
   ProviderId,
   ToolKind,
-} from '@pergel/protocol';
+} from '@kumpanya/protocol';
 
 export interface BrowserMcp {
   url: string;
   token: string;
 }
 
-export const BROWSER_MCP_NAME = 'pergel_browser';
+export const BROWSER_MCP_NAME = 'kumpanya_browser';
 /** Agents read the token from here, so it never shows up in a process list. */
-export const BROWSER_TOKEN_ENV = 'PERGEL_BROWSER_TOKEN';
+export const BROWSER_TOKEN_ENV = 'KUMPANYA_BROWSER_TOKEN';
 
 export interface AdapterRunOptions {
   cwd: string;

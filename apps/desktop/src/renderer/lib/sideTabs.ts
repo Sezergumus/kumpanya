@@ -65,8 +65,8 @@ export function useSideTabs() {
 
   const close = useCallback(
     (taskId: string, tool: ToolTab) => {
-      if (tool.kind === 'browser') void window.pergelHost?.browser.command(tool.id, 'close');
-      else void window.pergelHost?.terminal.close(tool.id);
+      if (tool.kind === 'browser') void window.kumpanyaHost?.browser.command(tool.id, 'close');
+      else void window.kumpanyaHost?.terminal.close(tool.id);
       update(taskId, (current) => removeTool(current, tool.id));
     },
     [update],
@@ -85,7 +85,7 @@ export function useSideTabs() {
   /** Resolves once the shells are gone, because Windows cannot delete a folder a shell is in. */
   const closeTerminals = useCallback(
     async (taskId: string) => {
-      await window.pergelHost?.terminal.closeTask(taskId);
+      await window.kumpanyaHost?.terminal.closeTask(taskId);
       update(taskId, (current) => {
         const tools = current.tools.filter((tool) => tool.kind !== 'terminal');
         const kept = tools.some((tool) => tool.id === current.active);

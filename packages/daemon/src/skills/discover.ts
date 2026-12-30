@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { Bot, SkillInfo } from '@pergel/protocol';
+import type { Bot, SkillInfo } from '@kumpanya/protocol';
 
 const MAX_SKILL_CONTENT_CHARS = 24_000;
 const MAX_SKILLS_PER_RUN = 5;
@@ -97,7 +97,7 @@ function parseSkillFrontmatter(raw: string, fallbackName: string): { name: strin
 
 export interface DiscoverSkillsOptions {
   projectPath?: string | null;
-  pergelHome: string;
+  kumpanyaHome: string;
   homeDir?: string;
 }
 
@@ -111,12 +111,12 @@ export function discoverSkills(options: DiscoverSkillsOptions): SkillInfo[] {
       { dir: path.join(projectRoot, '.agents', 'skills'), source: 'project' },
       { dir: path.join(projectRoot, '.claude', 'skills'), source: 'project' },
       { dir: path.join(projectRoot, '.codex', 'skills'), source: 'project' },
-      { dir: path.join(projectRoot, '.pergel', 'skills'), source: 'project' },
+      { dir: path.join(projectRoot, '.kumpanya', 'skills'), source: 'project' },
     );
   }
 
   roots.push(
-    { dir: path.join(options.pergelHome, 'skills'), source: 'global' },
+    { dir: path.join(options.kumpanyaHome, 'skills'), source: 'global' },
     { dir: path.join(homeDir, '.agents', 'skills'), source: 'global' },
     { dir: path.join(homeDir, '.claude', 'skills'), source: 'global' },
     { dir: path.join(homeDir, '.codex', 'skills'), source: 'global' },

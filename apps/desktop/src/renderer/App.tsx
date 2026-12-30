@@ -33,7 +33,7 @@ import {
   type Task,
   type VerificationIssue,
   type VerificationRecord,
-} from '@pergel/protocol';
+} from '@kumpanya/protocol';
 import {
   DaemonClient,
   detectPlatform,
@@ -45,7 +45,7 @@ import { getTaskBucket } from './lib/taskGrouping';
 import { clearDraft, restoreDraft } from './lib/drafts';
 import { isPrimaryMod } from './lib/shortcuts';
 import { formatVerificationToastDetail } from './lib/verification';
-import type { PergelPlatform } from './env';
+import type { KumpanyaPlatform } from './env';
 import { BrandMark } from './components/BrandMark';
 import { Button } from './components/Button';
 import { StartFrame } from './components/StartFrame';
@@ -125,7 +125,7 @@ function formatIssueNote(issue: VerificationIssue): string {
 }
 
 export function App() {
-  const [platform, setPlatform] = useState<PergelPlatform>(() => detectPlatform());
+  const [platform, setPlatform] = useState<KumpanyaPlatform>(() => detectPlatform());
   const [client, setClient] = useState<DaemonClient | null>(null);
   const [booting, setBooting] = useState(true);
   const [bootError, setBootError] = useState<string | null>(null);
@@ -260,7 +260,7 @@ export function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = settings.theme;
     saveLastTheme(settings.theme);
-    void window.pergelHost?.setTheme(settings.theme);
+    void window.kumpanyaHost?.setTheme(settings.theme);
   }, [settings.theme]);
 
   const activeProject = useMemo(
@@ -328,7 +328,7 @@ export function App() {
     const count = tasks.filter(
       (t) => !t.archived && (t.status === 'waiting' || t.status === 'error'),
     ).length;
-    void window.pergelHost?.setAttention(count);
+    void window.kumpanyaHost?.setAttention(count);
   }, [tasks]);
 
   const loadDiff = useCallback(
@@ -550,7 +550,7 @@ export function App() {
     if (!notificationsRef.current) return;
     const task = tasksRef.current.find((t) => t.id === taskId);
     const title = task?.botId ? botsRef.current.find((b) => b.id === task.botId)?.name : task?.title;
-    if (title) void window.pergelHost?.notify({ title, body, taskId });
+    if (title) void window.kumpanyaHost?.notify({ title, body, taskId });
   }, []);
 
   // WebSocket subscriptions
@@ -578,8 +578,8 @@ export function App() {
         }
         case 'task.deleted': {
           const deletedId = msg.taskId;
-          void window.pergelHost?.browser.command(deletedId, 'closeTask');
-          void window.pergelHost?.terminal.closeTask(deletedId);
+          void window.kumpanyaHost?.browser.command(deletedId, 'closeTask');
+          void window.kumpanyaHost?.terminal.closeTask(deletedId);
           setTasks((prev) => prev.filter((t) => t.id !== deletedId));
           setDiffByTask((prev) => {
             const next = { ...prev };
@@ -769,11 +769,11 @@ export function App() {
     [tasks, activeProjectId, client, loadTaskDetails, loadDiff, activeView]
   );
 
-  useEffect(() => window.pergelHost?.onOpenTask(handleSelectTask), [handleSelectTask]);
+  useEffect(() => window.kumpanyaHost?.onOpenTask(handleSelectTask), [handleSelectTask]);
 
   useEffect(
     () =>
-      window.pergelHost?.browser.onUsed((taskId) => {
+      window.kumpanyaHost?.browser.onUsed((taskId) => {
         showAgentPage(taskId);
         setChatPanelOpen((prev) => (taskId in prev ? prev : { ...prev, [taskId]: true }));
       }),
@@ -811,8 +811,8 @@ export function App() {
   );
 
   const handlePickDirectory = useCallback(async () => {
-    if (!window.pergelHost?.pickDirectory) return;
-    const picked = await window.pergelHost.pickDirectory();
+    if (!window.kumpanyaHost?.pickDirectory) return;
+    const picked = await window.kumpanyaHost.pickDirectory();
     if (picked) {
       await handleOpenProjectPath(picked);
     }
@@ -1806,7 +1806,7 @@ export function App() {
   ]);
 
   const isWorkspaceTask = activeTask?.kind === 'workspace';
-  const hasTools = Boolean(window.pergelHost?.browser);
+  const hasTools = Boolean(window.kumpanyaHost?.browser);
   const taskTabs = sideTabs.get(activeTask?.id ?? '');
   const activeTool = taskTabs.tools.find((tool) => tool.id === taskTabs.active);
   const sidePanelOpen = Boolean(
@@ -1829,7 +1829,7 @@ export function App() {
             className="mt-4 text-[18px] font-semibold tracking-[-0.02em]"
             style={{ color: 'var(--text-primary)' }}
           >
-            Could not connect to Pergel daemon
+            Could not connect to Kumpanya daemon
           </h1>
           <p
             className="mt-2 text-[13px] leading-[1.55]"
@@ -1850,7 +1850,7 @@ export function App() {
     );
   }
 
-  const canPickDirectory = Boolean(window.pergelHost?.pickDirectory);
+  const canPickDirectory = Boolean(window.kumpanyaHost?.pickDirectory);
   const panelActions: PanelAction[] = [];
   if (activeTask) {
     const { id, worktreePath, changedFilesCount } = activeTask;
@@ -1892,7 +1892,7 @@ export function App() {
           id: 'folder',
           label: 'Open folder',
           icon: <FolderOpen size={15} strokeWidth={1.6} />,
-          onSelect: () => void window.pergelHost?.openPath(worktreePath),
+          onSelect: () => void window.kumpanyaHost?.openPath(worktreePath),
         });
       }
     }
@@ -1954,18 +1954,18 @@ export function App() {
         onArchiveTasks={(ids, archived) => void handleArchiveTasks(ids, archived)}
         onDeleteOrchestration={handleDeleteOrchestration}
         onOpenInTerminal={
-          window.pergelHost?.openInTerminal
+          window.kumpanyaHost?.openInTerminal
             ? (cwd) => {
-                void window.pergelHost?.openInTerminal(cwd).then((res) => {
+                void window.kumpanyaHost?.openInTerminal(cwd).then((res) => {
                   if (res && !res.ok) notify(res.error ?? 'Failed to open terminal', 'error');
                 });
               }
             : undefined
         }
         onRevealFolder={
-          window.pergelHost?.openPath
+          window.kumpanyaHost?.openPath
             ? (targetPath) => {
-                void window.pergelHost?.openPath(targetPath);
+                void window.kumpanyaHost?.openPath(targetPath);
               }
             : undefined
         }
@@ -2220,27 +2220,27 @@ export function App() {
                         branchInfo={branchInfoByTask[activeTask.id] ?? null}
                         onPushBranch={(title) => setPendingPush({ taskId: activeTask.id, title })}
                         onOpenInEditor={
-                          window.pergelHost?.openInEditor
+                          window.kumpanyaHost?.openInEditor
                             ? (targetPath) => {
-                                void window.pergelHost?.openInEditor(targetPath, 'code').then((res) => {
+                                void window.kumpanyaHost?.openInEditor(targetPath, 'code').then((res) => {
                                   if (!res.ok) notify(res.error ?? 'Could not open editor', 'error');
                                 });
                               }
                             : undefined
                         }
                         onOpenInTerminal={
-                          window.pergelHost?.openInTerminal
+                          window.kumpanyaHost?.openInTerminal
                             ? (cwd) => {
-                                void window.pergelHost?.openInTerminal(cwd).then((res) => {
+                                void window.kumpanyaHost?.openInTerminal(cwd).then((res) => {
                                   if (!res.ok) notify(res.error ?? 'Could not open terminal', 'error');
                                 });
                               }
                             : undefined
                         }
                         onRevealFolder={
-                          window.pergelHost?.openPath
+                          window.kumpanyaHost?.openPath
                             ? (targetPath) => {
-                                void window.pergelHost?.openPath(targetPath);
+                                void window.kumpanyaHost?.openPath(targetPath);
                               }
                             : undefined
                         }

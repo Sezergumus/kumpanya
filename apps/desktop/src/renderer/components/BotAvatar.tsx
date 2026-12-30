@@ -8,7 +8,7 @@ import {
   BOT_DEFAULT_NAMES,
   type BotAvatar as BotAvatarData,
   type Task,
-} from '@pergel/protocol';
+} from '@kumpanya/protocol';
 
 export type BotAvatarMood = 'open' | 'work' | 'sleep' | 'happy';
 

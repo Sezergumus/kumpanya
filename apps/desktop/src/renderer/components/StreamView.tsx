@@ -36,7 +36,7 @@ import {
   type Task,
   type VerificationIssue,
   type VerificationRecord,
-} from '@pergel/protocol';
+} from '@kumpanya/protocol';
 import { copyToClipboard } from '../lib/client';
 import { MarkdownProse } from '../lib/markdown';
 import {
@@ -61,7 +61,7 @@ import {
 import { clearDraft, useDraft } from '../lib/drafts';
 import { formatCompactAge } from '../lib/time';
 import { formatVerificationCardTitle } from '../lib/verification';
-import type { PergelPlatform } from '../env';
+import type { KumpanyaPlatform } from '../env';
 import { AttachmentChips, useAttachments, type SavePastedFile } from './Attachments';
 import { BotAvatar, type BotAvatarMood } from './BotAvatar';
 import { ComposerAddMenu } from './ComposerAddMenu';
@@ -75,7 +75,7 @@ import { Collapse } from './Collapse';
 import type { Notify } from './Toasts';
 
 export interface StreamViewProps {
-  platform: PergelPlatform;
+  platform: KumpanyaPlatform;
   task: Task;
   activeBot?: Bot | null;
   activeBotMood?: BotAvatarMood;
@@ -177,7 +177,7 @@ function ToolStepRow({ tool }: { tool: ToolCallItem }) {
           <LoaderCircle
             size={13}
             strokeWidth={1.8}
-            className="pergel-spin shrink-0"
+            className="kumpanya-spin shrink-0"
             style={{ color: 'var(--ac-fg)' }}
           />
         ) : (
@@ -453,7 +453,7 @@ function RunBlockView({
           <LoaderCircle
             size={14}
             strokeWidth={1.8}
-            className="pergel-spin"
+            className="kumpanya-spin"
             style={{ color: 'var(--ac-fg)' }}
           />
           <span>Reviewing changes with {PROVIDER_SHORT_LABELS[run.provider]}…</span>
@@ -527,7 +527,7 @@ function RunBlockView({
               <LoaderCircle
                 size={14}
                 strokeWidth={1.8}
-                className="pergel-spin"
+                className="kumpanya-spin"
                 style={{ color: 'var(--ac-fg)' }}
               />
             )}
@@ -1066,7 +1066,7 @@ export function StreamView({
                           setCursorPos(label.length + 2);
                           textareaRef.current?.focus();
                         }}
-                        className="pergel-press rounded-full border px-3 py-1 text-[12.5px] transition-colors hover:bg-[var(--hv)] hover:text-[var(--ink)]"
+                        className="kumpanya-press rounded-full border px-3 py-1 text-[12.5px] transition-colors hover:bg-[var(--hv)] hover:text-[var(--ink)]"
                         style={{
                           backgroundColor: 'var(--pn)',
                           borderColor: 'var(--ln)',
@@ -1122,7 +1122,7 @@ export function StreamView({
                           setCursorPos(label.length + 2);
                           textareaRef.current?.focus();
                         }}
-                        className="pergel-press rounded-full border px-3 py-1 text-[12.5px] transition-colors hover:bg-[var(--hv)] hover:text-[var(--ink)]"
+                        className="kumpanya-press rounded-full border px-3 py-1 text-[12.5px] transition-colors hover:bg-[var(--hv)] hover:text-[var(--ink)]"
                         style={{
                           backgroundColor: 'var(--pn)',
                           borderColor: 'var(--ln)',
@@ -1237,7 +1237,7 @@ export function StreamView({
             }
           }}
           onDrop={handleDrop}
-          className={`pergel-composer mx-auto w-[calc(100%-40px)] max-w-[776px] border ${
+          className={`kumpanya-composer mx-auto w-[calc(100%-40px)] max-w-[776px] border ${
             showDockedSummary ? 'rounded-b-[11px]' : 'rounded-[11px]'
           }`}
           style={{
@@ -1401,7 +1401,7 @@ export function StreamView({
               aria-expanded={permOpen}
               onClick={() => setPermOpen((v) => !v)}
               title={PERMISSION_MODE_DESCRIPTIONS[selectedPermission]}
-              className="pergel-btn pergel-btn-ghost h-[28px] shrink-0 whitespace-nowrap px-2 text-[13px] font-normal"
+              className="kumpanya-btn kumpanya-btn-ghost h-[28px] shrink-0 whitespace-nowrap px-2 text-[13px] font-normal"
               style={{
                 color:
                   selectedPermission === 'turbo'
@@ -1423,7 +1423,7 @@ export function StreamView({
                   <div
                     role="listbox"
                     aria-label="Permission mode"
-                    className="pergel-popover-up fixed z-[80] rounded-[11px] border p-1"
+                    className="kumpanya-popover-up fixed z-[80] rounded-[11px] border p-1"
                     style={
                       {
                         right: `${permPos.right}px`,

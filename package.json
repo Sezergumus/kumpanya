@@ -1,19 +1,19 @@
 {
-  "name": "pergel",
+  "name": "kumpanya",
   "private": true,
   "version": "0.1.0",
   "type": "module",
   "description": "Calm, open-source BYOS orchestrator for local AI coding agents on isolated Git worktrees.",
   "license": "MIT",
   "scripts": {
-    "build:protocol": "pnpm --filter @pergel/protocol build",
-    "build:daemon": "pnpm --filter @pergel/daemon build",
-    "build:desktop": "pnpm --filter @pergel/desktop build",
+    "build:protocol": "pnpm --filter @kumpanya/protocol build",
+    "build:daemon": "pnpm --filter @kumpanya/daemon build",
+    "build:desktop": "pnpm --filter @kumpanya/desktop build",
     "build": "pnpm build:protocol && pnpm build:daemon && pnpm build:desktop",
-    "dev:daemon": "pnpm --filter @pergel/daemon dev",
-    "dev": "pnpm build:protocol && pnpm build:daemon && pnpm --filter @pergel/desktop dev",
+    "dev:daemon": "pnpm --filter @kumpanya/daemon dev",
+    "dev": "pnpm build:protocol && pnpm build:daemon && pnpm --filter @kumpanya/desktop dev",
     "typecheck": "pnpm -r typecheck",
-    "test": "pnpm --filter @pergel/daemon test"
+    "test": "pnpm --filter @kumpanya/daemon test"
   },
   "devDependencies": {
     "@types/node": "^24.10.0",

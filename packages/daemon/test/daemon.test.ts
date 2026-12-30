@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { NEW_CHAT_TITLE, type RpcMethod, type RpcParams, type RpcResult } from '@pergel/protocol';
+import { NEW_CHAT_TITLE, type RpcMethod, type RpcParams, type RpcResult } from '@kumpanya/protocol';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { DaemonStore } from '../src/db/store.js';
@@ -65,7 +65,7 @@ describe('daemon server', () => {
   }
 
   beforeEach(() => {
-    rootDir = fs.mkdtempSync(path.join(os.tmpdir(), `pergel-srv-${crypto.randomUUID()}-`));
+    rootDir = fs.mkdtempSync(path.join(os.tmpdir(), `kumpanya-srv-${crypto.randomUUID()}-`));
     home = path.join(rootDir, 'home');
     pidFile = path.join(rootDir, 'pid.txt');
     cliPath = writeHangingCli(rootDir, pidFile);
@@ -78,7 +78,7 @@ describe('daemon server', () => {
   });
 
   it('reports active runs and stops agent processes on close', async () => {
-    daemon = await startDaemon({ pergelHome: home });
+    daemon = await startDaemon({ kumpanyaHome: home });
     await rpc('settings.update', { cliOverrides: { claude: cliPath } });
     expect((await rpc('health', {})).activeRuns).toBe(0);
 
@@ -103,11 +103,11 @@ describe('daemon server', () => {
     const repoDir = path.join(rootDir, 'repo');
     fs.mkdirSync(repoDir);
     git(repoDir, ['init', '-b', 'main']);
-    git(repoDir, ['config', 'user.name', 'Pergel Test']);
-    git(repoDir, ['config', 'user.email', 'test@pergel.local']);
+    git(repoDir, ['config', 'user.name', 'Kumpanya Test']);
+    git(repoDir, ['config', 'user.email', 'test@kumpanya.local']);
     git(repoDir, ['commit', '--allow-empty', '-m', 'initial commit']);
-    // A nested ref makes Git refuse to create "pergel/second".
-    git(repoDir, ['branch', 'pergel/second/nested']);
+    // A nested ref makes Git refuse to create "kumpanya/second".
+    git(repoDir, ['branch', 'kumpanya/second/nested']);
 
     const store = new DaemonStore(home);
     store.updateSettings({ cliOverrides: { claude: cliPath } });
@@ -130,14 +130,14 @@ describe('daemon server', () => {
     });
     store.close();
 
-    daemon = await startDaemon({ pergelHome: home });
+    daemon = await startDaemon({ kumpanyaHome: home });
     await expect(rpc('orchestration.execute', { orchestrationId: orch.id })).rejects.toThrow();
     expect(await rpc('task.list', {})).toEqual([]);
     expect((await rpc('orchestration.list', {}))[0]?.status).toBe('awaiting_approval');
-    expect(git(repoDir, ['branch', '--list', 'pergel/first'])).toBe('');
+    expect(git(repoDir, ['branch', '--list', 'kumpanya/first'])).toBe('');
     expect(git(repoDir, ['worktree', 'list']).split('\n')).toHaveLength(1);
 
-    git(repoDir, ['branch', '-D', 'pergel/second/nested']);
+    git(repoDir, ['branch', '-D', 'kumpanya/second/nested']);
     const [launch, duplicate] = await Promise.allSettled([
       rpc('orchestration.execute', { orchestrationId: orch.id }),
       rpc('orchestration.execute', { orchestrationId: orch.id }),
@@ -152,7 +152,7 @@ describe('daemon server', () => {
   });
 
   it('accepts file:// origin with a valid token and rejects wrong tokens or other origins', async () => {
-    daemon = await startDaemon({ pergelHome: home });
+    daemon = await startDaemon({ kumpanyaHome: home });
     const baseWs = `ws://127.0.0.1:${daemon.port}/ws`;
 
     const attemptConnect = (url: string, origin: string) =>
@@ -200,7 +200,7 @@ describe('daemon server', () => {
   });
 
   it('deletes a no-project chat task on task.discard and broadcasts task.deleted', async () => {
-    daemon = await startDaemon({ pergelHome: home });
+    daemon = await startDaemon({ kumpanyaHome: home });
     const ws = new WebSocket(`ws://127.0.0.1:${daemon.port}/ws?token=${encodeURIComponent(daemon.token)}`);
     const received: Array<{ type: string; taskId?: string }> = [];
     await new Promise<void>((resolve, reject) => {
@@ -258,7 +258,7 @@ else {
 }
 `,
     );
-    daemon = await startDaemon({ pergelHome: home });
+    daemon = await startDaemon({ kumpanyaHome: home });
     await rpc('settings.update', { cliOverrides: { claude: cliPath } });
     const newChat = () =>
       rpc('task.create', { projectId: null, kind: 'chat', title: NEW_CHAT_TITLE, provider: 'claude' });
@@ -288,7 +288,7 @@ else {
   }, 30_000);
 
   it('archives tasks, finds them by message text and brings them back when they run', async () => {
-    daemon = await startDaemon({ pergelHome: home });
+    daemon = await startDaemon({ kumpanyaHome: home });
     await rpc('settings.update', { cliOverrides: { claude: cliPath } });
     const task = await rpc('task.create', { projectId: null, title: 'Colours', provider: 'claude' });
     await rpc('task.run', { taskId: task.id, prompt: 'Pick a shade of\nTEAL for the header' });
@@ -309,7 +309,7 @@ else {
   });
 
   it('copies attached files that live outside the working directory', async () => {
-    daemon = await startDaemon({ pergelHome: home });
+    daemon = await startDaemon({ kumpanyaHome: home });
     await rpc('settings.update', { cliOverrides: { claude: cliPath } });
     const outside = path.join(rootDir, 'private', 'notes.txt');
     fs.mkdirSync(path.dirname(outside));
@@ -339,11 +339,11 @@ else {
     fs.mkdirSync(repoDir);
     git(rootDir, ['init', '--bare', remoteDir]);
     git(repoDir, ['init', '-b', 'main']);
-    git(repoDir, ['config', 'user.name', 'Pergel Test']);
-    git(repoDir, ['config', 'user.email', 'test@pergel.local']);
+    git(repoDir, ['config', 'user.name', 'Kumpanya Test']);
+    git(repoDir, ['config', 'user.email', 'test@kumpanya.local']);
     git(repoDir, ['commit', '--allow-empty', '-m', 'initial commit']);
 
-    daemon = await startDaemon({ pergelHome: home });
+    daemon = await startDaemon({ kumpanyaHome: home });
     const project = await rpc('project.add', { path: repoDir });
     const task = await rpc('task.create', { projectId: project.id, title: 'Add file', provider: 'claude' });
     await expect(rpc('task.push', { taskId: task.id, title: 'Add file' })).rejects.toThrow('origin');
@@ -361,7 +361,7 @@ else {
   });
 
   it('starts a bot whose scheduled time passed while the app was closed', async () => {
-    daemon = await startDaemon({ pergelHome: home });
+    daemon = await startDaemon({ kumpanyaHome: home });
     await rpc('settings.update', { cliOverrides: { claude: cliPath } });
     const bot = await rpc('bot.create', {
       name: 'Nightly',
@@ -377,7 +377,7 @@ else {
     store.markScheduleHandled(bot.id, new Date(Date.now() - 3 * 24 * 3600_000));
     store.close();
 
-    daemon = await startDaemon({ pergelHome: home });
+    daemon = await startDaemon({ kumpanyaHome: home });
     const runs = await rpc('run.list', { taskId: bot.taskId });
     expect(runs.map((r) => r.prompt)).toEqual(['Check mail']);
   });
@@ -387,11 +387,11 @@ else {
     fs.writeFileSync(
       path.join(rootDir, 'hang.js'),
       `const fs = require('node:fs');
-fs.writeFileSync(${JSON.stringify(argsFile)} + '.tmp', JSON.stringify({ args: process.argv.slice(2), token: process.env.PERGEL_BROWSER_TOKEN }));
+fs.writeFileSync(${JSON.stringify(argsFile)} + '.tmp', JSON.stringify({ args: process.argv.slice(2), token: process.env.KUMPANYA_BROWSER_TOKEN }));
 fs.renameSync(${JSON.stringify(argsFile)} + '.tmp', ${JSON.stringify(argsFile)});`,
     );
     daemon = await startDaemon({
-      pergelHome: home,
+      kumpanyaHome: home,
       browser: { url: 'http://127.0.0.1:1/mcp', token: 'browser-secret' },
     });
     await rpc('settings.update', { cliOverrides: { claude: cliPath } });

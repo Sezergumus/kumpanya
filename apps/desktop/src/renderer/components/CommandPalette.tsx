@@ -14,9 +14,9 @@ import {
   ShieldCheck,
   Sun,
 } from 'lucide-react';
-import { PROVIDER_SHORT_LABELS, type Bot, type MessageMatch, type Orchestration, type Project, type Task } from '@pergel/protocol';
+import { PROVIDER_SHORT_LABELS, type Bot, type MessageMatch, type Orchestration, type Project, type Task } from '@kumpanya/protocol';
 import { formatShortcut } from '../lib/shortcuts';
-import type { PergelPlatform } from '../env';
+import type { KumpanyaPlatform } from '../env';
 import { BotAvatar } from './BotAvatar';
 import { ProviderIcon } from './ProviderIcon';
 
@@ -34,7 +34,7 @@ interface PaletteItem {
 
 interface CommandPaletteProps {
   open: boolean;
-  platform: PergelPlatform;
+  platform: KumpanyaPlatform;
   theme: 'light' | 'dark';
   projects: Project[];
   tasks: Task[];

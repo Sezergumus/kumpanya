@@ -36,7 +36,7 @@ export function SidePanel({
     .join(' ');
 
   useEffect(() => {
-    const api = window.pergelHost?.browser;
+    const api = window.kumpanyaHost?.browser;
     if (!api || !pageIds) return;
     let active = true;
     const keep = ({ taskId, title }: { taskId: string; title: string }) => {

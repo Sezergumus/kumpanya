@@ -23,7 +23,7 @@ export function BrowserPanel({
   taskId: string;
   onNotify: Notify;
 }) {
-  const api = window.pergelHost?.browser;
+  const api = window.kumpanyaHost?.browser;
   const areaRef = useRef<HTMLDivElement>(null);
   const addressRef = useRef<HTMLInputElement>(null);
   const [state, setState] = useState<BrowserState | null>(null);
@@ -127,7 +127,7 @@ export function BrowserPanel({
           onClick={() => void api.command(taskId, state?.loading ? 'stop' : 'reload')}
         >
           {state?.loading ? (
-            <LoaderCircle size={14} strokeWidth={1.8} className="pergel-spin" />
+            <LoaderCircle size={14} strokeWidth={1.8} className="kumpanya-spin" />
           ) : (
             <RotateCw size={14} strokeWidth={1.7} />
           )}

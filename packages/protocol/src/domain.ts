@@ -254,7 +254,7 @@ export interface RpcMethodMap {
       version: string;
       nodeVersion: string;
       pid: number;
-      pergelHome: string;
+      kumpanyaHome: string;
       /** Agent processes currently running, including planners and reviewers. */
       activeRuns: number;
     };

@@ -8,7 +8,7 @@ import {
   type CliQuotaWindow,
   type CliUsageSummary,
   type ProviderId,
-} from '@pergel/protocol';
+} from '@kumpanya/protocol';
 import { resolveExecutable, type ResolvedCommand } from './resolve.js';
 
 const USAGE_PROBE_TIMEOUT_MS = 10_000;

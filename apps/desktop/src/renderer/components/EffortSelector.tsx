@@ -7,7 +7,7 @@ import {
   type DetectedCli,
   type EffortLevel,
   type ProviderId,
-} from '@pergel/protocol';
+} from '@kumpanya/protocol';
 import { anchorRect } from '../lib/anchorRect';
 
 export interface SupportedEffortsInfo {
@@ -162,7 +162,7 @@ export function EffortSelector({
             ? 'Select a model first to set OpenCode variant'
             : 'Select reasoning effort level'
         }
-        className={`pergel-press inline-flex items-center gap-1 rounded-[7px] px-2 transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+        className={`kumpanya-press inline-flex items-center gap-1 rounded-[7px] px-2 transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
           compact ? 'h-7 text-[12px] hover:bg-[var(--hv)]' : 'h-9 border bg-[var(--in)] text-[13px] hover:bg-[var(--hv)]'
         } ${fullWidth ? 'w-full justify-between' : ''}`}
         style={{
@@ -186,7 +186,7 @@ export function EffortSelector({
             <div className="fixed inset-0 z-[70]" onClick={() => setOpen(false)} />
             <div
               className={`${
-                pos.actualPlacement === 'up' ? 'pergel-popover-up' : 'pergel-popover'
+                pos.actualPlacement === 'up' ? 'kumpanya-popover-up' : 'kumpanya-popover'
               } fixed z-[80] overflow-hidden rounded-[9px] border p-1`}
               style={
                 {

@@ -45,6 +45,18 @@ const openNotifications = new Set<Notification>();
 
 const DAEMON_SHUTDOWN_TIMEOUT_MS = 6000;
 
+/** Keeps the sign-ins of the built-in browser from when the app was called Pergel. */
+function moveOldBrowserData(): void {
+  const partitions = path.join(app.getPath('userData'), 'Partitions');
+  const from = path.join(partitions, 'pergel-browser');
+  const to = path.join(partitions, 'kumpanya-browser');
+  try {
+    if (fs.existsSync(from) && !fs.existsSync(to)) fs.renameSync(from, to);
+  } catch {
+    // The user can sign in again.
+  }
+}
+
 function resolveDaemonEntry(): string {
   const candidates = [
     path.resolve(mainDir, '../../../../packages/daemon/dist/index.js'),
@@ -60,7 +72,7 @@ function resolveDaemonEntry(): string {
     }
   }
   throw new Error(
-    `Could not locate built @pergel/daemon entry. Checked:\n${candidates.join('\n')}`
+    `Could not locate built @kumpanya/daemon entry. Checked:\n${candidates.join('\n')}`
   );
 }
 
@@ -73,9 +85,11 @@ function resolvePreloadPath(): string {
 }
 
 function resolveAppIcon(): Electron.NativeImage | undefined {
+  // The .ico has a simpler drawing for the small sizes.
+  const file = process.platform === 'win32' ? 'kumpanya-app-icon.ico' : 'kumpanya-app-icon-1024.png';
   const candidates = [
-    path.resolve(mainDir, '../../assets/pergel-app-icon-1024.png'),
-    path.resolve(process.resourcesPath, 'pergel-app-icon-1024.png'),
+    path.resolve(mainDir, '../../assets', file),
+    path.resolve(process.resourcesPath, file),
   ];
   for (const candidate of candidates) {
     if (!fs.existsSync(candidate)) continue;
@@ -93,17 +107,17 @@ function sendToWindow(channel: string, payload: unknown): void {
 
 const browser = new TaskBrowser(
   () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : null),
-  (state) => sendToWindow('pergel:browserState', state),
+  (state) => sendToWindow('kumpanya:browserState', state),
 );
 
 const terminals = new TaskTerminals(
-  (output) => sendToWindow('pergel:terminalOutput', output),
-  (taskId) => sendToWindow('pergel:terminalExit', taskId),
+  (output) => sendToWindow('kumpanya:terminalOutput', output),
+  (taskId) => sendToWindow('kumpanya:terminalExit', taskId),
 );
 
 async function startDaemon(): Promise<BootstrapInfo> {
-  const envPort = process.env.PERGEL_DAEMON_PORT;
-  const envToken = process.env.PERGEL_DAEMON_TOKEN;
+  const envPort = process.env.KUMPANYA_DAEMON_PORT;
+  const envToken = process.env.KUMPANYA_DAEMON_TOKEN;
   if (envPort && envToken) {
     const parsedPort = Number.parseInt(envPort, 10);
     if (Number.isFinite(parsedPort) && parsedPort > 0) {
@@ -114,7 +128,7 @@ async function startDaemon(): Promise<BootstrapInfo> {
   const token = crypto.randomBytes(24).toString('hex');
   const daemonEntry = resolveDaemonEntry();
   const browserMcp = await startBrowserMcp(browser, (taskId) =>
-    sendToWindow('pergel:browserUsed', taskId),
+    sendToWindow('kumpanya:browserUsed', taskId),
   );
 
   return new Promise<BootstrapInfo>((resolve, reject) => {
@@ -124,13 +138,13 @@ async function startDaemon(): Promise<BootstrapInfo> {
 
     const child = utilityProcess.fork(daemonEntry, [], {
       stdio: 'pipe',
-      serviceName: 'pergel-daemon',
+      serviceName: 'kumpanya-daemon',
       env: {
         ...process.env,
-        PERGEL_PORT: '0',
-        PERGEL_TOKEN: token,
-        PERGEL_BROWSER_MCP_URL: browserMcp.url,
-        PERGEL_BROWSER_MCP_TOKEN: browserMcp.token,
+        KUMPANYA_PORT: '0',
+        KUMPANYA_TOKEN: token,
+        KUMPANYA_BROWSER_MCP_URL: browserMcp.url,
+        KUMPANYA_BROWSER_MCP_TOKEN: browserMcp.token,
       },
     });
     daemonProcess = child;
@@ -141,7 +155,7 @@ async function startDaemon(): Promise<BootstrapInfo> {
       const tail = stderrLines.slice(-10).join('\n');
       reject(
         new Error(
-          `Timed out waiting for Pergel daemon to report READY (15s).${tail ? `\n\n${tail}` : ''}`
+          `Timed out waiting for Kumpanya daemon to report READY (15s).${tail ? `\n\n${tail}` : ''}`
         )
       );
     }, 15_000);
@@ -202,13 +216,13 @@ async function startDaemon(): Promise<BootstrapInfo> {
         const tail = stderrLines.slice(-12).join('\n');
         reject(
           new Error(
-            `Pergel daemon exited unexpectedly with code ${code ?? 'unknown'}.${tail ? `\n\n${tail}` : ''}`
+            `Kumpanya daemon exited unexpectedly with code ${code ?? 'unknown'}.${tail ? `\n\n${tail}` : ''}`
           )
         );
       } else if (!isQuitting) {
         dialog.showErrorBox(
-          'Pergel daemon stopped',
-          `The local daemon process exited with code ${code ?? 'unknown'}. Restart Pergel to continue.`
+          'Kumpanya daemon stopped',
+          `The local daemon process exited with code ${code ?? 'unknown'}. Restart Kumpanya to continue.`
         );
       }
     });
@@ -258,7 +272,7 @@ async function confirmQuit(): Promise<boolean> {
   if (count === 0) return true;
   const options: Electron.MessageBoxOptions = {
     type: 'warning',
-    title: 'Pergel',
+    title: 'Kumpanya',
     message: count === 1 ? 'An agent is still running.' : `${count} agents are still running.`,
     detail: 'Quitting stops them. Changes already written to their worktrees are kept.',
     buttons: ['Keep running', 'Stop and quit'],
@@ -304,7 +318,7 @@ function createWindow(): BrowserWindow {
     minWidth: 960,
     minHeight: 640,
     show: false,
-    title: 'Pergel',
+    title: 'Kumpanya',
     ...(icon ? { icon } : {}),
     titleBarStyle: 'hidden',
     autoHideMenuBar: true,
@@ -324,7 +338,7 @@ function createWindow(): BrowserWindow {
 
   const emitWindowState = () => {
     if (!win.isDestroyed()) {
-      win.webContents.send('pergel:windowState', { maximized: win.isMaximized() });
+      win.webContents.send('kumpanya:windowState', { maximized: win.isMaximized() });
     }
   };
   win.on('maximize', emitWindowState);
@@ -399,28 +413,28 @@ function spawnDetached(command: string, args: string[], cwd?: string): Promise<b
 }
 
 function registerIpcHandlers(): void {
-  ipcMain.handle('pergel:getBootstrap', () => {
+  ipcMain.handle('kumpanya:getBootstrap', () => {
     if (!bootstrap) {
       throw new Error('Daemon bootstrap is not ready yet.');
     }
     return bootstrap;
   });
 
-  ipcMain.handle('pergel:setTheme', (_event, theme: unknown) => {
+  ipcMain.handle('kumpanya:setTheme', (_event, theme: unknown) => {
     if (theme === 'light' || theme === 'dark') {
       applyWindowTheme(theme);
     }
     return { ok: true };
   });
 
-  ipcMain.handle('pergel:windowMinimize', () => {
+  ipcMain.handle('kumpanya:windowMinimize', () => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.minimize();
     }
     return { ok: true };
   });
 
-  ipcMain.handle('pergel:windowToggleMaximize', () => {
+  ipcMain.handle('kumpanya:windowToggleMaximize', () => {
     if (!mainWindow || mainWindow.isDestroyed()) {
       return { maximized: false };
     }
@@ -432,20 +446,20 @@ function registerIpcHandlers(): void {
     return { maximized: mainWindow.isMaximized() };
   });
 
-  ipcMain.handle('pergel:windowClose', () => {
+  ipcMain.handle('kumpanya:windowClose', () => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.close();
     }
     return { ok: true };
   });
 
-  ipcMain.handle('pergel:windowIsMaximized', () => {
+  ipcMain.handle('kumpanya:windowIsMaximized', () => {
     return {
       maximized: Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isMaximized()),
     };
   });
 
-  ipcMain.handle('pergel:pickDirectory', async () => {
+  ipcMain.handle('kumpanya:pickDirectory', async () => {
     const targetWindow = mainWindow ?? BrowserWindow.getFocusedWindow();
     const options: Electron.OpenDialogOptions = {
       title: 'Open Git repository',
@@ -460,7 +474,7 @@ function registerIpcHandlers(): void {
     return result.filePaths[0] ?? null;
   });
 
-  ipcMain.handle('pergel:openPath', async (_event, targetPath: unknown) => {
+  ipcMain.handle('kumpanya:openPath', async (_event, targetPath: unknown) => {
     if (typeof targetPath !== 'string' || !targetPath.trim()) {
       return 'Invalid path';
     }
@@ -468,7 +482,7 @@ function registerIpcHandlers(): void {
   });
 
   ipcMain.handle(
-    'pergel:openInEditor',
+    'kumpanya:openInEditor',
     async (_event, targetPath: unknown, editor: unknown) => {
       if (typeof targetPath !== 'string' || !targetPath.trim()) {
         return { ok: false, error: 'Invalid path' };
@@ -491,7 +505,7 @@ function registerIpcHandlers(): void {
     }
   );
 
-  ipcMain.handle('pergel:openInTerminal', async (_event, cwd: unknown) => {
+  ipcMain.handle('kumpanya:openInTerminal', async (_event, cwd: unknown) => {
     if (typeof cwd !== 'string' || !cwd.trim() || !fs.existsSync(cwd)) {
       return { ok: false, error: 'Directory does not exist.' };
     }
@@ -524,7 +538,7 @@ function registerIpcHandlers(): void {
     return { ok: false, error: 'No supported terminal emulator found.' };
   });
 
-  ipcMain.handle('pergel:browserShow', (_event, target: unknown) => {
+  ipcMain.handle('kumpanya:browserShow', (_event, target: unknown) => {
     const { taskId, bounds } = (target ?? {}) as { taskId?: unknown; bounds?: Electron.Rectangle };
     if (typeof taskId !== 'string' || !bounds || !mainWindow) {
       browser.show(null);
@@ -544,11 +558,11 @@ function registerIpcHandlers(): void {
     });
   });
 
-  ipcMain.handle('pergel:browserState', (_event, taskId: unknown) =>
+  ipcMain.handle('kumpanya:browserState', (_event, taskId: unknown) =>
     browser.getState(String(taskId)),
   );
 
-  ipcMain.handle('pergel:browserNavigate', async (_event, taskId: unknown, address: unknown) => {
+  ipcMain.handle('kumpanya:browserNavigate', async (_event, taskId: unknown, address: unknown) => {
     try {
       await browser.navigate(String(taskId), String(address));
       return { ok: true };
@@ -557,7 +571,7 @@ function registerIpcHandlers(): void {
     }
   });
 
-  ipcMain.handle('pergel:browserCommand', (_event, taskId: unknown, action: unknown) => {
+  ipcMain.handle('kumpanya:browserCommand', (_event, taskId: unknown, action: unknown) => {
     if (action === 'close') {
       browser.close(String(taskId));
     } else if (action === 'closeTask') {
@@ -574,28 +588,28 @@ function registerIpcHandlers(): void {
   });
 
   ipcMain.handle(
-    'pergel:terminalOpen',
+    'kumpanya:terminalOpen',
     (_event, taskId: unknown, cwd: unknown, cols: unknown, rows: unknown) =>
       terminals.open(String(taskId), typeof cwd === 'string' ? cwd : '', Number(cols), Number(rows)),
   );
 
-  ipcMain.handle('pergel:terminalWrite', (_event, taskId: unknown, data: unknown) => {
+  ipcMain.handle('kumpanya:terminalWrite', (_event, taskId: unknown, data: unknown) => {
     if (typeof data === 'string') terminals.write(String(taskId), data);
   });
 
-  ipcMain.handle('pergel:terminalResize', (_event, taskId: unknown, cols: unknown, rows: unknown) =>
+  ipcMain.handle('kumpanya:terminalResize', (_event, taskId: unknown, cols: unknown, rows: unknown) =>
     terminals.resize(String(taskId), Number(cols), Number(rows)),
   );
 
-  ipcMain.handle('pergel:terminalClose', (_event, taskId: unknown) =>
+  ipcMain.handle('kumpanya:terminalClose', (_event, taskId: unknown) =>
     terminals.close(String(taskId)),
   );
 
-  ipcMain.handle('pergel:terminalCloseTask', (_event, taskId: unknown) =>
+  ipcMain.handle('kumpanya:terminalCloseTask', (_event, taskId: unknown) =>
     terminals.closeTask(String(taskId)),
   );
 
-  ipcMain.handle('pergel:notify', (_event, payload: unknown) => {
+  ipcMain.handle('kumpanya:notify', (_event, payload: unknown) => {
     const { title, body, taskId } = (payload ?? {}) as Record<string, unknown>;
     if (typeof title !== 'string' || typeof body !== 'string' || typeof taskId !== 'string') return;
     if (!Notification.isSupported() || mainWindow?.isFocused()) return;
@@ -608,12 +622,12 @@ function registerIpcHandlers(): void {
       if (mainWindow.isMinimized()) mainWindow.restore();
       mainWindow.show();
       mainWindow.focus();
-      mainWindow.webContents.send('pergel:openTask', taskId);
+      mainWindow.webContents.send('kumpanya:openTask', taskId);
     });
     notification.show();
   });
 
-  ipcMain.handle('pergel:setAttention', (_event, count: unknown) => {
+  ipcMain.handle('kumpanya:setAttention', (_event, count: unknown) => {
     const badge = typeof count === 'number' && Number.isFinite(count) && count > 0 ? Math.floor(count) : 0;
     if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isFocused()) {
       if (process.platform === 'win32') {
@@ -631,7 +645,7 @@ function registerIpcHandlers(): void {
 
 // Windows only shows notifications from an app it can identify.
 if (process.platform === 'win32') {
-  app.setAppUserModelId(app.isPackaged ? 'dev.pergel.desktop' : process.execPath);
+  app.setAppUserModelId(app.isPackaged ? 'dev.kumpanya.desktop' : process.execPath);
 }
 
 app.on('before-quit', (event) => {
@@ -672,12 +686,13 @@ app.on('second-instance', () => {
 void app.whenReady().then(async () => {
   if (!hasInstanceLock) return;
   registerIpcHandlers();
+  moveOldBrowserData();
   try {
     bootstrap = await startDaemon();
     createWindow();
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    dialog.showErrorBox('Failed to start Pergel', message);
+    dialog.showErrorBox('Failed to start Kumpanya', message);
     app.quit();
   }
 });

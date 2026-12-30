@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 
-export interface PergelBootstrap {
+export interface KumpanyaBootstrap {
   port: number;
   token: string;
   platform: NodeJS.Platform;
@@ -23,7 +23,7 @@ export interface BrowserTarget {
 
 export type BrowserAction = 'back' | 'forward' | 'reload' | 'stop' | 'openExternal' | 'close' | 'closeTask';
 
-export interface PergelBrowserApi {
+export interface KumpanyaBrowserApi {
   /** Places the task's page over the given area. Null hides it. */
   show: (target: BrowserTarget | null) => Promise<void>;
   getState: (taskId: string) => Promise<BrowserState>;
@@ -51,7 +51,7 @@ export interface TerminalSnapshot {
   windowsBuild?: number;
 }
 
-export interface PergelTerminalApi {
+export interface KumpanyaTerminalApi {
   /** Starts a shell for the task, or returns the running one with its recent output. */
   open: (taskId: string, cwd: string, cols: number, rows: number) => Promise<TerminalSnapshot>;
   write: (taskId: string, data: string) => Promise<void>;
@@ -63,11 +63,11 @@ export interface PergelTerminalApi {
   onExit: (cb: (taskId: string) => void) => () => void;
 }
 
-export interface PergelHostApi {
-  terminal: PergelTerminalApi;
-  browser: PergelBrowserApi;
+export interface KumpanyaHostApi {
+  terminal: KumpanyaTerminalApi;
+  browser: KumpanyaBrowserApi;
   platform: NodeJS.Platform;
-  getBootstrap: () => Promise<PergelBootstrap>;
+  getBootstrap: () => Promise<KumpanyaBootstrap>;
   setTheme: (theme: 'light' | 'dark') => Promise<{ ok: boolean }>;
   pickDirectory: () => Promise<string | null>;
   openPath: (targetPath: string) => Promise<string>;
@@ -96,84 +96,84 @@ function subscribe<T>(channel: string, cb: (payload: T) => void): () => void {
   };
 }
 
-const hostApi: PergelHostApi = {
+const hostApi: KumpanyaHostApi = {
   terminal: {
     open: (taskId, cwd, cols, rows) =>
-      ipcRenderer.invoke('pergel:terminalOpen', taskId, cwd, cols, rows) as Promise<TerminalSnapshot>,
+      ipcRenderer.invoke('kumpanya:terminalOpen', taskId, cwd, cols, rows) as Promise<TerminalSnapshot>,
     write: async (taskId, data) => {
-      await ipcRenderer.invoke('pergel:terminalWrite', taskId, data);
+      await ipcRenderer.invoke('kumpanya:terminalWrite', taskId, data);
     },
     resize: async (taskId, cols, rows) => {
-      await ipcRenderer.invoke('pergel:terminalResize', taskId, cols, rows);
+      await ipcRenderer.invoke('kumpanya:terminalResize', taskId, cols, rows);
     },
     close: async (taskId) => {
-      await ipcRenderer.invoke('pergel:terminalClose', taskId);
+      await ipcRenderer.invoke('kumpanya:terminalClose', taskId);
     },
     closeTask: async (taskId) => {
-      await ipcRenderer.invoke('pergel:terminalCloseTask', taskId);
+      await ipcRenderer.invoke('kumpanya:terminalCloseTask', taskId);
     },
-    onOutput: (cb) => subscribe('pergel:terminalOutput', cb),
-    onExit: (cb) => subscribe('pergel:terminalExit', cb),
+    onOutput: (cb) => subscribe('kumpanya:terminalOutput', cb),
+    onExit: (cb) => subscribe('kumpanya:terminalExit', cb),
   },
   browser: {
     show: async (target) => {
-      await ipcRenderer.invoke('pergel:browserShow', target);
+      await ipcRenderer.invoke('kumpanya:browserShow', target);
     },
     getState: (taskId) =>
-      ipcRenderer.invoke('pergel:browserState', taskId) as Promise<BrowserState>,
+      ipcRenderer.invoke('kumpanya:browserState', taskId) as Promise<BrowserState>,
     navigate: (taskId, address) =>
-      ipcRenderer.invoke('pergel:browserNavigate', taskId, address) as Promise<{
+      ipcRenderer.invoke('kumpanya:browserNavigate', taskId, address) as Promise<{
         ok: boolean;
         error?: string;
       }>,
     command: async (taskId, action) => {
-      await ipcRenderer.invoke('pergel:browserCommand', taskId, action);
+      await ipcRenderer.invoke('kumpanya:browserCommand', taskId, action);
     },
-    onState: (cb) => subscribe('pergel:browserState', cb),
-    onUsed: (cb) => subscribe('pergel:browserUsed', cb),
+    onState: (cb) => subscribe('kumpanya:browserState', cb),
+    onUsed: (cb) => subscribe('kumpanya:browserUsed', cb),
   },
   platform: process.platform,
-  getBootstrap: () => ipcRenderer.invoke('pergel:getBootstrap') as Promise<PergelBootstrap>,
-  setTheme: (theme) => ipcRenderer.invoke('pergel:setTheme', theme) as Promise<{ ok: boolean }>,
-  pickDirectory: () => ipcRenderer.invoke('pergel:pickDirectory') as Promise<string | null>,
-  openPath: (targetPath) => ipcRenderer.invoke('pergel:openPath', targetPath) as Promise<string>,
+  getBootstrap: () => ipcRenderer.invoke('kumpanya:getBootstrap') as Promise<KumpanyaBootstrap>,
+  setTheme: (theme) => ipcRenderer.invoke('kumpanya:setTheme', theme) as Promise<{ ok: boolean }>,
+  pickDirectory: () => ipcRenderer.invoke('kumpanya:pickDirectory') as Promise<string | null>,
+  openPath: (targetPath) => ipcRenderer.invoke('kumpanya:openPath', targetPath) as Promise<string>,
   openInEditor: (targetPath, editor) =>
-    ipcRenderer.invoke('pergel:openInEditor', targetPath, editor) as Promise<{
+    ipcRenderer.invoke('kumpanya:openInEditor', targetPath, editor) as Promise<{
       ok: boolean;
       editor?: string;
       error?: string;
     }>,
   openInTerminal: (cwd) =>
-    ipcRenderer.invoke('pergel:openInTerminal', cwd) as Promise<{ ok: boolean; error?: string }>,
+    ipcRenderer.invoke('kumpanya:openInTerminal', cwd) as Promise<{ ok: boolean; error?: string }>,
   setAttention: (count) =>
-    ipcRenderer.invoke('pergel:setAttention', count) as Promise<{ ok: boolean }>,
+    ipcRenderer.invoke('kumpanya:setAttention', count) as Promise<{ ok: boolean }>,
   notify: async (payload) => {
-    await ipcRenderer.invoke('pergel:notify', payload);
+    await ipcRenderer.invoke('kumpanya:notify', payload);
   },
-  onOpenTask: (cb) => subscribe('pergel:openTask', cb),
+  onOpenTask: (cb) => subscribe('kumpanya:openTask', cb),
   getPathForFile: (file) => webUtils.getPathForFile(file),
   minimizeWindow: async () => {
-    await ipcRenderer.invoke('pergel:windowMinimize');
+    await ipcRenderer.invoke('kumpanya:windowMinimize');
   },
   toggleMaximizeWindow: async () => {
-    const res = (await ipcRenderer.invoke('pergel:windowToggleMaximize')) as {
+    const res = (await ipcRenderer.invoke('kumpanya:windowToggleMaximize')) as {
       maximized?: boolean;
     };
     return Boolean(res?.maximized);
   },
   closeWindow: async () => {
-    await ipcRenderer.invoke('pergel:windowClose');
+    await ipcRenderer.invoke('kumpanya:windowClose');
   },
   isWindowMaximized: async () => {
-    const res = (await ipcRenderer.invoke('pergel:windowIsMaximized')) as {
+    const res = (await ipcRenderer.invoke('kumpanya:windowIsMaximized')) as {
       maximized?: boolean;
     };
     return Boolean(res?.maximized);
   },
   onWindowMaximizedChange: (cb) =>
-    subscribe<{ maximized?: boolean }>('pergel:windowState', (payload) =>
+    subscribe<{ maximized?: boolean }>('kumpanya:windowState', (payload) =>
       cb(Boolean(payload?.maximized)),
     ),
 };
 
-contextBridge.exposeInMainWorld('pergelHost', hostApi);
+contextBridge.exposeInMainWorld('kumpanyaHost', hostApi);

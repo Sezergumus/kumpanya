@@ -3,7 +3,7 @@ import {
   type DiffResult,
   type VerificationIssue,
   type VerificationVerdict,
-} from '@pergel/protocol';
+} from '@kumpanya/protocol';
 
 export interface ParsedVerificationOutput {
   verdict: VerificationVerdict;

@@ -29,7 +29,7 @@ export function useAttachments(
     for (const file of list) {
       try {
         // Files from disk have a path. A pasted screenshot has only its content.
-        let path = window.pergelHost?.getPathForFile(file) ?? '';
+        let path = window.kumpanyaHost?.getPathForFile(file) ?? '';
         if (!path) {
           if (file.size > MAX_PASTED_BYTES) throw new Error(`${file.name} is larger than 7 MB`);
           path = await onSavePasted(file.name || 'image.png', await toBase64(file));

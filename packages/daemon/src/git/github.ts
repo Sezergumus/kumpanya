@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
-import type { BranchInfo, PushResult } from '@pergel/protocol';
+import type { BranchInfo, PushResult } from '@kumpanya/protocol';
 import { commitWorktree, hasUncommittedChanges, runGit } from './worktree.js';
 
 const GH_TIMEOUT_MS = 60_000;

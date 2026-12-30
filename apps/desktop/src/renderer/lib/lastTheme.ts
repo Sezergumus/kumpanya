@@ -1,6 +1,6 @@
-import type { AppSettings } from '@pergel/protocol';
+import type { AppSettings } from '@kumpanya/protocol';
 
-const KEY = 'pergel.theme';
+const KEY = 'kumpanya.theme';
 
 /** The theme of the last session, so the window does not flash while settings load. */
 export function readLastTheme(): AppSettings['theme'] {

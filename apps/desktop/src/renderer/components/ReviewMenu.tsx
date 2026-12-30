@@ -7,7 +7,7 @@ import {
   type DetectedCli,
   type ProviderId,
   type Task,
-} from '@pergel/protocol';
+} from '@kumpanya/protocol';
 import { anchorRect } from '../lib/anchorRect';
 import { Button, IconButton } from './Button';
 import { ProviderIcon } from './ProviderIcon';
@@ -95,7 +95,7 @@ export function ReviewMenu({ task, clis, running, onRun, compact = false }: Revi
           <>
             <div className="fixed inset-0 z-[70]" onClick={() => setOpen(false)} />
             <div
-              className="pergel-popover fixed z-[80] rounded-[11px] border p-1.5"
+              className="kumpanya-popover fixed z-[80] rounded-[11px] border p-1.5"
               style={
                 {
                   top: `${pos.top}px`,

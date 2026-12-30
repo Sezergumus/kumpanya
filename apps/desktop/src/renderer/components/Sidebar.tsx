@@ -36,8 +36,8 @@ import {
   type Project,
   type RunRecord,
   type Task,
-} from '@pergel/protocol';
-import type { PergelPlatform } from '../env';
+} from '@kumpanya/protocol';
+import type { KumpanyaPlatform } from '../env';
 import {
   getBotStatusInfo,
   getLatestAuthorRun,
@@ -60,10 +60,10 @@ import { anchorRect } from '../lib/anchorRect';
 
 type SidebarGroupBy = 'status' | 'project';
 
-const GROUP_STORAGE_KEY = 'pergel.sidebarGroupBy';
-const BOTS_COLLAPSED_KEY = 'pergel.sidebarBotsCollapsed';
-const DONE_COLLAPSED_KEY = 'pergel.sidebarDoneCollapsed';
-const SHOW_ARCHIVED_KEY = 'pergel.sidebarShowArchived';
+const GROUP_STORAGE_KEY = 'kumpanya.sidebarGroupBy';
+const BOTS_COLLAPSED_KEY = 'kumpanya.sidebarBotsCollapsed';
+const DONE_COLLAPSED_KEY = 'kumpanya.sidebarDoneCollapsed';
+const SHOW_ARCHIVED_KEY = 'kumpanya.sidebarShowArchived';
 const VISIBLE_BOTS = 4;
 
 interface SidebarProps {
@@ -71,7 +71,7 @@ interface SidebarProps {
   open: boolean;
   /** Shows or hides without the slide. */
   instant: boolean;
-  platform: PergelPlatform;
+  platform: KumpanyaPlatform;
   projects: Project[];
   activeProjectId: string | null;
   allTasks: Task[];
@@ -167,7 +167,7 @@ function BucketIcon({ bucket, size = 15 }: { bucket: TaskBucket; size?: number }
         <LoaderCircle
           size={size}
           strokeWidth={1.7}
-          className="pergel-spin shrink-0"
+          className="kumpanya-spin shrink-0"
           style={{ color: 'var(--ac-fg)' }}
         />
       );
@@ -723,7 +723,7 @@ export function Sidebar({
           <LoaderCircle
             size={13}
             strokeWidth={1.8}
-            className="pergel-spin"
+            className="kumpanya-spin"
             style={{ color: 'var(--ac-fg)' }}
           />
         ) : (
@@ -920,7 +920,7 @@ export function Sidebar({
           platform === 'darwin' ? 'pl-[76px]' : 'pl-4'
         }`}
       >
-        <span className="text-[14px] font-semibold tracking-[-0.02em] select-none">Pergel</span>
+        <span className="text-[14px] font-semibold tracking-[-0.02em] select-none">Kumpanya</span>
         <span className="flex-1" />
         <IconButton
           onClick={onOpenPalette}
@@ -1245,7 +1245,7 @@ export function Sidebar({
                     style={{ color: BOT_TONE_COLOR[status.tone] }}
                   >
                     {status.isRunning ? (
-                      <LoaderCircle size={13} strokeWidth={1.8} className="pergel-spin" />
+                      <LoaderCircle size={13} strokeWidth={1.8} className="kumpanya-spin" />
                     ) : showLabel ? (
                       status.label
                     ) : (
@@ -1318,7 +1318,7 @@ export function Sidebar({
                   data-cli-popover=""
                   role="dialog"
                   aria-label="Local coding CLIs"
-                  className="pergel-popover-up fixed z-[80] overflow-y-auto rounded-[11px] border p-2"
+                  className="kumpanya-popover-up fixed z-[80] overflow-y-auto rounded-[11px] border p-2"
                   style={
                     {
                       left: `${cliPos.left}px`,
@@ -1341,7 +1341,7 @@ export function Sidebar({
                       disabled={rescanning}
                       onClick={onRescanClis}
                     >
-                      <RefreshCw size={11.5} strokeWidth={1.7} className={rescanning ? 'pergel-spin' : ''} />
+                      <RefreshCw size={11.5} strokeWidth={1.7} className={rescanning ? 'kumpanya-spin' : ''} />
                       <span>{rescanning ? 'Scanning…' : 'Rescan'}</span>
                     </Button>
                   </div>

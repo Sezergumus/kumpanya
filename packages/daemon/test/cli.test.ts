@@ -1,4 +1,4 @@
-import type { AgentEvent, DiffResult } from '@pergel/protocol';
+import type { AgentEvent, DiffResult } from '@kumpanya/protocol';
 import { describe, expect, it } from 'vitest';
 import {
   buildOrchestrationPlanPrompt,

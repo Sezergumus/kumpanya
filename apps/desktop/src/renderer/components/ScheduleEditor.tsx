@@ -1,5 +1,5 @@
 import React from 'react';
-import { nextScheduledRun, type BotSchedule } from '@pergel/protocol';
+import { nextScheduledRun, type BotSchedule } from '@kumpanya/protocol';
 import { Switch } from './Switch';
 
 const DEFAULT_SCHEDULE: BotSchedule = {
@@ -116,7 +116,7 @@ export function ScheduleEditor({
 
           <div className="flex items-center gap-3 text-[12.5px]" style={{ color: 'var(--mu)' }}>
             <span className="flex-1">
-              Pergel has to be open. Run a missed start when it opens again
+              Kumpanya has to be open. Run a missed start when it opens again
             </span>
             <Switch
               label="Run missed starts"

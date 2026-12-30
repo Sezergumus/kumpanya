@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Sparkles } from 'lucide-react';
-import type { Bot, SkillInfo } from '@pergel/protocol';
+import type { Bot, SkillInfo } from '@kumpanya/protocol';
 import type { ComposerTriggerKind } from '../lib/mentions';
 import { BotAvatar } from './BotAvatar';
 import { ProviderIcon } from './ProviderIcon';
@@ -84,7 +84,7 @@ export function ComposerSuggestPopover({
         role="listbox"
         data-suggest-popover={kind}
         aria-label={kind === 'bot' ? 'Mention a bot' : 'Run an action'}
-        className="pergel-popover-up fixed z-[80] overflow-y-auto rounded-[11px] border p-1.5"
+        className="kumpanya-popover-up fixed z-[80] overflow-y-auto rounded-[11px] border p-1.5"
         style={
           {
             left: `${pos.left}px`,

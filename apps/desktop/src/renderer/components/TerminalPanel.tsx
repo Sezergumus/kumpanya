@@ -29,7 +29,7 @@ export function TerminalPanel({
   cwd: string;
   theme: 'light' | 'dark';
 }) {
-  const api = window.pergelHost?.terminal;
+  const api = window.kumpanyaHost?.terminal;
   const areaRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Terminal | null>(null);
   const [session, setSession] = useState(0);
@@ -70,7 +70,7 @@ export function TerminalPanel({
         if (e.type !== 'keydown' || !e.ctrlKey || e.altKey) return true;
         const key = e.key.toLowerCase();
         // Leave these to the browser, which copies and pastes. Ctrl+C without a selection still interrupts.
-        if (key === 'v' && window.pergelHost?.platform !== 'darwin') return false;
+        if (key === 'v' && window.kumpanyaHost?.platform !== 'darwin') return false;
         if (key === 'c' && terminal.hasSelection()) {
           window.setTimeout(() => terminal.clearSelection(), 0);
           return false;

@@ -1,5 +1,5 @@
 import React from 'react';
-import { PROVIDER_LABELS, type ProviderId } from '@pergel/protocol';
+import { PROVIDER_LABELS, type ProviderId } from '@kumpanya/protocol';
 
 export interface ProviderIconProps {
   provider: ProviderId;

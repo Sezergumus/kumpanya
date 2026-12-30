@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { Bot } from '@pergel/protocol';
+import type { Bot } from '@kumpanya/protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 import { startDaemon } from '../src/server/daemon.js';
 import {
@@ -62,8 +62,8 @@ process.stdin.on('end', () => {
 
 describe('skill discovery and prompt parsing', () => {
   it('discovers project and global skills, parses frontmatter, and lets project override global', () => {
-    const root = makeTempDir('pergel-skills-');
-    const pergelHome = path.join(root, 'pergel-home');
+    const root = makeTempDir('kumpanya-skills-');
+    const kumpanyaHome = path.join(root, 'kumpanya-home');
     const homeDir = path.join(root, 'home');
     const projectDir = path.join(root, 'project');
 
@@ -74,9 +74,9 @@ describe('skill discovery and prompt parsing', () => {
       'utf8',
     );
 
-    fs.mkdirSync(path.join(pergelHome, 'skills', 'repo-audit'), { recursive: true });
+    fs.mkdirSync(path.join(kumpanyaHome, 'skills', 'repo-audit'), { recursive: true });
     fs.writeFileSync(
-      path.join(pergelHome, 'skills', 'repo-audit', 'SKILL.md'),
+      path.join(kumpanyaHome, 'skills', 'repo-audit', 'SKILL.md'),
       `---\nname: repo-audit\ndescription: Global version should be overridden\n---\nGlobal body.\n`,
       'utf8',
     );
@@ -95,7 +95,7 @@ describe('skill discovery and prompt parsing', () => {
       'utf8',
     );
 
-    const skills = discoverSkills({ projectPath: projectDir, pergelHome, homeDir });
+    const skills = discoverSkills({ projectPath: projectDir, kumpanyaHome, homeDir });
     const byName = new Map(skills.map((s) => [s.name, s]));
 
     expect(byName.get('repo-audit')?.source).toBe('project');
@@ -131,26 +131,26 @@ describe('skill discovery and prompt parsing', () => {
       makeBot('b2', 'bug-hunter', 'Bug Hunter'),
     ];
 
-    const prompt = 'Email user@example.com about @pergel/protocol, then ask @scout and @bug-hunter.';
+    const prompt = 'Email user@example.com about @kumpanya/protocol, then ask @scout and @bug-hunter.';
     expect(extractBotMentions(prompt, bots).map((b) => b.id)).toEqual(['b1', 'b2']);
   });
 
   it('serves skill.list and routes @bot + /skill prompts without overwriting parent task state', async () => {
-    const root = makeTempDir('pergel-daemon-skills-');
-    const pergelHome = path.join(root, 'pergel-home');
+    const root = makeTempDir('kumpanya-daemon-skills-');
+    const kumpanyaHome = path.join(root, 'kumpanya-home');
     const binDir = path.join(root, 'bin');
     const captureFile = path.join(root, 'captured-stdin.txt');
-    fs.mkdirSync(pergelHome, { recursive: true });
+    fs.mkdirSync(kumpanyaHome, { recursive: true });
     fs.mkdirSync(binDir, { recursive: true });
-    fs.mkdirSync(path.join(pergelHome, 'skills', 'repo-audit'), { recursive: true });
+    fs.mkdirSync(path.join(kumpanyaHome, 'skills', 'repo-audit'), { recursive: true });
     fs.writeFileSync(
-      path.join(pergelHome, 'skills', 'repo-audit', 'SKILL.md'),
+      path.join(kumpanyaHome, 'skills', 'repo-audit', 'SKILL.md'),
       `---\nname: repo-audit\ndescription: Audit repository issues\n---\nSKILL_AUDIT_MARKER\n`,
       'utf8',
     );
 
     const fakeClaude = makeFakeClaudeEcho(binDir, captureFile);
-    const daemon = await startDaemon({ pergelHome });
+    const daemon = await startDaemon({ kumpanyaHome });
     const rpc = async <T>(method: string, params: unknown): Promise<T> => {
       const res = await fetch(`http://127.0.0.1:${daemon.port}/rpc`, {
         method: 'POST',

@@ -5,9 +5,9 @@ import {
   PanelRight,
   Settings,
 } from 'lucide-react';
-import type { Bot, Project, Task } from '@pergel/protocol';
+import type { Bot, Project, Task } from '@kumpanya/protocol';
 import { isMac } from '../lib/shortcuts';
-import type { PergelPlatform } from '../env';
+import type { KumpanyaPlatform } from '../env';
 import { BotAvatar, type BotAvatarMood } from './BotAvatar';
 import { Button, IconButton } from './Button';
 
@@ -17,7 +17,7 @@ export function WindowControls() {
   const [maximized, setMaximized] = useState(false);
 
   useEffect(() => {
-    const host = window.pergelHost;
+    const host = window.kumpanyaHost;
     if (!host?.isWindowMaximized) return;
     let active = true;
     void host.isWindowMaximized().then((next) => {
@@ -41,7 +41,7 @@ export function WindowControls() {
         type="button"
         aria-label="Minimize"
         title="Minimize"
-        onClick={() => void window.pergelHost?.minimizeWindow?.()}
+        onClick={() => void window.kumpanyaHost?.minimizeWindow?.()}
         className={`${btnClass} text-[var(--mu)] hover:bg-[var(--hv)] hover:text-[var(--ink)]`}
       >
         <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
@@ -53,7 +53,7 @@ export function WindowControls() {
         aria-label={maximized ? 'Restore' : 'Maximize'}
         title={maximized ? 'Restore' : 'Maximize'}
         onClick={() => {
-          void window.pergelHost?.toggleMaximizeWindow?.().then((next) => {
+          void window.kumpanyaHost?.toggleMaximizeWindow?.().then((next) => {
             setMaximized(next);
           });
         }}
@@ -79,7 +79,7 @@ export function WindowControls() {
         type="button"
         aria-label="Close"
         title="Close"
-        onClick={() => void window.pergelHost?.closeWindow?.()}
+        onClick={() => void window.kumpanyaHost?.closeWindow?.()}
         className={`${btnClass} text-[var(--mu)] hover:bg-[#e5484d] hover:text-white`}
       >
         <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
@@ -96,7 +96,7 @@ export function WindowControls() {
 }
 
 interface TitleBarProps {
-  platform: PergelPlatform;
+  platform: KumpanyaPlatform;
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
   task: Task | null;
@@ -157,7 +157,7 @@ export function TitleBar({
   const mac = isMac(platform);
   const leftPad = mac && !sidebarOpen ? 'pl-[76px]' : 'pl-4';
   const rightPad = mac ? 'pr-3' : 'pr-2';
-  const showWindowControls = !mac && Boolean(window.pergelHost?.closeWindow);
+  const showWindowControls = !mac && Boolean(window.kumpanyaHost?.closeWindow);
 
   const startRename = () => {
     if (!task) return;

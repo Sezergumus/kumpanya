@@ -22,7 +22,7 @@ import {
   type Task,
   type VerificationIssue,
   type VerificationRecord,
-} from '@pergel/protocol';
+} from '@kumpanya/protocol';
 import { copyToClipboard } from '../lib/client';
 import {
   buildSplitRows,
@@ -561,7 +561,7 @@ export function DiffView({
           title="Refresh diff"
           aria-label="Refresh diff"
         >
-          <RefreshCw size={14} strokeWidth={1.7} className={loading ? 'pergel-spin' : ''} />
+          <RefreshCw size={14} strokeWidth={1.7} className={loading ? 'kumpanya-spin' : ''} />
         </IconButton>
 
         <IconButton
@@ -1029,7 +1029,7 @@ export function DiffView({
                 <div className="fixed inset-0 z-[70]" onClick={() => setMergeMenuOpen(false)} />
                 <div
                   role="menu"
-                  className="pergel-popover-up fixed z-[80] rounded-[11px] border p-1"
+                  className="kumpanya-popover-up fixed z-[80] rounded-[11px] border p-1"
                   style={
                     {
                       right: `${mergePos.right}px`,

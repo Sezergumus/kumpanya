@@ -1,4 +1,4 @@
-import type { Bot, SkillInfo } from '@pergel/protocol';
+import type { Bot, SkillInfo } from '@kumpanya/protocol';
 
 export type ComposerTriggerKind = 'bot' | 'skill';
 

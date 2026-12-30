@@ -23,9 +23,9 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function 
   ref,
 ) {
   const classes = [
-    'pergel-btn',
-    `pergel-btn-${variant}`,
-    size === 'sm' ? 'pergel-btn-sm' : '',
+    'kumpanya-btn',
+    `kumpanya-btn-${variant}`,
+    size === 'sm' ? 'kumpanya-btn-sm' : '',
     fullWidth ? 'w-full' : '',
     className,
   ]
@@ -53,8 +53,8 @@ export const IconButton = React.forwardRef<HTMLButtonElement, IconButtonProps>(f
   ref,
 ) {
   const classes = [
-    'pergel-icon-btn',
-    size === 'sm' ? 'pergel-icon-btn-sm' : '',
+    'kumpanya-icon-btn',
+    size === 'sm' ? 'kumpanya-icon-btn-sm' : '',
     className,
   ]
     .filter(Boolean)

@@ -19,7 +19,7 @@ const TONES = {
   error: { Icon: CircleAlert, color: 'var(--rd)', duration: 9000 },
 } as const;
 
-/** Must match the transition of .pergel-toast. */
+/** Must match the transition of .kumpanya-toast. */
 const LEAVE_MS = 180;
 
 function Toast({ toast, onRemove }: { toast: ToastItem; onRemove: (id: number) => void }) {
@@ -45,7 +45,7 @@ function Toast({ toast, onRemove }: { toast: ToastItem; onRemove: (id: number) =
       data-leaving={leaving || undefined}
       onMouseEnter={() => setHeld(true)}
       onMouseLeave={() => setHeld(false)}
-      className="pergel-toast pointer-events-auto flex max-w-full items-start gap-2.5 rounded-[10px] border py-2 pr-2 pl-3 text-[13px] leading-[1.45]"
+      className="kumpanya-toast pointer-events-auto flex max-w-full items-start gap-2.5 rounded-[10px] border py-2 pr-2 pl-3 text-[13px] leading-[1.45]"
       style={{
         backgroundColor: 'var(--in)',
         borderColor: 'var(--l2)',
@@ -77,7 +77,7 @@ export function Toasts({
 }) {
   if (toasts.length === 0) return null;
   return (
-    <div className="pergel-toasts pointer-events-none fixed z-[95] flex flex-col items-center gap-2">
+    <div className="kumpanya-toasts pointer-events-none fixed z-[95] flex flex-col items-center gap-2">
       {toasts.map((toast) => (
         <Toast key={toast.id} toast={toast} onRemove={onRemove} />
       ))}

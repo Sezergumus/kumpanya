@@ -1,4 +1,4 @@
-import type { VerificationRecord, VerificationVerdict } from '@pergel/protocol';
+import type { VerificationRecord, VerificationVerdict } from '@kumpanya/protocol';
 
 /** True only when the reviewer explicitly passed AND reported zero issues. */
 export function isCleanVerificationPass(v: VerificationRecord): boolean {

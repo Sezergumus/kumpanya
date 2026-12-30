@@ -24,7 +24,7 @@ import {
   type ProviderId,
   type SkillInfo,
   type Task,
-} from '@pergel/protocol';
+} from '@kumpanya/protocol';
 import {
   applyComposerTrigger,
   detectComposerTrigger,
@@ -44,7 +44,7 @@ import { useDraft } from '../lib/drafts';
 import { formatShortcut } from '../lib/shortcuts';
 import { getNeedsYouReason, getTaskBucket } from '../lib/taskGrouping';
 import { formatCompactAge } from '../lib/time';
-import type { PergelPlatform } from '../env';
+import type { KumpanyaPlatform } from '../env';
 
 import { ModelSelector } from './ModelSelector';
 import { ProviderIcon } from './ProviderIcon';
@@ -188,7 +188,7 @@ export function NoProjectEmptyState({
 
 interface NewTaskEmptyStateProps {
   projectId: string;
-  platform: PergelPlatform;
+  platform: KumpanyaPlatform;
   baseBranch: string;
   provider: ProviderId;
   model?: string;
@@ -553,7 +553,7 @@ export function NewTaskEmptyState({
                 aria-expanded={permOpen}
                 onClick={() => setPermOpen((v) => !v)}
                 title={PERMISSION_MODE_DESCRIPTIONS[permissionMode]}
-                className="pergel-press inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-[6px] px-2 text-[12px] font-medium hover:bg-[var(--hv)]"
+                className="kumpanya-press inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-[6px] px-2 text-[12px] font-medium hover:bg-[var(--hv)]"
                 style={{
                   color:
                     permissionMode === 'turbo'
@@ -575,7 +575,7 @@ export function NewTaskEmptyState({
                     <div
                       role="listbox"
                       aria-label="Permission mode"
-                      className="pergel-popover-up fixed z-[80] rounded-[10px] border p-1"
+                      className="kumpanya-popover-up fixed z-[80] rounded-[10px] border p-1"
                       style={
                         {
                           left: `${permPos.left}px`,
@@ -633,7 +633,7 @@ export function NewTaskEmptyState({
                       ? `Isolated worktree from ${baseBranch}`
                       : `Run directly in ${baseBranch}`
                   }
-                  className="pergel-press inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] px-2 text-[12px] hover:bg-[var(--hv)]"
+                  className="kumpanya-press inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] px-2 text-[12px] hover:bg-[var(--hv)]"
                   style={{
                     color: useWorktree ? 'var(--ac-fg)' : 'var(--mu)',
                   }}

@@ -17,7 +17,7 @@ import {
   type PermissionMode,
   type Project,
   type ProviderId,
-} from '@pergel/protocol';
+} from '@kumpanya/protocol';
 import { BotAvatar, type BotAvatarMood } from './BotAvatar';
 import { Button } from './Button';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -148,7 +148,7 @@ export function BotPage({
               className="no-ligatures truncate font-mono text-[11.5px]"
               style={{ color: 'var(--fa)' }}
             >
-              ~/.pergel/bots/{bot ? bot.slug : '<slug>'}/BOT.md
+              ~/.kumpanya/bots/{bot ? bot.slug : '<slug>'}/BOT.md
             </span>
           </div>
 

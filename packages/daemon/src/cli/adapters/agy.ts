@@ -1,4 +1,4 @@
-import type { AgentEvent, PermissionMode } from '@pergel/protocol';
+import type { AgentEvent, PermissionMode } from '@kumpanya/protocol';
 import {
   asNumber,
   asRecord,

@@ -24,7 +24,7 @@ import {
   type Task,
   type TaskStatus,
   type VerificationRecord,
-} from '@pergel/protocol';
+} from '@kumpanya/protocol';
 import { WebSocket, WebSocketServer } from 'ws';
 import {
   buildOrchestrationPlanPrompt,
@@ -71,7 +71,7 @@ const TITLE_TIMEOUT_MS = 60_000;
 export interface StartDaemonOptions {
   port?: number;
   token?: string;
-  pergelHome?: string;
+  kumpanyaHome?: string;
   /** MCP address of the built-in browser, when a desktop window hosts one. */
   browser?: { url: string; token: string };
 }
@@ -192,7 +192,7 @@ function verdictToTaskStatus(verdict: VerificationRecord['verdict']): TaskStatus
 export async function startDaemon(options: StartDaemonOptions = {}): Promise<RunningDaemon> {
   const listenPort = options.port ?? 0;
   const token = options.token?.trim() || crypto.randomBytes(24).toString('hex');
-  const store = new DaemonStore(options.pergelHome);
+  const store = new DaemonStore(options.kumpanyaHome);
   store.markStaleRunsCancelled();
 
   const processManager = new RunProcessManager();
@@ -533,7 +533,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
             : null;
       const availableSkills = discoverSkills({
         projectPath,
-        pergelHome: store.pergelHome,
+        kumpanyaHome: store.kumpanyaHome,
       });
       for (const invoked of invokedSkills) {
         const skill = availableSkills.find((s) => s.name.toLowerCase() === invoked);
@@ -1560,7 +1560,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
             sub.title,
             project.baseBranch,
             settings.worktreeRoot,
-            store.pergelHome,
+            store.kumpanyaHome,
           ),
         );
       }
@@ -1665,7 +1665,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
           version: DAEMON_VERSION,
           nodeVersion: process.version,
           pid: process.pid,
-          pergelHome: store.pergelHome,
+          kumpanyaHome: store.kumpanyaHome,
           activeRuns: processManager.activeRunIds().length,
         } as RpcMethodMap[M]['result'];
       }
@@ -1820,7 +1820,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         }
         return discoverSkills({
           projectPath,
-          pergelHome: store.pergelHome,
+          kumpanyaHome: store.kumpanyaHome,
         }) as RpcMethodMap[M]['result'];
       }
 
@@ -1865,7 +1865,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
             p.title,
             baseBranch,
             settings.worktreeRoot,
-            store.pergelHome,
+            store.kumpanyaHome,
           );
           worktreePath = wt.worktreePath;
           branchName = wt.branchName;
@@ -2277,7 +2277,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         version: DAEMON_VERSION,
         nodeVersion: process.version,
         pid: process.pid,
-        pergelHome: store.pergelHome,
+        kumpanyaHome: store.kumpanyaHome,
       });
       return;
     }

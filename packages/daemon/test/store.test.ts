@@ -8,7 +8,7 @@ import {
   RpcParamSchemas,
   type AgentEvent,
   type BotAvatar,
-} from '@pergel/protocol';
+} from '@kumpanya/protocol';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DaemonStore } from '../src/db/store.js';
 
@@ -17,7 +17,7 @@ describe('DaemonStore', () => {
   let store: DaemonStore;
 
   beforeEach(() => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), `pergel-store-${crypto.randomUUID()}-`));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), `kumpanya-store-${crypto.randomUUID()}-`));
     store = new DaemonStore(tempDir);
   });
 
@@ -54,7 +54,7 @@ describe('DaemonStore', () => {
       projectId: project.id,
       title: 'Add auth middleware',
       provider: 'claude',
-      branchName: 'pergel/add-auth-middleware',
+      branchName: 'kumpanya/add-auth-middleware',
       worktreePath: path.join(tempDir, 'wt', 'abcd1234', 'add-auth-middleware'),
       baseBranch: 'main',
       useWorktree: true,
@@ -181,7 +181,7 @@ describe('DaemonStore', () => {
       projectId: project.id,
       title: 'Stale task',
       provider: 'agy',
-      branchName: 'pergel/stale',
+      branchName: 'kumpanya/stale',
       worktreePath: tempDir,
       baseBranch: 'main',
       useWorktree: false,
@@ -215,12 +215,12 @@ describe('DaemonStore', () => {
     const updated = store.updateSettings({
       theme: 'dark',
       defaultProvider: 'codex',
-      worktreeRoot: 'D:\\pergel-wt',
+      worktreeRoot: 'D:\\kumpanya-wt',
       cliOverrides: { claude: 'C:\\bin\\claude.exe', codex: 'C:\\bin\\codex.exe' },
     });
     expect(updated.theme).toBe('dark');
     expect(updated.defaultProvider).toBe('codex');
-    expect(updated.worktreeRoot).toBe('D:\\pergel-wt');
+    expect(updated.worktreeRoot).toBe('D:\\kumpanya-wt');
     expect(updated.cliOverrides.claude).toBe('C:\\bin\\claude.exe');
 
     const cleared = store.updateSettings({
@@ -239,7 +239,7 @@ describe('DaemonStore', () => {
 
   it('accepts partial provider maps from the settings form and clears blank values', () => {
     store.updateSettings({
-      worktreeRoot: 'D:\\pergel-wt',
+      worktreeRoot: 'D:\\kumpanya-wt',
       cliOverrides: { claude: 'C:\\bin\\claude.exe' },
     });
 
@@ -375,7 +375,7 @@ describe('DaemonStore', () => {
       provider: 'claude',
       model: 'opus',
       title: 'Lead worker',
-      branchName: 'pergel/lead',
+      branchName: 'kumpanya/lead',
       worktreePath: tempDir,
       baseBranch: 'main',
       useWorktree: true,
@@ -483,7 +483,7 @@ describe('DaemonStore', () => {
   });
 
   it('migrates old bots table without avatar_json column and preserves data', () => {
-    const legacyDir = fs.mkdtempSync(path.join(os.tmpdir(), `pergel-legacy-${crypto.randomUUID()}-`));
+    const legacyDir = fs.mkdtempSync(path.join(os.tmpdir(), `kumpanya-legacy-${crypto.randomUUID()}-`));
     try {
       const legacyDb = new DatabaseSync(path.join(legacyDir, 'state.db'));
       legacyDb.exec(`

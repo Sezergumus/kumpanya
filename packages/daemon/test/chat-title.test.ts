@@ -1,4 +1,4 @@
-import type { ModelPreset } from '@pergel/protocol';
+import type { ModelPreset } from '@kumpanya/protocol';
 import { describe, expect, it } from 'vitest';
 import { parseTitle, pickTitleModel, titleFromMessage } from '../src/cli/chat-title.js';
 

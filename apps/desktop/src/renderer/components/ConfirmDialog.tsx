@@ -68,7 +68,7 @@ export function ConfirmDialog({
         aria-labelledby={titleId}
         aria-describedby={descId}
         data-confirm-dialog=""
-        className="pergel-modal w-full max-w-[400px] rounded-[12px] border p-5"
+        className="kumpanya-modal w-full max-w-[400px] rounded-[12px] border p-5"
         style={{
           backgroundColor: 'var(--bg)',
           borderColor: 'var(--l2)',

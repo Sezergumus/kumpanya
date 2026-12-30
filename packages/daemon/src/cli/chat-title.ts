@@ -1,4 +1,4 @@
-import type { ModelPreset, ProviderId } from '@pergel/protocol';
+import type { ModelPreset, ProviderId } from '@kumpanya/protocol';
 
 const MAX_MESSAGE_CHARS = 2000;
 const MAX_TITLE_CHARS = 60;

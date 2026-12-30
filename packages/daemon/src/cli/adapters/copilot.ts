@@ -1,4 +1,4 @@
-import type { AgentEvent } from '@pergel/protocol';
+import type { AgentEvent } from '@kumpanya/protocol';
 import {
   asRecord,
   asString,

@@ -12,7 +12,7 @@ const TOOLS = [
   {
     name: 'browser_navigate',
     description:
-      "Open an http or https address in Pergel's built-in browser, which the user can watch. Returns the page text and its numbered elements.",
+      "Open an http or https address in Kumpanya's built-in browser, which the user can watch. Returns the page text and its numbered elements.",
     inputSchema: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] },
   },
   {
@@ -138,7 +138,7 @@ export async function startBrowserMcp(
           return ok({
             protocolVersion: message.params?.protocolVersion ?? FALLBACK_PROTOCOL,
             capabilities: { tools: {} },
-            serverInfo: { name: 'pergel-browser', version: '1.0.0' },
+            serverInfo: { name: 'kumpanya-browser', version: '1.0.0' },
           });
         case 'ping':
           return ok({});

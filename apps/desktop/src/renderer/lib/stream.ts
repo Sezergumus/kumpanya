@@ -4,7 +4,7 @@ import type {
   ProviderId,
   RunRecord,
   ToolKind,
-} from '@pergel/protocol';
+} from '@kumpanya/protocol';
 
 export interface ToolCallItem {
   type: 'tool';

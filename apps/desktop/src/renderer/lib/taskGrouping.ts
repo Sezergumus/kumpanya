@@ -1,4 +1,4 @@
-import type { RunRecord, Task } from '@pergel/protocol';
+import type { RunRecord, Task } from '@kumpanya/protocol';
 
 export type TaskBucket = 'needs_you' | 'running' | 'ready' | 'idle' | 'done';
 

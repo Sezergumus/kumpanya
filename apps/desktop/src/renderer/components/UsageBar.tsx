@@ -8,7 +8,7 @@ import {
   type CliQuotaWindow,
   type CliUsageSummary,
   type ProviderId,
-} from '@pergel/protocol';
+} from '@kumpanya/protocol';
 import { IconButton } from './Button';
 import { ProviderIcon } from './ProviderIcon';
 import { anchorRect } from '../lib/anchorRect';
@@ -216,7 +216,7 @@ export function UsageBar({ usage, loading, onRefresh }: UsageBarProps) {
             <div
               role="dialog"
               aria-label="Usage limits"
-              className="pergel-popover-up fixed z-[80] rounded-[11px] border px-3.5 pt-2 pb-3 text-[13.5px]"
+              className="kumpanya-popover-up fixed z-[80] rounded-[11px] border px-3.5 pt-2 pb-3 text-[13.5px]"
               style={
                 {
                   left: `${pos.left}px`,
@@ -241,7 +241,7 @@ export function UsageBar({ usage, loading, onRefresh }: UsageBarProps) {
                   <RefreshCw
                     size={13}
                     strokeWidth={1.7}
-                    className={loading ? 'pergel-spin' : ''}
+                    className={loading ? 'kumpanya-spin' : ''}
                   />
                 </IconButton>
               </div>

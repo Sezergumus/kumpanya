@@ -23,7 +23,7 @@ import {
   type DiffResult,
   type Task,
   type VerificationRecord,
-} from '@pergel/protocol';
+} from '@kumpanya/protocol';
 import { copyToClipboard } from '../lib/client';
 import {
   formatInspectorCheckStatus,
@@ -225,7 +225,7 @@ export function TaskInspector({
         className="flex h-[30px] w-full shrink-0 items-center gap-[9px] px-3.5 text-left transition-colors hover:bg-[var(--hv)]"
       >
         {verifyRunning ? (
-          <LoaderCircle size={15} strokeWidth={1.7} className="pergel-spin shrink-0" style={{ color: 'var(--ac-fg)' }} />
+          <LoaderCircle size={15} strokeWidth={1.7} className="kumpanya-spin shrink-0" style={{ color: 'var(--ac-fg)' }} />
         ) : latestVerification ? (
           isCleanVerificationPass(latestVerification) ? (
             <CircleCheck size={15} strokeWidth={1.7} style={{ color: 'var(--gr)' }} className="shrink-0" />
@@ -329,7 +329,7 @@ export function TaskInspector({
                   <div className="fixed inset-0 z-[70]" onClick={() => setBranchMenuOpen(false)} />
                   <div
                     role="menu"
-                    className="pergel-popover-up fixed z-[80] rounded-[10px] border p-1"
+                    className="kumpanya-popover-up fixed z-[80] rounded-[10px] border p-1"
                     style={
                       {
                         left: `${menuPos.left}px`,

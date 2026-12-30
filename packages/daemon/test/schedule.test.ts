@@ -1,4 +1,4 @@
-import { checkSchedule, nextScheduledRun, type BotSchedule } from '@pergel/protocol';
+import { checkSchedule, nextScheduledRun, type BotSchedule } from '@kumpanya/protocol';
 import { describe, expect, it } from 'vitest';
 
 const weekdays: BotSchedule = {

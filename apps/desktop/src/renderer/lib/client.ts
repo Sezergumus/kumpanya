@@ -4,8 +4,8 @@ import type {
   RpcParams,
   RpcResponse,
   RpcResult,
-} from '@pergel/protocol';
-import type { PergelBootstrap, PergelPlatform } from '../env';
+} from '@kumpanya/protocol';
+import type { KumpanyaBootstrap, KumpanyaPlatform } from '../env';
 
 export class RpcError extends Error {
   readonly code: string;
@@ -16,9 +16,9 @@ export class RpcError extends Error {
   }
 }
 
-export function detectPlatform(): PergelPlatform {
-  if (window.pergelHost?.platform) {
-    return window.pergelHost.platform;
+export function detectPlatform(): KumpanyaPlatform {
+  if (window.kumpanyaHost?.platform) {
+    return window.kumpanyaHost.platform;
   }
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent.toLowerCase() : '';
   if (ua.includes('mac')) return 'darwin';
@@ -26,9 +26,9 @@ export function detectPlatform(): PergelPlatform {
   return 'linux';
 }
 
-export async function getDaemonBootstrap(): Promise<PergelBootstrap> {
-  if (window.pergelHost?.getBootstrap) {
-    return window.pergelHost.getBootstrap();
+export async function getDaemonBootstrap(): Promise<KumpanyaBootstrap> {
+  if (window.kumpanyaHost?.getBootstrap) {
+    return window.kumpanyaHost.getBootstrap();
   }
 
   const params = new URLSearchParams(window.location.search);
@@ -51,7 +51,7 @@ export async function getDaemonBootstrap(): Promise<PergelBootstrap> {
   }
 
   throw new Error(
-    'No daemon connection found. Launch Pergel desktop or provide ?port=<port>&token=<token> in preview mode.'
+    'No daemon connection found. Launch Kumpanya desktop or provide ?port=<port>&token=<token> in preview mode.'
   );
 }
 
@@ -70,7 +70,7 @@ export class DaemonClient {
   private statusListeners = new Set<(status: ConnectionStatus) => void>();
   private status: ConnectionStatus = 'connecting';
 
-  constructor(bootstrap: PergelBootstrap) {
+  constructor(bootstrap: KumpanyaBootstrap) {
     this.port = bootstrap.port;
     this.token = bootstrap.token;
   }

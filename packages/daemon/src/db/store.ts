@@ -27,11 +27,11 @@ import {
   type VerificationRecord,
   type VerificationVerdict,
   UI_PARTS,
-} from '@pergel/protocol';
+} from '@kumpanya/protocol';
 
-export function getPergelHome(): string {
-  const configured = process.env.PERGEL_HOME?.trim();
-  return configured ? path.resolve(configured) : path.join(os.homedir(), '.pergel');
+export function getKumpanyaHome(): string {
+  const configured = process.env.KUMPANYA_HOME?.trim();
+  return configured ? path.resolve(configured) : path.join(os.homedir(), '.kumpanya');
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -551,7 +551,7 @@ export interface CreateVerificationInput {
 }
 
 export class DaemonStore {
-  public readonly pergelHome: string;
+  public readonly kumpanyaHome: string;
   public readonly dbPath: string;
   public readonly runsDir: string;
   public readonly worktreesDir: string;
@@ -561,16 +561,16 @@ export class DaemonStore {
   public readonly runLog: JsonlRunLog;
   private readonly db: DatabaseSync;
 
-  constructor(pergelHome: string = getPergelHome()) {
-    this.pergelHome = path.resolve(pergelHome);
-    this.runsDir = path.join(this.pergelHome, 'runs');
-    this.worktreesDir = path.join(this.pergelHome, 'wt');
-    this.scratchDir = path.join(this.pergelHome, 'scratch');
-    this.botsDir = path.join(this.pergelHome, 'bots');
-    this.attachmentsDir = path.join(this.pergelHome, 'attachments');
-    this.dbPath = path.join(this.pergelHome, 'state.db');
+  constructor(kumpanyaHome: string = getKumpanyaHome()) {
+    this.kumpanyaHome = path.resolve(kumpanyaHome);
+    this.runsDir = path.join(this.kumpanyaHome, 'runs');
+    this.worktreesDir = path.join(this.kumpanyaHome, 'wt');
+    this.scratchDir = path.join(this.kumpanyaHome, 'scratch');
+    this.botsDir = path.join(this.kumpanyaHome, 'bots');
+    this.attachmentsDir = path.join(this.kumpanyaHome, 'attachments');
+    this.dbPath = path.join(this.kumpanyaHome, 'state.db');
 
-    fs.mkdirSync(this.pergelHome, { recursive: true });
+    fs.mkdirSync(this.kumpanyaHome, { recursive: true });
     fs.mkdirSync(this.runsDir, { recursive: true });
     fs.mkdirSync(this.worktreesDir, { recursive: true });
     fs.mkdirSync(this.scratchDir, { recursive: true });
