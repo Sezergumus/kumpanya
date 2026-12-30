@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, ImagePlus } from 'lucide-react';
+import { Check, ImagePlus, Minus, Plus } from 'lucide-react';
 import { DEFAULT_THEME_OPTIONS, THEME_IDS, type PictureSource } from '@kumpanya/protocol';
 import { THEMES, readPictureFile, type Look } from '../lib/look';
-import { Button } from './Button';
+import { UI_SCALES, resetUiScale, stepUiScale, useUiScale } from '../lib/uiScale';
+import { Button, IconButton } from './Button';
 import { Select } from './Select';
 import { Switch } from './Switch';
 
@@ -23,6 +24,43 @@ function Row({ label, hint, children }: { label: string; hint?: string; children
       </div>
       {children}
     </div>
+  );
+}
+
+/** Unlike the theme, the size is kept at once: the same keys work without this dialog. */
+function SizeRow() {
+  const scale = useUiScale();
+  const mod = window.kumpanyaHost?.platform === 'darwin' ? '⌘' : 'Ctrl';
+  return (
+    <Row label="Interface size" hint={`${mod} and + or -. ${mod} and 0 goes back to 100%.`}>
+      <div className="flex items-center gap-1">
+        <IconButton
+          title="Smaller"
+          aria-label="Smaller"
+          disabled={scale === UI_SCALES[0]}
+          onClick={() => stepUiScale(-1)}
+        >
+          <Minus size={15} strokeWidth={1.7} />
+        </IconButton>
+        <button
+          type="button"
+          title="Back to 100%"
+          onClick={resetUiScale}
+          className="tabular-nums h-[28px] w-[50px] rounded-[7px] text-[13px] transition-colors hover:bg-[var(--hv)]"
+          style={{ color: 'var(--ink)' }}
+        >
+          {scale}%
+        </button>
+        <IconButton
+          title="Larger"
+          aria-label="Larger"
+          disabled={scale === UI_SCALES[UI_SCALES.length - 1]}
+          onClick={() => stepUiScale(1)}
+        >
+          <Plus size={15} strokeWidth={1.7} />
+        </IconButton>
+      </div>
+    </Row>
   );
 }
 
@@ -92,6 +130,13 @@ export function AppearanceSettings({
 
   return (
     <div className="space-y-5">
+      {window.kumpanyaHost && (
+        <>
+          <SizeRow />
+          <div className="border-t" style={{ borderColor: 'var(--ln)' }} />
+        </>
+      )}
+
       <div role="radiogroup" aria-label="Theme" className="grid grid-cols-3 gap-x-3 gap-y-2.5">
         {THEME_IDS.map((id) => {
           const theme = THEMES[id];

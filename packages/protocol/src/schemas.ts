@@ -256,6 +256,7 @@ export const RpcParamSchemas = {
   }),
   'task.branchInfo': z.object({ taskId: z.string().min(1) }),
   'task.push': z.object({ taskId: z.string().min(1), title: z.string().min(1).max(250) }),
+  'pullRequest.list': z.object({}).strict(),
   'attachment.save': z.object({
     name: z.string().min(1).max(255),
     dataBase64: z.string().min(1),

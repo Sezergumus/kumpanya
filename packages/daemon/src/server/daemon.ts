@@ -42,7 +42,7 @@ import { detectInstalledClis, enrichCliModels, resolveExecutable } from '../cli/
 import { collectCliUsage } from '../cli/usage.js';
 import { searchMessages } from '../db/search.js';
 import { DaemonStore } from '../db/store.js';
-import { getBranchInfo, pushBranch } from '../git/github.js';
+import { getBranchInfo, listPullRequests, pushBranch } from '../git/github.js';
 import {
   commitWorktree,
   createWorktree,
@@ -2159,6 +2159,10 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         }
         await refreshTaskDiffStats(requireTask(task.id));
         return result as RpcMethodMap[M]['result'];
+      }
+
+      case 'pullRequest.list': {
+        return (await listPullRequests(store.listProjects())) as RpcMethodMap[M]['result'];
       }
 
       case 'attachment.save': {

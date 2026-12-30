@@ -214,6 +214,24 @@ export function App() {
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
+
+  // A large interface size can leave less room than the smallest window has at 100%.
+  // The sidebar steps aside then, and comes back only if it was closed here.
+  useEffect(() => {
+    const narrow = window.matchMedia('(max-width: 959px)');
+    let closedHere = false;
+    const makeRoom = () => {
+      setSidebarByKey(true);
+      setSidebarOpen((shown) => {
+        if (!narrow.matches) return shown || closedHere;
+        closedHere = shown;
+        return false;
+      });
+    };
+    if (narrow.matches) makeRoom();
+    narrow.addEventListener('change', makeRoom);
+    return () => narrow.removeEventListener('change', makeRoom);
+  }, []);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
   const openSettings = useCallback((tab: SettingsTab) => {
@@ -2091,6 +2109,10 @@ export function App() {
         usageLoading={usageLoading}
         onRefreshUsage={() => {
           if (client) void loadCliUsage(client, true);
+        }}
+        onLoadPullRequests={async () => {
+          if (!client) throw new Error('Not connected yet');
+          return client.rpc('pullRequest.list', {});
         }}
         rescanning={rescanning}
       />

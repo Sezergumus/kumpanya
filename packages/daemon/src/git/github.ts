@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
-import type { BranchInfo, PushResult } from '@kumpanya/protocol';
+import type { BranchInfo, Project, PullRequest, PullRequestList, PushResult } from '@kumpanya/protocol';
 import { commitWorktree, hasUncommittedChanges, runGit } from './worktree.js';
 
 const GH_TIMEOUT_MS = 60_000;
@@ -54,6 +54,81 @@ export async function getBranchInfo(worktreePath: string, baseBranch: string): P
     ahead: count.exitCode === 0 ? Number.parseInt(count.stdout.trim(), 10) || 0 : 0,
     hasRemote: origin !== null,
     isGithub: origin !== null && githubWebUrl(origin) !== null,
+  };
+}
+
+interface GhPullRequest {
+  number: number;
+  title: string;
+  url: string;
+  headRefName: string;
+  isDraft: boolean;
+  updatedAt: string;
+  reviewDecision?: string;
+  /** Check runs have a status and a conclusion, older commit statuses only a state. */
+  statusCheckRollup?: { status?: string; conclusion?: string; state?: string }[] | null;
+}
+
+const GH_PR_FIELDS = 'number,title,url,headRefName,isDraft,updatedAt,reviewDecision,statusCheckRollup';
+const OK_RESULTS = ['SUCCESS', 'NEUTRAL', 'SKIPPED'];
+
+function summarizeChecks(checks: GhPullRequest['statusCheckRollup']): PullRequest['checks'] {
+  if (!checks?.length) return null;
+  const isRunning = (check: (typeof checks)[number]) =>
+    check.state ? check.state === 'PENDING' || check.state === 'EXPECTED' : check.status !== 'COMPLETED';
+  const finished = checks.filter((check) => !isRunning(check));
+  if (finished.some((check) => !OK_RESULTS.includes(check.state || check.conclusion || ''))) return 'failed';
+  return finished.length < checks.length ? 'running' : 'passed';
+}
+
+/** Reads the output of `gh pr list --json`. */
+export function parsePullRequests(json: string, projectId: string): PullRequest[] {
+  return (JSON.parse(json) as GhPullRequest[]).map((pr) => ({
+    projectId,
+    number: pr.number,
+    title: pr.title,
+    url: pr.url,
+    branch: pr.headRefName,
+    draft: pr.isDraft,
+    updatedAt: pr.updatedAt,
+    checks: summarizeChecks(pr.statusCheckRollup),
+    review:
+      pr.reviewDecision === 'APPROVED'
+        ? 'approved'
+        : pr.reviewDecision === 'CHANGES_REQUESTED'
+          ? 'changes'
+          : null,
+  }));
+}
+
+export async function listPullRequests(projects: Project[]): Promise<PullRequestList> {
+  const origins = await Promise.all(
+    projects.map((project) => (fs.existsSync(project.path) ? getOrigin(project.path) : null)),
+  );
+  // Two folders of the same repository have the same pull requests.
+  const byRepository = new Map<string, Project>();
+  projects.forEach((project, index) => {
+    const web = githubWebUrl(origins[index] ?? '');
+    if (web && !byRepository.has(web)) byRepository.set(web, project);
+  });
+
+  const errors: string[] = [];
+  const lists = await Promise.all(
+    [...byRepository.values()].map(async (project) => {
+      const res = await runGh(['pr', 'list', '--state', 'open', '--limit', '50', '--json', GH_PR_FIELDS], project.path);
+      if (res.code === null) throw new Error('The GitHub CLI (gh) is not installed. Get it from cli.github.com.');
+      if (res.code === 0) return parsePullRequests(res.out, project.id);
+      if (res.err.includes('gh auth login')) {
+        throw new Error('You are not signed in to GitHub. Run "gh auth login" in a terminal.');
+      }
+      errors.push(`${project.name}: ${res.err.trim().split('\n')[0] || 'GitHub did not answer.'}`);
+      return [];
+    }),
+  );
+  return {
+    items: lists.flat().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    errors,
+    githubProjects: byRepository.size,
   };
 }
 

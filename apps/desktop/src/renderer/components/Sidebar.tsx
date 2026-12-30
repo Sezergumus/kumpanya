@@ -35,6 +35,7 @@ import {
   type Orchestration,
   type UiPart,
   type Project,
+  type PullRequestList,
   type RunRecord,
   type Task,
 } from '@kumpanya/protocol';
@@ -49,12 +50,14 @@ import {
 } from '../lib/taskGrouping';
 import { formatShortcut } from '../lib/shortcuts';
 import { formatCompactAge } from '../lib/time';
+import { ArchiveButton } from './ArchiveButton';
 import { BotAvatar, getBotAvatarMood } from './BotAvatar';
 import { Button, IconButton } from './Button';
 import { RescanButton } from './RescanButton';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { ProviderIcon } from './ProviderIcon';
+import { PullRequestsButton } from './PullRequestsButton';
 import { formatNextRun } from './ScheduleEditor';
 import type { SettingsTab } from './SettingsModal';
 import { UsageButton } from './UsageButton';
@@ -67,7 +70,6 @@ type SidebarGroupBy = 'status' | 'project';
 const GROUP_STORAGE_KEY = 'kumpanya.sidebarGroupBy';
 const BOTS_COLLAPSED_KEY = 'kumpanya.sidebarBotsCollapsed';
 const DONE_COLLAPSED_KEY = 'kumpanya.sidebarDoneCollapsed';
-const SHOW_ARCHIVED_KEY = 'kumpanya.sidebarShowArchived';
 const VISIBLE_BOTS = 4;
 
 interface SidebarProps {
@@ -116,6 +118,7 @@ interface SidebarProps {
   usage: CliUsageSummary[];
   usageLoading: boolean;
   onRefreshUsage: () => void;
+  onLoadPullRequests: () => Promise<PullRequestList>;
   rescanning?: boolean;
 }
 
@@ -301,13 +304,13 @@ export function Sidebar({
   usage,
   usageLoading,
   onRefreshUsage,
+  onLoadPullRequests,
   rescanning,
 }: SidebarProps) {
   const slide = usePresence<HTMLElement>(open, 'marginLeft', { instant });
   const [groupBy, setGroupBy] = useState<SidebarGroupBy>(readStoredGroupBy);
   const [botsCollapsed, toggleBotsCollapsed] = useStoredFlag(BOTS_COLLAPSED_KEY, false);
   const [doneCollapsed, toggleDoneCollapsed] = useStoredFlag(DONE_COLLAPSED_KEY, true);
-  const [showArchived, toggleShowArchived] = useStoredFlag(SHOW_ARCHIVED_KEY, false);
   const [showAllBots, setShowAllBots] = useState(false);
   const [showManualAdd, setShowManualAdd] = useState(false);
   const [manualPath, setManualPath] = useState('');
@@ -528,9 +531,9 @@ export function Sidebar({
       checked: groupBy === 'project',
       onSelect: () => setGroupBy('project'),
     },
-    { type: 'separator', id: 'sep-archive' },
     ...(groupedByStatus.done.length > 0
       ? [
+          { type: 'separator' as const, id: 'sep-archive' },
           {
             id: 'archive-done',
             label: `Archive done (${groupedByStatus.done.length})`,
@@ -539,12 +542,6 @@ export function Sidebar({
           },
         ]
       : []),
-    {
-      id: 'show-archived',
-      label: 'Show archived',
-      checked: showArchived,
-      onSelect: toggleShowArchived,
-    },
   ];
 
   const commitTaskRename = (task: Task) => {
@@ -1170,21 +1167,6 @@ export function Sidebar({
           </>
         )}
 
-        {showArchived && (
-          <div>
-            <div
-              className="mt-2.5 flex h-[30px] items-center gap-[7px] pr-1 pl-2 text-[13px] font-[550]"
-              style={{ color: 'var(--ink)' }}
-            >
-              <Archive size={15} strokeWidth={1.6} style={{ color: 'var(--fa)' }} />
-              <span>Archived</span>
-              <span className="tabular-nums font-normal" style={{ color: 'var(--fa)' }}>
-                {archivedTasks.length}
-              </span>
-            </div>
-            <div className="space-y-0.5">{archivedTasks.map(renderStatusTaskRow)}</div>
-          </div>
-        )}
       </nav>
 
       {/* Bots */}
@@ -1288,6 +1270,22 @@ export function Sidebar({
         <IconButton onClick={() => onOpenSettings('appearance')} title="Themes" aria-label="Themes">
           <Palette size={16} strokeWidth={1.7} />
         </IconButton>
+        <PullRequestsButton
+          projects={projects}
+          tasks={allTasks}
+          onLoad={onLoadPullRequests}
+          onSelectTask={onSelectTask}
+        />
+        <ArchiveButton
+          tasks={archivedTasks}
+          projects={projects}
+          onSelectTask={onSelectTask}
+          onRestore={(taskId) => onArchiveTasks([taskId], false)}
+          // Renaming happens in the task's own row, which an archived task does not have.
+          onTaskMenu={(e, task) =>
+            openContextMenu(e, buildTaskMenuItems(task).filter((item) => item.id !== 'rename'))
+          }
+        />
 
         <span className="flex-1" />
 

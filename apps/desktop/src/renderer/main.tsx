@@ -2,6 +2,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles/app.css';
 import { App } from './App';
+import { startUiScale } from './lib/uiScale';
 
 // The app was called Pergel until 2026-12-30. Keep the layout choices saved under that name.
 for (const oldKey of Object.keys(window.localStorage)) {
@@ -13,6 +14,8 @@ for (const oldKey of Object.keys(window.localStorage)) {
   }
   window.localStorage.removeItem(oldKey);
 }
+
+startUiScale();
 
 const rootEl = document.getElementById('root');
 if (!rootEl) {

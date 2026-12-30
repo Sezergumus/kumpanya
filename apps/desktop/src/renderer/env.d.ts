@@ -71,6 +71,8 @@ export interface KumpanyaHostApi {
   platform: KumpanyaPlatform;
   getBootstrap: () => Promise<KumpanyaBootstrap>;
   setTheme: (theme: 'light' | 'dark') => Promise<{ ok: boolean }>;
+  /** Size of the whole window. 1 is normal. */
+  setZoom: (factor: number) => void;
   pickDirectory: () => Promise<string | null>;
   openPath: (targetPath: string) => Promise<string>;
   openInEditor: (

@@ -271,6 +271,26 @@ export interface PushResult {
   note?: string;
 }
 
+export interface PullRequest {
+  projectId: string;
+  number: number;
+  title: string;
+  url: string;
+  branch: string;
+  draft: boolean;
+  updatedAt: string;
+  checks: 'failed' | 'running' | 'passed' | null;
+  review: 'approved' | 'changes' | null;
+}
+
+export interface PullRequestList {
+  /** Open pull requests, latest change first. */
+  items: PullRequest[];
+  /** One line for each project that could not be read. */
+  errors: string[];
+  githubProjects: number;
+}
+
 export interface MessageMatch {
   taskId: string;
   runId: string;
@@ -486,6 +506,10 @@ export interface RpcMethodMap {
   'task.push': {
     params: { taskId: string; title: string };
     result: PushResult;
+  };
+  'pullRequest.list': {
+    params: Record<string, never>;
+    result: PullRequestList;
   };
   'attachment.save': {
     params: { name: string; dataBase64: string };

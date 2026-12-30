@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, webUtils } from 'electron';
+import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron';
 
 export interface KumpanyaBootstrap {
   port: number;
@@ -69,6 +69,8 @@ export interface KumpanyaHostApi {
   platform: NodeJS.Platform;
   getBootstrap: () => Promise<KumpanyaBootstrap>;
   setTheme: (theme: 'light' | 'dark') => Promise<{ ok: boolean }>;
+  /** Size of the whole window. 1 is normal. */
+  setZoom: (factor: number) => void;
   pickDirectory: () => Promise<string | null>;
   openPath: (targetPath: string) => Promise<string>;
   openInEditor: (
@@ -135,6 +137,7 @@ const hostApi: KumpanyaHostApi = {
   platform: process.platform,
   getBootstrap: () => ipcRenderer.invoke('kumpanya:getBootstrap') as Promise<KumpanyaBootstrap>,
   setTheme: (theme) => ipcRenderer.invoke('kumpanya:setTheme', theme) as Promise<{ ok: boolean }>,
+  setZoom: (factor) => webFrame.setZoomFactor(factor),
   pickDirectory: () => ipcRenderer.invoke('kumpanya:pickDirectory') as Promise<string | null>,
   openPath: (targetPath) => ipcRenderer.invoke('kumpanya:openPath', targetPath) as Promise<string>,
   openInEditor: (targetPath, editor) =>
