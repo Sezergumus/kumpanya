@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
+import { Readable } from 'node:stream';
 import { protocol } from 'electron';
 
 /**
@@ -26,7 +28,18 @@ const TYPES: Record<string, string> = {
   bmp: 'image/bmp',
   ico: 'image/x-icon',
   mp4: 'video/mp4',
+  m4v: 'video/mp4',
+  // Chromium plays the usual content of these files, but only under this name.
+  mov: 'video/mp4',
   webm: 'video/webm',
+  mp3: 'audio/mpeg',
+  wav: 'audio/wav',
+  ogg: 'audio/ogg',
+  opus: 'audio/ogg',
+  m4a: 'audio/mp4',
+  aac: 'audio/aac',
+  flac: 'audio/flac',
+  pdf: 'application/pdf',
   woff: 'font/woff',
   woff2: 'font/woff2',
   ttf: 'font/ttf',
@@ -52,6 +65,15 @@ export function shareFolder(root: string): string {
   return `${SCHEME}://${id}/`;
 }
 
+/** Players jump to a place in a file by asking for a part of it. */
+function readRange(header: string | null, size: number): { start: number; end: number } | 'outside' | null {
+  const [, from, to] = /^bytes=(\d*)-(\d*)$/.exec(header ?? '') ?? [];
+  if (!from && !to) return null;
+  const start = from ? Number(from) : Math.max(0, size - Number(to));
+  const end = from && to ? Math.min(Number(to), size - 1) : size - 1;
+  return start > end ? 'outside' : { start, end };
+}
+
 export function serveFiles(): void {
   const refuse = (status: number) => new Response(null, { status });
   protocol.handle(SCHEME, async (request) => {
@@ -66,8 +88,17 @@ export function serveFiles(): void {
       const real = await fsp.realpath(path.join(realRoot, file));
       const relative = path.relative(realRoot, real);
       if (relative.split(path.sep)[0] === '..' || path.isAbsolute(relative)) return refuse(404);
-      return new Response(new Uint8Array(await fsp.readFile(real)), {
+      const { size } = await fsp.stat(real);
+      const range = readRange(request.headers.get('Range'), size);
+      if (range === 'outside') return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}` } });
+      const { start, end } = range ?? { start: 0, end: size - 1 };
+      const body = size > 0 ? Readable.toWeb(fs.createReadStream(real, { start, end })) : null;
+      return new Response(body as ReadableStream | null, {
+        status: range ? 206 : 200,
         headers: {
+          'Accept-Ranges': 'bytes',
+          'Content-Length': String(end - start + 1),
+          ...(range ? { 'Content-Range': `bytes ${start}-${end}/${size}` } : {}),
           'Content-Type': type,
           'Cache-Control': 'no-store',
           'X-Content-Type-Options': 'nosniff',

@@ -118,11 +118,20 @@ export interface Artifact {
   at: string;
 }
 
-const ARTIFACT_RE = /\.(html?|md|mdx|pdf|svg|png|jpe?g|gif|webp|csv|docx|xlsx|pptx)$/i;
+const ARTIFACT_RE =
+  /\.(html?|mdx?|pdf|svg|png|jpe?g|gif|webp|csv|docx?|xlsx?|pptx?|mp4|m4v|webm|mov|mp3|wav|ogg|m4a|aac|flac|opus)$/i;
 
 /** Files people look at, unlike source code. */
 export function isArtifactPath(file: string): boolean {
   return ARTIFACT_RE.test(file);
+}
+
+/** One sheet of a table file. Rows can differ in length. */
+export interface Sheet {
+  name: string;
+  rows: string[][];
+  /** There is more than `rows` holds. */
+  isCut: boolean;
 }
 
 export interface FileContent {
@@ -130,8 +139,12 @@ export interface FileContent {
   /** The folder it was found in. It differs from the task's once a worktree is merged. */
   root: string;
   absolutePath: string;
-  kind: 'text' | 'image' | 'binary';
-  /** Missing for pictures and other binary files. */
+  kind: 'text' | 'image' | 'video' | 'audio' | 'pdf' | 'word' | 'sheets' | 'binary';
+  /** Only for kind `word`: safe HTML without scripts. */
+  html?: string;
+  /** Only for kind `sheets`. */
+  sheets?: Sheet[];
+  /** Missing for files that are not text. */
   text?: string;
   /** Only the start of the file is in `text`. */
   truncated?: boolean;

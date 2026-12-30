@@ -335,6 +335,8 @@ function createWindow(): BrowserWindow {
       : {}),
     webPreferences: {
       preload: resolvePreloadPath(),
+      // The PDF viewer of Chromium counts as a plugin.
+      plugins: true,
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,

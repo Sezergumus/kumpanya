@@ -3,6 +3,8 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { isArtifactPath, type FileContent } from '@kumpanya/protocol';
 import { runGit } from './git/worktree.js';
+import { readCsv, readExcel } from './office/sheets.js';
+import { readWord } from './office/word.js';
 
 const MAX_FILES = 30_000;
 /** For folders outside Git, which nobody told us what to skip in. */
@@ -10,16 +12,21 @@ const MAX_WALK_FILES = 5000;
 const MAX_WALK_DEPTH = 6;
 const MAX_TEXT_BYTES = 1024 * 1024;
 const MAX_REFERENCES = 20;
+const MAX_OFFICE_BYTES = 50 * 1024 * 1024;
+const MEDIA = [
+  ['video', /\.(mp4|m4v|webm|mov)$/i],
+  ['audio', /\.(mp3|wav|ogg|m4a|aac|flac|opus)$/i],
+  ['pdf', /\.pdf$/i],
+] as const;
 const IMAGE_RE = /\.(png|jpe?g|gif|webp|avif|bmp|ico|svg)$/i;
 
 /** Every file Git knows or would add, relative to the folder and with forward slashes. */
 export async function listFiles(cwd: string): Promise<string[]> {
   const split = (out: string) => out.split('\0').filter(Boolean);
   try {
-    const [all, deleted] = await Promise.all([
-      runGit(['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd }),
-      runGit(['ls-files', '-z', '--deleted'], { cwd }),
-    ]);
+    // One after the other: a call left behind by a failed one would keep the folder in use.
+    const all = await runGit(['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd });
+    const deleted = await runGit(['ls-files', '-z', '--deleted'], { cwd });
     const gone = new Set(split(deleted.stdout));
     return [...new Set(split(all.stdout))].filter((f) => !gone.has(f)).slice(0, MAX_FILES);
   } catch {
@@ -70,6 +77,20 @@ export async function readFileIn(
     const base = { path: file, root, absolutePath: path.resolve(root, file), size, version: mtimeMs };
     const isSvg = /\.svg$/i.test(file);
     if (IMAGE_RE.test(file) && !isSvg) return { ...base, kind: 'image' };
+    const media = MEDIA.find(([, pattern]) => pattern.test(file));
+    if (media) return { ...base, kind: media[0] };
+    if (/\.(docx|xlsx)$/i.test(file)) {
+      if (size > MAX_OFFICE_BYTES) return { ...base, kind: 'binary' };
+      const data = await fsp.readFile(real);
+      try {
+        return /\.docx$/i.test(file)
+          ? { ...base, kind: 'word', html: readWord(data) }
+          : { ...base, kind: 'sheets', sheets: readExcel(data) };
+      } catch {
+        // Damaged, protected with a password or still being written.
+        return { ...base, kind: 'binary' };
+      }
+    }
 
     const handle = await fsp.open(real);
     try {
@@ -77,12 +98,13 @@ export async function readFileIn(
       const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
       const data = buffer.subarray(0, bytesRead);
       if (data.subarray(0, 8000).includes(0)) return { ...base, kind: 'binary' };
-      return {
-        ...base,
-        kind: isSvg ? 'image' : 'text',
-        text: data.toString('utf8'),
-        truncated: size > MAX_TEXT_BYTES,
-      };
+      const text = data.toString('utf8');
+      const truncated = size > MAX_TEXT_BYTES;
+      if (/\.csv$/i.test(file)) {
+        const sheet = readCsv(text);
+        return { ...base, kind: 'sheets', sheets: [{ ...sheet, isCut: sheet.isCut || truncated }], text, truncated };
+      }
+      return { ...base, kind: isSvg ? 'image' : 'text', text, truncated };
     } finally {
       await handle.close();
     }

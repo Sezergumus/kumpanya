@@ -232,6 +232,10 @@
 }
 
 /* Tactile button press (legacy utility kept for non-Button controls) */
+.kumpanya-no-scrollbar {
+  scrollbar-width: none;
+}
+
 .kumpanya-file-link {
   display: inline;
   padding: 1px 5px;

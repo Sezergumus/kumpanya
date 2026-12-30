@@ -90,7 +90,7 @@ export function SidePanel({
           >
             <LayoutList size={15} strokeWidth={1.7} />
           </IconButton>
-          <div className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none]">
+          <div className="flex min-w-0 items-center gap-1 kumpanya-no-scrollbar overflow-x-auto">
           {tabs.tools.map((tool) => {
             const selected = tool.id === tabs.active;
             const label = titles[tool.id] || tool.label;

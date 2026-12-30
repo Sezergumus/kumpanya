@@ -6,6 +6,7 @@ import { nameOf } from '../lib/fileLinks';
 import { highlightCodeLine } from '../lib/highlight';
 import { MarkdownProse } from '../lib/markdown';
 import { Button, IconButton } from './Button';
+import { SheetsView, WordView } from './OfficeViews';
 import type { Notify } from './Messages';
 
 const REFRESH_MS = 1500;
@@ -34,9 +35,11 @@ export function FilePanel({
 }) {
   const [file, setFile] = useState<FileContent | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** The version that turned out not to be playable. */
+  const [unplayable, setUnplayable] = useState<number | null>(null);
   const [folder, setFolder] = useState<string | null>(null);
   const isPage = /\.html?$/i.test(path);
-  const canPreview = isPage || /\.(mdx?|svg)$/i.test(path);
+  const canPreview = isPage || /\.(mdx?|svg|csv)$/i.test(path);
   // Programs and scripts must never start from here.
   const canOpenOutside = isArtifactPath(path);
   const [showCode, setShowCode] = useState(!canPreview || line !== undefined);
@@ -120,17 +123,19 @@ export function FilePanel({
         )}
         {file && host && (
           <>
-            <IconButton
-              title="Open in editor"
-              aria-label="Open in editor"
-              onClick={() =>
-                void host.openInEditor(file.absolutePath, 'code').then((res) => {
-                  if (!res.ok) onNotify(res.error ?? 'Could not open the editor', 'error');
-                })
-              }
-            >
-              <SquarePen size={14} strokeWidth={1.7} />
-            </IconButton>
+            {file.text !== undefined && (
+              <IconButton
+                title="Open in editor"
+                aria-label="Open in editor"
+                onClick={() =>
+                  void host.openInEditor(file.absolutePath, 'code').then((res) => {
+                    if (!res.ok) onNotify(res.error ?? 'Could not open the editor', 'error');
+                  })
+                }
+              >
+                <SquarePen size={14} strokeWidth={1.7} />
+              </IconButton>
+            )}
             <IconButton
               title="Show in folder"
               aria-label="Show in folder"
@@ -153,8 +158,8 @@ export function FilePanel({
 
       {error ? (
         <Empty icon={<FileQuestion size={20} strokeWidth={1.5} />} text={error} />
-      ) : !file ? null : file.kind === 'binary' ? (
-        <Empty icon={<FileText size={20} strokeWidth={1.5} />} text="This kind of file has no preview here.">
+      ) : !file ? null : file.kind === 'binary' || unplayable === file.version ? (
+        <Empty icon={<FileText size={20} strokeWidth={1.5} />} text="This file cannot be shown here.">
           {host && canOpenOutside && (
             <Button variant="secondary" size="sm" onClick={() => void openOutside(file.absolutePath)}>
               Open with its app
@@ -174,6 +179,37 @@ export function FilePanel({
             className="min-h-0 w-full flex-1 border-0 bg-white"
           />
         )
+      ) : file.kind === 'pdf' ? (
+        // No sandbox: the viewer does not start in one. Only PDF files are served this way.
+        address && <iframe key={address} title={nameOf(path)} src={`${address}#navpanes=0`} className="min-h-0 w-full flex-1 border-0" />
+      ) : file.kind === 'video' ? (
+        <div className="grid min-h-0 flex-1 place-items-center p-4">
+          {address && (
+            <video
+              key={address}
+              src={address}
+              controls
+              onError={() => setUnplayable(file.version)}
+              className="max-h-full max-w-full rounded-[8px]"
+            />
+          )}
+        </div>
+      ) : file.kind === 'audio' ? (
+        <div className="grid min-h-0 flex-1 place-items-center p-6">
+          {address && (
+            <audio
+              key={address}
+              src={address}
+              controls
+              onError={() => setUnplayable(file.version)}
+              className="w-full max-w-[460px]"
+            />
+          )}
+        </div>
+      ) : file.kind === 'word' ? (
+        <WordView title={nameOf(path)} html={file.html ?? ''} />
+      ) : file.kind === 'sheets' ? (
+        <SheetsView sheets={file.sheets ?? []} />
       ) : file.kind === 'image' ? (
         <div className="grid min-h-0 flex-1 place-items-center overflow-auto p-5">
           {address && <img src={address} alt={nameOf(path)} className="max-h-full max-w-full object-contain" />}
