@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import {
   getFinalText,
   getOpenQuestion,
+  type JobQuestion,
   type Orchestration,
   type OrchestrationSubtask,
   type OrchestrationSubtaskStatus,
@@ -23,10 +24,16 @@ import {
 } from '../git/plan-merge.js';
 import { createWorktree, removeWorktree } from '../git/worktree.js';
 import { interruptionNote } from './interruption.js';
+import { findUnplannedRisk } from './job-risks.js';
 
 /** How often a bot may try to settle a conflict before the user has to look. */
 const MAX_CONFLICT_ROUNDS = 2;
 const MAX_REPORT_LENGTH = 1500;
+/** Files show what happened in the folder. For everything else the bot has to know the limit. */
+const STAY_INSIDE =
+  'Work only in this folder. Do not change anything outside it, such as a real database, a live site or a remote repository, unless the text above asks for it.';
+
+const KEEP_CHANGES = 'Keep them';
 
 type Job = OrchestrationSubtask;
 
@@ -165,6 +172,21 @@ export class PlanRunner {
     });
   }
 
+  /** The app itself needs a decision. The accepting answer needs no further work of the bot. */
+  private holdJob(
+    planId: string,
+    jobId: string,
+    question: Pick<JobQuestion, 'text' | 'options' | 'accept' | 'risks'>,
+  ): void {
+    const { job } = this.read(planId, jobId);
+    const id = `q_${crypto.randomUUID()}`;
+    this.patch(planId, jobId, {
+      questions: [...(job.questions ?? []), { ...question, id, at: new Date().toISOString() }],
+      openQuestionId: id,
+      ...(job.status === 'running' ? { status: 'waiting' } : {}),
+    });
+  }
+
   /** Passes on what the user wrote: at once to a bot that is free, else after its current run. */
   sendMessage(
     orch: Orchestration,
@@ -182,6 +204,7 @@ export class PlanRunner {
     );
     if (jobs.length === 0) throw new Error('All jobs are done. Pick the bot you want to write to.');
     const ids = jobs.map((s) => s.id);
+    const accepted = jobs.filter((s) => jobIds && getOpenQuestion(s)?.accept === text.trim());
     const messageId = `msg_${crypto.randomUUID()}`;
     store.updateOrchestration(orch.id, {
       messages: [
@@ -192,7 +215,7 @@ export class PlanRunner {
           text,
           jobIds: ids,
           toAll: !jobIds,
-          unreadBy: ids,
+          unreadBy: ids.filter((id) => !accepted.some((s) => s.id === id)),
         },
       ],
     });
@@ -209,13 +232,20 @@ export class PlanRunner {
         return {
           ...s,
           openQuestionId: undefined,
+          ...(accepted.includes(s) && question.risks
+            ? { allowedRisks: [...(s.allowedRisks ?? []), ...question.risks] }
+            : {}),
           questions: s.questions?.map((q) =>
             q.id === question.id ? { ...q, answerId: messageId } : q,
           ),
         };
       }),
     );
-    for (const job of jobs) if (job.status === 'done') this.deliver(orch.id, job.id);
+    for (const job of jobs) {
+      if (job.status !== 'done') continue;
+      if (accepted.includes(job)) this.track(this.finishJob(orch.id, job.id, 'success'));
+      else this.deliver(orch.id, job.id);
+    }
     this.next();
     if (now) this.sendNow(orch.id, messageId);
   }
@@ -320,7 +350,8 @@ export class PlanRunner {
         written.length > 0
           ? `\n\n## The user added\n${written.map((m) => wordsFor(job, m)).join('\n\n')}`
           : '';
-      this.startRun(planId, job, task.id, job.prompt + this.reportsBefore(orch, job) + wishes);
+      const prompt = `${job.prompt}${this.reportsBefore(orch, job)}${wishes}\n\n${STAY_INSIDE}`;
+      this.startRun(planId, job, task.id, prompt);
     } catch (err) {
       this.patch(planId, jobId, { status: 'error', error: message(err) });
       this.next();
@@ -331,6 +362,9 @@ export class PlanRunner {
   private async goOn(planId: string, jobId: string): Promise<void> {
     try {
       if (this.deliver(planId, jobId)) return;
+      if (wasAccepted(this.read(planId, jobId).job)) {
+        return await this.finishJob(planId, jobId, 'success');
+      }
       // Its folder or its message is gone, so the job starts from its text.
       await this.startJob(planId, jobId);
     } catch (err) {
@@ -343,8 +377,10 @@ export class PlanRunner {
   private async openTask(orch: Orchestration, job: Job): Promise<Task> {
     const { store } = this.host;
     const project = store.getProject(orch.projectId)!;
+    let base = '';
     const wt = await this.inTurn(project.id, async () => {
       const commit = await this.snapshotResult(orch.id);
+      base = commit;
       const settings = store.getSettings();
       return createWorktree(
         project.path,
@@ -367,7 +403,7 @@ export class PlanRunner {
       baseBranch: project.baseBranch,
       useWorktree: true,
     });
-    this.patch(orch.id, job.id, { taskId: task.id });
+    this.patch(orch.id, job.id, { taskId: task.id, base });
     this.host.taskChanged(task);
     return task;
   }
@@ -393,6 +429,7 @@ export class PlanRunner {
         this.patch(planId, jobId, { status: status === 'cancelled' ? 'cancelled' : 'error' });
         return;
       }
+      if (!job.conflict && !(await this.isReady(planId, jobId))) return;
       const conflict = await this.inTurn(orch.projectId, () =>
         this.addToResult(planId, jobId, reopen),
       );
@@ -423,6 +460,43 @@ export class PlanRunner {
     } finally {
       this.next();
     }
+  }
+
+  /**
+   * True when the work of a job may join the result. Otherwise its bot goes on, or the user has
+   * to decide something first. Until then nobody else gets to see the work.
+   */
+  private async isReady(planId: string, jobId: string): Promise<boolean> {
+    const { job } = this.read(planId, jobId);
+    if (job.status !== 'running' && job.status !== 'done') return false;
+    if (getOpenQuestion(job)) {
+      if (job.status === 'running') this.patch(planId, jobId, { status: 'waiting' });
+      return false;
+    }
+    if (this.deliver(planId, jobId)) return false;
+
+    const folder = this.host.store.getTask(job.taskId ?? '')?.worktreePath;
+    if (!folder) throw new Error('The task of this job was deleted.');
+    const head = await getHead(folder);
+    const work = await takeSnapshot(folder, [head]);
+    const risk = await findUnplannedRisk(folder, job, job.base ?? head, work);
+    if (!this.isAtWork(planId, jobId)) return false;
+    if (risk) {
+      this.holdJob(planId, jobId, {
+        text: risk.question,
+        options: [KEEP_CHANGES, 'Take them out again'],
+        accept: KEEP_CHANGES,
+        risks: risk.areas,
+      });
+      return false;
+    }
+    return true;
+  }
+
+  /** False once the user stopped the job or the app closes. */
+  private isAtWork(planId: string, jobId: string): boolean {
+    const { status } = this.read(planId, jobId).job;
+    return !this.host.isClosing() && (status === 'running' || status === 'done');
   }
 
   private startRun(planId: string, job: Job, taskId: string, prompt: string): void {
@@ -488,6 +562,8 @@ export class PlanRunner {
         throw new Error('It could not settle its conflict with the other jobs.');
       }
       if (!snapshot) await dropConflict(task.worktreePath);
+      // The folder holds the work of the others now, which is not this job's doing.
+      else this.patch(planId, jobId, { base: theirs });
     }
     if (!snapshot) {
       const head = await getHead(task.worktreePath);
@@ -604,10 +680,19 @@ function isAnswered(job: Job): boolean {
   return job.status === 'waiting' && !job.openQuestionId;
 }
 
+/** The last question came from the app and has its answer. */
+function wasAccepted(job: Job): boolean {
+  const last = job.questions?.at(-1);
+  return Boolean(last?.accept && last.answerId);
+}
+
 /** A message as its bot reads it. An answer alone, such as "Yes", would say too little. */
 function wordsFor(job: Job, { id, text }: PlanMessage): string {
   const question = job.questions?.find((q) => q.answerId === id);
-  return question ? `You asked the user: ${question.text}\nThe answer: ${text}` : text;
+  if (!question) return text;
+  return question.accept
+    ? `The user was asked about your work: ${question.text}\nThe answer: ${text}`
+    : `You asked the user: ${question.text}\nThe answer: ${text}`;
 }
 
 /** Every job it waits for is done. */

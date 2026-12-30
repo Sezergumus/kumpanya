@@ -2,6 +2,8 @@ import {
   OrchestrationPlanOutputSchema,
   PERMISSION_MODE_DESCRIPTIONS,
   PROVIDER_DEFAULT_EFFORTS,
+  RISK_AREAS,
+  RISK_LABELS,
   type Bot,
   type DetectedCli,
   type Orchestration,
@@ -33,7 +35,10 @@ export interface BuildOrchestrationPlanPromptInput {
 export interface ParsedOrchestrationPlan {
   summary: string;
   guests: NonNullable<PlanOutput['guests']>;
-  subtasks: PlanOutput['subtasks'];
+  /** What the planner had to guess. */
+  assumptions: string[];
+  subtasks: (Omit<PlanOutput['subtasks'][number], 'risks'> &
+    Partial<Pick<PlanOutput['subtasks'][number], 'risks'>>)[];
   /** False when the answer could not be read and the goal became one job. */
   structured: boolean;
 }
@@ -43,9 +48,10 @@ const nullable = (extra: object = {}) => ({ type: ['string', 'null'], ...extra }
 export const ORCHESTRATION_PLAN_JSON_SCHEMA = JSON.stringify({
   type: 'object',
   additionalProperties: false,
-  required: ['summary', 'guests', 'subtasks'],
+  required: ['summary', 'assumptions', 'guests', 'subtasks'],
   properties: {
     summary: { type: 'string', minLength: 1 },
+    assumptions: { type: 'array', items: { type: 'string', minLength: 1 } },
     guests: {
       type: 'array',
       maxItems: 8,
@@ -77,6 +83,7 @@ export const ORCHESTRATION_PLAN_JSON_SCHEMA = JSON.stringify({
           'effort',
           'modelReason',
           'after',
+          'risks',
         ],
         properties: {
           title: { type: 'string', minLength: 1 },
@@ -88,6 +95,7 @@ export const ORCHESTRATION_PLAN_JSON_SCHEMA = JSON.stringify({
           effort: nullable(),
           modelReason: nullable(),
           after: { type: 'array', items: { type: 'integer', minimum: 1 } },
+          risks: { type: 'array', items: { type: 'string', enum: RISK_AREAS } },
         },
       },
     },
@@ -127,6 +135,7 @@ function describePlan({ subtasks, guests }: Pick<Orchestration, 'subtasks' | 'gu
       model: s.model ?? null,
       effort: s.effort ?? null,
       after: (s.dependsOn ?? []).map((id) => subtasks.findIndex((o) => o.id === id) + 1),
+      risks: s.risks ?? [],
     })),
   });
 }
@@ -182,12 +191,17 @@ export function buildOrchestrationPlanPrompt(
     '- Keep the usual CLI, model and effort of a bot by leaving "provider", "model" and "effort" null. Choose others from the list above only when the subtask clearly calls for it, such as a cheap fast model for a small text change or a strong one for hard logic, and say why in "modelReason" in one short sentence.',
     '- For a guest, choose a model that fits the difficulty of the subtask.',
     '',
+    '## What the user must know first',
+    '- "risks" of a subtask: every area below that it changes, also through a command that acts outside its folder, such as on a real database or a live site. Usually empty.',
+    ...RISK_AREAS.map((area) => `  - ${area}: ${RISK_LABELS[area]}`),
+    '- "assumptions": what you had to guess about the goal, one short sentence each in the language of the goal. Only guesses that would change the work if they are wrong, not details a developer decides alone. Usually empty.',
+    '',
     '## Tracked Files (sample)',
     filesPreview,
     '',
     '## Output Format',
     'Return ONLY a single valid JSON object (no surrounding commentary or markdown fences):',
-    '{"summary":"concise coordination plan","guests":[{"key":"guest-1","role":"Database expert","instructions":"how this bot works, not tied to this goal"}],"subtasks":[{"title":"short imperative title","ownedPaths":["path/or/dir/**"],"prompt":"self-contained instructions for this worker including owned files and expected verification","bot":"exact bot name or guest key","provider":null,"model":null,"effort":null,"modelReason":null,"after":[]}]}',
+    '{"summary":"concise coordination plan","assumptions":[],"guests":[{"key":"guest-1","role":"Database expert","instructions":"how this bot works, not tied to this goal"}],"subtasks":[{"title":"short imperative title","ownedPaths":["path/or/dir/**"],"prompt":"self-contained instructions for this worker including owned files and expected verification","bot":"exact bot name or guest key","provider":null,"model":null,"effort":null,"modelReason":null,"after":[],"risks":[]}]}',
   ].join('\n');
 }
 
@@ -195,7 +209,12 @@ function tryValidatePlan(candidate: string): ParsedOrchestrationPlan | null {
   try {
     const parsed = OrchestrationPlanOutputSchema.safeParse(JSON.parse(candidate));
     if (!parsed.success) return null;
-    return { ...parsed.data, guests: parsed.data.guests ?? [], structured: true };
+    return {
+      ...parsed.data,
+      guests: parsed.data.guests ?? [],
+      assumptions: parsed.data.assumptions ?? [],
+      structured: true,
+    };
   } catch {
     return null;
   }
@@ -282,6 +301,7 @@ export function parseOrchestrationPlan(
       trimmed.slice(0, 400) ||
       'Planner did not return structured JSON; created a single editable subtask.',
     guests: [],
+    assumptions: [],
     structured: false,
     subtasks: [
       {

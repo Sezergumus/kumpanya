@@ -4,6 +4,7 @@ import http from 'node:http';
 import os from 'node:os';
 import {
   checkSchedule,
+  getApprovalReasons,
   getFinalText,
   guestAsBot,
   PERMISSION_MODE_ORDER,
@@ -1889,12 +1890,17 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         const next = store.updateOrchestration(orchestration.id, {
           status: 'awaiting_approval',
           planSummary: parsed.summary,
+          assumptions: parsed.assumptions,
           subtasks,
           guests,
         });
         if (next) broadcast({ type: 'orchestration.updated', orchestration: next });
         // An answer that could not be read is for the user to look at first.
-        if (next && parsed.structured && store.getSettings().autoStartPlans) {
+        const { planApproval } = store.getSettings();
+        // Who asked for a change wants to see what became of it.
+        const isSmall = next && orch.requests.length === 0 && !getApprovalReasons(next).isBig;
+        const mayStart = planApproval === 'never' || (planApproval === 'big' && isSmall);
+        if (next && parsed.structured && mayStart) {
           // A plan that cannot start stays open with its button.
           void executeOrchestration(next.id).catch(() => {});
         }

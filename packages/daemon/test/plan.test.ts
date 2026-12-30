@@ -12,6 +12,7 @@ import {
   pickFreeBotName,
   type Bot,
   type DetectedCli,
+  type OrchestrationSubtask,
   type RpcMethod,
   type RpcParams,
   type RpcResult,
@@ -183,7 +184,7 @@ describe('plans', () => {
     git('commit', '--allow-empty', '-m', 'initial commit');
     daemon = await startDaemon({ kumpanyaHome: file('home') });
     const cliOverrides = { claude: cli, codex: cli, agy: cli, opencode: cli, copilot: cli };
-    await rpc('settings.update', { cliOverrides, autoTitles: false });
+    await rpc('settings.update', { cliOverrides, autoTitles: false, planApproval: 'always' });
     projectId = (await rpc('project.add', { path: repo })).id;
   });
 
@@ -255,7 +256,7 @@ describe('plans', () => {
     });
     await rpc('orchestration.delete', { orchestrationId: first.id });
 
-    await rpc('settings.update', { maxParallelJobs: 1, autoStartPlans: true });
+    await rpc('settings.update', { maxParallelJobs: 1, planApproval: 'never' });
     const made = await makePlan(planText([job('job-a'), job('job-b')]));
     await jobs('running pending');
     await rpc('orchestration.cancel', { orchestrationId: made.id });
@@ -470,6 +471,46 @@ describe('plans', () => {
       'Be kind\n\nYou asked the user: Which color?\nThe answer: Blue',
     );
     expect(await resultFiles()).toEqual(['a.txt']);
+  }, 60_000);
+
+  it('starts small plans alone and asks about risky work, planned or not', async () => {
+    await rpc('settings.update', { planApproval: 'big' });
+    go('a', 'b');
+    const risky = await makePlan(planText([job('job-a', { ownedPaths: ['db/migrations/**'] })]));
+    expect(risky).toMatchObject({ status: 'awaiting_approval', subtasks: [{ risks: ['database'] }] });
+    await rpc('orchestration.delete', { orchestrationId: risky.id });
+
+    // The plan says nothing about sign-in, but the bot changes it.
+    await makePlan(
+      planText([
+        job('job-a', { prompt: 'job-a WRITE login.ts one' }),
+        job('job-b', { prompt: 'job-b SEE login.ts', after: [1] }),
+      ]),
+    );
+    await jobs('waiting pending');
+    const [a, b] = (await plan()).subtasks as [OrchestrationSubtask, OrchestrationSubtask];
+    expect(getOpenQuestion(a)).toMatchObject({ risks: ['access'], accept: 'Keep them' });
+    expect(getOpenQuestion(a)?.text).toContain('login.ts');
+    expect(await resultFiles()).toEqual([]);
+    const { id: orchestrationId } = await plan();
+    await rpc('orchestration.message', { orchestrationId, text: 'Keep them', jobIds: [a.id] });
+    await finished();
+    expect((await plan()).status).toBe('completed');
+    // Saying yes costs no further run.
+    expect(await rpc('run.list', { taskId: a.taskId! })).toHaveLength(1);
+    expect(await resultFiles()).toEqual(['login.ts']);
+
+    // Later work in the same area is fine, a new area is not, and a no goes to the bot.
+    const tell = (text: string) => rpc('orchestration.message', { orchestrationId, text, jobIds: [b.id] });
+    await tell('job-b WRITE app.sql x');
+    const open = async () => getOpenQuestion((await plan()).subtasks[1]!);
+    await until(async () => Boolean(await open()));
+    expect(await open()).toMatchObject({ risks: ['database'] });
+    await tell('Take them out again');
+    await until(async () => (await rpc('health', {})).activeRuns === 0);
+    const runs = await rpc('run.list', { taskId: (await plan()).subtasks[1]!.taskId! });
+    expect(runs.at(-1)?.prompt).toContain('The answer: Take them out again');
+    expect(await resultFiles()).toEqual(['login.ts']);
   }, 60_000);
 
   it('plans from a conversation and makes the plan again for a wish of the user', async () => {

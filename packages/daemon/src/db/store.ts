@@ -7,6 +7,7 @@ import {
   BotAvatarSchema,
   BotScheduleSchema,
   deriveBotAvatarFromId,
+  PLAN_APPROVALS,
   type AgentEvent,
   type AppSettings,
   type Bot,
@@ -53,7 +54,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   agentBrowser: true,
   botTalk: true,
   maxParallelJobs: 4,
-  autoStartPlans: false,
+  planApproval: 'big',
   autoTitles: true,
   hiddenParts: [],
 };
@@ -154,6 +155,7 @@ interface OrchestrationRow {
   guests_json: string | null;
   messages_json: string | null;
   requests_json: string | null;
+  assumptions_json: string | null;
   from_task_id: string | null;
   result_task_id: string | null;
   result_commit: string | null;
@@ -275,6 +277,12 @@ function mapOrchestration(row: OrchestrationRow): Orchestration {
   } catch {
     // The plan still works without them.
   }
+  let assumptions: string[] = [];
+  try {
+    assumptions = JSON.parse(row.assumptions_json ?? '[]') as string[];
+  } catch {
+    // The plan still works without them.
+  }
   const orch: Orchestration = {
     id: row.id,
     projectId: row.project_id,
@@ -286,6 +294,7 @@ function mapOrchestration(row: OrchestrationRow): Orchestration {
     guests,
     messages,
     requests,
+    assumptions,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -605,6 +614,7 @@ export interface UpdateOrchestrationPatch {
   guests?: GuestBot[];
   messages?: PlanMessage[];
   requests?: PlanRequest[];
+  assumptions?: string[];
 }
 
 export interface UpdateRunPatch {
@@ -789,6 +799,7 @@ export class DaemonStore {
     this.ensureColumn('orchestrations', 'guests_json', 'TEXT');
     this.ensureColumn('orchestrations', 'messages_json', 'TEXT');
     this.ensureColumn('orchestrations', 'requests_json', 'TEXT');
+    this.ensureColumn('orchestrations', 'assumptions_json', 'TEXT');
     this.ensureColumn('orchestrations', 'from_task_id', 'TEXT');
     this.ensureColumn('orchestrations', 'result_task_id', 'TEXT');
     this.ensureColumn('orchestrations', 'result_commit', 'TEXT');
@@ -1716,6 +1727,10 @@ export class DaemonStore {
       sets.push('requests_json = ?');
       values.push(JSON.stringify(patch.requests));
     }
+    if (patch.assumptions !== undefined) {
+      sets.push('assumptions_json = ?');
+      values.push(JSON.stringify(patch.assumptions));
+    }
     if (patch.resultTaskId !== undefined) {
       sets.push('result_task_id = ?');
       values.push(patch.resultTaskId);
@@ -1759,6 +1774,7 @@ export class DaemonStore {
         defaultProvider?: string;
         cliOverrides?: Record<string, string>;
         defaultModels?: Record<string, string>;
+        autoStartPlans?: boolean;
       };
       const rawDefault = parsed.defaultProvider;
       const defaultProvider: ProviderId =
@@ -1779,7 +1795,10 @@ export class DaemonStore {
         agentBrowser: parsed.agentBrowser !== false,
         botTalk: parsed.botTalk !== false,
         maxParallelJobs: parsed.maxParallelJobs ?? DEFAULT_SETTINGS.maxParallelJobs,
-        autoStartPlans: parsed.autoStartPlans === true,
+        // Before there were three choices, this was a switch for starting without asking.
+        planApproval:
+          PLAN_APPROVALS.find((id) => id === parsed.planApproval) ??
+          (parsed.autoStartPlans ? 'never' : DEFAULT_SETTINGS.planApproval),
         autoTitles: parsed.autoTitles !== false,
         hiddenParts: UI_PARTS.filter((part) => parsed.hiddenParts?.includes(part)),
       };
@@ -1814,7 +1833,7 @@ export class DaemonStore {
       agentBrowser: patch.agentBrowser ?? current.agentBrowser,
       botTalk: patch.botTalk ?? current.botTalk,
       maxParallelJobs: patch.maxParallelJobs ?? current.maxParallelJobs,
-      autoStartPlans: patch.autoStartPlans ?? current.autoStartPlans,
+      planApproval: patch.planApproval ?? current.planApproval,
       autoTitles: patch.autoTitles ?? current.autoTitles,
       hiddenParts: patch.hiddenParts ?? current.hiddenParts,
     };

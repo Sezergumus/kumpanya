@@ -6,7 +6,14 @@ import {
   BOT_AVATAR_HEADS,
   BOT_AVATAR_MOUTHS,
 } from './bots.js';
-import { MAX_PARALLEL_JOBS, PICTURE_SOURCES, THEME_IDS, UI_PARTS } from './domain.js';
+import {
+  MAX_PARALLEL_JOBS,
+  PICTURE_SOURCES,
+  PLAN_APPROVALS,
+  THEME_IDS,
+  UI_PARTS,
+} from './domain.js';
+import { RISK_AREAS } from './risk.js';
 
 export const BotAvatarBodySchema = z.enum(BOT_AVATAR_BODIES);
 export const BotAvatarEyesSchema = z.enum(BOT_AVATAR_EYES);
@@ -96,6 +103,11 @@ export const OrchestrationPlanSubtaskSchema = z.object({
   effort: EffortLevelSchema.nullish().catch(null),
   modelReason: z.string().nullish().catch(null),
   after: z.array(z.number().int()).nullish().catch(null),
+  risks: z
+    .array(z.string())
+    .nullish()
+    .catch(null)
+    .transform((areas) => RISK_AREAS.filter((area) => areas?.includes(area))),
 });
 
 export const OrchestrationPlanOutputSchema = z.object({
@@ -110,6 +122,7 @@ export const OrchestrationPlanOutputSchema = z.object({
     )
     .nullish()
     .catch(null),
+  assumptions: z.array(z.string().trim().min(1)).nullish().catch(null),
   subtasks: z.array(OrchestrationPlanSubtaskSchema).min(1).max(8),
 });
 
@@ -359,7 +372,7 @@ export const RpcParamSchemas = {
     agentBrowser: z.boolean().optional(),
     botTalk: z.boolean().optional(),
     maxParallelJobs: z.number().int().min(1).max(MAX_PARALLEL_JOBS).optional(),
-    autoStartPlans: z.boolean().optional(),
+    planApproval: z.enum(PLAN_APPROVALS).optional(),
     autoTitles: z.boolean().optional(),
     hiddenParts: z.array(z.enum(UI_PARTS)).optional(),
   }),

@@ -1,3 +1,4 @@
+import type { RiskArea } from './risk.js';
 import type { BotAvatar } from './bots.js';
 import type { AgentEvent } from './events.js';
 import type { BotSchedule } from './schedule.js';
@@ -210,6 +211,10 @@ export interface JobQuestion {
   options: string[];
   /** The message of the plan that answered it. */
   answerId?: string;
+  /** Only when the app asks, not the bot: the answer that lets the job go on as it is. */
+  accept?: string;
+  /** Areas the accepting answer allows. */
+  risks?: RiskArea[];
 }
 
 /** A bot the planner made for one plan. It joins the crew only when the user adds it. */
@@ -240,6 +245,12 @@ export interface OrchestrationSubtask {
   status: OrchestrationSubtaskStatus;
   /** Why the job failed, when it was not the bot. */
   error?: string;
+  /** Areas the plan says this job touches. */
+  risks?: RiskArea[];
+  /** More areas, which the user allowed after the work was done. */
+  allowedRisks?: RiskArea[];
+  /** What the folder held before this job changed it. */
+  base?: string;
   /** Runs the plan started. Others in the same task come from the user writing there. */
   runIds?: string[];
   /** The job's work as it was last added to the result. */
@@ -297,6 +308,8 @@ export interface Orchestration {
   guests: GuestBot[];
   messages: PlanMessage[];
   requests: PlanRequest[];
+  /** What the planner had to guess about the goal. */
+  assumptions: string[];
   /** The task whose conversation led to this plan. */
   fromTaskId?: string;
   /** The task that holds the combined work of all jobs. */
@@ -425,6 +438,10 @@ export const DEFAULT_THEME_OPTIONS: ThemeOptions = {
   sidebarTint: 62,
 };
 
+/** When a plan waits for the user before it starts. */
+export const PLAN_APPROVALS = ['always', 'big', 'never'] as const;
+export type PlanApproval = (typeof PLAN_APPROVALS)[number];
+
 export interface AppSettings {
   theme: ThemeId;
   themeOptions: ThemeOptions;
@@ -440,8 +457,7 @@ export interface AppSettings {
   botTalk: boolean;
   /** How many jobs of plans may run at the same time. The rest wait. */
   maxParallelJobs: number;
-  /** Start a plan as soon as it is ready, without asking. */
-  autoStartPlans: boolean;
+  planApproval: PlanApproval;
   /** Let a small model name new chats. */
   autoTitles: boolean;
   hiddenParts: UiPart[];

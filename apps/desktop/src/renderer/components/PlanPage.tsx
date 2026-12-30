@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  CircleHelp,
   FileDiff,
   LampDesk,
   LoaderCircle,
@@ -9,9 +10,12 @@ import {
   Play,
   RotateCcw,
   Square,
+  TriangleAlert,
 } from 'lucide-react';
 import {
+  getApprovalReasons,
   PROVIDER_LABELS,
+  RISK_LABELS,
   type AgentEvent,
   type Bot,
   type DetectedCli,
@@ -75,6 +79,41 @@ const VIEWS = [
   { id: 'chat', label: 'Chat', Icon: MessageSquare },
   { id: 'atelier', label: 'Atelier', Icon: LampDesk },
 ] as const;
+
+/** What the user should know before starting a plan. */
+function ApprovalNote({ plan }: { plan: Orchestration }) {
+  const { risks, assumptions } = getApprovalReasons(plan);
+  if (risks.length === 0 && assumptions.length === 0) return null;
+  const list = new Intl.ListFormat('en');
+  return (
+    <div className="mt-4 space-y-2.5 text-[13.5px] leading-[1.5]" style={{ color: 'var(--ink)' }}>
+      {risks.map((area) => (
+        <p key={area} className="flex gap-2">
+          <TriangleAlert size={15} strokeWidth={1.7} className="mt-[3px] shrink-0" style={{ color: 'var(--am)' }} />
+          <span>
+            Touches {RISK_LABELS[area]}{' '}
+            <span style={{ color: 'var(--mu)' }}>
+              in {list.format(plan.subtasks.filter((s) => s.risks?.includes(area)).map((s) => s.title))}
+            </span>
+          </span>
+        </p>
+      ))}
+      {assumptions.length > 0 && (
+        <div className="flex gap-2">
+          <CircleHelp size={15} strokeWidth={1.7} className="mt-[3px] shrink-0" style={{ color: 'var(--mu)' }} />
+          <div>
+            The planner had to guess. Write below what is wrong.
+            <ul className="list-disc pl-[18px]" style={{ color: 'var(--mu)' }}>
+              {assumptions.map((text) => (
+                <li key={text}>{text}</li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 /** A plan: one conversation with the planner and then with all its bots, or the Atelier. */
 export function PlanPage({
@@ -334,6 +373,7 @@ export function PlanPage({
           onVerifyTask={onVerifyTask}
         />
       </div>
+      {isApproval && <ApprovalNote plan={orchestration} />}
       {isApproval && (
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <Button variant="primary" disabled={executingBusy} onClick={() => onExecute(orchestration.id)}>

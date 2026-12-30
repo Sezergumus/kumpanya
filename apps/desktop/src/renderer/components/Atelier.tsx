@@ -657,7 +657,9 @@ function Question({
           aria-label={`${name} asks you`}
           className="kumpanya-room-bubble kumpanya-room-question pointer-events-auto"
         >
-          <p className="max-h-[120px] overflow-y-auto font-semibold">{text}</p>
+          <p className="max-h-[120px] overflow-y-auto font-semibold whitespace-pre-line">
+            {text.replaceAll('`', '')}
+          </p>
           <div className="mt-2">{children}</div>
           {more > 0 && (
             <p className="mt-2 text-[12px]" style={{ color: 'var(--mu)' }}>

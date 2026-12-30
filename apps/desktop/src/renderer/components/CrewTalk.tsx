@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef } from 'react';
+import { ShieldCheck } from 'lucide-react';
 import type { AgentEvent, Bot, RunRecord } from '@kumpanya/protocol';
 import { buildTalk, type TalkItem, type TalkMessage } from '../lib/crew';
 import { MarkdownProse } from '../lib/markdown';
@@ -58,7 +59,7 @@ function Message({
   }
   return (
     <li className={`flex gap-2.5 px-4 ${wide ? 'py-3' : 'py-2'}`}>
-      {from && from !== 'user' ? (
+      {from && typeof from === 'object' ? (
         <BotAvatar avatar={from.avatar} size={28} mood={last ? 'happy' : 'open'} />
       ) : (
         <span
@@ -66,13 +67,13 @@ function Message({
           className="grid h-[28px] w-[28px] shrink-0 place-items-center rounded-full text-[11px] font-semibold"
           style={{ backgroundColor: 'var(--me)', color: 'var(--mu)' }}
         >
-          {from ? 'You' : '?'}
+          {from === 'user' ? 'You' : from === 'app' ? <ShieldCheck size={15} strokeWidth={1.7} /> : '?'}
         </span>
       )}
       <div className="min-w-0 flex-1">
         <div className="text-[13px] leading-[1.4]">
           <span className="font-semibold" style={{ color: 'var(--ink)' }}>
-            {from === 'user' ? 'You' : (from?.name ?? 'Deleted bot')}
+            {from === 'user' ? 'You' : from === 'app' ? 'Kumpanya' : (from?.name ?? 'Deleted bot')}
           </span>
           <span style={{ color: 'var(--mu)' }}>
             {' to '}

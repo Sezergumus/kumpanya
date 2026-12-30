@@ -45,6 +45,18 @@ export async function takeSnapshot(cwd: string, parents: readonly string[]): Pro
   }
 }
 
+/** Files that differ between two snapshots. A moved file counts with both names. */
+export async function listChangedFiles(cwd: string, from: string, to: string): Promise<string[]> {
+  const res = await runGit(['diff', '--name-only', '--no-renames', '-z', from, to], { cwd });
+  return res.stdout.split('\0').filter(Boolean);
+}
+
+/** A file as it is in a snapshot, or nothing when it is not there. */
+export async function readFileAt(cwd: string, commit: string, file: string): Promise<string> {
+  const res = await runGit(['show', `${commit}:${file}`], { cwd, allowFailure: true });
+  return res.exitCode === 0 ? res.stdout : '';
+}
+
 export type CombineResult = { commit: string } | { conflicts: string[] };
 
 /** Merges two snapshots without a folder. */

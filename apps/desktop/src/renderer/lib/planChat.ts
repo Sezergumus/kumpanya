@@ -91,14 +91,14 @@ export function buildPlanTalk(
 
   for (const job of plan.subtasks) {
     const open = getOpenQuestion(job);
-    for (const { id, at, text, options } of job.questions ?? []) {
+    for (const { id, at, text, options, accept } of job.questions ?? []) {
       timed.push({
         at,
         jobIds: [job.id],
         item: {
           type: 'message',
           id,
-          from: botById(job.botId),
+          from: accept ? 'app' : botById(job.botId),
           to: 'user',
           text,
           taskId: job.taskId ?? undefined,

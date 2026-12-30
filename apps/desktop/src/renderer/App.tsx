@@ -120,7 +120,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   agentBrowser: true,
   botTalk: true,
   maxParallelJobs: 4,
-  autoStartPlans: false,
+  planApproval: 'big',
   autoTitles: true,
   hiddenParts: [],
 };
@@ -922,7 +922,10 @@ export function App() {
           });
           if (asked && plan.resultTaskId) {
             const bot = botsOfPlan(plan, botsRef.current).find((b) => b.id === asked.botId);
-            const body = `${bot?.name ?? 'A bot'} asks: ${getOpenQuestion(asked)!.text}`;
+            const question = getOpenQuestion(asked)!;
+            const body = question.accept
+              ? `${asked.title} needs a decision from you`
+              : `${bot?.name ?? 'A bot'} asks: ${question.text}`;
             notifyDesktop(plan.resultTaskId, body);
             if (openPlanIdRef.current !== plan.id) {
               showNews({ title: plan.title, body, tone: 'info', target: { planId: plan.id } });

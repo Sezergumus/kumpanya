@@ -3,6 +3,8 @@ import { Check, FolderGit2, LayoutPanelLeft, Palette, SlidersHorizontal, Termina
 import {
   PROVIDER_LABELS,
   MAX_PARALLEL_JOBS,
+  MAX_SMALL_PLAN_JOBS,
+  type PlanApproval,
   PROVIDER_ORDER,
   type AppSettings,
   type DetectedCli,
@@ -26,6 +28,12 @@ const LAYOUT_PARTS: ReadonlyArray<{ id: UiPart; label: string; hint: string }> =
   { id: 'commitReview', label: 'Commit reviewer', hint: 'Commit icon next to each project' },
   { id: 'orchestrator', label: 'Orchestrator', hint: 'Plan one goal with several agents' },
 ];
+
+const PLAN_APPROVAL_HINTS: Record<PlanApproval, string> = {
+  always: 'Every plan waits until you start it',
+  big: `Plans that touch risky areas, have more than ${MAX_SMALL_PLAN_JOBS} jobs or rest on a guess wait for you`,
+  never: 'Plans start alone. Risky changes nobody planned still wait for you.',
+};
 
 interface SettingsModalProps {
   open: boolean;
@@ -60,7 +68,7 @@ export function SettingsModal({
   const [agentBrowser, setAgentBrowser] = useState(settings.agentBrowser);
   const [botTalk, setBotTalk] = useState(settings.botTalk);
   const [maxParallelJobs, setMaxParallelJobs] = useState(settings.maxParallelJobs);
-  const [autoStartPlans, setAutoStartPlans] = useState(settings.autoStartPlans);
+  const [planApproval, setPlanApproval] = useState(settings.planApproval);
   const [autoTitles, setAutoTitles] = useState(settings.autoTitles);
   const [hiddenParts, setHiddenParts] = useState(settings.hiddenParts);
   const [saving, setSaving] = useState(false);
@@ -93,7 +101,7 @@ export function SettingsModal({
       setAgentBrowser(settings.agentBrowser);
       setBotTalk(settings.botTalk);
       setMaxParallelJobs(settings.maxParallelJobs);
-      setAutoStartPlans(settings.autoStartPlans);
+      setPlanApproval(settings.planApproval);
       setAutoTitles(settings.autoTitles);
       setHiddenParts(settings.hiddenParts);
     }
@@ -135,7 +143,7 @@ export function SettingsModal({
         agentBrowser,
         botTalk,
         maxParallelJobs,
-        autoStartPlans,
+        planApproval,
         autoTitles,
         hiddenParts,
       });
@@ -350,7 +358,7 @@ export function SettingsModal({
                       Jobs at the same time
                     </div>
                     <div className="mt-0.5 text-[12px]" style={{ color: 'var(--mu)' }}>
-                      For orchestrations. The other jobs wait for their turn.
+                      For plans with several bots. The other jobs wait for their turn.
                     </div>
                   </div>
                   <Select
@@ -371,16 +379,23 @@ export function SettingsModal({
                 <div className="flex items-center justify-between gap-4">
                   <div>
                     <div className="text-[13px] font-medium" style={{ color: 'var(--ink)' }}>
-                      Start plans without asking
+                      Ask before a plan starts
                     </div>
                     <div className="mt-0.5 text-[12px]" style={{ color: 'var(--mu)' }}>
-                      Jobs start as soon as the plan is ready
+                      {PLAN_APPROVAL_HINTS[planApproval]}
                     </div>
                   </div>
-                  <Switch
-                    label="Start plans without asking"
-                    checked={autoStartPlans}
-                    onChange={setAutoStartPlans}
+                  <Select
+                    ariaLabel="Ask before a plan starts"
+                    size="sm"
+                    minMenuWidth={140}
+                    value={planApproval}
+                    onChange={setPlanApproval}
+                    options={[
+                      { value: 'always', label: 'Always' },
+                      { value: 'big', label: 'Only big plans' },
+                      { value: 'never', label: 'Never' },
+                    ]}
                   />
                 </div>
 

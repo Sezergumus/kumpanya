@@ -1,9 +1,11 @@
 import crypto from 'node:crypto';
 import {
+  findRisks,
   getAvatarLikeness,
   pickDistinctAvatar,
   pickFreeBotName,
   PROVIDER_DEFAULT_EFFORTS,
+  RISK_AREAS,
   type Bot,
   type DetectedCli,
   type EffortLevel,
@@ -121,6 +123,9 @@ export function assignWorkers(
       (tool.provider !== own.provider || tool.model !== own.model || tool.effort !== own.effort);
     // Only earlier jobs count, so two jobs can never wait for each other.
     const dependsOn = ids.slice(0, index).filter((_, i) => job.after?.includes(i + 1));
+    // The names of its files count too, in case the planner did not see the risk.
+    const byName = findRisks(job.ownedPaths);
+    const risks = RISK_AREAS.filter((area) => job.risks?.includes(area) || byName.includes(area));
     return {
       id: ids[index]!,
       title: job.title,
@@ -132,6 +137,7 @@ export function assignWorkers(
       // The planner never gives a bot more rights than the user did.
       permissionMode: member?.permissionMode ?? 'auto',
       ...(dependsOn.length > 0 ? { dependsOn } : {}),
+      ...(risks.length > 0 ? { risks } : {}),
       status: 'pending',
     };
   });

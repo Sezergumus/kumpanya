@@ -10,8 +10,8 @@ import { buildRunStream, summarizeToolInput, type ToolCallItem } from './stream'
 export interface TalkMessage {
   type: 'message';
   id: string;
-  /** Null is a bot that was deleted since. */
-  from: Bot | 'user' | null;
+  /** Null is a bot that was deleted since. 'app' is Kumpanya itself. */
+  from: Bot | 'user' | 'app' | null;
   to: Bot | 'user' | 'all' | null;
   text: string;
   failed?: boolean;
