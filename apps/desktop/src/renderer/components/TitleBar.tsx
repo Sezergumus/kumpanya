@@ -209,7 +209,7 @@ export function TitleBar({
     <header
       className={`app-drag relative z-20 flex h-[48px] w-full shrink-0 items-center justify-between gap-2 border-b ${leftPad} ${rightPad}`}
       style={{
-        backgroundColor: 'var(--bg)',
+        background: 'var(--head-bg)',
         borderColor: 'var(--ln)',
       }}
     >

@@ -21,6 +21,7 @@
   --bb: #ffffff;
   --ac: #2a62e4;
   --ac-fg: #2a62e4;
+  --ac-on: #ffffff;
   --gr: #1a7f45;
   --rd: #c4314b;
   --am: #a86108;
@@ -52,7 +53,6 @@
 
 
   --accent: var(--ac-fg);
-  --accent-hover: #2255ca;
   --accent-soft: color-mix(in srgb, var(--ac), transparent 88%);
   --accent-subtle: color-mix(in srgb, var(--ac), transparent 88%);
 
@@ -133,7 +133,6 @@
   --syn-fn: #e8c37d;
   --syn-nu: #e2a24a;
 
-  --accent-hover: #6d96f6;
   --shadow-btn: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 0 0 1px var(--l2), 0 1px 2px rgba(0, 0, 0, 0.35);
   --shadow-seg: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 1px 2px rgba(0, 0, 0, 0.38);
   --shadow-popover: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 18px 44px -14px rgba(0, 0, 0, 0.65), 0 0 0 1px var(--l2);
@@ -145,4 +144,89 @@
   --backdrop: rgba(0, 0, 0, 0.55);
   --scrollbar-thumb: var(--l2);
   --scrollbar-thumb-hover: var(--fa);
+}
+
+/* Themes with a picture. They build on the light or dark palette above. The accent comes from
+   lib/look.ts, which also holds --bg and --sd for the preview cards. */
+[data-look='peaks'] {
+  --sd: #11141d;
+  --bg: #0f1219;
+  --pn: #141823;
+  --in: #171b26;
+  --me: #212633;
+  --cd: #212633;
+  --cc: var(--ac-fg);
+  --ink: #eeecee;
+  --mu: #b3b4c0;
+  --fa: #858897;
+  --ln: #ffffff14;
+  --l2: #ffffff22;
+  --bb: #1e2330;
+}
+
+[data-look='harbour'] {
+  --sd: #120f1b;
+  --bg: #0f0d17;
+  --pn: #14111c;
+  --in: #17141f;
+  --me: #241f30;
+  --cd: #241f30;
+  --cc: var(--ac-fg);
+  --ink: #efebf0;
+  --mu: #b6aebf;
+  --fa: #887f93;
+  --ln: #ffffff14;
+  --l2: #ffffff22;
+  --bb: #211c2c;
+}
+
+[data-look='pines'] {
+  --sd: #0a100d;
+  --bg: #080d0b;
+  --pn: #0d120f;
+  --in: #101512;
+  --me: #1a231d;
+  --cd: #1a231d;
+  --cc: var(--ac-fg);
+  --ink: #e8edea;
+  --mu: #a9b5ad;
+  --fa: #7c8a81;
+  --ln: #ffffff14;
+  --l2: #ffffff20;
+  --bb: #17201b;
+}
+
+[data-look='hills'] {
+  --sd: #f4efe4;
+  --bg: #fbf8f1;
+  --pn: #f8f4ea;
+  --in: #fffdf8;
+  --me: #eee8da;
+  --cd: #eee8da;
+  --cc: var(--ac-fg);
+  --ink: #22241f;
+  --mu: #5f6157;
+  --fa: #7f8175;
+  --ln: #22241f1a;
+  --l2: #22241f2b;
+  --bb: #fffdf8;
+}
+
+/* What the window shows of the picture behind it. */
+:root {
+  --side-bg: var(--sd);
+  --main-bg: var(--bg);
+  --head-bg: var(--bg);
+}
+
+[data-picture] {
+  --side-bg: color-mix(in srgb, var(--sd) var(--side-tint), transparent);
+  --main-bg: transparent;
+  --head-bg: linear-gradient(color-mix(in srgb, var(--bg) 60%, transparent), transparent);
+}
+
+/* A solid dark bubble would disappear in front of the brighter picture. */
+[data-theme='dark'][data-picture] {
+  --me: #ffffff1c;
+  --cd: #ffffff1c;
 }

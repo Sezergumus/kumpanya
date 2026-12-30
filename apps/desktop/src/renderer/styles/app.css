@@ -162,14 +162,13 @@
 }
 
 .kumpanya-btn-primary {
-  color: #fff;
-  background: linear-gradient(#4d7ff0, #2a62e4);
-  box-shadow: inset 0 1px 0 #ffffff47, 0 0 0 1px #2255ca, 0 1px 2px #0003;
-  text-shadow: 0 1px 1px #0002;
+  color: var(--ac-on);
+  background: linear-gradient(color-mix(in srgb, var(--ac), #fff 17%), var(--ac));
+  box-shadow: inset 0 1px 0 #ffffff47, 0 0 0 1px color-mix(in srgb, var(--ac), #000 14%), 0 1px 2px #0003;
 }
 
 .kumpanya-btn-primary:hover:not(:disabled) {
-  background: #2a62e4;
+  background: var(--ac);
 }
 
 .kumpanya-btn-ghost {
@@ -325,6 +324,47 @@
   .kumpanya-message-in {
     opacity: 0;
   }
+}
+
+/* The theme picture. The veil hides it in part, more in a conversation than on the start screen. */
+.kumpanya-veil {
+  background-color: var(--bg);
+  opacity: calc(1 - var(--picture-strength));
+}
+
+.kumpanya-veil[data-quiet],
+[data-peek='chat'] .kumpanya-veil {
+  opacity: calc(1 - var(--picture-chat-strength));
+}
+
+[data-peek='new'] .kumpanya-veil {
+  opacity: calc(1 - var(--picture-strength));
+}
+
+[data-picture] .kumpanya-sidebar {
+  backdrop-filter: blur(18px);
+}
+
+/* Text that would otherwise lie straight on the picture. */
+[data-picture] .kumpanya-glass {
+  background-color: color-mix(in srgb, var(--bg) 78%, transparent);
+  backdrop-filter: blur(14px);
+  border-radius: 14px;
+}
+
+[data-picture] .kumpanya-glass-list {
+  display: flow-root;
+  margin-top: 16px;
+  padding: 0 10px 10px;
+}
+
+[data-picture] .kumpanya-glass-list > :first-child {
+  margin-top: 12px;
+}
+
+[data-picture] .kumpanya-glass-card {
+  max-width: 480px;
+  padding: 28px 30px;
 }
 
 /* Running indicators */

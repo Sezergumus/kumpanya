@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { RefreshCw } from 'lucide-react';
+import { Gauge, RefreshCw } from 'lucide-react';
 import {
   PROVIDER_LABELS,
   PROVIDER_ORDER,
@@ -13,7 +13,7 @@ import { IconButton } from './Button';
 import { ProviderIcon } from './ProviderIcon';
 import { anchorRect } from '../lib/anchorRect';
 
-export interface UsageBarProps {
+export interface UsageButtonProps {
   usage: CliUsageSummary[];
   loading: boolean;
   onRefresh: () => void;
@@ -27,6 +27,7 @@ interface PopoverPos {
 
 const POPOVER_MARGIN = 10;
 const POPOVER_GAP = 6;
+const LOW_PERCENT = 25;
 
 function formatRelativeAge(iso: string | undefined): string | null {
   if (!iso) return null;
@@ -96,10 +97,11 @@ function formatProviderList(ids: readonly ProviderId[]): string {
   return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} do not report a limit.`;
 }
 
-export function UsageBar({ usage, loading, onRefresh }: UsageBarProps) {
+/** Shows how much of each CLI's limit is left. A dot marks a limit that is nearly used up. */
+export function UsageButton({ usage, loading, onRefresh }: UsageButtonProps) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<PopoverPos | null>(null);
-  const barRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
 
   const providersWithWindows = useMemo(() => {
     const byProvider = new Map<ProviderId, CliUsageSummary>();
@@ -146,7 +148,7 @@ export function UsageBar({ usage, loading, onRefresh }: UsageBarProps) {
   useLayoutEffect(() => {
     if (!open) return;
     const updatePosition = () => {
-      const el = barRef.current;
+      const el = buttonRef.current;
       if (!el) return;
       const rect = anchorRect(el);
       const vw = window.innerWidth;
@@ -165,48 +167,34 @@ export function UsageBar({ usage, loading, onRefresh }: UsageBarProps) {
     };
   }, [open]);
 
-  // If no provider reports quota windows, keep the slim bar empty or hidden?
-  // Keep a minimal 30px bar only when there are windows to show so we don't waste space.
-  if (providersWithWindows.active.length === 0) {
-    return null;
-  }
+  if (providersWithWindows.active.length === 0) return null;
+
+  const summaryText = providersWithWindows.active
+    .map(({ id, lowest }) => `${ACCESSIBLE_PROVIDER_NAMES[id]} ${lowest}%`)
+    .join(', ');
+  const isLow = providersWithWindows.active.some(({ lowest }) => lowest < LOW_PERCENT);
 
   return (
     <>
-      <div
-        ref={barRef}
-        className="relative flex h-[30px] shrink-0 items-center gap-1 border-t px-2 text-[12.5px]"
-        style={{
-          backgroundColor: 'var(--sd)',
-          borderColor: 'var(--ln)',
-          color: 'var(--mu)',
-        }}
+      <IconButton
+        ref={buttonRef}
+        active={open}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={`Usage limits left: ${summaryText}`}
+        title={`Limit left: ${summaryText}`}
+        onClick={() => setOpen((v) => !v)}
+        className="relative"
       >
-        {providersWithWindows.active.map(({ id, lowest }) => {
-          const isLow = lowest < 25;
-          const label = `${ACCESSIBLE_PROVIDER_NAMES[id]}, ${lowest}% left`;
-          return (
-            <button
-              key={id}
-              type="button"
-              data-usage-trigger=""
-              aria-expanded={open}
-              aria-label={label}
-              title={label}
-              onClick={() => setOpen((v) => !v)}
-              className={`tabular-nums inline-flex h-[24px] items-center gap-[7px] rounded-[6px] px-2 transition-colors hover:text-[var(--ink)] ${
-                open ? 'bg-[var(--hv)]' : 'hover:bg-[var(--hv)]'
-              }`}
-              style={{
-                color: open ? 'var(--ink)' : 'var(--mu)',
-              }}
-            >
-              <ProviderIcon provider={id} size={14} decorative />
-              <span style={{ color: isLow ? 'var(--am)' : undefined }}>{lowest}%</span>
-            </button>
-          );
-        })}
-      </div>
+        <Gauge size={16} strokeWidth={1.7} />
+        {isLow && (
+          <span
+            aria-hidden="true"
+            className="absolute top-[3px] right-[3px] h-[6px] w-[6px] rounded-full"
+            style={{ backgroundColor: 'var(--am)' }}
+          />
+        )}
+      </IconButton>
 
       {open &&
         pos &&
@@ -266,7 +254,7 @@ export function UsageBar({ usage, loading, onRefresh }: UsageBarProps) {
                       </h3>
                       {summary.windows.map((w) => {
                         const rem = Math.max(0, Math.min(100, w.windowReset ? 100 : w.remainingPercent));
-                        const isLow = rem < 25;
+                        const isLow = rem < LOW_PERCENT;
                         const resetText = formatResetText(w.resetsAt, w.windowReset);
                         return (
                           <div key={w.id} className="space-y-1 py-1">

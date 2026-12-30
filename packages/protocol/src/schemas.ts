@@ -6,7 +6,7 @@ import {
   BOT_AVATAR_HEADS,
   BOT_AVATAR_MOUTHS,
 } from './bots.js';
-import { UI_PARTS } from './domain.js';
+import { PICTURE_SOURCES, THEME_IDS, UI_PARTS } from './domain.js';
 
 export const BotAvatarBodySchema = z.enum(BOT_AVATAR_BODIES);
 export const BotAvatarEyesSchema = z.enum(BOT_AVATAR_EYES);
@@ -95,6 +95,18 @@ export const OrchestrationPlanSubtaskSchema = z.object({
 export const OrchestrationPlanOutputSchema = z.object({
   summary: z.string().min(1),
   subtasks: z.array(OrchestrationPlanSubtaskSchema).min(1).max(8),
+});
+
+export const ThemeOptionsSchema = z.object({
+  accent: z
+    .string()
+    .regex(/^#[0-9a-f]{6}$/i)
+    .nullable(),
+  picture: z.enum(PICTURE_SOURCES),
+  pixels: z.boolean(),
+  strength: z.number().min(0).max(100),
+  chatStrength: z.number().min(0).max(100),
+  sidebarTint: z.number().min(0).max(100),
 });
 
 export const RpcParamSchemas = {
@@ -264,7 +276,8 @@ export const RpcParamSchemas = {
   'run.events': z.object({ runId: z.string().min(1) }),
   'settings.get': z.object({}).strict(),
   'settings.update': z.object({
-    theme: z.enum(['light', 'dark']).optional(),
+    theme: z.enum(THEME_IDS).optional(),
+    themeOptions: ThemeOptionsSchema.optional(),
     defaultProvider: ProviderIdSchema.optional(),
     defaultModels: z.partialRecord(ProviderIdSchema, z.string()).optional(),
     worktreeRoot: z.string().optional(),

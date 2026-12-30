@@ -23,11 +23,12 @@ function readTheme(): ITheme {
 export function TerminalPanel({
   taskId,
   cwd,
-  theme,
+  look,
 }: {
   taskId: string;
   cwd: string;
-  theme: 'light' | 'dark';
+  /** Names the current colors. A new value makes the terminal read them again. */
+  look: string;
 }) {
   const api = window.kumpanyaHost?.terminal;
   const areaRef = useRef<HTMLDivElement>(null);
@@ -142,7 +143,7 @@ export function TerminalPanel({
       if (terminalRef.current) terminalRef.current.options.theme = readTheme();
     });
     return () => cancelAnimationFrame(frame);
-  }, [theme]);
+  }, [look]);
 
   if (!api) return null;
 

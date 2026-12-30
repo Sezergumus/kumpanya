@@ -17,6 +17,7 @@ import {
   ListFilter,
   LoaderCircle,
   MessageSquare,
+  Palette,
   PanelLeft,
   Pencil,
   Plus,
@@ -29,6 +30,7 @@ import {
   PROVIDER_LABELS,
   PROVIDER_ORDER,
   type Bot,
+  type CliUsageSummary,
   type DetectedCli,
   type Orchestration,
   type UiPart,
@@ -54,6 +56,8 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { ProviderIcon } from './ProviderIcon';
 import { formatNextRun } from './ScheduleEditor';
+import type { SettingsTab } from './SettingsModal';
+import { UsageButton } from './UsageButton';
 import { Collapse } from './Collapse';
 import { usePresence } from '../lib/usePresence';
 import { anchorRect } from '../lib/anchorRect';
@@ -108,7 +112,10 @@ interface SidebarProps {
   onOpenInTerminal?: (cwd: string) => void;
   onRevealFolder?: (targetPath: string) => void;
   onRescanClis: () => Promise<string | null>;
-  onOpenSettings: () => void;
+  onOpenSettings: (tab: SettingsTab) => void;
+  usage: CliUsageSummary[];
+  usageLoading: boolean;
+  onRefreshUsage: () => void;
   rescanning?: boolean;
 }
 
@@ -291,6 +298,9 @@ export function Sidebar({
   onRevealFolder,
   onRescanClis,
   onOpenSettings,
+  usage,
+  usageLoading,
+  onRefreshUsage,
   rescanning,
 }: SidebarProps) {
   const slide = usePresence<HTMLElement>(open, 'marginLeft', { instant });
@@ -908,9 +918,9 @@ export function Sidebar({
     <aside
       ref={slide.ref}
       inert={!open}
-      className="relative z-10 flex h-full w-[252px] shrink-0 flex-col border-r lg:w-[288px]"
+      className="kumpanya-sidebar relative z-10 flex h-full w-[252px] shrink-0 flex-col border-r lg:w-[288px]"
       style={{
-        backgroundColor: 'var(--sd)',
+        backgroundColor: 'var(--side-bg)',
         borderColor: 'var(--ln)',
       }}
     >
@@ -922,14 +932,6 @@ export function Sidebar({
       >
         <span className="text-[14px] font-semibold tracking-[-0.02em] select-none">Kumpanya</span>
         <span className="flex-1" />
-        <IconButton
-          onClick={onOpenPalette}
-          title="Search commands and tasks"
-          aria-label="Search"
-          className="app-no-drag"
-        >
-          <Search size={15} strokeWidth={1.7} />
-        </IconButton>
         <IconButton
           onClick={onToggleSidebar}
           title="Hide sidebar"
@@ -954,6 +956,9 @@ export function Sidebar({
           <span className="flex-1" />
           <ChevronDown size={13} strokeWidth={1.7} style={{ color: 'var(--fa)' }} />
         </Button>
+        <IconButton onClick={onOpenPalette} title="Search commands and tasks" aria-label="Search">
+          <Search size={15} strokeWidth={1.7} />
+        </IconButton>
         <IconButton
           title="List options"
           aria-label="List options"
@@ -1274,15 +1279,15 @@ export function Sidebar({
         className="relative flex h-[46px] shrink-0 items-center gap-0.5 border-t px-2"
         style={{ borderColor: 'var(--ln)' }}
       >
-        <button
-          type="button"
-          onClick={onOpenSettings}
-          className="inline-flex h-[32px] items-center gap-2 rounded-[7px] px-2 text-[13px] transition-colors hover:bg-[var(--hv)]"
-          style={{ color: 'var(--ink)' }}
-        >
-          <Settings size={15} strokeWidth={1.6} style={{ color: 'var(--mu)' }} />
-          <span>Settings</span>
-        </button>
+        <IconButton onClick={() => onOpenSettings('general')} title="Settings" aria-label="Settings">
+          <Settings size={16} strokeWidth={1.7} />
+        </IconButton>
+        {isVisible('usageBar') && (
+          <UsageButton usage={usage} loading={usageLoading} onRefresh={onRefreshUsage} />
+        )}
+        <IconButton onClick={() => onOpenSettings('appearance')} title="Themes" aria-label="Themes">
+          <Palette size={16} strokeWidth={1.7} />
+        </IconButton>
 
         <span className="flex-1" />
 

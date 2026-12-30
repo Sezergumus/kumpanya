@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, FolderGit2, LayoutPanelLeft, Moon, SlidersHorizontal, Sun, Terminal, X } from 'lucide-react';
+import { Check, FolderGit2, LayoutPanelLeft, Palette, SlidersHorizontal, Terminal, X } from 'lucide-react';
 import {
   PROVIDER_LABELS,
   PROVIDER_ORDER,
@@ -8,16 +8,18 @@ import {
   type ProviderId,
   type UiPart,
 } from '@kumpanya/protocol';
+import { applyLook, readOwnPicture, saveOwnPicture, type Look } from '../lib/look';
+import { AppearanceSettings } from './AppearanceSettings';
 import { Button, IconButton } from './Button';
 import { ProviderIcon } from './ProviderIcon';
 import { RescanButton } from './RescanButton';
 import { Select } from './Select';
 import { Switch } from './Switch';
 
-type SettingsTab = 'general' | 'layout' | 'workspace' | 'clis';
+export type SettingsTab = 'general' | 'appearance' | 'layout' | 'workspace' | 'clis';
 
 const LAYOUT_PARTS: ReadonlyArray<{ id: UiPart; label: string; hint: string }> = [
-  { id: 'usageBar', label: 'Usage bar', hint: 'Remaining CLI limits at the bottom of the window' },
+  { id: 'usageBar', label: 'Usage', hint: 'Remaining CLI limits, next to the settings icon' },
   { id: 'bots', label: 'Bots', hint: 'Bot list in the sidebar. Scheduled bots run even when hidden.' },
   { id: 'verify', label: 'AI review button', hint: 'Ask another CLI to check the changes' },
   { id: 'commitReview', label: 'Commit reviewer', hint: 'Commit icon next to each project' },
@@ -26,6 +28,7 @@ const LAYOUT_PARTS: ReadonlyArray<{ id: UiPart; label: string; hint: string }> =
 
 interface SettingsModalProps {
   open: boolean;
+  initialTab: SettingsTab;
   settings: AppSettings;
   clis: DetectedCli[];
   onClose: () => void;
@@ -36,6 +39,7 @@ interface SettingsModalProps {
 
 export function SettingsModal({
   open,
+  initialTab,
   settings,
   clis,
   onClose,
@@ -44,7 +48,8 @@ export function SettingsModal({
   rescanning,
 }: SettingsModalProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
-  const [theme, setTheme] = useState<'light' | 'dark'>(settings.theme);
+  const [look, setLook] = useState<Look>({ theme: settings.theme, ...settings.themeOptions });
+  const [ownPicture, setOwnPicture] = useState(readOwnPicture);
   const [defaultProvider, setDefaultProvider] = useState<ProviderId>(settings.defaultProvider);
   const [worktreeRoot, setWorktreeRoot] = useState(settings.worktreeRoot ?? '');
   const [cliOverrides, setCliOverrides] = useState<Partial<Record<ProviderId, string>>>({
@@ -60,10 +65,10 @@ export function SettingsModal({
 
   useEffect(() => {
     if (!open) return;
-    setActiveTab('general');
+    setActiveTab(initialTab);
     setSaved(false);
     setSaveError(null);
-  }, [open]);
+  }, [open, initialTab]);
 
   // The check stays for a moment before the window closes.
   useEffect(() => {
@@ -75,7 +80,8 @@ export function SettingsModal({
 
   useEffect(() => {
     if (open) {
-      setTheme(settings.theme);
+      setLook({ theme: settings.theme, ...settings.themeOptions });
+      setOwnPicture(readOwnPicture());
       setDefaultProvider(settings.defaultProvider);
       setWorktreeRoot(settings.worktreeRoot ?? '');
       setCliOverrides({ ...settings.cliOverrides });
@@ -110,8 +116,11 @@ export function SettingsModal({
       for (const id of PROVIDER_ORDER) {
         nextOverrides[id] = cliOverrides[id]?.trim() ?? '';
       }
+      const { theme, ...themeOptions } = look;
+      if (ownPicture && ownPicture !== readOwnPicture()) saveOwnPicture(ownPicture);
       await onSave({
         theme,
+        themeOptions,
         defaultProvider,
         worktreeRoot: worktreeRoot.trim(),
         cliOverrides: nextOverrides,
@@ -135,6 +144,7 @@ export function SettingsModal({
     badge?: number;
   }> = [
     { id: 'general', label: 'General', icon: <SlidersHorizontal size={13.5} strokeWidth={1.7} /> },
+    { id: 'appearance', label: 'Appearance', icon: <Palette size={13.5} strokeWidth={1.7} /> },
     { id: 'layout', label: 'Layout', icon: <LayoutPanelLeft size={13.5} strokeWidth={1.7} /> },
     { id: 'workspace', label: 'Workspace', icon: <FolderGit2 size={13.5} strokeWidth={1.7} /> },
     { id: 'clis', label: 'CLIs', icon: <Terminal size={13.5} strokeWidth={1.7} />, badge: readyCount },
@@ -143,7 +153,13 @@ export function SettingsModal({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-6"
-      style={{ backgroundColor: 'var(--backdrop)' }}
+      style={{
+        // Theme choices show on the window behind the dialog, so it stays visible.
+        backgroundColor:
+          activeTab === 'appearance'
+            ? 'color-mix(in srgb, var(--backdrop) 30%, transparent)'
+            : 'var(--backdrop)',
+      }}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -222,6 +238,20 @@ export function SettingsModal({
 
         {/* Fixed-height tab panel so switching tabs never jumps modal size */}
         <div className="h-[380px] overflow-y-auto px-5 py-4 [scrollbar-gutter:stable]">
+          {activeTab === 'appearance' && (
+            <div role="tabpanel" id="settings-panel-appearance" aria-labelledby="settings-tab-appearance">
+              <AppearanceSettings
+                look={look}
+                ownPicture={ownPicture}
+                onChange={(nextLook, nextPicture) => {
+                  setLook(nextLook);
+                  setOwnPicture(nextPicture);
+                  applyLook(nextLook, nextPicture);
+                }}
+              />
+            </div>
+          )}
+
           {activeTab === 'general' && (
             <div
               role="tabpanel"
@@ -229,53 +259,6 @@ export function SettingsModal({
               aria-labelledby="settings-tab-general"
               className="space-y-5"
             >
-              {/* Appearance */}
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <div className="text-[13px] font-medium" style={{ color: 'var(--ink)' }}>
-                    Appearance
-                  </div>
-                  <div className="mt-0.5 text-[12px]" style={{ color: 'var(--mu)' }}>
-                    Light or dark theme
-                  </div>
-                </div>
-                <div
-                  className="inline-flex h-8 shrink-0 items-center rounded-[7px] p-[2px]"
-                  role="group"
-                  aria-label="Theme"
-                  style={{ backgroundColor: 'var(--sl)' }}
-                >
-                  {(['light', 'dark'] as const).map((t) => {
-                    const active = theme === t;
-                    return (
-                      <button
-                        key={t}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => setTheme(t)}
-                        className={`inline-flex h-full items-center gap-1.5 rounded-[5px] px-2.5 text-[12.5px] transition-colors ${
-                          active ? 'bg-[var(--bb)]' : 'hover:bg-[var(--hv)] hover:text-[var(--ink)]'
-                        }`}
-                        style={{
-                          color: active ? 'var(--ink)' : 'var(--mu)',
-                          fontWeight: 500,
-                          boxShadow: active ? '0 1px 2px rgba(0, 0, 0, 0.14)' : 'none',
-                        }}
-                      >
-                        {t === 'light' ? (
-                          <Sun size={13} strokeWidth={1.7} />
-                        ) : (
-                          <Moon size={13} strokeWidth={1.7} />
-                        )}
-                        <span>{t === 'light' ? 'Light' : 'Dark'}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="border-t" style={{ borderColor: 'var(--ln)' }} />
-
               {/* Default CLI */}
               <div className="flex items-center justify-between gap-4">
                 <div>

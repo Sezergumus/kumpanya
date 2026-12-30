@@ -1,0 +1,37 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Theme pictures</title>
+<!--
+  Draws the pictures of the built-in themes from noise, so they are our own work.
+  Open this page, then save each picture as src/renderer/assets/scenes/<name>.webp.
+-->
+<style>
+  body { margin: 20px; background: #888; }
+  canvas { width: 48%; margin: 4px; }
+</style>
+<body></body>
+<script>
+const hash=(x,y,s)=>{let h=Math.imul(x,374761393)^Math.imul(y,668265263)^Math.imul(s,1274126177);h=Math.imul(h^h>>>13,1274126177);return((h^h>>>16)>>>0)/4294967296};
+const sm=t=>t*t*(3-2*t);
+function n2(x,y,s){const a=Math.floor(x),b=Math.floor(y),u=sm(x-a),v=sm(y-b);return(hash(a,b,s)*(1-u)+hash(a+1,b,s)*u)*(1-v)+(hash(a,b+1,s)*(1-u)+hash(a+1,b+1,s)*u)*v}
+const fbm=(x,y,s,o=5)=>{let r=0,a=.5;for(let i=0;i<o;i++){r+=a*n2(x,y,s+i);x*=2.03;y*=2.03;a*=.5}return r};
+const ridge=(x,s)=>{let r=0,a=.5;for(let i=0;i<6;i++){r+=a*(1-Math.abs(2*n2(x,i*7.3,s+i)-1));x*=2.1;a*=.48}return r};
+const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),mix=(a,b,t)=>{t=Math.max(0,Math.min(1,t));return a.map((v,i)=>v+(b[i]-v)*t)};
+const SC={
+peaks:{cs:77,sky:['#5d6f8f','#c49a97','#f6cf9f'],cloud:'#f3d3b8',sun:[.79,.50,.028,'#fff0cd'],lay:[[.55,.26,2.1,'#7d7f9b','#f0c2a4',64,1],[.66,.34,2.7,'#46506f','#c98f86',81,1],[.80,.16,3.4,'#262f47','#4a4c66',95,1],[.93,.12,2.6,'#10151f','#1b2230',108,0,1]]},
+harbour:{cs:131,sky:['#2b2547','#8a4a63','#f0a061'],cloud:'#d9785f',sun:[.68,.52,.055,'#ffe2a6'],lay:[[.60,.10,2.6,'#6b3f5d','#8c5066',5,0]],sea:[.62,'#7d4a63','#171327','#ffc98a']},
+pines:{cs:205,sky:['#0f2126','#2b5150','#7ba08f'],cloud:'#5e8a80',sun:[.30,.24,.03,'#e8f0dc'],lay:[[.58,.2,2.4,'#41695f','#5b8374',8,0],[.70,.14,2.8,'#234438','#2d5446',19,0,1],[.82,.12,3,'#10261f','#17332a',29,0,1],[.96,.12,3,'#060d0a','#0a1712',43,0,1]]},
+hills:{cs:318,sky:['#a9cbd8','#dfe6dc','#fbeccd'],cloud:'#ffffff',lay:[[.60,.16,2.2,'#a7bfb6','#c4d3c4',4,0],[.70,.13,1.9,'#86a98c','#a9c39a',14,0],[.81,.12,1.6,'#a8b36f','#c9c887',24,0],[.93,.10,1.5,'#6f8f5b','#8ba568',34,0]]}};
+function scene(name,size){const W=size,H=size*.625,Z=size/960,c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d'),d=g.createImageData(W,H),o=SC[name],sky=o.sky.map(rgb),cl=rgb(o.cloud);
+const lay=o.lay.map(l=>{const col=rgb(l[3]),li=rgb(l[4]),top=[];for(let x=0;x<W;x++){let y=l[0]-l[1]*((l[6]?ridge(x/W*l[2],l[5]):fbm(x/W*l[2],0,l[5],l[6]?6:4))-.45)*(l[6]?1.5:1.6);if(l[7]){const k=13+l[0]*16,p=x/k,i=Math.floor(p),h=.02+.05*hash(i,3,l[5]);y-=h*Math.max(0,1-Math.abs(p-i-.5)*2.1)}top.push(y*H)}return{top,col,li,l}});
+for(let y=0;y<H;y++)for(let x=0;x<W;x++){const v=y/H,t=Math.min(1,v/.62);let p=t<.5?mix(sky[0],sky[1],t*2):mix(sky[1],sky[2],t*2-1);p=mix(p,cl,Math.max(0,fbm(x/W*4,v*11,o.cs)-.47)*2.6*(1-v*.5));
+if(o.sun){const r=Math.hypot(x/W-o.sun[0],(v-o.sun[1])*H/W),q=rgb(o.sun[3]);p=mix(p,q,r<o.sun[2]?1:Math.max(0,.55-r*2.2))}
+for(const m of lay)if(y>m.top[x]){const dep=(y-m.top[x])/H,sl=m.top[Math.min(W-1,x+Math.round(3*Z))]-m.top[Math.max(0,x-Math.round(3*Z))],nn=fbm(x/W*22+dep*16,v*20,m.l[5]+9);let lit=m.l[6]?(nn-.42)*3.4+sl/Z*.05-dep*3:.55-dep*4+(nn-.5)*.7;p=mix(m.col,m.li,lit);p=mix(p,m.col.map(q=>q*.45),dep*1.7)}
+if(o.sea&&v>o.sea[0]){const e=(v-o.sea[0])/(1-o.sea[0]);p=mix(rgb(o.sea[1]),rgb(o.sea[2]),e*1.15);const w=n2(x/W*26/(.3+e),y/3.2/Z,3);const band=Math.abs(x/W-o.sun[0])<.03+e*.12;if(w>(band?.5:.8))p=mix(p,rgb(o.sea[3]),(band?.75:.16)*(1-e*.75))}
+const i=(y*W+x)*4;d.data[i]=p[0];d.data[i+1]=p[1];d.data[i+2]=p[2];d.data[i+3]=255}g.putImageData(d,0,0);return c}
+for (const name in SC) {
+  const c = scene(name, 1920);
+  c.id = name;
+  document.body.append(c);
+}
+</script>

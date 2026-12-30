@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import {
+  DEFAULT_THEME_OPTIONS,
   deriveBotAvatarFromId,
   RpcParamSchemas,
   type AgentEvent,
@@ -204,6 +205,7 @@ describe('DaemonStore', () => {
     const initial = store.getSettings();
     expect(initial).toEqual({
       theme: 'light',
+      themeOptions: DEFAULT_THEME_OPTIONS,
       defaultProvider: 'claude',
       cliOverrides: {},
       notifications: true,
@@ -235,6 +237,18 @@ describe('DaemonStore', () => {
     store.updateSettings({ theme: 'light' });
     expect(store.getSettings().hiddenParts).toEqual(['usageBar', 'bots']);
     expect(store.updateSettings({ hiddenParts: [] }).hiddenParts).toEqual([]);
+  });
+
+  it('keeps theme options and refuses values that are not colors', () => {
+    const themeOptions = { ...DEFAULT_THEME_OPTIONS, accent: '#7a5bd0', picture: 'own' as const, chatStrength: 30 };
+    store.updateSettings({ theme: 'peaks', themeOptions });
+    store.updateSettings({ notifications: false });
+    expect(store.getSettings()).toMatchObject({ theme: 'peaks', themeOptions });
+
+    const schema = RpcParamSchemas['settings.update'];
+    expect(schema.safeParse({ theme: 'peaks', themeOptions }).success).toBe(true);
+    expect(schema.safeParse({ theme: 'unknown' }).success).toBe(false);
+    expect(schema.safeParse({ themeOptions: { ...themeOptions, accent: 'red;}' } }).success).toBe(false);
   });
 
   it('accepts partial provider maps from the settings form and clears blank values', () => {

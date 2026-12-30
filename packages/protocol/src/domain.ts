@@ -198,8 +198,39 @@ export interface VerificationRecord {
 export const UI_PARTS = ['usageBar', 'bots', 'verify', 'commitReview', 'orchestrator'] as const;
 export type UiPart = (typeof UI_PARTS)[number];
 
+export const THEME_IDS = ['light', 'dark', 'peaks', 'harbour', 'pines', 'hills'] as const;
+export type ThemeId = (typeof THEME_IDS)[number];
+
+/** Which picture is behind the window: the theme's, the user's own, or none. */
+export const PICTURE_SOURCES = ['theme', 'own', 'none'] as const;
+export type PictureSource = (typeof PICTURE_SOURCES)[number];
+
+export interface ThemeOptions {
+  /** Hex color such as #2a62e4, or null for the theme's own. */
+  accent: string | null;
+  picture: PictureSource;
+  /** Draw the picture as large dithered pixels. */
+  pixels: boolean;
+  /** Percent of the picture that shows on the start screen. */
+  strength: number;
+  /** The same for a conversation, where text has to stay easy to read. */
+  chatStrength: number;
+  /** Percent of the sidebar color over the picture. */
+  sidebarTint: number;
+}
+
+export const DEFAULT_THEME_OPTIONS: ThemeOptions = {
+  accent: null,
+  picture: 'theme',
+  pixels: true,
+  strength: 90,
+  chatStrength: 18,
+  sidebarTint: 62,
+};
+
 export interface AppSettings {
-  theme: 'light' | 'dark';
+  theme: ThemeId;
+  themeOptions: ThemeOptions;
   defaultProvider: ProviderId;
   defaultModels?: Partial<Record<ProviderId, string>>;
   worktreeRoot?: string;

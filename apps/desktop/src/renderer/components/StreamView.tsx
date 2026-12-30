@@ -1034,7 +1034,7 @@ export function StreamView({
   return (
     <section
       className="relative flex min-w-0 flex-1 flex-col overflow-hidden [anchor-name:--conversation]"
-      style={{ backgroundColor: 'var(--bg)' }}
+      style={{ backgroundColor: 'var(--main-bg)' }}
     >
       {/* Scrollable conversation */}
       <div ref={scrollRef} onScroll={handleScroll} className="relative flex-1 overflow-y-auto [scrollbar-gutter:stable]">

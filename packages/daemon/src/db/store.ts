@@ -26,6 +26,9 @@ import {
   type VerificationIssue,
   type VerificationRecord,
   type VerificationVerdict,
+  DEFAULT_THEME_OPTIONS,
+  THEME_IDS,
+  ThemeOptionsSchema,
   UI_PARTS,
 } from '@kumpanya/protocol';
 
@@ -36,6 +39,7 @@ export function getKumpanyaHome(): string {
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme: 'light',
+  themeOptions: DEFAULT_THEME_OPTIONS,
   defaultProvider: 'claude',
   cliOverrides: {},
   notifications: true,
@@ -1601,7 +1605,9 @@ export class DaemonStore {
         : {};
       delete cliOverrides['gemini'];
       const merged: AppSettings = {
-        theme: parsed.theme === 'light' || parsed.theme === 'dark' ? parsed.theme : DEFAULT_SETTINGS.theme,
+        theme: THEME_IDS.find((id) => id === parsed.theme) ?? DEFAULT_SETTINGS.theme,
+        themeOptions:
+          ThemeOptionsSchema.safeParse(parsed.themeOptions).data ?? DEFAULT_SETTINGS.themeOptions,
         defaultProvider,
         cliOverrides: cliOverrides as Partial<Record<ProviderId, string>>,
         notifications: parsed.notifications !== false,
@@ -1630,6 +1636,7 @@ export class DaemonStore {
     const current = this.getSettings();
     const next: AppSettings = {
       theme: patch.theme ?? current.theme,
+      themeOptions: patch.themeOptions ?? current.themeOptions,
       defaultProvider: patch.defaultProvider ?? current.defaultProvider,
       cliOverrides:
         patch.cliOverrides !== undefined

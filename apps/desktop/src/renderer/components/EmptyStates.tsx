@@ -84,7 +84,7 @@ export function NoProjectEmptyState({
 
   return (
     <div className="flex h-full w-full items-center justify-center px-6">
-      <div className="w-full max-w-[420px]">
+      <div className="kumpanya-glass kumpanya-glass-card w-full max-w-[420px]">
         <div className="mb-5">
           <BrandMark size={32} withWordmark />
         </div>
@@ -671,38 +671,42 @@ export function NewTaskEmptyState({
           </div>
         </div>
 
-        {openTasks.length > 0 && (
-          <>
-            <RecentHeading>Unfinished work</RecentHeading>
-            {openTasks.slice(0, RECENT_ROWS).map((task) => (
-              <RecentRow
-                key={task.id}
-                icon={<ProviderIcon provider={task.provider} size={14} decorative />}
-                label={task.title}
-                detail={
-                  getTaskBucket(task) === 'needs_you'
-                    ? getNeedsYouReason(task).label
-                    : 'Ready to review'
-                }
-                onClick={() => onSelectTask(task.id)}
-              />
-            ))}
-          </>
-        )}
+        {(openTasks.length > 0 || commits.length > 0) && (
+          <div className="kumpanya-glass kumpanya-glass-list">
+            {openTasks.length > 0 && (
+              <>
+                <RecentHeading>Unfinished work</RecentHeading>
+                {openTasks.slice(0, RECENT_ROWS).map((task) => (
+                  <RecentRow
+                    key={task.id}
+                    icon={<ProviderIcon provider={task.provider} size={14} decorative />}
+                    label={task.title}
+                    detail={
+                      getTaskBucket(task) === 'needs_you'
+                        ? getNeedsYouReason(task).label
+                        : 'Ready to review'
+                    }
+                    onClick={() => onSelectTask(task.id)}
+                  />
+                ))}
+              </>
+            )}
 
-        {commits.length > 0 && (
-          <>
-            <RecentHeading>Recent commits</RecentHeading>
-            {commits.slice(0, RECENT_ROWS).map((commit) => (
-              <RecentRow
-                key={commit.hash}
-                icon={<GitCommitHorizontal size={14} strokeWidth={1.6} />}
-                label={commit.subject}
-                detail={formatCompactAge(commit.date)}
-                onClick={() => onSelectCommit(commit.hash)}
-              />
-            ))}
-          </>
+            {commits.length > 0 && (
+              <>
+                <RecentHeading>Recent commits</RecentHeading>
+                {commits.slice(0, RECENT_ROWS).map((commit) => (
+                  <RecentRow
+                    key={commit.hash}
+                    icon={<GitCommitHorizontal size={14} strokeWidth={1.6} />}
+                    label={commit.subject}
+                    detail={formatCompactAge(commit.date)}
+                    onClick={() => onSelectCommit(commit.hash)}
+                  />
+                ))}
+              </>
+            )}
+          </div>
         )}
       </div>
     </div>

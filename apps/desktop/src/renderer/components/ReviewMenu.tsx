@@ -161,7 +161,7 @@ export function ReviewMenu({ task, clis, running, onRun, compact = false }: Revi
                     style={{
                       borderColor: includeTests ? 'var(--ac)' : 'var(--l2)',
                       backgroundColor: includeTests ? 'var(--ac)' : 'transparent',
-                      color: '#ffffff',
+                      color: 'var(--ac-on)',
                     }}
                   >
                     {includeTests && <Check size={11} strokeWidth={2.5} />}

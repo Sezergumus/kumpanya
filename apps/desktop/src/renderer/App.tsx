@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   FileDiff,
@@ -8,6 +8,7 @@ import {
   SquareTerminal,
 } from 'lucide-react';
 import {
+  DEFAULT_THEME_OPTIONS,
   NEW_CHAT_TITLE,
   PROVIDER_ORDER,
   PROVIDER_SHORT_LABELS,
@@ -40,7 +41,7 @@ import {
   getDaemonBootstrap,
   type ConnectionStatus,
 } from './lib/client';
-import { readLastTheme, saveLastTheme } from './lib/lastTheme';
+import { applyLook, readLastLook, readOwnPicture, saveLastLook, THEMES } from './lib/look';
 import { getTaskBucket } from './lib/taskGrouping';
 import { clearDraft, restoreDraft } from './lib/drafts';
 import { isPrimaryMod } from './lib/shortcuts';
@@ -52,7 +53,7 @@ import { StartFrame } from './components/StartFrame';
 import { TitleBar, type MainView } from './components/TitleBar';
 import { ReviewMenu } from './components/ReviewMenu';
 import { Sidebar } from './components/Sidebar';
-import { UsageBar } from './components/UsageBar';
+import { Backdrop } from './components/Backdrop';
 import { TaskInspector } from './components/TaskInspector';
 import { StreamView } from './components/StreamView';
 import { DiffView, type JumpTarget } from './components/DiffView';
@@ -79,12 +80,13 @@ import {
 } from './components/BotAvatar';
 import { CommandPalette } from './components/CommandPalette';
 import { ConfirmDialog } from './components/ConfirmDialog';
-import { SettingsModal } from './components/SettingsModal';
+import { SettingsModal, type SettingsTab } from './components/SettingsModal';
 import { NewTaskEmptyState, NoProjectEmptyState } from './components/EmptyStates';
 import { getSupportedEfforts } from './components/EffortSelector';
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme: 'light',
+  themeOptions: DEFAULT_THEME_OPTIONS,
   defaultProvider: 'claude',
   cliOverrides: {},
   notifications: true,
@@ -138,10 +140,10 @@ export function App() {
   const [bootError, setBootError] = useState<string | null>(null);
   const [wsStatus, setWsStatus] = useState<ConnectionStatus>('connecting');
 
-  const [settings, setSettings] = useState<AppSettings>(() => ({
-    ...DEFAULT_SETTINGS,
-    theme: readLastTheme(),
-  }));
+  const [settings, setSettings] = useState<AppSettings>(() => {
+    const { theme, ...themeOptions } = readLastLook();
+    return { ...DEFAULT_SETTINGS, theme, themeOptions };
+  });
   const [clis, setClis] = useState<DetectedCli[]>([]);
   const [rescanning, setRescanning] = useState(false);
   const [cliUsage, setCliUsage] = useState<CliUsageSummary[]>([]);
@@ -213,6 +215,11 @@ export function App() {
     return () => window.removeEventListener('resize', onResize);
   }, []);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
+  const openSettings = useCallback((tab: SettingsTab) => {
+    setSettingsTab(tab);
+    setSettingsOpen(true);
+  }, []);
 
   const [newTaskProvider, setNewTaskProvider] = useState<ProviderId>('claude');
   const [newTaskModel, setNewTaskModel] = useState<string | null>(null);
@@ -316,11 +323,14 @@ export function App() {
   }, [openTaskId]);
 
   // Apply theme to document root & native window chrome
-  useEffect(() => {
-    document.documentElement.dataset.theme = settings.theme;
-    saveLastTheme(settings.theme);
-    void window.kumpanyaHost?.setTheme(settings.theme);
-  }, [settings.theme]);
+  const themeMode = THEMES[settings.theme].mode;
+  useLayoutEffect(() => {
+    const look = { theme: settings.theme, ...settings.themeOptions };
+    applyLook(look, readOwnPicture());
+    saveLastLook(look);
+    void window.kumpanyaHost?.setTheme(themeMode);
+    // Closing the settings without saving also brings the saved look back.
+  }, [settings.theme, settings.themeOptions, themeMode, settingsOpen]);
 
   const activeProject = useMemo(
     () => projects.find((p) => p.id === activeProjectId) ?? null,
@@ -1796,14 +1806,14 @@ export function App() {
   );
 
   const handleToggleTheme = useCallback(() => {
-    const nextTheme = settings.theme === 'light' ? 'dark' : 'light';
+    const nextTheme = themeMode === 'light' ? 'dark' : 'light';
     setSettings((prev) => ({ ...prev, theme: nextTheme }));
     if (client) {
       void client.rpc('settings.update', { theme: nextTheme }).catch(() => {
         // Keep local theme even if persistence fails momentarily.
       });
     }
-  }, [settings.theme, client]);
+  }, [themeMode, client]);
 
   // Global keyboard shortcuts
   useEffect(() => {
@@ -2010,6 +2020,7 @@ export function App() {
       className="relative flex h-screen w-screen flex-col overflow-hidden"
       style={{ backgroundColor: 'var(--bg)', color: 'var(--ink)' }}
     >
+      <Backdrop quiet={activeView !== 'stream' || Boolean(activeTask)} />
       <div className="relative flex min-h-0 flex-1 overflow-clip">
       {/* Left sidebar */}
       <Sidebar
@@ -2075,7 +2086,12 @@ export function App() {
             : undefined
         }
         onRescanClis={scanClis}
-        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSettings={openSettings}
+        usage={cliUsage}
+        usageLoading={usageLoading}
+        onRefreshUsage={() => {
+          if (client) void loadCliUsage(client, true);
+        }}
         rescanning={rescanning}
       />
 
@@ -2305,7 +2321,7 @@ export function App() {
                         key={activeTool.id}
                         taskId={activeTool.id}
                         cwd={activeTask.worktreePath}
-                        theme={settings.theme}
+                        look={`${settings.theme} ${settings.themeOptions.accent}`}
                       />
                     ) : !isWorkspaceTask ? (
                       <PanelActions actions={panelActions} />
@@ -2518,22 +2534,11 @@ export function App() {
       </div>
       </div>
 
-      {/* Bottom slim usage limit bar */}
-      {isVisible('usageBar') && (
-        <UsageBar
-          usage={cliUsage}
-          loading={usageLoading}
-          onRefresh={() => {
-            if (client) void loadCliUsage(client, true);
-          }}
-        />
-      )}
-
       {/* Command Palette (Ctrl/Cmd+K) */}
       <CommandPalette
         open={paletteOpen}
         platform={platform}
-        theme={settings.theme}
+        theme={themeMode}
         projects={projects}
         tasks={tasks}
         bots={bots}
@@ -2555,7 +2560,7 @@ export function App() {
         onSwitchView={handleViewChange}
         onVerify={handleQuickVerify}
         onToggleTheme={handleToggleTheme}
-        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSettings={() => openSettings('general')}
         onRescanClis={() => void handleRescanClis()}
         onSearchMessages={handleSearchMessages}
       />
@@ -2563,6 +2568,7 @@ export function App() {
       {/* Settings Modal */}
       <SettingsModal
         open={settingsOpen}
+        initialTab={settingsTab}
         settings={settings}
         clis={clis}
         onClose={() => setSettingsOpen(false)}
