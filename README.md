@@ -35,7 +35,7 @@ pergel/
 - **Model Selection:** Choose per-task, per-bot, and per-worker models (`Default (CLI)`, provider presets, or any custom model ID) across all 5 CLIs (`--model` / `-m`).
 - **Tasks-first sidebar:** Tasks and chats are grouped by status or by project, with the reason shown for anything that needs you. Bots sit in a foldable section above Settings. Finished work can be archived.
 - **Attachments:** Attach, drop or paste files and images. Files from outside the worktree are copied, so an agent sees only that file.
-- **Built-in browser:** The side panel of each task has a browser tab. Claude Code, Codex, OpenCode and Copilot can use it over a loopback MCP server, except in `Plan` mode. Its cookies are separate from your own browser, and it can be turned off in Settings.
+- **Built-in browser:** The side panel of each task can open browser tabs. Claude Code, Codex, OpenCode and Copilot can use it over a loopback MCP server, except in `Plan` mode. Its cookies are separate from your own browser, and it can be turned off in Settings.
 - **Scheduled bots:** Start a bot on chosen days at a set time while Pergel is open, with an option to run missed starts.
 - **Built-in terminal:** The side panel also has a shell in the task's folder. It keeps running while the panel is closed and stops when the task is merged, discarded or archived.
 - **Adjustable layout:** Hide the usage bar, bots, AI review button, commit reviewer or orchestrator in Settings.

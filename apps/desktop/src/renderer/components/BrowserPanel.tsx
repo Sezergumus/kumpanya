@@ -3,6 +3,14 @@ import { ArrowLeft, ArrowRight, ExternalLink, Globe, LoaderCircle, RotateCw } fr
 import type { BrowserState } from '../env';
 import { IconButton } from './Button';
 
+/** Text that is not an address becomes a web search, as in any browser. */
+function toAddress(input: string): string {
+  const isAddress =
+    !/\s/.test(input) &&
+    (/^[a-z][a-z0-9+.-]*:\/\//i.test(input) || /^(localhost|\[::1\]|[^/]+\.[^/.]+)(:\d+)?([/?#]|$)/i.test(input));
+  return isAddress ? input : `https://www.google.com/search?q=${encodeURIComponent(input)}`;
+}
+
 /**
  * Shows a task's page. The page is a native view that main draws on top of the
  * window, so this component only reserves the space and reports where it is.
@@ -78,7 +86,7 @@ export function BrowserPanel({
     const next = (address ?? '').trim();
     if (!next) return;
     addressRef.current?.blur();
-    const result = await api.navigate(taskId, next);
+    const result = await api.navigate(taskId, toAddress(next));
     if (result.ok) setAddress(null);
     else onNotify(result.error ?? 'Could not open the address');
   };
@@ -130,7 +138,7 @@ export function BrowserPanel({
             spellCheck={false}
             aria-label="Address"
             value={address ?? state?.url ?? ''}
-            placeholder="localhost:3000"
+            placeholder="Search or enter a URL"
             onFocus={(e) => e.currentTarget.select()}
             onChange={(e) => setAddress(e.target.value)}
             onKeyDown={(e) => {

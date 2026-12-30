@@ -9,7 +9,6 @@ import {
   FilePen,
   FilePlus,
   FileMinus,
-  FileDiff,
   FolderOpen,
   GitBranch,
   GitPullRequest,
@@ -31,9 +30,11 @@ import {
 } from '../lib/verification';
 import { Button } from './Button';
 import { ConfirmDialog } from './ConfirmDialog';
+import { PanelActions, type PanelAction } from './SidePanel';
 
 export interface TaskInspectorProps {
   task: Task;
+  actions: readonly PanelAction[];
   diff: DiffResult | null;
   verifyRunning: boolean;
   latestVerification: VerificationRecord | null;
@@ -60,6 +61,7 @@ function FileStatusIcon({ status }: { status: DiffFileStat['status'] }) {
 
 export function TaskInspector({
   task,
+  actions,
   diff,
   verifyRunning,
   latestVerification,
@@ -146,6 +148,8 @@ export function TaskInspector({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+      <PanelActions actions={actions} />
+
       {/* Files */}
       <div className="mt-3.5 mb-0.5 flex h-[28px] shrink-0 items-center justify-between px-3.5 text-[13.5px] font-[550]" style={{ color: 'var(--ink)' }}>
         <span>Files</span>
@@ -264,23 +268,6 @@ export function TaskInspector({
           <AlertTriangle size={13} strokeWidth={1.7} className="mt-0.5 shrink-0" />
           <span>Reviewer modified files in the worktree.</span>
         </div>
-      )}
-
-      {files.length > 0 && (
-        <button
-          type="button"
-          onClick={() => onOpenReview()}
-          className="flex h-[30px] w-full shrink-0 items-center gap-[9px] px-3.5 text-left transition-colors hover:bg-[var(--hv)]"
-        >
-          <FileDiff size={15} strokeWidth={1.6} style={{ color: 'var(--mu)' }} className="shrink-0" />
-          <span className="truncate text-[13px]" style={{ color: 'var(--ink)' }}>
-            View changes
-          </span>
-          <span className="flex-1" />
-          <span className="tabular-nums shrink-0 text-[12.5px]" style={{ color: 'var(--mu)' }}>
-            {files.length} {files.length === 1 ? 'file' : 'files'}
-          </span>
-        </button>
       )}
 
       {(task.prUrl || canOpenPr) && (

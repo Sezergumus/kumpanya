@@ -21,7 +21,7 @@ export interface BrowserTarget {
   bounds: { x: number; y: number; width: number; height: number };
 }
 
-export type BrowserAction = 'back' | 'forward' | 'reload' | 'stop' | 'openExternal' | 'close';
+export type BrowserAction = 'back' | 'forward' | 'reload' | 'stop' | 'openExternal' | 'close' | 'closeTask';
 
 export interface PergelBrowserApi {
   /** Places the task's page over the given area. Null hides it. */
@@ -56,8 +56,9 @@ export interface PergelTerminalApi {
   open: (taskId: string, cwd: string, cols: number, rows: number) => Promise<TerminalSnapshot>;
   write: (taskId: string, data: string) => Promise<void>;
   resize: (taskId: string, cols: number, rows: number) => Promise<void>;
-  /** Resolves once the shell is gone. */
-  close: (taskId: string) => Promise<void>;
+  close: (id: string) => Promise<void>;
+  /** Closes every shell of a task. Resolves once they are gone. */
+  closeTask: (taskId: string) => Promise<void>;
   onOutput: (cb: (output: TerminalOutput) => void) => () => void;
   onExit: (cb: (taskId: string) => void) => () => void;
 }
@@ -107,6 +108,9 @@ const hostApi: PergelHostApi = {
     },
     close: async (taskId) => {
       await ipcRenderer.invoke('pergel:terminalClose', taskId);
+    },
+    closeTask: async (taskId) => {
+      await ipcRenderer.invoke('pergel:terminalCloseTask', taskId);
     },
     onOutput: (cb) => subscribe('pergel:terminalOutput', cb),
     onExit: (cb) => subscribe('pergel:terminalExit', cb),

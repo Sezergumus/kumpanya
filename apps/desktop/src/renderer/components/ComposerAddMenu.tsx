@@ -1,0 +1,75 @@
+import React, { useRef, useState } from 'react';
+import { AtSign, Paperclip, Plus, Slash } from 'lucide-react';
+import { IconButton } from './Button';
+import { ContextMenu } from './ContextMenu';
+
+/** Everything that can be added to a message, behind one button. */
+export function ComposerAddMenu({
+  onFiles,
+  onInsertTrigger,
+}: {
+  onFiles: (files: File[]) => void;
+  onInsertTrigger: (char: '@' | '/') => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+
+  return (
+    <>
+      <IconButton
+        ref={buttonRef}
+        title="Add files, mentions or actions"
+        aria-label="Add to message"
+        aria-haspopup="menu"
+        aria-expanded={menu !== null}
+        onClick={() => {
+          const rect = buttonRef.current?.getBoundingClientRect();
+          if (rect) setMenu({ x: rect.left, y: rect.top - 6 });
+        }}
+      >
+        <Plus size={16} strokeWidth={1.7} />
+      </IconButton>
+      {menu && (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          above
+          onClose={() => setMenu(null)}
+          items={[
+            {
+              id: 'files',
+              label: 'Files',
+              icon: <Paperclip size={14} strokeWidth={1.6} />,
+              onSelect: () => inputRef.current?.click(),
+            },
+            {
+              id: 'mentions',
+              label: 'Mentions',
+              icon: <AtSign size={14} strokeWidth={1.6} />,
+              shortcut: '@',
+              onSelect: () => onInsertTrigger('@'),
+            },
+            {
+              id: 'actions',
+              label: 'Actions',
+              icon: <Slash size={14} strokeWidth={1.6} />,
+              shortcut: '/',
+              onSelect: () => onInsertTrigger('/'),
+            },
+          ]}
+        />
+      )}
+      <input
+        ref={inputRef}
+        type="file"
+        multiple
+        hidden
+        onChange={(e) => {
+          onFiles(Array.from(e.target.files ?? []));
+          e.target.value = '';
+        }}
+      />
+    </>
+  );
+}

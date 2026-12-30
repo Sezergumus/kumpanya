@@ -28,12 +28,14 @@ import {
   filterBotsForQuery,
   filterSkillsForQuery,
   findActiveMentions,
+  insertTriggerChar,
   getBotMentionToken,
   type ComposerTrigger,
 } from '../lib/mentions';
-import { AttachButton, AttachmentChips, useAttachments, type SavePastedFile } from './Attachments';
+import { AttachmentChips, useAttachments, type SavePastedFile } from './Attachments';
 import { BrandMark } from './BrandMark';
 import { Button } from './Button';
+import { ComposerAddMenu } from './ComposerAddMenu';
 import { ActiveContextChips, ComposerSuggestPopover } from './ComposerSuggestPopover';
 import { useDraft } from '../lib/drafts';
 import { formatShortcut } from '../lib/shortcuts';
@@ -266,6 +268,19 @@ export function NewTaskEmptyState({
     setSuggestDismissed(false);
   }, [detectedTrigger?.kind, detectedTrigger?.start, detectedTrigger?.query]);
 
+  const handleInsertTrigger = (char: '@' | '/') => {
+    const el = textareaRef.current;
+    const start = el?.selectionStart ?? prompt.length;
+    const { nextText, nextCursor } = insertTriggerChar(prompt, start, char);
+    setPrompt(nextText);
+    setCursorPos(nextCursor);
+    setSuggestDismissed(false);
+    window.requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(nextCursor, nextCursor);
+    });
+  };
+
   const handleSelectBotSuggestion = (bot: Bot) => {
     if (!activeTrigger) return;
     const { nextText, nextCursor } = applyComposerTrigger(
@@ -420,7 +435,7 @@ export function NewTaskEmptyState({
             }}
             rows={4}
             autoFocus
-            placeholder={`Describe a task for ${PROVIDER_LABELS[provider]}… (@ for bots, / for skills)`}
+            placeholder={`Describe a task for ${PROVIDER_LABELS[provider]}… (@ for bots, / for actions)`}
             className="w-full resize-none bg-transparent px-4 pt-4 pb-2 text-[14px] leading-[1.55] outline-none placeholder:text-[var(--fa)]"
             style={{ color: 'var(--ink)' }}
           />
@@ -445,7 +460,10 @@ export function NewTaskEmptyState({
             style={{ borderColor: 'var(--ln)' }}
           >
             <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-1 overflow-hidden">
-              <AttachButton onFiles={(files) => void attachments.addFiles(files)} />
+              <ComposerAddMenu
+                onFiles={(files) => void attachments.addFiles(files)}
+                onInsertTrigger={handleInsertTrigger}
+              />
 
               {/* Unified CLI & Model selector */}
               <div className="shrink-0">

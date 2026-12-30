@@ -560,6 +560,8 @@ function registerIpcHandlers(): void {
   ipcMain.handle('pergel:browserCommand', (_event, taskId: unknown, action: unknown) => {
     if (action === 'close') {
       browser.close(String(taskId));
+    } else if (action === 'closeTask') {
+      browser.closeTask(String(taskId));
     } else if (
       action === 'back' ||
       action === 'forward' ||
@@ -587,6 +589,10 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle('pergel:terminalClose', (_event, taskId: unknown) =>
     terminals.close(String(taskId)),
+  );
+
+  ipcMain.handle('pergel:terminalCloseTask', (_event, taskId: unknown) =>
+    terminals.closeTask(String(taskId)),
   );
 
   ipcMain.handle('pergel:notify', (_event, payload: unknown) => {

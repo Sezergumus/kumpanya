@@ -81,7 +81,7 @@ export function ComposerSuggestPopover({
         ref={listRef}
         role="listbox"
         data-suggest-popover={kind}
-        aria-label={kind === 'bot' ? 'Mention a bot' : 'Invoke a skill'}
+        aria-label={kind === 'bot' ? 'Mention a bot' : 'Run an action'}
         className="pergel-popover-up fixed z-[80] overflow-y-auto rounded-[11px] border p-1.5"
         style={
           {
@@ -100,12 +100,12 @@ export function ComposerSuggestPopover({
           className="px-2.5 pt-1 pb-1 text-[11.5px] font-medium"
           style={{ color: 'var(--fa)' }}
         >
-          {kind === 'bot' ? 'Bots' : 'Skills'}
+          {kind === 'bot' ? 'Mentions' : 'Actions'}
         </div>
 
         {isEmpty ? (
           <div className="px-2.5 py-2.5 text-[12.5px]" style={{ color: 'var(--mu)' }}>
-            {kind === 'bot' ? 'No matching bots' : 'No matching skills'}
+            {kind === 'bot' ? 'No matching bots' : 'No matching actions'}
           </div>
         ) : kind === 'bot' ? (
           <div className="space-y-0.5">

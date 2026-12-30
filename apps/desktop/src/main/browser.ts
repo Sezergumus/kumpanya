@@ -226,6 +226,13 @@ export class TaskBrowser {
     page.view.webContents.close();
   }
 
+  /** A task's extra pages are named after it: `<taskId>~browser2`. */
+  closeTask(taskId: string): void {
+    for (const id of [...this.pages.keys()]) {
+      if (id === taskId || id.startsWith(`${taskId}~`)) this.close(id);
+    }
+  }
+
   /** The window owns the views, so they are gone once it closes. */
   forgetAll(): void {
     this.pages.clear();

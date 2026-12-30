@@ -20,13 +20,15 @@ export type ContextMenuItem =
 export interface ContextMenuProps {
   x: number;
   y: number;
+  /** Opens upward, with its bottom edge at y. */
+  above?: boolean;
   items: readonly ContextMenuItem[];
   onClose: () => void;
 }
 
 const MENU_MARGIN = 8;
 
-export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
+export function ContextMenu({ x, y, above = false, items, onClose }: ContextMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number; ready: boolean }>({
     left: x,
@@ -51,7 +53,7 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     let left = x;
-    let top = y;
+    let top = above ? y - rect.height : y;
     if (left + rect.width + MENU_MARGIN > vw) {
       left = Math.max(MENU_MARGIN, x - rect.width);
     }
@@ -61,7 +63,7 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
     left = Math.max(MENU_MARGIN, Math.min(left, vw - rect.width - MENU_MARGIN));
     top = Math.max(MENU_MARGIN, Math.min(top, vh - rect.height - MENU_MARGIN));
     setPos({ left, top, ready: true });
-  }, [x, y, items]);
+  }, [x, y, above, items]);
 
   const activateItem = (item: Exclude<ContextMenuItem, { type: 'separator' }>) => {
     if (item.disabled) return;
@@ -134,7 +136,7 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
             left: `${pos.left}px`,
             top: `${pos.top}px`,
             opacity: pos.ready ? 1 : 0,
-            '--popover-origin': 'top left',
+            '--popover-origin': above ? 'bottom left' : 'top left',
             backgroundColor: 'var(--in)',
             borderColor: 'var(--l2)',
             boxShadow: 'var(--shadow-popover)',

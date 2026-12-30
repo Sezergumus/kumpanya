@@ -1,7 +1,6 @@
-import React, { useRef } from 'react';
-import { File as FileIcon, Image as ImageIcon, Paperclip, X } from 'lucide-react';
+import React from 'react';
+import { File as FileIcon, Image as ImageIcon, X } from 'lucide-react';
 import { addDraftFiles, removeDraftFile, useDraftFiles } from '../lib/drafts';
-import { IconButton } from './Button';
 
 const IMAGE_PATTERN = /\.(png|jpe?g|gif|webp|bmp|svg|avif)$/i;
 /** The daemon accepts 10 MB per request and base64 adds a third. */
@@ -49,27 +48,6 @@ export function useAttachments(
   };
 
   return { files, addFiles, onPaste, remove: (path: string) => removeDraftFile(draftKey, path) };
-}
-
-export function AttachButton({ onFiles }: { onFiles: (files: File[]) => void }) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  return (
-    <>
-      <IconButton title="Attach files" aria-label="Attach files" onClick={() => inputRef.current?.click()}>
-        <Paperclip size={14} strokeWidth={1.7} />
-      </IconButton>
-      <input
-        ref={inputRef}
-        type="file"
-        multiple
-        hidden
-        onChange={(e) => {
-          onFiles(Array.from(e.target.files ?? []));
-          e.target.value = '';
-        }}
-      />
-    </>
-  );
 }
 
 export function AttachmentChips({

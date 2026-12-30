@@ -49,7 +49,7 @@ function toSize(value: number, fallback: number): number {
   return Number.isFinite(value) ? Math.min(1000, Math.max(2, Math.floor(value))) : fallback;
 }
 
-/** One shell per task, kept alive while its panel is closed. */
+/** Shells of the side panel, kept alive while the panel is closed. */
 export class TaskTerminals {
   private readonly sessions = new Map<string, Session>();
   private readonly starting = new Map<string, Promise<Session>>();
@@ -152,6 +152,12 @@ export class TaskTerminals {
       session.exited,
       new Promise((resolve) => setTimeout(resolve, KILL_TIMEOUT_MS)),
     ]);
+  }
+
+  /** Shells are named after their task: `<taskId>~terminal1`. */
+  async closeTask(taskId: string): Promise<void> {
+    const ids = [...this.sessions.keys()].filter((id) => id.startsWith(`${taskId}~`));
+    await Promise.all(ids.map((id) => this.close(id)));
   }
 
   async closeAll(): Promise<void> {

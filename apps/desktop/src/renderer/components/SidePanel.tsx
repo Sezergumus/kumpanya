@@ -1,59 +1,182 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Globe, LayoutList, Plus, SquareTerminal, X } from 'lucide-react';
+import type { SideTabs, ToolKind, ToolTab } from '../lib/sideTabs';
+import { IconButton } from './Button';
+import { ContextMenu } from './ContextMenu';
 
-export type SidePanelTab = 'changes' | 'browser' | 'terminal';
-
-const TAB_LABELS: Record<SidePanelTab, string> = {
-  changes: 'Changes',
-  browser: 'Browser',
-  terminal: 'Terminal',
-};
-
-/** The one panel on the right. Pages and shells need more room than a file list, so the width follows the tab. */
+/** The one panel on the right: an overview, plus the pages and shells opened from it. */
 export function SidePanel({
-  tab,
   tabs,
-  onTabChange,
+  hasTools,
+  onSelect,
+  onAdd,
+  onClose,
   children,
 }: {
-  tab: SidePanelTab;
-  tabs: readonly SidePanelTab[];
-  onTabChange: (tab: SidePanelTab) => void;
+  tabs: SideTabs;
+  /** Only the desktop window has a browser and a terminal. */
+  hasTools: boolean;
+  onSelect: (id: string | null) => void;
+  onAdd: (kind: ToolKind) => void;
+  onClose: (tool: ToolTab) => void;
   children: React.ReactNode;
 }) {
+  const [titles, setTitles] = useState<Record<string, string>>({});
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
+  const pageIds = tabs.tools
+    .filter((tool) => tool.kind === 'browser')
+    .map((tool) => tool.id)
+    .join(' ');
+
+  useEffect(() => {
+    const api = window.pergelHost?.browser;
+    if (!api || !pageIds) return;
+    let active = true;
+    const keep = ({ taskId, title }: { taskId: string; title: string }) => {
+      if (active) setTitles((prev) => (prev[taskId] === title ? prev : { ...prev, [taskId]: title }));
+    };
+    const unsubscribe = api.onState(keep);
+    for (const id of pageIds.split(' ')) void api.getState(id).then(keep);
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [pageIds]);
+
   return (
     <aside
       aria-label="Side panel"
+      // Pages and shells need more room than the overview, so the width follows the tab.
       className={`flex shrink-0 flex-col border-l ${
-        tab === 'changes' ? 'w-[280px] xl:w-[324px]' : 'w-[52%] min-w-[340px]'
+        tabs.active ? 'w-[52%] min-w-[340px]' : 'w-[280px] xl:w-[324px]'
       }`}
       style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--ln)' }}
     >
-      {tabs.length > 1 && (
+      {hasTools && (
         <div
-          role="tablist"
-          aria-label="Side panel sections"
           className="flex h-[40px] shrink-0 items-center gap-1 border-b px-2"
           style={{ borderColor: 'var(--ln)' }}
         >
-          {tabs.map((id) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={tab === id}
-              onClick={() => onTabChange(id)}
-              className={`h-[26px] rounded-[6px] px-2.5 text-[13px] transition-colors hover:text-[var(--ink)] ${
-                tab === id
-                  ? 'bg-[var(--sl)] font-[550] text-[var(--ink)]'
-                  : 'text-[var(--mu)] hover:bg-[var(--hv)]'
-              }`}
-            >
-              {TAB_LABELS[id]}
-            </button>
-          ))}
+          <IconButton
+            active={!tabs.active}
+            title="Overview"
+            aria-label="Overview"
+            aria-pressed={!tabs.active}
+            onClick={() => onSelect(null)}
+          >
+            <LayoutList size={15} strokeWidth={1.7} />
+          </IconButton>
+          {tabs.tools.map((tool) => {
+            const selected = tool.id === tabs.active;
+            const label = titles[tool.id] || tool.label;
+            const Icon = tool.kind === 'browser' ? Globe : SquareTerminal;
+            return (
+              <div
+                key={tool.id}
+                onAuxClick={(e) => {
+                  if (e.button === 1) onClose(tool);
+                }}
+                className={`flex h-[28px] max-w-[180px] min-w-0 items-center rounded-[7px] pr-1 transition-colors hover:text-[var(--ink)] ${
+                  selected
+                    ? 'bg-[var(--sl)] text-[var(--ink)]'
+                    : 'text-[var(--mu)] hover:bg-[var(--hv)]'
+                }`}
+              >
+                <button
+                  type="button"
+                  aria-pressed={selected}
+                  title={label}
+                  onClick={() => onSelect(tool.id)}
+                  className="flex h-full min-w-0 items-center gap-1.5 pr-1 pl-2 text-[13px]"
+                >
+                  <Icon size={14} strokeWidth={1.6} className="shrink-0" />
+                  <span className="truncate">{label}</span>
+                </button>
+                <button
+                  type="button"
+                  title="Close tab"
+                  aria-label={`Close ${label}`}
+                  onClick={() => onClose(tool)}
+                  className="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-[5px] transition-colors hover:bg-[var(--hv)]"
+                >
+                  <X size={12} strokeWidth={1.8} />
+                </button>
+              </div>
+            );
+          })}
+          <IconButton
+            ref={addRef}
+            title="New tab"
+            aria-label="New tab"
+            aria-haspopup="menu"
+            aria-expanded={menu !== null}
+            onClick={() => {
+              const rect = addRef.current?.getBoundingClientRect();
+              if (rect) setMenu({ x: rect.left, y: rect.bottom + 6 });
+            }}
+          >
+            <Plus size={15} strokeWidth={1.7} />
+          </IconButton>
+          {menu && (
+            <ContextMenu
+              x={menu.x}
+              y={menu.y}
+              onClose={() => setMenu(null)}
+              items={[
+                {
+                  id: 'terminal',
+                  label: 'Terminal',
+                  icon: <SquareTerminal size={14} strokeWidth={1.6} />,
+                  onSelect: () => onAdd('terminal'),
+                },
+                {
+                  id: 'browser',
+                  label: 'Browser',
+                  icon: <Globe size={14} strokeWidth={1.6} />,
+                  onSelect: () => onAdd('browser'),
+                },
+              ]}
+            />
+          )}
         </div>
       )}
       {children}
     </aside>
+  );
+}
+
+export interface PanelAction {
+  id: string;
+  label: string;
+  icon: React.ReactNode;
+  detail?: React.ReactNode;
+  onSelect: () => void;
+}
+
+/** The list at the top of the overview. */
+export function PanelActions({ actions }: { actions: readonly PanelAction[] }) {
+  return (
+    <div className="shrink-0 pt-2">
+      {actions.map(({ id, label, icon, detail, onSelect }) => (
+        <button
+          key={id}
+          type="button"
+          onClick={onSelect}
+          className="flex h-[32px] w-full items-center gap-[9px] px-3.5 text-left text-[13px] transition-colors hover:bg-[var(--hv)]"
+          style={{ color: 'var(--ink)' }}
+        >
+          <span className="grid shrink-0 place-items-center" style={{ color: 'var(--mu)' }}>
+            {icon}
+          </span>
+          <span className="min-w-0 flex-1 truncate">{label}</span>
+          {detail && (
+            <span className="tabular-nums shrink-0 text-[12.5px]" style={{ color: 'var(--mu)' }}>
+              {detail}
+            </span>
+          )}
+        </button>
+      ))}
+    </div>
   );
 }

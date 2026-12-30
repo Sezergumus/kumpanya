@@ -4,7 +4,6 @@ import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
-  AtSign,
   ChevronDown,
   ChevronRight,
   CircleDot,
@@ -16,7 +15,6 @@ import {
   GitBranch,
   LoaderCircle,
   Search,
-  Slash,
   Square,
   Terminal,
   X,
@@ -64,8 +62,9 @@ import { clearDraft, useDraft } from '../lib/drafts';
 import { formatCompactAge } from '../lib/time';
 import { formatVerificationCardTitle } from '../lib/verification';
 import type { PergelPlatform } from '../env';
-import { AttachButton, AttachmentChips, useAttachments, type SavePastedFile } from './Attachments';
+import { AttachmentChips, useAttachments, type SavePastedFile } from './Attachments';
 import { BotAvatar, type BotAvatarMood } from './BotAvatar';
+import { ComposerAddMenu } from './ComposerAddMenu';
 import { Button, IconButton } from './Button';
 import { ActiveContextChips, ComposerSuggestPopover } from './ComposerSuggestPopover';
 import { EffortSelector } from './EffortSelector';
@@ -1108,7 +1107,7 @@ export function StreamView({
                     Ask anything with {PROVIDER_SHORT_LABELS[selectedProvider]}
                   </p>
                   <p className="mt-1 text-[13px]" style={{ color: 'var(--fa)' }}>
-                    Use @ to mention a bot or / to run a skill.
+                    Use @ to mention a bot or / to run an action.
                   </p>
                   <div className="mt-4 flex flex-wrap items-center justify-center gap-1.5">
                     {['Explain a concept', 'Review a snippet', 'Brainstorm ideas'].map((label) => (
@@ -1334,7 +1333,7 @@ export function StreamView({
             placeholder={
               queuedNote
                 ? 'Add instructions, or send the queued note…'
-                : 'Write a message… (@ for bots, / for skills)'
+                : 'Write a message… (@ for bots, / for actions)'
             }
             aria-label="Message"
             className="block w-full resize-none bg-transparent px-4 pt-3 pb-1.5 text-[14.5px] leading-[1.5] outline-none placeholder:text-[var(--fa)]"
@@ -1356,23 +1355,10 @@ export function StreamView({
           )}
 
           <div className="flex flex-nowrap items-center gap-1 px-2.5 pb-2" data-composer-toolbar="">
-            <AttachButton onFiles={(files) => void attachments.addFiles(files)} />
-
-            <IconButton
-              title="Mention a bot (@)"
-              aria-label="Mention a bot"
-              onClick={() => handleInsertTrigger('@')}
-            >
-              <AtSign size={14} strokeWidth={1.7} />
-            </IconButton>
-
-            <IconButton
-              title="Invoke a skill (/)"
-              aria-label="Invoke a skill"
-              onClick={() => handleInsertTrigger('/')}
-            >
-              <Slash size={13.5} strokeWidth={1.8} />
-            </IconButton>
+            <ComposerAddMenu
+              onFiles={(files) => void attachments.addFiles(files)}
+              onInsertTrigger={handleInsertTrigger}
+            />
 
             <span
               aria-hidden="true"
