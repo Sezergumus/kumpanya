@@ -57,6 +57,7 @@ import { OrchestratorView } from './components/OrchestratorView';
 import { useSideTabs, type ToolKind } from './lib/sideTabs';
 import { TerminalPanel } from './components/TerminalPanel';
 import { PanelActions, SidePanel, type PanelAction } from './components/SidePanel';
+import { useSlide } from './lib/useSlide';
 import { BrowserPanel } from './components/BrowserPanel';
 import { BotPage, type BotFormValues } from './components/BotPage';
 import {
@@ -177,6 +178,12 @@ export function App() {
 
   const [activeView, setActiveView] = useState<MainView>('stream');
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  // The shortcut switches at once. Only the buttons slide the sidebar.
+  const [sidebarByKey, setSidebarByKey] = useState(false);
+  const toggleSidebar = () => {
+    setSidebarByKey(false);
+    setSidebarOpen((v) => !v);
+  };
   const [rightPanelOpen, setRightPanelOpen] = useState(true);
   const sideTabs = useSideTabs();
   const { showAgentPage, closeTerminals } = sideTabs;
@@ -1711,6 +1718,7 @@ export function App() {
 
       if (mod && key === 'b') {
         e.preventDefault();
+        setSidebarByKey(true);
         setSidebarOpen((v) => !v);
         return;
       }
@@ -1763,6 +1771,16 @@ export function App() {
     handleSelectTask,
   ]);
 
+  const isWorkspaceTask = activeTask?.kind === 'workspace';
+  const hasTools = Boolean(window.pergelHost?.browser);
+  const taskTabs = sideTabs.get(activeTask?.id ?? '');
+  const activeTool = taskTabs.tools.find((tool) => tool.id === taskTabs.active);
+  const sidePanelOpen = Boolean(
+    activeTask && (isWorkspaceTask ? rightPanelOpen : hasTools && chatPanelOpen[activeTask.id]),
+  );
+  const sidePanel = useSlide(sidePanelOpen, 'right', { scope: `${activeTaskId}:${activeView}` });
+  const changesOpen = isWorkspaceTask && sidePanelOpen && !activeTool;
+
   if (booting) {
     return (
       <div
@@ -1811,14 +1829,6 @@ export function App() {
   }
 
   const canPickDirectory = Boolean(window.pergelHost?.pickDirectory);
-  const isWorkspaceTask = activeTask?.kind === 'workspace';
-  const hasTools = Boolean(window.pergelHost?.browser);
-  const taskTabs = sideTabs.get(activeTask?.id ?? '');
-  const activeTool = taskTabs.tools.find((tool) => tool.id === taskTabs.active);
-  const sidePanelOpen = Boolean(
-    activeTask && (isWorkspaceTask ? rightPanelOpen : hasTools && chatPanelOpen[activeTask.id]),
-  );
-  const changesOpen = isWorkspaceTask && sidePanelOpen && !activeTool;
   const panelActions: PanelAction[] = [];
   if (activeTask) {
     const { id, worktreePath, changedFilesCount } = activeTask;
@@ -1873,10 +1883,11 @@ export function App() {
       className="relative flex h-screen w-screen flex-col overflow-hidden"
       style={{ backgroundColor: 'var(--bg)', color: 'var(--ink)' }}
     >
-      <div className="relative flex min-h-0 flex-1 overflow-hidden">
+      <div className="relative flex min-h-0 flex-1 overflow-clip">
       {/* Left sidebar */}
       <Sidebar
         open={sidebarOpen}
+        instant={sidebarByKey}
         hiddenParts={settings.hiddenParts}
         platform={platform}
         projects={projects}
@@ -1893,7 +1904,7 @@ export function App() {
         recentlyFinishedTaskIds={recentlyFinishedTaskIds}
         clis={clis}
         canPickDirectory={canPickDirectory}
-        onToggleSidebar={() => setSidebarOpen((v) => !v)}
+        onToggleSidebar={toggleSidebar}
         onOpenPalette={() => setPaletteOpen(true)}
         onSelectProject={handleSelectProject}
         onPickDirectory={() => void handlePickDirectory()}
@@ -1946,7 +1957,7 @@ export function App() {
         <TitleBar
           platform={platform}
           sidebarOpen={sidebarOpen}
-          onToggleSidebar={() => setSidebarOpen((v) => !v)}
+          onToggleSidebar={toggleSidebar}
           task={activeTask}
           activeProject={activeProject}
           activeBot={activeBot}
@@ -2093,7 +2104,7 @@ export function App() {
                 onCreateFixTask={(commit, issue) => void handleCreateFixTaskFromCommit(commit, issue)}
               />
             ) : activeTask && activeView === 'stream' ? (
-              <div className="flex min-h-0 flex-1 overflow-hidden">
+              <div className="flex min-h-0 flex-1 overflow-clip">
                 <StreamView
                   platform={platform}
                   task={activeTask}
@@ -2151,8 +2162,10 @@ export function App() {
                   composerRef={composerRef}
                   onNotify={notify}
                 />
-                {sidePanelOpen && (
+                {sidePanel.present && (
                   <SidePanel
+                    ref={sidePanel.ref}
+                    open={sidePanelOpen}
                     tabs={taskTabs}
                     hasTools={hasTools}
                     onSelect={(id) => sideTabs.select(activeTask.id, id)}

@@ -54,8 +54,9 @@ export function BrowserPanel({
     if (!api || !area) return;
     let last = '';
     const place = () => {
-      // The native view covers everything, so step aside for menus and dialogs.
-      const covered = document.querySelector('.fixed.inset-0') !== null;
+      // The native view covers everything, so step aside for menus, dialogs and a sliding panel.
+      const covered =
+        document.querySelector('.fixed.inset-0') !== null || area.closest('[data-sliding]') !== null;
       const box = area.getBoundingClientRect();
       const target =
         covered || !hasPage
@@ -70,7 +71,12 @@ export function BrowserPanel({
     const resize = new ResizeObserver(place);
     resize.observe(area);
     const overlays = new MutationObserver(place);
-    overlays.observe(document.body, { childList: true, subtree: true });
+    overlays.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['data-sliding'],
+    });
     window.addEventListener('resize', place);
     return () => {
       resize.disconnect();

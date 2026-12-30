@@ -88,14 +88,20 @@ export function TerminalPanel({
       const offExit = api.onExit((id) => {
         if (id === taskId) setEnded('The shell has ended.');
       });
+      // Wait for the size to settle. The shell redraws its prompt on every step otherwise.
+      let settle = 0;
       const resize = new ResizeObserver(() => {
-        fit.fit();
-        void api.resize(taskId, terminal.cols, terminal.rows);
+        window.clearTimeout(settle);
+        settle = window.setTimeout(() => {
+          fit.fit();
+          void api.resize(taskId, terminal.cols, terminal.rows);
+        }, 80);
       });
       cleanup = () => {
         offOutput();
         offExit();
         resize.disconnect();
+        window.clearTimeout(settle);
         terminal.dispose();
         terminalRef.current = null;
       };

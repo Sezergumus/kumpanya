@@ -55,6 +55,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { ProviderIcon } from './ProviderIcon';
 import { formatNextRun } from './ScheduleEditor';
+import { useSlide } from '../lib/useSlide';
 import { anchorRect } from '../lib/anchorRect';
 
 type SidebarGroupBy = 'status' | 'project';
@@ -68,6 +69,8 @@ const VISIBLE_BOTS = 4;
 interface SidebarProps {
   hiddenParts: readonly UiPart[];
   open: boolean;
+  /** Shows or hides without the slide. */
+  instant: boolean;
   platform: PergelPlatform;
   projects: Project[];
   activeProjectId: string | null;
@@ -241,6 +244,7 @@ const STATUS_GROUP_META: ReadonlyArray<{ id: TaskBucket; label: string }> = [
 export function Sidebar({
   hiddenParts,
   open,
+  instant,
   platform,
   projects,
   activeProjectId,
@@ -281,6 +285,7 @@ export function Sidebar({
   onOpenSettings,
   rescanning,
 }: SidebarProps) {
+  const slide = useSlide(open, 'left', { instant });
   const [groupBy, setGroupBy] = useState<SidebarGroupBy>(readStoredGroupBy);
   const [botsCollapsed, toggleBotsCollapsed] = useStoredFlag(BOTS_COLLAPSED_KEY, false);
   const [doneCollapsed, toggleDoneCollapsed] = useStoredFlag(DONE_COLLAPSED_KEY, true);
@@ -419,7 +424,7 @@ export function Sidebar({
     return buckets;
   }, [nonBotTasks]);
 
-  if (!open) return null;
+  if (!slide.present) return null;
 
   const visibleChats = chatTasks.filter((t) => !t.archived);
   const readyCount = clis.filter((c) => c.installed).length;
@@ -890,7 +895,9 @@ export function Sidebar({
 
   return (
     <aside
-      className="pergel-sidebar relative z-10 flex h-full w-[252px] shrink-0 flex-col border-r lg:w-[288px]"
+      ref={slide.ref}
+      inert={!open}
+      className="relative z-10 flex h-full w-[252px] shrink-0 flex-col border-r lg:w-[288px]"
       style={{
         backgroundColor: 'var(--sd)',
         borderColor: 'var(--ln)',

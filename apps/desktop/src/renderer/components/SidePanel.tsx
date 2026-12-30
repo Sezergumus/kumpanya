@@ -7,6 +7,8 @@ import { anchorRect } from '../lib/anchorRect';
 
 /** The one panel on the right: an overview, plus the pages and shells opened from it. */
 export function SidePanel({
+  ref,
+  open,
   tabs,
   hasTools,
   onSelect,
@@ -14,6 +16,9 @@ export function SidePanel({
   onClose,
   children,
 }: {
+  ref: React.Ref<HTMLElement>;
+  /** False while it slides out. */
+  open: boolean;
   tabs: SideTabs;
   /** Only the desktop window has a browser and a terminal. */
   hasTools: boolean;
@@ -47,6 +52,8 @@ export function SidePanel({
 
   return (
     <aside
+      ref={ref}
+      inert={!open}
       aria-label="Side panel"
       // Pages and shells need more room than the overview, so the width follows the tab.
       className={`flex shrink-0 flex-col border-l ${
