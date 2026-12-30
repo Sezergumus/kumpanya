@@ -101,9 +101,20 @@ process.stdin.on('data', (d) => (input += d)).on('end', async () => {
     say(fs.readFileSync(path.join(__dirname, 'plan.json'), 'utf8'));
   } else if (input) {
     fs.appendFileSync(path.join(__dirname, 'workers.txt'), input + '\\n=====\\n');
+    if (input.includes('conflict markers')) {
+      if (fs.existsSync(path.join(__dirname, 'give-up'))) {
+        require('node:child_process').execFileSync('git', ['merge', '--abort']);
+        return say('gave up');
+      }
+      fs.writeFileSync('shared.txt', fs.readFileSync('shared.txt', 'utf8').replace(/^[<=>|][^\\n]*\\n/gm, ''));
+      return say('settled');
+    }
     const go = path.join(__dirname, 'go-' + /job-\\w/.exec(input)[0]);
     while (!fs.existsSync(go)) await new Promise((r) => setTimeout(r, 20));
-    say('done');
+    for (const [, name, text] of input.matchAll(/WRITE (\\S+) (\\S+)/g)) fs.writeFileSync(name, text + '\\n');
+    const see = /SEE (\\S+)/.exec(input)?.[1];
+    if (input.includes('FAIL') && !fs.existsSync(path.join(__dirname, 'fixed'))) process.exit(1);
+    say(see ? 'saw ' + fs.existsSync(see) : 'done');
   }
   process.exit(0);
 });`;
@@ -242,5 +253,111 @@ describe('plans', () => {
 
     // An answer nobody can read is never started without the user.
     expect((await makePlan('sorry, no plan')).status).toBe('awaiting_approval');
+  }, 60_000);
+
+  const go = (...names: string[]) => names.forEach((n) => fs.writeFileSync(file(`go-job-${n}`), ''));
+  const git = (...args: string[]) =>
+    execFileSync('git', args, { cwd: file('repo'), encoding: 'utf8' }).trim();
+  const finished = () => until(async () => (await plan()).status !== 'running');
+  const resultFiles = async () => {
+    const diff = await rpc('task.diff', { taskId: (await plan()).resultTaskId! });
+    return diff.files.map((f) => f.path).sort();
+  };
+
+  it('starts a job on the work of the jobs before it and merges one result', async () => {
+    const made = await makePlan(
+      planText([
+        job('job-a', { prompt: 'job-a WRITE a.txt one' }),
+        job('job-b', { prompt: 'job-b WRITE b.txt two' }),
+        job('job-c', { prompt: 'job-c SEE a.txt WRITE c.txt three', after: [1, 3, 9] }),
+      ]),
+    );
+    expect(made.subtasks[2]?.dependsOn).toEqual([made.subtasks[0]!.id]);
+    await rpc('orchestration.execute', { orchestrationId: made.id });
+    await jobs('running running pending');
+    go('b');
+    await jobs('running done pending');
+    const early = await rpc('task.merge', { taskId: (await plan()).resultTaskId! }).catch(String);
+    expect(early).toContain('still working');
+    go('a', 'c');
+    await finished();
+    const done = await plan();
+    expect(done.status).toBe('completed');
+    expect(await resultFiles()).toEqual(['a.txt', 'b.txt', 'c.txt']);
+
+    // The third job saw the first one's file and heard what it said, and its diff is its own.
+    const third = done.subtasks[2]!.taskId!;
+    const run = (await rpc('run.list', { taskId: third }))[0]!;
+    expect(run.prompt).toContain('### job-a\ndone');
+    expect(JSON.stringify(await rpc('run.events', { runId: run.id }))).toContain('saw true');
+    expect((await rpc('task.diff', { taskId: third })).files.map((f) => f.path)).toEqual(['c.txt']);
+    expect(await rpc('task.merge', { taskId: third }).catch(String)).toContain('part of a plan');
+
+    // Nothing reached the project until now, and then only one commit does.
+    expect(git('ls-files')).toBe('');
+    const before = Number(git('rev-list', '--count', 'main'));
+    expect(await rpc('task.merge', { taskId: done.resultTaskId! })).toMatchObject({ ok: true });
+    expect(git('ls-files').split('\n')).toEqual(['a.txt', 'b.txt', 'c.txt']);
+    expect(Number(git('rev-list', '--count', 'main'))).toBe(before + 1);
+    expect(git('log', '--format=%an', 'main')).not.toContain('Kumpanya\n');
+    expect(git('worktree', 'list').split('\n')).toHaveLength(1);
+    expect(git('for-each-ref', '--format=%(refname)')).toBe('refs/heads/main');
+  }, 60_000);
+
+  it('lets the bot settle a conflict without losing work', async () => {
+    const both = [
+      job('job-a', { prompt: 'job-a WRITE shared.txt one' }),
+      job('job-b', { prompt: 'job-b WRITE shared.txt two' }),
+    ];
+    const made = await makePlan(planText(both));
+    await rpc('orchestration.execute', { orchestrationId: made.id });
+    await jobs('running running');
+    go('a');
+    await jobs('done running');
+    fs.writeFileSync(file('give-up'), '');
+    go('b');
+    await finished();
+    // Giving up on the merge must not replace the first job's line.
+    expect(await plan()).toMatchObject({
+      status: 'failed',
+      subtasks: [{}, { status: 'error', error: expect.stringContaining('conflict') as string }],
+    });
+    const result = (await rpc('task.list', {})).find((t) => t.title === 'Goal')!;
+    const shared = () => fs.readFileSync(path.join(result.worktreePath, 'shared.txt'), 'utf8');
+    expect(shared().trim()).toBe('one');
+
+    // What the user writes into the result meanwhile stays.
+    fs.writeFileSync(path.join(result.worktreePath, 'mine.txt'), 'mine');
+    fs.rmSync(file('give-up'));
+    await rpc('orchestration.execute', { orchestrationId: made.id });
+    await finished();
+    expect(await plan()).toMatchObject({ status: 'completed' });
+    expect(shared().split(/\r?\n/).filter(Boolean).sort()).toEqual(['one', 'two']);
+    expect(await resultFiles()).toEqual(['mine.txt', 'shared.txt']);
+
+    await rpc('orchestration.delete', { orchestrationId: made.id });
+    expect((await rpc('task.list', {})).map((t) => t.id)).toEqual([result.id]);
+    expect(shared()).toContain('two');
+  }, 60_000);
+
+  it('holds back jobs behind a failed one and goes on from there', async () => {
+    const made = await makePlan(
+      planText([job('job-a', { prompt: 'job-a FAIL WRITE a.txt x' }), job('job-b', { after: [1] })]),
+    );
+    go('a', 'b');
+    await rpc('orchestration.execute', { orchestrationId: made.id });
+    await jobs('error pending');
+    expect((await plan()).status).toBe('failed');
+    fs.writeFileSync(file('fixed'), '');
+    await rpc('orchestration.execute', { orchestrationId: made.id });
+    await finished();
+    expect((await plan()).status).toBe('completed');
+
+    const { resultTaskId } = await plan();
+    await rpc('task.discard', { taskId: resultTaskId! });
+    expect(git('worktree', 'list').split('\n')).toHaveLength(1);
+    expect(await rpc('orchestration.execute', { orchestrationId: made.id }).catch(String)).toContain(
+      'merged or deleted',
+    );
   }, 60_000);
 });

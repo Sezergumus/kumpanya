@@ -129,7 +129,15 @@ export interface OrchestrationSubtask {
   effort?: EffortLevel;
   permissionMode: PermissionMode;
   taskId?: string;
+  /** Jobs that must be done first. This one starts with their work in its folder. */
+  dependsOn?: string[];
   status: OrchestrationSubtaskStatus;
+  /** Why the job failed, when it was not the bot. */
+  error?: string;
+  /** The job's work as it was last added to the result. */
+  snapshot?: string;
+  /** The bot is settling lines that other jobs changed too. */
+  conflict?: { mine: string; theirs: string; files: string[]; round: number };
 }
 
 export interface Orchestration {
@@ -144,6 +152,10 @@ export interface Orchestration {
   status: OrchestrationStatus;
   subtasks: OrchestrationSubtask[];
   guests: GuestBot[];
+  /** The task that holds the combined work of all jobs. */
+  resultTaskId?: string;
+  /** Snapshot of the combined work, only for merging. */
+  resultCommit?: string;
   createdAt: string;
   updatedAt: string;
 }

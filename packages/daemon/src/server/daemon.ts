@@ -20,7 +20,6 @@ import {
   type GuestBot,
   type Orchestration,
   type OrchestrationSubtask,
-  type OrchestrationSubtaskStatus,
   type ProviderId,
   type RpcMethod,
   type RpcMethodMap,
@@ -49,6 +48,7 @@ import { collectCliUsage } from '../cli/usage.js';
 import { searchMessages } from '../db/search.js';
 import { DaemonStore } from '../db/store.js';
 import { Crew, type CrewSeat } from './crew.js';
+import { PlanRunner } from './plan-runner.js';
 import { assignWorkers, keepGuestDistinct } from './plan-workers.js';
 import { getBranchInfo, listPullRequests, pushBranch } from '../git/github.js';
 import {
@@ -61,7 +61,6 @@ import {
   listTrackedFiles,
   mergeWorktree,
   removeWorktree,
-  type CreatedWorktree,
 } from '../git/worktree.js';
 import {
   discoverSkills,
@@ -980,20 +979,8 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         }
       }
 
-      // A job that still waits for its turn is not done because the user wrote in its task.
-      const linkedOrch = store.getOrchestrationByTaskId(task.id);
-      const linkedJob = linkedOrch?.subtasks.find((s) => s.taskId === task.id);
-      if (linkedOrch?.status === 'running' && linkedJob?.status !== 'pending') {
-        const subStatus: OrchestrationSubtaskStatus =
-          finalStatus === 'success' ? 'done' : finalStatus === 'cancelled' ? 'cancelled' : 'error';
-        updateJobs(
-          linkedOrch.id,
-          linkedOrch.subtasks.map((s) => (s.taskId === task.id ? { ...s, status: subStatus } : s)),
-        );
-      }
-
       unregisterActiveRun(task.id, run.id);
-      startWaitingJobs();
+      plans.jobEnded(task.id, finalStatus);
     };
 
     try {
@@ -1068,7 +1055,8 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
 
     const preDiff = await getWorktreeDiff(task.worktreePath);
     const authorRuns = store.listRuns(task.id).filter((r) => r.kind === 'author');
-    const originalPrompt = authorRuns[authorRuns.length - 1]?.prompt ?? task.title;
+    const originalPrompt =
+      planOfResult(task.id)?.goal ?? authorRuns[authorRuns.length - 1]?.prompt ?? task.title;
     const verifyPrompt = buildVerifyPrompt({
       taskTitle: task.title,
       originalPrompt,
@@ -1754,7 +1742,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     if (!orch) {
       throw new RpcError('NOT_FOUND', `Orchestration not found: ${orchestrationId}`);
     }
-    if (orch.status !== 'awaiting_approval' && orch.status !== 'failed') {
+    if (orch.status !== 'awaiting_approval' && !(orch.resultTaskId && orch.status !== 'running')) {
       throw new RpcError('CONFLICT', `Cannot execute orchestration in state "${orch.status}".`);
     }
     if (orch.subtasks.length === 0) {
@@ -1764,126 +1752,78 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     if (launchingOrchestrations.has(orch.id)) {
       throw new RpcError('CONFLICT', 'Orchestration is already being launched.');
     }
-
-    const project = requireProject(orch.projectId);
-    const settings = store.getSettings();
-
-    // Create every worktree before starting any worker, so a Git failure leaves
-    // the plan untouched and ready to retry.
-    const worktrees: CreatedWorktree[] = [];
+    requireProject(orch.projectId);
     launchingOrchestrations.add(orch.id);
     try {
-      for (const sub of orch.subtasks) {
-        worktrees.push(
-          await createWorktree(
-            project.path,
-            sub.title,
-            project.baseBranch,
-            settings.worktreeRoot,
-            store.kumpanyaHome,
-          ),
-        );
-      }
-      if (store.getOrchestration(orch.id)?.status !== orch.status) {
-        throw new RpcError('CONFLICT', 'Orchestration changed while it was being launched.');
-      }
+      if (orch.status === 'awaiting_approval') await plans.start(orch);
+      else plans.resume(orch);
     } catch (err) {
-      for (const wt of worktrees) {
-        try {
-          await removeWorktree(project.path, wt.worktreePath, wt.branchName, true);
-        } catch {
-          // Report the original failure; a leftover empty worktree is harmless.
-        }
-      }
-      throw err;
+      throw new RpcError('CONFLICT', err instanceof Error ? err.message : String(err));
     } finally {
       launchingOrchestrations.delete(orch.id);
     }
-
-    const subtasks = orch.subtasks.map((sub, index): OrchestrationSubtask => {
-      const wt = worktrees[index]!;
-      const task = store.createTask({
-        projectId: project.id,
-        kind: 'workspace',
-        permissionMode: sub.permissionMode,
-        title: sub.title,
-        provider: sub.provider,
-        model: sub.model ?? null,
-        effort: sub.effort ?? null,
-        branchName: wt.branchName,
-        worktreePath: wt.worktreePath,
-        baseBranch: wt.baseBranch,
-        useWorktree: true,
-      });
-      broadcast({ type: 'task.updated', task });
-      return { ...sub, taskId: task.id, status: 'pending' };
-    });
-    store.updateOrchestration(orch.id, {
-      guests: orch.guests.filter((guest) => subtasks.some((s) => s.botId === guest.id)),
-    });
-    updateJobs(orch.id, subtasks);
-    startWaitingJobs();
     return store.getOrchestration(orch.id)!;
   }
 
-  /** Saves the jobs of a started plan and works out how the plan itself is doing. */
-  function updateJobs(orchestrationId: string, subtasks: OrchestrationSubtask[]): void {
-    const has = (status: OrchestrationSubtaskStatus) => subtasks.some((s) => s.status === status);
-    const updated = store.updateOrchestration(orchestrationId, {
-      subtasks,
-      status:
-        has('pending') || has('running')
-          ? 'running'
-          : has('error')
-            ? 'failed'
-            : has('done')
-              ? 'completed'
-              : 'cancelled',
-    });
-    if (updated) broadcast({ type: 'orchestration.updated', orchestration: updated });
+  const plans = new PlanRunner({
+    store,
+    startRun: (job, taskId, prompt) => {
+      startAuthorRun(
+        {
+          taskId,
+          prompt,
+          provider: job.provider,
+          model: job.model,
+          effort: job.effort,
+          permissionMode: job.permissionMode,
+        },
+        true,
+      );
+    },
+    isBusy: (taskId) => getTaskActiveRunIds(taskId).length > 0,
+    isClosing: () => closePromise !== null,
+    planChanged: (orchestration) => broadcast({ type: 'orchestration.updated', orchestration }),
+    taskChanged: (task) => broadcast({ type: 'task.updated', task }),
+    refreshDiff: refreshTaskDiffStats,
+  });
+
+  const planOfResult = (taskId: string) =>
+    store.listOrchestrations().find((o) => o.resultTaskId === taskId);
+
+  /** Only the combined result of a plan may leave it, and only once nothing changes it. */
+  function assertCanLeavePlan(taskId: string): void {
+    if (store.getOrchestrationByTaskId(taskId)?.resultTaskId) {
+      throw new RpcError('CONFLICT', 'This job is part of a plan. Use the result of the plan.');
+    }
+    const plan = planOfResult(taskId);
+    const isBusy = plan?.subtasks.some((s) => getTaskActiveRunIds(s.taskId ?? '').length > 0);
+    if (plan?.status === 'running' || isBusy) {
+      throw new RpcError('CONFLICT', 'The plan is still working on this. Wait or stop it first.');
+    }
   }
 
-  /** Starts jobs of all plans, the oldest plan first, up to the limit in the settings. */
-  function startWaitingJobs(): void {
-    // While the daemon closes, a stopped job must not make room for the next one.
-    if (closePromise) return;
-    const limit = store.getSettings().maxParallelJobs;
-    for (;;) {
-      const active = store.listOrchestrations().filter((o) => o.status === 'running');
-      const jobs = active.flatMap((o) => o.subtasks);
-      if (jobs.filter((s) => s.status === 'running').length >= limit) return;
-      const isReady = (s: OrchestrationSubtask) =>
-        s.status === 'pending' && getTaskActiveRunIds(s.taskId ?? '').length === 0;
-      const orch = active
-        .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-        .find((o) => o.subtasks.some(isReady));
-      const job = orch?.subtasks.find(isReady);
-      if (!orch || !job?.taskId) return;
-
-      const setStatus = (status: OrchestrationSubtaskStatus) =>
-        updateJobs(
-          orch.id,
-          (store.getOrchestration(orch.id) ?? orch).subtasks.map((s) =>
-            s.id === job.id ? { ...s, status } : s,
-          ),
-        );
-      setStatus('running');
-      try {
-        startAuthorRun(
-          {
-            taskId: job.taskId,
-            prompt: job.prompt,
-            provider: job.provider,
-            model: job.model,
-            effort: job.effort,
-            permissionMode: job.permissionMode,
-          },
-          true,
-        );
-      } catch {
-        setStatus('error');
-      }
+  async function stopPlan(orch: Orchestration): Promise<void> {
+    if (orch.status === 'planning' && orch.plannerRunId) {
+      cancelledRunIds.add(orch.plannerRunId);
+      processManager.cancel(orch.plannerRunId);
     }
+    // First the status, so that a stopped job does not make room for a waiting one.
+    const updated = store.updateOrchestration(orch.id, {
+      status: 'cancelled',
+      subtasks: orch.subtasks.map((s) =>
+        s.status === 'running' || s.status === 'pending' ? { ...s, status: 'cancelled' } : s,
+      ),
+    })!;
+    broadcast({ type: 'orchestration.updated', orchestration: updated });
+    await stopJobs(orch);
+  }
+
+  async function stopJobs(orch: Orchestration): Promise<void> {
+    const taskIds = orch.subtasks.flatMap((s) => (s.taskId ? [s.taskId] : []));
+    const runIds = taskIds.flatMap(getTaskActiveRunIds);
+    for (const id of taskIds) await cancelTaskRuns(id);
+    await Promise.all(runIds.map((id) => waitForRunExit(id, DISCARD_CANCEL_WAIT_MS)));
+    await plans.settle();
   }
 
   /** A new or renamed bot of the user wins: guests with the same looks change theirs. */
@@ -2303,23 +2243,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         if (!orch) {
           throw new RpcError('NOT_FOUND', `Orchestration not found: ${p.orchestrationId}`);
         }
-        if (orch.status === 'planning' && orch.plannerRunId) {
-          cancelledRunIds.add(orch.plannerRunId);
-          processManager.cancel(orch.plannerRunId);
-        }
-        // First the status, so that a stopped job does not make room for a waiting one.
-        const updated = store.updateOrchestration(orch.id, {
-          status: 'cancelled',
-          subtasks: orch.subtasks.map((s) =>
-            s.status === 'running' || s.status === 'pending' ? { ...s, status: 'cancelled' } : s,
-          ),
-        })!;
-        for (const sub of orch.subtasks) {
-          if (sub.taskId) {
-            await cancelTaskRuns(sub.taskId);
-          }
-        }
-        broadcast({ type: 'orchestration.updated', orchestration: updated });
+        await stopPlan(orch);
         return { ok: true } as RpcMethodMap[M]['result'];
       }
 
@@ -2327,9 +2251,15 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         const p = params as RpcMethodMap['orchestration.delete']['params'];
         const orch = store.getOrchestration(p.orchestrationId);
         if (orch) {
-          if (orch.status === 'planning' && orch.plannerRunId) {
-            cancelledRunIds.add(orch.plannerRunId);
-            processManager.cancel(orch.plannerRunId);
+          if (orch.status === 'planning' || (orch.resultTaskId && orch.status === 'running')) {
+            await stopPlan(orch);
+          } else if (orch.resultTaskId) {
+            await stopJobs(orch);
+          }
+          // The result stays as a task of its own.
+          await plans.closeJobs(orch);
+          for (const { taskId } of orch.resultTaskId ? orch.subtasks : []) {
+            if (taskId && store.deleteTask(taskId)) broadcast({ type: 'task.deleted', taskId });
           }
           store.deleteOrchestration(orch.id);
           broadcast({ type: 'orchestration.deleted', orchestrationId: orch.id });
@@ -2413,6 +2343,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         if (getTaskActiveRunIds(task.id).length > 0) {
           throw new RpcError('CONFLICT', 'Cancel active runs before merging this task.');
         }
+        assertCanLeavePlan(task.id);
 
         const result = await mergeWorktree(
           project.path,
@@ -2425,6 +2356,8 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         );
 
         if (result.ok) {
+          const plan = planOfResult(task.id);
+          if (plan) await plans.closeJobs(plan);
           await removeWorktree(project.path, task.worktreePath, task.branchName, true);
           const updated = store.updateTask(task.id, {
             status: 'settled',
@@ -2471,7 +2404,10 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         if (getTaskActiveRunIds(task.id).length > 0) {
           throw new RpcError('CONFLICT', 'Stop the active run before pushing this task.');
         }
-        const firstPrompt = store.listRuns(task.id).find((r) => r.kind === 'author')?.prompt ?? '';
+        assertCanLeavePlan(task.id);
+        const firstPrompt =
+          planOfResult(task.id)?.goal ??
+          store.listRuns(task.id).find((r) => r.kind === 'author')?.prompt ?? '';
         const result = await pushBranch({
           worktreePath: task.worktreePath,
           branchName: task.branchName,
@@ -2507,6 +2443,12 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         const p = params as RpcMethodMap['task.discard']['params'];
         const task = requireTask(p.taskId);
         const project = task.projectId ? store.getProject(task.projectId) : undefined;
+        const plan = planOfResult(task.id);
+        if (plan) {
+          if (plan.status === 'running') await stopPlan(plan);
+          else await stopJobs(plan);
+          await plans.closeJobs(plan);
+        }
         const activeIds = getTaskActiveRunIds(task.id);
         await cancelTaskRuns(task.id);
         if (activeIds.length > 0) {
@@ -2550,7 +2492,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         if (p.cliOverrides !== undefined) {
           cachedClis = null;
         }
-        if (p.maxParallelJobs !== undefined) startWaitingJobs();
+        if (p.maxParallelJobs !== undefined) plans.next();
         return updated as RpcMethodMap[M]['result'];
       }
 
@@ -2785,6 +2727,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       if (activeIds.length > 0) {
         await Promise.all(activeIds.map((id) => waitForRunExit(id, DISCARD_CANCEL_WAIT_MS)));
       }
+      await plans.settle();
       // Planner and commit review processes are not linked to a task.
       while (processManager.activeRunIds().length > 0 && Date.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, 25));

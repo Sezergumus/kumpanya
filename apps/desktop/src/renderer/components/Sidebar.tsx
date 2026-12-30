@@ -768,7 +768,9 @@ export function Sidebar({
   const renderOrchestrationRow = (orc: Orchestration) => {
     const done = orc.subtasks.filter((s) => s.status === 'done').length;
     const selected =
-      activeView === 'orchestrate' && activeOrchestrationId === orc.id;
+      activeView === 'orchestrate'
+        ? activeOrchestrationId === orc.id
+        : Boolean(orc.resultTaskId) && orc.subtasks.some((s) => s.taskId === activeTaskId);
     return (
       <button
         key={orc.id}
@@ -794,7 +796,7 @@ export function Sidebar({
                 onSelect: () => {
                   setPendingDelete({
                     title: 'Delete plan?',
-                    description: `Are you sure you want to delete "${orc.title}"? This action cannot be undone.`,
+                    description: `"${orc.title}" and the tasks of its jobs are deleted. What they finished stays in the result. This action cannot be undone.`,
                     confirmLabel: 'Delete plan',
                     onConfirm: () => onDeleteOrchestration(orc.id),
                   });
@@ -818,7 +820,9 @@ export function Sidebar({
                 ? 'var(--ac-fg)'
                 : orc.status === 'completed'
                   ? 'var(--gr)'
-                  : 'var(--mu)',
+                  : orc.status === 'failed'
+                    ? 'var(--rd)'
+                    : 'var(--mu)',
           }}
         />
         <span className="min-w-0 flex-1 truncate text-[13px] font-medium" style={{ color: 'var(--ink)' }}>

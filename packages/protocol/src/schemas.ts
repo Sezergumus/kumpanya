@@ -95,6 +95,7 @@ export const OrchestrationPlanSubtaskSchema = z.object({
   model: z.string().max(120).nullish().catch(null),
   effort: EffortLevelSchema.nullish().catch(null),
   modelReason: z.string().nullish().catch(null),
+  after: z.array(z.number().int()).nullish().catch(null),
 });
 
 export const OrchestrationPlanOutputSchema = z.object({

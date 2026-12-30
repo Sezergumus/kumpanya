@@ -87,6 +87,8 @@ export interface StreamViewProps {
   bots: Bot[];
   /** Bots that only belong to the plan of this task. */
   guests: Bot[];
+  /** This task holds the combined work of a plan. */
+  isPlanResult: boolean;
   skills: SkillInfo[];
   runs: RunRecord[];
   eventsByRun: Record<string, AgentEvent[]>;
@@ -779,6 +781,7 @@ export function StreamView({
   activeBotMood,
   bots,
   guests,
+  isPlanResult,
   skills,
   runs,
   eventsByRun,
@@ -1076,14 +1079,15 @@ export function StreamView({
                     <span>{task.branchName}</span>
                   </div>
                   <p className="mt-3 text-[15px] font-medium" style={{ color: 'var(--ink)' }}>
-                    Start working on this task
+                    {isPlanResult ? 'The combined work of the plan' : 'Start working on this task'}
                   </p>
                   <p className="mt-1 text-[13px]" style={{ color: 'var(--fa)' }}>
-                    Describe what to change, investigate, or test with{' '}
-                    {PROVIDER_SHORT_LABELS[selectedProvider]}.
+                    {isPlanResult
+                      ? 'Look at the changes, or write what should be different.'
+                      : `Describe what to change, investigate, or test with ${PROVIDER_SHORT_LABELS[selectedProvider]}.`}
                   </p>
                   <div className="mt-4 flex flex-wrap items-center justify-center gap-1.5">
-                    {['Inspect codebase', 'Fix a bug', 'Add tests'].map((label) => (
+                    {(isPlanResult ? [] : ['Inspect codebase', 'Fix a bug', 'Add tests']).map((label) => (
                       <button
                         key={label}
                         type="button"

@@ -21,7 +21,7 @@ export interface NewsCard {
   title: string;
   body: string;
   tone: MessageTone;
-  target: { taskId: string } | { projectId: string; commitHash: string };
+  target: { taskId: string } | { planId: string } | { projectId: string; commitHash: string };
 }
 
 const HEADER_MS = 4000;

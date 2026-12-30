@@ -88,6 +88,7 @@ export function assignWorkers(
     return guest;
   };
 
+  const ids = plan.subtasks.map(() => `sub_${crypto.randomUUID()}`);
   const subtasks = plan.subtasks.map((job, index): OrchestrationSubtask => {
     const wanted = job.bot?.trim() ?? '';
     const member = crew.find((bot) => sameName(bot.name, wanted));
@@ -110,8 +111,10 @@ export function assignWorkers(
     const changed =
       member &&
       (tool.provider !== own.provider || tool.model !== own.model || tool.effort !== own.effort);
+    // Only earlier jobs count, so two jobs can never wait for each other.
+    const dependsOn = ids.slice(0, index).filter((_, i) => job.after?.includes(i + 1));
     return {
-      id: `sub_${crypto.randomUUID()}`,
+      id: ids[index]!,
       title: job.title,
       ownedPaths: job.ownedPaths,
       prompt: job.prompt,
@@ -120,6 +123,7 @@ export function assignWorkers(
       ...(job.modelReason && (changed || guest) ? { modelReason: job.modelReason } : {}),
       // The planner never gives a bot more rights than the user did.
       permissionMode: member?.permissionMode ?? 'auto',
+      ...(dependsOn.length > 0 ? { dependsOn } : {}),
       status: 'pending',
     };
   });

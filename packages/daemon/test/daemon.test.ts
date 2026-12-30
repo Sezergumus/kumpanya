@@ -106,8 +106,8 @@ describe('daemon server', () => {
     git(repoDir, ['config', 'user.name', 'Kumpanya Test']);
     git(repoDir, ['config', 'user.email', 'test@kumpanya.local']);
     git(repoDir, ['commit', '--allow-empty', '-m', 'initial commit']);
-    // A nested ref makes Git refuse to create "kumpanya/second".
-    git(repoDir, ['branch', 'kumpanya/second/nested']);
+    // A nested ref makes Git refuse to create "kumpanya/plan".
+    git(repoDir, ['branch', 'kumpanya/plan/nested']);
 
     const store = new DaemonStore(home);
     store.updateSettings({ cliOverrides: { claude: cliPath } });
@@ -134,18 +134,23 @@ describe('daemon server', () => {
     await expect(rpc('orchestration.execute', { orchestrationId: orch.id })).rejects.toThrow();
     expect(await rpc('task.list', {})).toEqual([]);
     expect((await rpc('orchestration.list', {}))[0]?.status).toBe('awaiting_approval');
-    expect(git(repoDir, ['branch', '--list', 'kumpanya/first'])).toBe('');
+    expect(git(repoDir, ['branch', '--list', 'kumpanya/plan'])).toBe('');
     expect(git(repoDir, ['worktree', 'list']).split('\n')).toHaveLength(1);
 
-    git(repoDir, ['branch', '-D', 'kumpanya/second/nested']);
+    git(repoDir, ['branch', '-D', 'kumpanya/plan/nested']);
     const [launch, duplicate] = await Promise.allSettled([
       rpc('orchestration.execute', { orchestrationId: orch.id }),
       rpc('orchestration.execute', { orchestrationId: orch.id }),
     ]);
     const outcomes = [launch, duplicate].map((r) => r?.status).sort();
     expect(outcomes).toEqual(['fulfilled', 'rejected']);
+    await waitFor(() => fs.existsSync(pidFile));
+    const deadline = Date.now() + 10_000;
+    while ((await rpc('task.list', {})).length < 3 && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    }
     const tasks = await rpc('task.list', {});
-    expect(tasks.map((t) => t.title).sort()).toEqual(['first', 'second']);
+    expect(tasks.map((t) => t.title).sort()).toEqual(['Plan', 'first', 'second']);
     const linked = (await rpc('orchestration.list', {}))[0]!;
     expect(linked.status).toBe('running');
     expect(linked.subtasks.every((s) => tasks.some((t) => t.id === s.taskId))).toBe(true);

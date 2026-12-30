@@ -279,6 +279,10 @@ export function App() {
   placeRef.current = place;
   const botsRef = useRef<Bot[]>([]);
   botsRef.current = bots;
+  const orchestrationsRef = useRef<Orchestration[]>([]);
+  orchestrationsRef.current = orchestrations;
+  const openPlanIdRef = useRef<string | null>(null);
+  openPlanIdRef.current = activeView === 'orchestrate' ? activeOrchestrationId : null;
   const notificationsRef = useRef(true);
   notificationsRef.current = settings.notifications;
   const tasksRef = useRef<Task[]>([]);
@@ -426,13 +430,24 @@ export function App() {
     }
   }, [activeTask?.id, activeTask?.provider, activeTask?.model, activeTask?.effort, activeTask?.permissionMode]);
 
+  // The jobs of a plan are listed in the plan, and its result only once nobody works on it.
+  const listedTasks = useMemo(() => {
+    const hidden = new Set<string | undefined>();
+    for (const orch of orchestrations) {
+      if (!orch.resultTaskId) continue;
+      for (const job of orch.subtasks) hidden.add(job.taskId);
+      if (orch.status === 'running') hidden.add(orch.resultTaskId);
+    }
+    return tasks.filter((t) => !hidden.has(t.id));
+  }, [tasks, orchestrations]);
+
   // Update window attention badge for waiting/error tasks
   useEffect(() => {
-    const count = tasks.filter(
+    const count = listedTasks.filter(
       (t) => !t.archived && (t.status === 'waiting' || t.status === 'error'),
     ).length;
     void window.kumpanyaHost?.setAttention(count);
-  }, [tasks]);
+  }, [listedTasks]);
 
   const loadDiff = useCallback(
     async (c: DaemonClient, taskId: string, silent = false) => {
@@ -753,7 +768,11 @@ export function App() {
             setVerifyRunningByTask((prev) => ({ ...prev, [runTaskId]: false }));
           }
           if (run.kind === 'author' && run.status !== 'running') {
-            if (run.status === 'success' || run.status === 'error') {
+            // The plan has its own news when all of its jobs are through.
+            const isPlanJob = orchestrationsRef.current.some(
+              (o) => o.status === 'running' && o.subtasks.some((s) => s.taskId === runTaskId),
+            );
+            if (!isPlanJob && (run.status === 'success' || run.status === 'error')) {
               const body =
                 run.status === 'success' ? 'Finished and ready for you' : 'The run failed';
               notifyDesktop(runTaskId, body);
@@ -825,7 +844,23 @@ export function App() {
           break;
         }
         case 'orchestration.updated': {
-          setOrchestrations((prev) => upsertById(prev, msg.orchestration, true));
+          const plan = msg.orchestration;
+          const before = orchestrationsRef.current.find((o) => o.id === plan.id);
+          setOrchestrations((prev) => upsertById(prev, plan, true));
+          const ended = plan.status === 'completed' || plan.status === 'failed';
+          if (before?.status === 'running' && ended && plan.resultTaskId) {
+            const ok = plan.status === 'completed';
+            const body = ok ? 'All jobs are done and ready for you' : 'The plan needs your help';
+            notifyDesktop(plan.resultTaskId, body);
+            if (openPlanIdRef.current !== plan.id) {
+              showNews({
+                title: plan.title,
+                body,
+                tone: ok ? 'success' : 'error',
+                target: { planId: plan.id },
+              });
+            }
+          }
           break;
         }
         case 'orchestration.deleted': {
@@ -2068,6 +2103,10 @@ export function App() {
       handleSelectTask(card.target.taskId);
       return;
     }
+    if ('planId' in card.target) {
+      handleSelectOrchestration(card.target.planId);
+      return;
+    }
     const { projectId, commitHash } = card.target;
     setActiveProjectId(projectId);
     setActiveView('commits');
@@ -2092,7 +2131,7 @@ export function App() {
         platform={platform}
         projects={projects}
         activeProjectId={activeProjectId}
-        allTasks={tasks}
+        allTasks={listedTasks}
         chatTasks={chatTasks}
         bots={bots}
         runsByTask={runsByTask}
@@ -2324,6 +2363,7 @@ export function App() {
                   }
                   bots={bots}
                   guests={activeGuests}
+                  isPlanResult={orchestrations.some((o) => o.resultTaskId === activeTask.id)}
                   skills={skills}
                   runs={mainRuns}
                   eventsByRun={eventsByRun}
@@ -2460,6 +2500,7 @@ export function App() {
                     }
                     bots={bots}
                     guests={activeGuests}
+                    isPlanResult={orchestrations.some((o) => o.resultTaskId === activeTask.id)}
                     skills={skills}
                     runs={mainRuns}
                     eventsByRun={eventsByRun}

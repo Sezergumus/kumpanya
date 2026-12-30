@@ -5,6 +5,7 @@ import {
   Layers,
   MessageSquare,
   Play,
+  RotateCcw,
   ShieldCheck,
   Square,
   Trash2,
@@ -237,6 +238,10 @@ export function OrchestratorView({
 
   const isApproval = orchestration.status === 'awaiting_approval';
   const isRunning = orchestration.status === 'running';
+  const result = tasks.find((t) => t.id === orchestration.resultTaskId);
+  const isMerged = result?.status === 'settled';
+  const canContinue =
+    result && !isMerged && (orchestration.status === 'failed' || orchestration.status === 'cancelled');
   const doneCount = orchestration.subtasks.filter((s) => s.status === 'done').length;
 
   return (
@@ -277,7 +282,9 @@ export function OrchestratorView({
                   ? 'Awaiting approval'
                   : isRunning
                     ? `Running ${doneCount}/${orchestration.subtasks.length}`
-                    : orchestration.status}
+                    : isMerged
+                      ? 'Merged'
+                      : orchestration.status}
               </span>
             </div>
             {orchestration.planSummary && (
@@ -322,6 +329,23 @@ export function OrchestratorView({
                 <span>Stop all</span>
               </Button>
             )}
+            {canContinue && (
+              <Button
+                variant="secondary"
+                disabled={executingBusy}
+                title="Run the jobs that failed or were stopped, and the ones behind them"
+                onClick={() => onExecute(orchestration.id)}
+              >
+                <RotateCcw size={13} strokeWidth={1.6} />
+                <span>Continue</span>
+              </Button>
+            )}
+            {!isRunning && result && !isMerged && result.changedFilesCount > 0 && (
+              <Button variant="primary" onClick={() => onOpenTaskDiff(result.id)}>
+                <FileDiff size={13} strokeWidth={1.6} />
+                <span>Review changes</span>
+              </Button>
+            )}
             {!isApproval && !isRunning && (
               <Button variant="secondary" onClick={onNewPlan}>
                 <Layers size={13} strokeWidth={1.6} />
@@ -338,6 +362,9 @@ export function OrchestratorView({
             const bot = guest ?? bots.find((b) => b.id === sub.botId);
             const isGuestHere =
               guest && orchestration.subtasks.find((s) => s.botId === guest.id)?.id === sub.id;
+            const before = orchestration.subtasks.filter((s) => sub.dependsOn?.includes(s.id));
+            const openBefore = before.filter((s) => s.status !== 'done');
+            const waitsFor = (jobs: OrchestrationSubtask[]) => jobs.map((s) => s.title).join(', ');
             const linkedTask = sub.taskId ? tasks.find((t) => t.id === sub.taskId) : undefined;
             return (
               <div
@@ -379,27 +406,32 @@ export function OrchestratorView({
                         <MessageSquare size={11.5} strokeWidth={1.6} />
                         <span>Stream</span>
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => onOpenTaskDiff(linkedTask.id)}
-                        className="kumpanya-press inline-flex h-7 items-center gap-1 rounded-[6px] border px-2 text-[12px] hover:bg-[var(--bg-hover)]"
-                        style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
-                      >
-                        <FileDiff size={11.5} strokeWidth={1.6} />
-                        <span>Diff</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onVerifyTask(linkedTask.id)}
-                        className="kumpanya-press inline-flex h-7 items-center gap-1 rounded-[6px] border px-2 text-[12px] hover:bg-[var(--bg-hover)]"
-                        style={{
-                          borderColor: 'var(--verify-border)',
-                          color: 'var(--verify-accent)',
-                        }}
-                      >
-                        <ShieldCheck size={11.5} strokeWidth={1.6} />
-                        <span>AI review</span>
-                      </button>
+                      {/* A merged job has no folder to look into any more. */}
+                      {linkedTask.status !== 'settled' && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => onOpenTaskDiff(linkedTask.id)}
+                            className="kumpanya-press inline-flex h-7 items-center gap-1 rounded-[6px] border px-2 text-[12px] hover:bg-[var(--bg-hover)]"
+                            style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+                          >
+                            <FileDiff size={11.5} strokeWidth={1.6} />
+                            <span>Diff</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onVerifyTask(linkedTask.id)}
+                            className="kumpanya-press inline-flex h-7 items-center gap-1 rounded-[6px] border px-2 text-[12px] hover:bg-[var(--bg-hover)]"
+                            style={{
+                              borderColor: 'var(--verify-border)',
+                              color: 'var(--verify-accent)',
+                            }}
+                          >
+                            <ShieldCheck size={11.5} strokeWidth={1.6} />
+                            <span>AI review</span>
+                          </button>
+                        </>
+                      )}
                     </div>
                   )}
                 </div>
@@ -467,9 +499,23 @@ export function OrchestratorView({
                       <span>Add to crew</span>
                     </Button>
                   )}
-                  {sub.status === 'pending' && isRunning && (
+                  {sub.status === 'pending' && (before.length > 0 || isRunning) && (
                     <span className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                      Waiting for its turn
+                      {isApproval
+                        ? `Starts after ${waitsFor(before)}`
+                        : openBefore.length > 0
+                          ? `Waits for ${waitsFor(openBefore)}`
+                          : 'Waiting for its turn'}
+                    </span>
+                  )}
+                  {sub.status === 'running' && sub.conflict && (
+                    <span className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                      Settling lines that another job changed too
+                    </span>
+                  )}
+                  {sub.status === 'error' && (
+                    <span className="text-[12px]" style={{ color: 'var(--status-error)' }}>
+                      {sub.error ?? 'The bot stopped with an error'}
                     </span>
                   )}
                 </div>

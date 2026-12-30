@@ -139,6 +139,8 @@ interface OrchestrationRow {
   status: OrchestrationStatus;
   subtasks_json: string;
   guests_json: string | null;
+  result_task_id: string | null;
+  result_commit: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -263,6 +265,8 @@ function mapOrchestration(row: OrchestrationRow): Orchestration {
   if (row.planner_run_id !== null) {
     orch.plannerRunId = row.planner_run_id;
   }
+  if (row.result_task_id) orch.resultTaskId = row.result_task_id;
+  if (row.result_commit) orch.resultCommit = row.result_commit;
   if (row.plan_summary !== null) {
     orch.planSummary = row.plan_summary;
   }
@@ -548,6 +552,8 @@ export interface UpdateOrchestrationPatch {
   planSummary?: string | null;
   status?: OrchestrationStatus;
   subtasks?: OrchestrationSubtask[];
+  resultTaskId?: string | null;
+  resultCommit?: string;
   guests?: GuestBot[];
 }
 
@@ -728,6 +734,8 @@ export class DaemonStore {
     this.ensureColumn('runs', 'bot_id', 'TEXT');
     this.ensureColumn('runs', 'parent_run_id', 'TEXT');
     this.ensureColumn('orchestrations', 'guests_json', 'TEXT');
+    this.ensureColumn('orchestrations', 'result_task_id', 'TEXT');
+    this.ensureColumn('orchestrations', 'result_commit', 'TEXT');
     this.ensureColumn('tasks', 'pr_url', 'TEXT');
     this.ensureColumn('tasks', 'archived', 'INTEGER NOT NULL DEFAULT 0');
     this.ensureColumn('bots', 'schedule_json', 'TEXT');
@@ -1597,6 +1605,14 @@ export class DaemonStore {
     if (patch.guests !== undefined) {
       sets.push('guests_json = ?');
       values.push(JSON.stringify(patch.guests));
+    }
+    if (patch.resultTaskId !== undefined) {
+      sets.push('result_task_id = ?');
+      values.push(patch.resultTaskId);
+    }
+    if (patch.resultCommit !== undefined) {
+      sets.push('result_commit = ?');
+      values.push(patch.resultCommit);
     }
     sets.push('updated_at = ?');
     values.push(new Date().toISOString());

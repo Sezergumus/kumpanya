@@ -69,6 +69,7 @@ export const ORCHESTRATION_PLAN_JSON_SCHEMA = JSON.stringify({
           'model',
           'effort',
           'modelReason',
+          'after',
         ],
         properties: {
           title: { type: 'string', minLength: 1 },
@@ -79,6 +80,7 @@ export const ORCHESTRATION_PLAN_JSON_SCHEMA = JSON.stringify({
           model: nullable(),
           effort: nullable(),
           modelReason: nullable(),
+          after: { type: 'array', items: { type: 'integer', minimum: 1 } },
         },
       },
     },
@@ -113,7 +115,7 @@ export function buildOrchestrationPlanPrompt(
   return [
     'You are the Lead Planner for a multi-agent coding orchestrator.',
     'This step is strictly READ-ONLY. Do NOT edit, create, or delete any files.',
-    'Inspect the repository structure and split the goal below into subtasks with STRICTLY DISJOINT file ownership so workers can run concurrently in separate Git worktrees without merge conflicts. Use as few as make sense and at most 8.',
+    'Inspect the repository structure and split the goal below into subtasks for workers in separate Git worktrees. Use as few as make sense and at most 8.',
     '',
     `## Repository: ${input.projectName} (base branch: ${input.baseBranch})`,
     '',
@@ -125,6 +127,11 @@ export function buildOrchestrationPlanPrompt(
     '',
     '## Installed CLIs',
     input.clis.map(describeCli).join('\n'),
+    '',
+    '## Order',
+    '- Number the subtasks from 1 in the order you list them. Subtasks run at the same time unless "after" names earlier ones that must finish first.',
+    '- A subtask with "after" starts with the finished changes of those subtasks in its folder. Use it when one needs the code of another, such as tests for new code. Do not use it only for tidiness, because it makes the user wait.',
+    '- Subtasks that can run at the same time must own STRICTLY DISJOINT files, so that their work can be combined without conflicts. They cannot see each other, so write down any interface they share in both prompts.',
     '',
     '## Who does what',
     '- Give every subtask the bot whose role and instructions fit best, by its exact name. One bot may take several subtasks at the same time.',
@@ -138,7 +145,7 @@ export function buildOrchestrationPlanPrompt(
     '',
     '## Output Format',
     'Return ONLY a single valid JSON object (no surrounding commentary or markdown fences):',
-    '{"summary":"concise coordination plan","guests":[{"key":"guest-1","role":"Database expert","instructions":"how this bot works, not tied to this goal"}],"subtasks":[{"title":"short imperative title","ownedPaths":["path/or/dir/**"],"prompt":"self-contained instructions for this worker including owned files and expected verification","bot":"exact bot name or guest key","provider":null,"model":null,"effort":null,"modelReason":null}]}',
+    '{"summary":"concise coordination plan","guests":[{"key":"guest-1","role":"Database expert","instructions":"how this bot works, not tied to this goal"}],"subtasks":[{"title":"short imperative title","ownedPaths":["path/or/dir/**"],"prompt":"self-contained instructions for this worker including owned files and expected verification","bot":"exact bot name or guest key","provider":null,"model":null,"effort":null,"modelReason":null,"after":[]}]}',
   ].join('\n');
 }
 
