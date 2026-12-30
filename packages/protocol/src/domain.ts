@@ -208,8 +208,13 @@ export interface AppSettings {
   notifications: boolean;
   /** Let agents use the built-in browser. */
   agentBrowser: boolean;
+  /** Let a small model name new chats. */
+  autoTitles: boolean;
   hiddenParts: UiPart[];
 }
+
+/** Title of a chat before its first message. */
+export const NEW_CHAT_TITLE = 'New chat';
 
 export type MergeStrategy = 'squash' | 'rebase' | 'merge';
 

@@ -8,6 +8,7 @@ import {
   SquareTerminal,
 } from 'lucide-react';
 import {
+  NEW_CHAT_TITLE,
   PROVIDER_ORDER,
   PROVIDER_SHORT_LABELS,
   splitPromptAttachments,
@@ -77,6 +78,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   cliOverrides: {},
   notifications: true,
   agentBrowser: true,
+  autoTitles: true,
   hiddenParts: [],
 };
 
@@ -862,7 +864,7 @@ export function App() {
         projectId: null,
         kind: 'chat',
         permissionMode: 'plan',
-        title: 'New chat',
+        title: NEW_CHAT_TITLE,
         provider: newTaskProvider,
         useWorktree: false,
       });

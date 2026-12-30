@@ -1,10 +1,12 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import {
   checkSchedule,
   DEFAULT_SCHEDULE_PROMPT,
   joinPromptAttachments,
+  NEW_CHAT_TITLE,
   splitPromptAttachments,
   RpcParamSchemas,
   type AgentEvent,
@@ -34,6 +36,7 @@ import {
   VERIFICATION_JSON_SCHEMA,
 } from '../cli/adapters/index.js';
 import { prepareAttachments, removeOldPastedFiles, savePastedFile } from '../attachments.js';
+import { buildTitlePrompt, parseTitle, pickTitleModel, titleFromMessage } from '../cli/chat-title.js';
 import { RunProcessManager } from '../cli/process.js';
 import { detectInstalledClis, enrichCliModels, resolveExecutable } from '../cli/resolve.js';
 import { collectCliUsage } from '../cli/usage.js';
@@ -63,6 +66,7 @@ const DAEMON_VERSION = '0.1.0';
 const MAX_BODY_BYTES = 10 * 1024 * 1024;
 const DISCARD_CANCEL_WAIT_MS = 2000;
 const SCHEDULE_TICK_MS = 20_000;
+const TITLE_TIMEOUT_MS = 60_000;
 
 export interface StartDaemonOptions {
   port?: number;
@@ -400,6 +404,62 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       });
     pendingUsageFetch = promise;
     return promise;
+  }
+
+  function setTaskTitle(taskId: string, title: string): void {
+    const updated = store.updateTask(taskId, { title });
+    if (updated) broadcast({ type: 'task.updated', task: updated });
+  }
+
+  /** Asks a small model for a title. Any failure keeps the title taken from the message. */
+  async function writeChatTitle(
+    taskId: string,
+    provider: ProviderId,
+    chatModel: string | undefined,
+    message: string,
+    firstTitle: string,
+  ): Promise<void> {
+    const cli = (await detectClisCached()).find((c) => c.id === provider);
+    const model = pickTitleModel(provider, cli?.models ?? [], chatModel);
+    if (!model || closePromise) return;
+
+    const adapter = getAdapter(provider);
+    const cwd = os.tmpdir();
+    const spec = adapter.buildVerifySpec({ cwd, prompt: buildTitlePrompt(message), model });
+    const resolved = resolveExecutable(spec.binName, store.getSettings().cliOverrides[provider]);
+    if (!resolved) return;
+
+    const id = `title-${crypto.randomUUID()}`;
+    let seq = 0;
+    let finalText: string | undefined;
+    const texts: string[] = [];
+    const parser = adapter.createParser({ runId: id, taskId, provider, nextSeq: () => ++seq });
+    const read = (events: AgentEvent[]) => {
+      for (const event of events) {
+        if (event.type === 'text.completed' && !event.parentCallId) texts.push(event.text);
+        else if (event.type === 'run.completed' && event.finalText) finalText = event.finalText;
+      }
+    };
+    const timer = setTimeout(() => processManager.cancel(id), TITLE_TIMEOUT_MS);
+    timer.unref();
+    processManager.start({
+      runId: id,
+      command: resolved.command,
+      args: [...resolved.prefixArgs, ...spec.args],
+      cwd,
+      stdinPrompt: spec.stdinPrompt,
+      env: spec.env,
+      onStdoutLine: (line) => read(parser.pushLine(line)),
+      onStderrLine: () => {},
+      onError: () => clearTimeout(timer),
+      onClose: (code) => {
+        clearTimeout(timer);
+        read(parser.flush());
+        const title = code === 0 ? parseTitle(finalText ?? texts.at(-1) ?? '') : undefined;
+        // A different title means the user renamed or deleted the chat meanwhile.
+        if (title && store.getTask(taskId)?.title === firstTitle) setTaskTitle(taskId, title);
+      },
+    });
   }
 
   function startAuthorRun(params: RpcMethodMap['task.run']['params']): RunRecord {
@@ -753,6 +813,16 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       const error = err instanceof Error ? err : new Error(String(err));
       void finalize(null, null, error);
       throw new RpcError('SPAWN_FAILED', error.message);
+    }
+
+    if (task.kind === 'chat' && task.title === NEW_CHAT_TITLE) {
+      const firstTitle = titleFromMessage(params.prompt);
+      if (firstTitle) {
+        setTaskTitle(task.id, firstTitle);
+        if (settings.autoTitles) {
+          void writeChatTitle(task.id, provider, model, params.prompt, firstTitle).catch(() => {});
+        }
+      }
     }
 
     return run;

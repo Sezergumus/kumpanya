@@ -51,6 +51,7 @@ export function SettingsModal({
   });
   const [notifications, setNotifications] = useState(settings.notifications);
   const [agentBrowser, setAgentBrowser] = useState(settings.agentBrowser);
+  const [autoTitles, setAutoTitles] = useState(settings.autoTitles);
   const [hiddenParts, setHiddenParts] = useState(settings.hiddenParts);
   const [saving, setSaving] = useState(false);
 
@@ -63,6 +64,7 @@ export function SettingsModal({
       setCliOverrides({ ...settings.cliOverrides });
       setNotifications(settings.notifications);
       setAgentBrowser(settings.agentBrowser);
+      setAutoTitles(settings.autoTitles);
       setHiddenParts(settings.hiddenParts);
     }
   }, [open, settings]);
@@ -97,6 +99,7 @@ export function SettingsModal({
         cliOverrides: nextOverrides,
         notifications,
         agentBrowser,
+        autoTitles,
         hiddenParts,
       });
       onClose();
@@ -312,6 +315,25 @@ export function SettingsModal({
                   label="Agents can use the browser"
                   checked={agentBrowser}
                   onChange={setAgentBrowser}
+                />
+              </div>
+
+              <div className="border-t" style={{ borderColor: 'var(--ln)' }} />
+
+              {/* Chat titles */}
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <div className="text-[13px] font-medium" style={{ color: 'var(--ink)' }}>
+                    Name chats with AI
+                  </div>
+                  <div className="mt-0.5 text-[12px]" style={{ color: 'var(--mu)' }}>
+                    Uses a small model of the same CLI once per new chat
+                  </div>
+                </div>
+                <Switch
+                  label="Name chats with AI"
+                  checked={autoTitles}
+                  onChange={setAutoTitles}
                 />
               </div>
             </div>

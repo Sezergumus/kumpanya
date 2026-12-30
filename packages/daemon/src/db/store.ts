@@ -40,6 +40,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   cliOverrides: {},
   notifications: true,
   agentBrowser: true,
+  autoTitles: true,
   hiddenParts: [],
 };
 
@@ -1605,6 +1606,7 @@ export class DaemonStore {
         cliOverrides: cliOverrides as Partial<Record<ProviderId, string>>,
         notifications: parsed.notifications !== false,
         agentBrowser: parsed.agentBrowser !== false,
+        autoTitles: parsed.autoTitles !== false,
         hiddenParts: UI_PARTS.filter((part) => parsed.hiddenParts?.includes(part)),
       };
       if (parsed.defaultModels) {
@@ -1635,6 +1637,7 @@ export class DaemonStore {
           : { ...current.cliOverrides },
       notifications: patch.notifications ?? current.notifications,
       agentBrowser: patch.agentBrowser ?? current.agentBrowser,
+      autoTitles: patch.autoTitles ?? current.autoTitles,
       hiddenParts: patch.hiddenParts ?? current.hiddenParts,
     };
 

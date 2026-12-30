@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { RpcMethod, RpcParams, RpcResult } from '@pergel/protocol';
+import { NEW_CHAT_TITLE, type RpcMethod, type RpcParams, type RpcResult } from '@pergel/protocol';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { DaemonStore } from '../src/db/store.js';
@@ -239,6 +239,53 @@ describe('daemon server', () => {
       ws.close();
     }
   });
+
+  it('names a new chat after its topic and keeps a title the user typed', async () => {
+    const release = path.join(rootDir, 'release.txt');
+    // Title requests name a small model and wait for the release file. Other runs end at once.
+    fs.writeFileSync(
+      path.join(rootDir, 'hang.js'),
+      `#!${process.execPath}
+const fs = require('node:fs');
+const done = (result) => console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result }));
+if (!process.argv.some((arg) => arg.includes('haiku'))) done('Hello');
+else {
+  const timer = setInterval(() => {
+    if (!fs.existsSync(${JSON.stringify(release)})) return;
+    clearInterval(timer);
+    done('"Login page colours."');
+  }, 20);
+}
+`,
+    );
+    daemon = await startDaemon({ pergelHome: home });
+    await rpc('settings.update', { cliOverrides: { claude: cliPath } });
+    const newChat = () =>
+      rpc('task.create', { projectId: null, kind: 'chat', title: NEW_CHAT_TITLE, provider: 'claude' });
+    const titleOf = async (id: string) => (await rpc('task.list', {})).find((t) => t.id === id)?.title;
+
+    const [named, renamed] = [await newChat(), await newChat()];
+    for (const chat of [named, renamed]) {
+      await rpc('task.run', { taskId: chat.id, prompt: 'Which colours fit a login page?' });
+      expect(await titleOf(chat.id)).toBe('Which colours fit a login page?');
+    }
+    await rpc('task.rename', { taskId: renamed.id, title: 'Mine' });
+    fs.writeFileSync(release, '');
+
+    const deadline = Date.now() + 15_000;
+    while ((await titleOf(named.id)) !== 'Login page colours' && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    expect(await titleOf(named.id)).toBe('Login page colours');
+    await new Promise((r) => setTimeout(r, 500));
+    expect(await titleOf(renamed.id)).toBe('Mine');
+
+    await rpc('settings.update', { autoTitles: false });
+    const plain = await newChat();
+    await rpc('task.run', { taskId: plain.id, prompt: 'Plain title' });
+    await new Promise((r) => setTimeout(r, 1000));
+    expect(await titleOf(plain.id)).toBe('Plain title');
+  }, 30_000);
 
   it('archives tasks, finds them by message text and brings them back when they run', async () => {
     daemon = await startDaemon({ pergelHome: home });
