@@ -342,7 +342,7 @@ export function CommandPalette({
     }
   };
 
-  // Intentionally 0ms instant — no enter/exit animation for keyboard-invoked command palette.
+  // Intentionally 0ms instant, no enter/exit animation for keyboard-invoked command palette.
   return (
     <div
       className="fixed inset-0 z-50 flex items-start justify-center pt-[14vh]"

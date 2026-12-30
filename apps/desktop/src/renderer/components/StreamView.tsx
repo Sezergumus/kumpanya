@@ -718,7 +718,7 @@ function RunBlockView({
         <AttachmentChips files={sent.files} className="mt-2" />
       </div>
 
-      {/* Assistant message — with bot avatar/name/role header for bot threads or @bot replies */}
+      {/* Assistant message, with bot avatar/name/role header for bot threads or @bot replies */}
       {runBot ? (
         <div className="grid grid-cols-[32px_1fr] gap-x-3" data-run-bot={runBot.name}>
           <div className="pt-0.5">

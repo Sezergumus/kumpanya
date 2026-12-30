@@ -167,7 +167,7 @@ export function buildVerifyPrompt(input: BuildVerifyPromptInput): string {
     '',
     ...(commitContext
       ? [
-          `## Commit: ${commitContext.hash.slice(0, 8)} — ${commitContext.subject}`,
+          `## Commit: ${commitContext.hash.slice(0, 8)}: ${commitContext.subject}`,
           `Author: ${commitContext.author}`,
           'Review this Git commit for bugs, regressions, edge cases, and security issues.',
         ]

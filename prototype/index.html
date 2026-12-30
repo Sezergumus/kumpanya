@@ -2,7 +2,7 @@
 <html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8" />
-<title>Pergel — design prototype</title>
+<title>Pergel: design prototype</title>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -453,7 +453,7 @@ document.querySelectorAll('#verifyPop [data-cli]').forEach(b => b.onclick = () =
   $('#verifyBtn').textContent = 'Reviewing…';
   setTimeout(() => { state.verify[state.task] = b.dataset.cli; render(); toast(`${b.dataset.cli} finished a read-only review`); }, 900);
 });
-document.querySelectorAll('[data-send]').forEach(b => b.onclick = () => { toast('Finding added to the author composer'); $('#drawer').classList.remove('on'); setTab('stream'); $('.composer textarea').value = 'Fix finding from review in src/auth/refresh.ts:84 — release the in-flight promise when refresh throws.'; });
+document.querySelectorAll('[data-send]').forEach(b => b.onclick = () => { toast('Finding added to the author composer'); $('#drawer').classList.remove('on'); setTab('stream'); $('.composer textarea').value = 'Fix finding from review in src/auth/refresh.ts:84, release the in-flight promise when refresh throws.'; });
 document.querySelectorAll('.jump').forEach(a => a.onclick = () => {
   $('#drawer').classList.remove('on'); setTab('diff');
   const ln = $(`.ln[data-ln="${a.dataset.line}"]`) || $('.ln[data-ln="84"]');
