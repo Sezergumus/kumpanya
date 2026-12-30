@@ -36,6 +36,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { EmptyDiffState } from './EmptyStates';
 import { ProviderIcon } from './ProviderIcon';
 import { anchorRect } from '../lib/anchorRect';
+import type { Notify } from './Toasts';
 
 export interface JumpTarget {
   file: string;
@@ -60,7 +61,7 @@ export interface DiffViewProps {
   branchInfo: BranchInfo | null;
   onPushBranch: (title: string) => void;
   onDiscardWorktree: () => Promise<void>;
-  onNotify: (msg: string) => void;
+  onNotify: Notify;
 }
 
 function pathsMatch(a: string, b: string): boolean {

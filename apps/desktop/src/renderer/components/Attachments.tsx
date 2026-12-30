@@ -1,6 +1,7 @@
 import React from 'react';
 import { File as FileIcon, Image as ImageIcon, X } from 'lucide-react';
 import { addDraftFiles, removeDraftFile, useDraftFiles } from '../lib/drafts';
+import type { Notify } from './Toasts';
 
 const IMAGE_PATTERN = /\.(png|jpe?g|gif|webp|bmp|svg|avif)$/i;
 /** The daemon accepts 10 MB per request and base64 adds a third. */
@@ -20,7 +21,7 @@ function toBase64(file: File): Promise<string> {
 export function useAttachments(
   draftKey: string,
   onSavePasted: SavePastedFile,
-  onNotify: (msg: string) => void,
+  onNotify: Notify,
 ) {
   const files = useDraftFiles(draftKey);
 
@@ -35,7 +36,7 @@ export function useAttachments(
         }
         addDraftFiles(draftKey, [path]);
       } catch (err) {
-        onNotify(err instanceof Error ? err.message : 'Could not attach the file');
+        onNotify(err instanceof Error ? err.message : 'Could not attach the file', 'error');
       }
     }
   };

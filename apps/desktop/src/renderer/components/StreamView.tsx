@@ -71,6 +71,8 @@ import { EffortSelector } from './EffortSelector';
 import { ModelSelector } from './ModelSelector';
 import { ProviderIcon } from './ProviderIcon';
 import { anchorRect } from '../lib/anchorRect';
+import { Collapse } from './Collapse';
+import type { Notify } from './Toasts';
 
 export interface StreamViewProps {
   platform: PergelPlatform;
@@ -105,7 +107,7 @@ export interface StreamViewProps {
   onSendAllIssuesToAuthor?: () => void;
   onRetryAutoMode?: (prompt: string) => void;
   composerRef?: React.RefObject<HTMLTextAreaElement | null>;
-  onNotify: (msg: string) => void;
+  onNotify: Notify;
 }
 
 function getStepVerbAndIcon(tool: ToolCallItem): { verb: string; icon: React.ReactNode } {
@@ -183,7 +185,7 @@ function ToolStepRow({ tool }: { tool: ToolCallItem }) {
         )}
       </button>
 
-      {expanded && hasDetails && (
+      <Collapse open={expanded && Boolean(hasDetails)}>
         <div
           className="mt-1 mb-2 overflow-hidden rounded-[8px] border"
           style={{
@@ -212,7 +214,7 @@ function ToolStepRow({ tool }: { tool: ToolCallItem }) {
             </pre>
           )}
         </div>
-      )}
+      </Collapse>
     </div>
   );
 }
@@ -230,7 +232,7 @@ function ThinkingRow({ text, completed }: { text: string; completed: boolean }) 
         {expanded ? <ChevronDown size={12} strokeWidth={1.8} /> : <ChevronRight size={12} strokeWidth={1.8} />}
         <span>{completed ? 'Reasoning' : 'Thinking…'}</span>
       </button>
-      {expanded && (
+      <Collapse open={expanded}>
         <div
           className="mt-1 mb-2 rounded-[8px] border px-3 py-2 text-[12.5px] leading-[1.55] whitespace-pre-wrap"
           style={{
@@ -241,7 +243,7 @@ function ThinkingRow({ text, completed }: { text: string; completed: boolean }) 
         >
           {text}
         </div>
-      )}
+      </Collapse>
     </div>
   );
 }
@@ -375,7 +377,7 @@ function VerificationCard({
                 </span>
               )}
             </button>
-            {expanded && (
+            <Collapse open={expanded}>
               <div className="px-3.5 pt-0 pb-3 pl-[39px] text-[13px]" style={{ color: 'var(--mu)' }}>
                 <p className="m-0">{issue.detail}</p>
                 {issue.suggestedFix && (
@@ -391,7 +393,7 @@ function VerificationCard({
                   </div>
                 )}
               </div>
-            )}
+            </Collapse>
           </div>
         );
       })}
@@ -428,7 +430,7 @@ function RunBlockView({
   onSendIssueToAuthor?: (issue: VerificationIssue) => void;
   onSendAllIssuesToAuthor?: () => void;
   onRetryAutoMode?: (prompt: string) => void;
-  onNotify: (msg: string) => void;
+  onNotify: Notify;
 }) {
   const { run, items, usage } = block;
   const isVerify = run.kind === 'verify';
@@ -544,7 +546,7 @@ function RunBlockView({
               ))}
           </button>
 
-          {stepsOpen && toolCalls.length > 0 && (
+          <Collapse open={stepsOpen && toolCalls.length > 0}>
             <div className="mb-3 pl-5">
               {toolCalls.map((call) => (
                 <React.Fragment key={call.id}>
@@ -559,7 +561,7 @@ function RunBlockView({
                 </React.Fragment>
               ))}
             </div>
-          )}
+          </Collapse>
         </div>
       )}
 
@@ -1022,7 +1024,7 @@ export function StreamView({
 
   return (
     <section
-      className="relative flex min-w-0 flex-1 flex-col overflow-hidden"
+      className="relative flex min-w-0 flex-1 flex-col overflow-hidden [anchor-name:--toasts]"
       style={{ backgroundColor: 'var(--bg)' }}
     >
       {/* Scrollable conversation */}

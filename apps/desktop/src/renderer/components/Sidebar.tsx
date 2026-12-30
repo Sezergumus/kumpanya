@@ -55,7 +55,8 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { ProviderIcon } from './ProviderIcon';
 import { formatNextRun } from './ScheduleEditor';
-import { useSlide } from '../lib/useSlide';
+import { Collapse } from './Collapse';
+import { usePresence } from '../lib/usePresence';
 import { anchorRect } from '../lib/anchorRect';
 
 type SidebarGroupBy = 'status' | 'project';
@@ -285,7 +286,7 @@ export function Sidebar({
   onOpenSettings,
   rescanning,
 }: SidebarProps) {
-  const slide = useSlide(open, 'left', { instant });
+  const slide = usePresence<HTMLElement>(open, 'marginLeft', { instant });
   const [groupBy, setGroupBy] = useState<SidebarGroupBy>(readStoredGroupBy);
   const [botsCollapsed, toggleBotsCollapsed] = useStoredFlag(BOTS_COLLAPSED_KEY, false);
   const [doneCollapsed, toggleDoneCollapsed] = useStoredFlag(DONE_COLLAPSED_KEY, true);
@@ -1189,74 +1190,72 @@ export function Sidebar({
               </IconButton>
             }
           />
-          {!botsCollapsed && (
-            <div className="min-h-0 overflow-x-hidden overflow-y-auto">
-              {sortedBots.length === 0 && (
+          <Collapse open={!botsCollapsed} className="min-h-0 overflow-x-hidden overflow-y-auto">
+            {sortedBots.length === 0 && (
+              <button
+                type="button"
+                onClick={onNewBot}
+                className="flex h-[32px] w-full items-center gap-2 rounded-[7px] px-2 text-left text-[12.5px] transition-colors hover:bg-[var(--hv)]"
+                style={{ color: 'var(--mu)' }}
+              >
+                <Plus size={13.5} strokeWidth={1.6} />
+                <span>Create a bot</span>
+              </button>
+            )}
+            {visibleBots.map(({ bot, task: botTask, status }) => {
+              const selected =
+                (activeView === 'bot' && activeBotId === bot.id) ||
+                (bot.taskId === activeTaskId &&
+                  activeView !== 'commits' &&
+                  activeView !== 'orchestrate' &&
+                  activeView !== 'bot');
+              const mood = getBotAvatarMood(botTask, recentlyFinishedTaskIds.has(bot.taskId));
+              const nextRun = formatNextRun(bot.schedule);
+              const showLabel = status.tone === 'error' || status.tone === 'waiting';
+              return (
                 <button
+                  key={bot.id}
                   type="button"
-                  onClick={onNewBot}
-                  className="flex h-[32px] w-full items-center gap-2 rounded-[7px] px-2 text-left text-[12.5px] transition-colors hover:bg-[var(--hv)]"
-                  style={{ color: 'var(--mu)' }}
+                  title={nextRun ? `${status.label}. Next start: ${nextRun}` : status.label}
+                  onClick={() => onSelectTask(bot.taskId)}
+                  onContextMenu={(e) => openContextMenu(e, buildBotMenuItems(bot))}
+                  className={`flex h-[34px] w-full min-w-0 items-center gap-2 rounded-[7px] px-2 text-left text-[13px] transition-colors ${
+                    selected ? 'bg-[var(--sl)]' : 'hover:bg-[var(--hv)]'
+                  }`}
                 >
-                  <Plus size={13.5} strokeWidth={1.6} />
-                  <span>Create a bot</span>
-                </button>
-              )}
-              {visibleBots.map(({ bot, task: botTask, status }) => {
-                const selected =
-                  (activeView === 'bot' && activeBotId === bot.id) ||
-                  (bot.taskId === activeTaskId &&
-                    activeView !== 'commits' &&
-                    activeView !== 'orchestrate' &&
-                    activeView !== 'bot');
-                const mood = getBotAvatarMood(botTask, recentlyFinishedTaskIds.has(bot.taskId));
-                const nextRun = formatNextRun(bot.schedule);
-                const showLabel = status.tone === 'error' || status.tone === 'waiting';
-                return (
-                  <button
-                    key={bot.id}
-                    type="button"
-                    title={nextRun ? `${status.label}. Next start: ${nextRun}` : status.label}
-                    onClick={() => onSelectTask(bot.taskId)}
-                    onContextMenu={(e) => openContextMenu(e, buildBotMenuItems(bot))}
-                    className={`flex h-[34px] w-full min-w-0 items-center gap-2 rounded-[7px] px-2 text-left text-[13px] transition-colors ${
-                      selected ? 'bg-[var(--sl)]' : 'hover:bg-[var(--hv)]'
-                    }`}
+                  <BotAvatar avatar={bot.avatar} size={26} mood={mood} />
+                  <span className="max-w-[60%] shrink-0 truncate font-medium" style={{ color: 'var(--ink)' }}>
+                    {bot.name}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate" style={{ color: 'var(--mu)' }}>
+                    {bot.role}
+                  </span>
+                  <span
+                    className="tabular-nums shrink-0 text-[12px]"
+                    style={{ color: BOT_TONE_COLOR[status.tone] }}
                   >
-                    <BotAvatar avatar={bot.avatar} size={26} mood={mood} />
-                    <span className="max-w-[60%] shrink-0 truncate font-medium" style={{ color: 'var(--ink)' }}>
-                      {bot.name}
-                    </span>
-                    <span className="min-w-0 flex-1 truncate" style={{ color: 'var(--mu)' }}>
-                      {bot.role}
-                    </span>
-                    <span
-                      className="tabular-nums shrink-0 text-[12px]"
-                      style={{ color: BOT_TONE_COLOR[status.tone] }}
-                    >
-                      {status.isRunning ? (
-                        <LoaderCircle size={13} strokeWidth={1.8} className="pergel-spin" />
-                      ) : showLabel ? (
-                        status.label
-                      ) : (
-                        formatCompactAge(botTask?.updatedAt)
-                      )}
-                    </span>
-                  </button>
-                );
-              })}
-              {(hiddenBotsCount > 0 || (showAllBots && sortedBots.length > VISIBLE_BOTS)) && (
-                <button
-                  type="button"
-                  onClick={() => setShowAllBots((v) => !v)}
-                  className="w-full rounded-[7px] py-[5px] pr-2 pl-[42px] text-left text-[12.5px] transition-colors hover:bg-[var(--hv)]"
-                  style={{ color: 'var(--mu)' }}
-                >
-                  {showAllBots ? 'Show less' : `Show ${hiddenBotsCount} more`}
+                    {status.isRunning ? (
+                      <LoaderCircle size={13} strokeWidth={1.8} className="pergel-spin" />
+                    ) : showLabel ? (
+                      status.label
+                    ) : (
+                      formatCompactAge(botTask?.updatedAt)
+                    )}
+                  </span>
                 </button>
-              )}
-            </div>
-          )}
+              );
+            })}
+            {(hiddenBotsCount > 0 || (showAllBots && sortedBots.length > VISIBLE_BOTS)) && (
+              <button
+                type="button"
+                onClick={() => setShowAllBots((v) => !v)}
+                className="w-full rounded-[7px] py-[5px] pr-2 pl-[42px] text-left text-[12.5px] transition-colors hover:bg-[var(--hv)]"
+                style={{ color: 'var(--mu)' }}
+              >
+                {showAllBots ? 'Show less' : `Show ${hiddenBotsCount} more`}
+              </button>
+            )}
+          </Collapse>
         </div>
       )}
 

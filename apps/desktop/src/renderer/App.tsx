@@ -6,7 +6,6 @@ import {
   Globe,
   RefreshCw,
   SquareTerminal,
-  X,
 } from 'lucide-react';
 import {
   PROVIDER_ORDER,
@@ -57,7 +56,8 @@ import { OrchestratorView } from './components/OrchestratorView';
 import { useSideTabs, type ToolKind } from './lib/sideTabs';
 import { TerminalPanel } from './components/TerminalPanel';
 import { PanelActions, SidePanel, type PanelAction } from './components/SidePanel';
-import { useSlide } from './lib/useSlide';
+import { usePresence } from './lib/usePresence';
+import { Toasts, type Notify, type ToastItem } from './components/Toasts';
 import { BrowserPanel } from './components/BrowserPanel';
 import { BotPage, type BotFormValues } from './components/BotPage';
 import {
@@ -70,11 +70,6 @@ import { ConfirmDialog } from './components/ConfirmDialog';
 import { SettingsModal } from './components/SettingsModal';
 import { NewTaskEmptyState, NoProjectEmptyState } from './components/EmptyStates';
 import { getSupportedEfforts } from './components/EffortSelector';
-
-interface ToastItem {
-  id: number;
-  message: string;
-}
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme: 'light',
@@ -241,13 +236,14 @@ export function App() {
     };
   }, []);
 
-  const notify = useCallback((message: string) => {
+  const notify = useCallback<Notify>((message, tone = 'success') => {
     toastIdRef.current += 1;
     const id = toastIdRef.current;
-    setToasts((prev) => [...prev.slice(-2), { id, message }]);
-    window.setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3200);
+    // A repeated message replaces the one still on screen.
+    setToasts((prev) => [...prev.filter((t) => t.message !== message).slice(-2), { id, message, tone }]);
+  }, []);
+  const removeToast = useCallback((id: number) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
   // Apply theme to document root & native window chrome
@@ -376,7 +372,7 @@ export function App() {
           return next;
         });
       } catch (err) {
-        notify(err instanceof Error ? err.message : 'Failed to load task history');
+        notify(err instanceof Error ? err.message : 'Failed to load task history', 'error');
       }
     },
     [notify]
@@ -646,7 +642,8 @@ export function App() {
             setCommitVerification(v);
             setCommitReviewRunning(false);
             notify(
-              `Commit reviewed by ${PROVIDER_SHORT_LABELS[v.verifierProvider]} · ${formatVerificationToastDetail(v)}`
+              `Commit reviewed by ${PROVIDER_SHORT_LABELS[v.verifierProvider]} · ${formatVerificationToastDetail(v)}`,
+              v.verdict === 'pass' ? 'success' : 'info',
             );
             break;
           }
@@ -662,7 +659,8 @@ export function App() {
             setRightPanelOpen(true);
           }
           notify(
-            `Reviewed by ${PROVIDER_SHORT_LABELS[v.verifierProvider]} · ${formatVerificationToastDetail(v)}`
+            `Reviewed by ${PROVIDER_SHORT_LABELS[v.verifierProvider]} · ${formatVerificationToastDetail(v)}`,
+            v.verdict === 'pass' ? 'success' : 'info',
           );
           break;
         }
@@ -786,7 +784,7 @@ export function App() {
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         setProjectError(msg);
-        notify(msg);
+        notify(msg, 'error');
       } finally {
         setProjectBusy(false);
       }
@@ -849,7 +847,7 @@ export function App() {
         }));
       } catch (err) {
         if (createdTaskId) restoreDraft(createdTaskId, prompt, files);
-        notify(err instanceof Error ? err.message : 'Failed to start task');
+        notify(err instanceof Error ? err.message : 'Failed to start task', 'error');
       } finally {
         setCreatingTask(false);
       }
@@ -875,7 +873,7 @@ export function App() {
       setTaskComposerPermission(task.permissionMode);
       window.setTimeout(() => composerRef.current?.focus(), 60);
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Failed to create chat');
+      notify(err instanceof Error ? err.message : 'Failed to create chat', 'error');
     }
   }, [client, newTaskProvider, notify]);
 
@@ -1039,7 +1037,7 @@ export function App() {
         });
         setTasks((prev) => upsertById(prev, updated));
       } catch (err) {
-        notify(err instanceof Error ? err.message : 'Failed to update permission mode');
+        notify(err instanceof Error ? err.message : 'Failed to update permission mode', 'error');
       }
     },
     [client, activeTask, notify]
@@ -1074,7 +1072,7 @@ export function App() {
           setTasks((prev) => upsertById(prev, updated));
         }
       } catch (err) {
-        notify(err instanceof Error ? err.message : 'Failed to update model');
+        notify(err instanceof Error ? err.message : 'Failed to update model', 'error');
       }
     },
     [client, activeTask, clis, taskComposerEffort, notify]
@@ -1092,7 +1090,7 @@ export function App() {
         });
         setTasks((prev) => upsertById(prev, updated));
       } catch (err) {
-        notify(err instanceof Error ? err.message : 'Failed to update effort');
+        notify(err instanceof Error ? err.message : 'Failed to update effort', 'error');
       }
     },
     [client, activeTask, taskComposerProvider, notify]
@@ -1130,7 +1128,7 @@ export function App() {
         setOrchestrations((prev) => upsertById(prev, created, true));
         setActiveOrchestrationId(created.id);
       } catch (err) {
-        notify(err instanceof Error ? err.message : 'Failed to start planner');
+        notify(err instanceof Error ? err.message : 'Failed to start planner', 'error');
       } finally {
         setOrchPlanningBusy(false);
       }
@@ -1191,7 +1189,7 @@ export function App() {
         });
         setOrchestrations((prev) => upsertById(prev, updated));
       } catch (err) {
-        notify(err instanceof Error ? err.message : 'Failed to update subtask');
+        notify(err instanceof Error ? err.message : 'Failed to update subtask', 'error');
       }
     },
     [client, notify],
@@ -1207,7 +1205,7 @@ export function App() {
         await refreshTasks(client);
         notify(`Launched ${updated.subtasks.length} parallel workers`);
       } catch (err) {
-        notify(err instanceof Error ? err.message : 'Failed to execute orchestration');
+        notify(err instanceof Error ? err.message : 'Failed to execute orchestration', 'error');
       } finally {
         setOrchExecutingBusy(false);
       }
@@ -1222,7 +1220,7 @@ export function App() {
         await client.rpc('orchestration.cancel', { orchestrationId });
         notify('Orchestration cancelled');
       } catch (err) {
-        notify(err instanceof Error ? err.message : 'Failed to cancel orchestration');
+        notify(err instanceof Error ? err.message : 'Failed to cancel orchestration', 'error');
       }
     },
     [client, notify],
@@ -1237,7 +1235,7 @@ export function App() {
         setActiveOrchestrationId(null);
         notify('Plan discarded');
       } catch (err) {
-        notify(err instanceof Error ? err.message : 'Failed to delete plan');
+        notify(err instanceof Error ? err.message : 'Failed to delete plan', 'error');
       }
     },
     [client, notify],
@@ -1345,7 +1343,7 @@ export function App() {
         window.setTimeout(() => composerRef.current?.focus(), 60);
         notify('Created isolated fix task');
       } catch (err) {
-        notify(err instanceof Error ? err.message : 'Failed to create fix task');
+        notify(err instanceof Error ? err.message : 'Failed to create fix task', 'error');
       }
     },
     [client, activeProject, newTaskProvider, notify]
@@ -1375,7 +1373,7 @@ export function App() {
         }));
       } catch (err) {
         restoreDraft(activeTask.id, prompt, files);
-        notify(err instanceof Error ? err.message : 'Failed to send message');
+        notify(err instanceof Error ? err.message : 'Failed to send message', 'error');
       }
     },
     [client, activeTask, taskComposerModel, taskComposerEffort, taskComposerPermission, notify]
@@ -1402,9 +1400,9 @@ export function App() {
     try {
       const running = (runsByTask[activeTask.id] ?? []).find((r) => r.status === 'running');
       await client.rpc('task.cancel', { taskId: activeTask.id, runId: running?.id });
-      notify('Stopping run…');
+      notify('Stopping run…', 'info');
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Failed to stop run');
+      notify(err instanceof Error ? err.message : 'Failed to stop run', 'error');
     }
   }, [client, activeTask, runsByTask, notify]);
 
@@ -1415,7 +1413,7 @@ export function App() {
         const updated = await client.rpc('task.rename', { taskId, title });
         setTasks((prev) => upsertById(prev, updated));
       } catch (err) {
-        notify(err instanceof Error ? err.message : 'Failed to rename task');
+        notify(err instanceof Error ? err.message : 'Failed to rename task', 'error');
       }
     },
     [client, notify]
@@ -1458,7 +1456,7 @@ export function App() {
         }
       } catch (err) {
         setVerifyRunningByTask((prev) => ({ ...prev, [activeTask.id]: false }));
-        notify(err instanceof Error ? err.message : 'AI review failed');
+        notify(err instanceof Error ? err.message : 'AI review failed', 'error');
       }
     },
     [client, activeTask, notify]
@@ -1475,7 +1473,7 @@ export function App() {
     );
     const chosen = independent ?? fallback;
     if (!chosen) {
-      notify('No installed CLI available for a review');
+      notify('No installed CLI available for a review', 'error');
       return;
     }
     void handleRunVerify(chosen, false);
@@ -1584,7 +1582,7 @@ export function App() {
           toastMessage ?? (target?.kind === 'chat' ? 'Chat deleted' : 'Task deleted'),
         );
       } catch (err) {
-        notify(err instanceof Error ? err.message : 'Failed to delete task');
+        notify(err instanceof Error ? err.message : 'Failed to delete task', 'error');
       }
     },
     [client, tasks, activeProjectId, refreshTasks, notify],
@@ -1604,7 +1602,7 @@ export function App() {
       if (result.prUrl) {
         notify(`Pull request #${result.prUrl.split('/').pop()} is up to date`);
       } else if (result.compareUrl) {
-        notify(`Pushed. ${result.note ?? ''} Finish the pull request in your browser.`);
+        notify(`Pushed. ${result.note ?? ''} Finish the pull request in your browser.`, 'info');
         window.open(result.compareUrl, '_blank');
       } else {
         notify('Pushed the branch to origin');
@@ -1612,7 +1610,7 @@ export function App() {
       await loadDiff(client, pendingPush.taskId, true);
     } catch (err) {
       setPendingPush(null);
-      notify(err instanceof Error ? err.message : 'Push failed');
+      notify(err instanceof Error ? err.message : 'Push failed', 'error');
     } finally {
       setPushBusy(false);
     }
@@ -1629,7 +1627,7 @@ export function App() {
         const what = taskIds.length === 1 ? '' : ` ${taskIds.length} tasks`;
         notify(`${archived ? 'Archived' : 'Unarchived'}${what}`);
       } catch (err) {
-        notify(err instanceof Error ? err.message : 'Failed to archive');
+        notify(err instanceof Error ? err.message : 'Failed to archive', 'error');
       }
     },
     [client, notify],
@@ -1660,7 +1658,7 @@ export function App() {
       const count = detected.filter((c) => c.installed).length;
       notify(`Detected ${count} local ${count === 1 ? 'CLI' : 'CLIs'}`);
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'CLI scan failed');
+      notify(err instanceof Error ? err.message : 'CLI scan failed', 'error');
     } finally {
       setRescanning(false);
     }
@@ -1778,7 +1776,7 @@ export function App() {
   const sidePanelOpen = Boolean(
     activeTask && (isWorkspaceTask ? rightPanelOpen : hasTools && chatPanelOpen[activeTask.id]),
   );
-  const sidePanel = useSlide(sidePanelOpen, 'right', { scope: `${activeTaskId}:${activeView}` });
+  const sidePanel = usePresence<HTMLElement>(sidePanelOpen, 'marginRight', { scope: `${activeTaskId}:${activeView}` });
   const changesOpen = isWorkspaceTask && sidePanelOpen && !activeTool;
 
   if (booting) {
@@ -1935,7 +1933,7 @@ export function App() {
           window.pergelHost?.openInTerminal
             ? (cwd) => {
                 void window.pergelHost?.openInTerminal(cwd).then((res) => {
-                  if (res && !res.ok) notify(res.error ?? 'Failed to open terminal');
+                  if (res && !res.ok) notify(res.error ?? 'Failed to open terminal', 'error');
                 });
               }
             : undefined
@@ -2029,7 +2027,7 @@ export function App() {
         )}
 
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
-          <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+          <main className="flex min-w-0 flex-1 flex-col overflow-hidden [anchor-name:--toasts]">
             {activeView === 'bot' && botDraft ? (
               <BotPage
                 bot={editingBot}
@@ -2205,7 +2203,7 @@ export function App() {
                           window.pergelHost?.openInEditor
                             ? (targetPath) => {
                                 void window.pergelHost?.openInEditor(targetPath, 'code').then((res) => {
-                                  if (!res.ok) notify(res.error ?? 'Could not open editor');
+                                  if (!res.ok) notify(res.error ?? 'Could not open editor', 'error');
                                 });
                               }
                             : undefined
@@ -2214,7 +2212,7 @@ export function App() {
                           window.pergelHost?.openInTerminal
                             ? (cwd) => {
                                 void window.pergelHost?.openInTerminal(cwd).then((res) => {
-                                  if (!res.ok) notify(res.error ?? 'Could not open terminal');
+                                  if (!res.ok) notify(res.error ?? 'Could not open terminal', 'error');
                                 });
                               }
                             : undefined
@@ -2434,33 +2432,7 @@ export function App() {
         />
       )}
 
-      {/* Calm toast stack */}
-      {toasts.length > 0 && (
-        <div className="pointer-events-none fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 flex-col items-center gap-2">
-          {toasts.map((toast) => (
-            <div
-              key={toast.id}
-              className="pergel-toast pointer-events-auto flex items-center gap-2 rounded-[8px] border px-3.5 py-2 text-[12.5px] font-medium"
-              style={{
-                backgroundColor: 'var(--bg-surface)',
-                borderColor: 'var(--border-strong)',
-                color: 'var(--text-primary)',
-                boxShadow: 'var(--shadow-popover)',
-              }}
-            >
-              <span>{toast.message}</span>
-              <button
-                type="button"
-                onClick={() => setToasts((prev) => prev.filter((t) => t.id !== toast.id))}
-                aria-label="Dismiss notification"
-                className="inline-flex h-4 w-4 items-center justify-center rounded opacity-60 transition-colors hover:bg-[var(--hv)] hover:opacity-100"
-              >
-                <X size={11.5} strokeWidth={2} />
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
+      <Toasts toasts={toasts} onRemove={removeToast} />
     </div>
   );
 }

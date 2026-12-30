@@ -44,6 +44,7 @@ import type { PergelPlatform } from '../env';
 import { ModelSelector } from './ModelSelector';
 import { EffortSelector } from './EffortSelector';
 import { anchorRect } from '../lib/anchorRect';
+import type { Notify } from './Toasts';
 
 interface NoProjectEmptyStateProps {
   clis: DetectedCli[];
@@ -198,7 +199,7 @@ interface NewTaskEmptyStateProps {
   onWorktreeChange: (v: boolean) => void;
   onStartTask: (prompt: string, files: readonly string[]) => void;
   onSavePastedFile: SavePastedFile;
-  onNotify: (msg: string) => void;
+  onNotify: Notify;
   busy?: boolean;
 }
 

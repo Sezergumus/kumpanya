@@ -291,7 +291,16 @@
   }
 }
 
-/* Toast notification */
+/* Toasts sit over the conversation column. The browser page covers anything drawn on top of it,
+   so they follow the column instead of the window. The innermost anchor wins. */
+.pergel-toasts {
+  position-anchor: --toasts;
+  top: calc(anchor(top) + 12px);
+  justify-self: anchor-center;
+  width: max-content;
+  max-width: min(440px, calc(anchor-size(width) - 32px));
+}
+
 .pergel-toast {
   opacity: 1;
   transform: translateY(0);
@@ -300,10 +309,15 @@
     transform 180ms var(--ease-out);
 }
 
+.pergel-toast[data-leaving] {
+  opacity: 0;
+  transform: translateY(-8px);
+}
+
 @starting-style {
   .pergel-toast {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(-8px);
   }
 }
 

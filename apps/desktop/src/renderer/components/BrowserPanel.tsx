@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, ExternalLink, Globe, LoaderCircle, RotateCw } from 'lucide-react';
 import type { BrowserState } from '../env';
 import { IconButton } from './Button';
+import type { Notify } from './Toasts';
 
 /** Text that is not an address becomes a web search, as in any browser. */
 function toAddress(input: string): string {
@@ -20,7 +21,7 @@ export function BrowserPanel({
   onNotify,
 }: {
   taskId: string;
-  onNotify: (msg: string) => void;
+  onNotify: Notify;
 }) {
   const api = window.pergelHost?.browser;
   const areaRef = useRef<HTMLDivElement>(null);
@@ -94,7 +95,7 @@ export function BrowserPanel({
     addressRef.current?.blur();
     const result = await api.navigate(taskId, toAddress(next));
     if (result.ok) setAddress(null);
-    else onNotify(result.error ?? 'Could not open the address');
+    else onNotify(result.error ?? 'Could not open the address', 'error');
   };
 
   return (

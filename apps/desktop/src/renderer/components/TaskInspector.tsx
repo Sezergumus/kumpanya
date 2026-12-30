@@ -32,6 +32,7 @@ import { Button } from './Button';
 import { ConfirmDialog } from './ConfirmDialog';
 import { PanelActions, type PanelAction } from './SidePanel';
 import { anchorRect } from '../lib/anchorRect';
+import type { Notify } from './Toasts';
 
 export interface TaskInspectorProps {
   task: Task;
@@ -47,7 +48,7 @@ export interface TaskInspectorProps {
   onOpenInEditor?: (targetPath: string) => void;
   onOpenInTerminal?: (cwd: string) => void;
   onRevealFolder?: (targetPath: string) => void;
-  onNotify: (msg: string) => void;
+  onNotify: Notify;
 }
 
 function FileStatusIcon({ status }: { status: DiffFileStat['status'] }) {
