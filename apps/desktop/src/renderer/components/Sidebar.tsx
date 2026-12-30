@@ -100,7 +100,6 @@ interface SidebarProps {
   onPickDirectory: () => void;
   onOpenProjectPath: (path: string) => void;
   onNewTask: () => void;
-  onNewTaskForProject: (projectId: string) => void;
   onOpenCommitsForProject: (projectId: string) => void;
   onOpenOrchestrateForProject: (projectId: string) => void;
   onSelectOrchestration: (orchestrationId: string) => void;
@@ -288,7 +287,6 @@ export function Sidebar({
   onPickDirectory,
   onOpenProjectPath,
   onNewTask,
-  onNewTaskForProject,
   onOpenCommitsForProject,
   onOpenOrchestrateForProject,
   onSelectOrchestration,
@@ -1117,29 +1115,6 @@ export function Sidebar({
                           <GitCommitHorizontal size={13} strokeWidth={1.6} />
                         </IconButton>
                       )}
-                      {isVisible('orchestrator') && (
-                        <IconButton
-                          size="sm"
-                          onClick={() => onOpenOrchestrateForProject(project.id)}
-                          title={`Orchestrate in ${project.name}`}
-                          aria-label={`Orchestrate in ${project.name}`}
-                          active={
-                            activeView === 'orchestrate' &&
-                            isCurrentProject &&
-                            !activeOrchestrationId
-                          }
-                        >
-                          <Layers size={13} strokeWidth={1.6} />
-                        </IconButton>
-                      )}
-                      <IconButton
-                        size="sm"
-                        onClick={() => onNewTaskForProject(project.id)}
-                        title={`New task in ${project.name}`}
-                        aria-label={`New task in ${project.name}`}
-                      >
-                        <Plus size={14} strokeWidth={1.7} />
-                      </IconButton>
                     </div>
                   </div>
 

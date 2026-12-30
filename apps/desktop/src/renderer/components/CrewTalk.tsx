@@ -54,7 +54,7 @@ function Message({
           style={{ color: item.failed ? 'var(--rd)' : 'var(--ink)' }}
         >
           {from !== 'user' ? (
-            <MarkdownProse content={item.text} taskId={item.taskId} />
+            <MarkdownProse content={item.text} taskId={item.taskId} folds />
           ) : (
             <p className="whitespace-pre-wrap">{item.text}</p>
           )}

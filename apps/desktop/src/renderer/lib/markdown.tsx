@@ -9,6 +9,8 @@ interface Context {
   links: FileLinks | null;
   /** The task the text comes from, where that is not the open one. */
   taskId?: string;
+  /** Shortens long code. */
+  folds?: boolean;
 }
 
 const INLINE_RE = new RegExp(
@@ -237,7 +239,7 @@ function renderBlocks(lines: readonly string[], key: string, context: Context, i
         isDone && language.toLowerCase() === 'mermaid' ? (
           <MermaidBlock key={id} code={code.join('\n')} />
         ) : (
-          <CodeBlock key={id} language={language} code={code.join('\n')} />
+          <CodeBlock key={id} language={language} code={code.join('\n')} folds={context.folds} />
         ),
       );
       continue;
@@ -402,12 +404,21 @@ function TaskBox({ done }: { done: boolean }) {
   );
 }
 
-/** `taskId` is the task the text comes from, where that is not the open one. */
-export function MarkdownProse({ content, taskId }: { content: string; taskId?: string }) {
+export function MarkdownProse({
+  content,
+  taskId,
+  folds,
+}: {
+  content: string;
+  /** The task the text comes from, where that is not the open one. */
+  taskId?: string;
+  /** Shortens long code, for messages. */
+  folds?: boolean;
+}) {
   const links = useFileLinks();
   const blocks = useMemo(
-    () => renderBlocks(content.replace(/\r\n/g, '\n').split('\n'), 'b', { links, taskId }),
-    [content, links, taskId],
+    () => renderBlocks(content.replace(/\r\n/g, '\n').split('\n'), 'b', { links, taskId, folds }),
+    [content, links, taskId, folds],
   );
   return <div className="min-w-0 break-words">{blocks}</div>;
 }

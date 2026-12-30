@@ -92,6 +92,7 @@ import { ModelSelector } from './ModelSelector';
 import { ProviderIcon } from './ProviderIcon';
 import { anchorRect } from '../lib/anchorRect';
 import { Collapse } from './Collapse';
+import { findVersions, Versions } from './Versions';
 import { ErrorStrip, type Notify } from './Messages';
 
 export interface StreamViewProps {
@@ -137,6 +138,8 @@ export interface StreamViewProps {
   ) => void;
   onSavePastedFile: SavePastedFile;
   onStopRun: () => void;
+  /** The user chose one of several pages or pictures. */
+  onUseVersion: (path: string) => void;
   onOpenDiff: (file?: string, line?: number) => void;
   onQuickVerify?: () => void;
   onSendIssueToAuthor?: (issue: VerificationIssue) => void;
@@ -468,6 +471,7 @@ function RunBlockView({
   onSendIssueToAuthor,
   onSendAllIssuesToAuthor,
   onRetryAutoMode,
+  onUseVersion,
   onUndo,
 }: {
   block: StreamRunBlock;
@@ -483,6 +487,7 @@ function RunBlockView({
   onSendIssueToAuthor?: (issue: VerificationIssue) => void;
   onSendAllIssuesToAuthor?: () => void;
   onRetryAutoMode?: (prompt: string) => void;
+  onUseVersion: (path: string) => void;
   onUndo?: () => void;
 }) {
   const { run, items, usage } = block;
@@ -558,6 +563,8 @@ function RunBlockView({
       : runBot && activeBot && runBot.id === activeBot.id
         ? (activeBotMood ?? 'open')
         : 'open';
+
+  const versions = findVersions(task.artifacts, run.id);
 
   const [copied, flashCopied] = useFlash();
   const handleCopyAssistant = async () => {
@@ -635,7 +642,7 @@ function RunBlockView({
         if (item.type === 'assistant_text') {
           return (
             <div key={item.id} className="my-2.5 text-[14.5px] leading-[1.6]" style={{ color: 'var(--ink)' }}>
-              <MarkdownProse content={item.text} />
+              <MarkdownProse content={item.text} folds />
             </div>
           );
         }
@@ -660,6 +667,10 @@ function RunBlockView({
         }
         return null;
       })}
+
+      {versions.length > 0 && (
+        <Versions paths={versions} version={task.status === 'running'} onUse={onUseVersion} />
+      )}
 
       {/* Compact changed files card when Review split is open */}
       {isLastAuthorRun && inReviewSplit && task.kind === 'workspace' && hasChangedFiles && (
@@ -890,6 +901,7 @@ export function StreamView({
   onQueueMessage,
   onSavePastedFile,
   onStopRun,
+  onUseVersion,
   onOpenDiff,
   onQuickVerify,
   onSendIssueToAuthor,
@@ -1279,6 +1291,7 @@ export function StreamView({
                 onSendIssueToAuthor={onSendIssueToAuthor}
                 onSendAllIssuesToAuthor={onSendAllIssuesToAuthor}
                 onRetryAutoMode={onRetryAutoMode}
+                onUseVersion={onUseVersion}
                 onUndo={undoable.has(block.run.id) ? () => onUndoRun(block.run.id) : undefined}
               />
             ))

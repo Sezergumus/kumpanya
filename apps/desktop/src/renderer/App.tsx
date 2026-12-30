@@ -70,6 +70,8 @@ import { planOfJob, queueOf } from './lib/queue';
 import type { QueueHandlers } from './components/QueuedMessages';
 import { hasPlanStarted, readPlanView, savePlanView, type PlanView } from './lib/planView';
 import { useSideTabs, type ToolKind } from './lib/sideTabs';
+import { TerminalInsertProvider } from './lib/shellCommands';
+import { getFileMentionToken } from './lib/mentions';
 import {
   FileLinksProvider,
   toFileAddress,
@@ -241,6 +243,7 @@ export function App() {
     [showTool],
   );
   const devServers = useDevServers(showDevPage);
+  const [terminalInsert, setTerminalInsert] = useState<{ taskId: string; command: string } | null>(null);
   const [preparingRun, setPreparingRun] = useState<string | null>(null);
   /** The task whose run settings are open. */
   const [runSettingsFor, setRunSettingsFor] = useState<string | null>(null);
@@ -2314,14 +2317,17 @@ export function App() {
     fileTasks.map((t) => t.updatedAt).join(' '),
     fileTasks.some((t) => t.status === 'running'),
   );
+  const showSidePanel = (task: Task) => {
+    if (task.kind === 'workspace') setRightPanelOpen(true);
+    else setChatPanelOpen((prev) => ({ ...prev, [task.id]: true }));
+  };
   const openFile = (target: FileTarget, taskId = activeTask?.id) => {
     const task = tasks.find((t) => t.id === taskId);
     if (!task) return;
     if (task.id !== activeTask?.id || activeView !== 'stream') handleSelectTask(task.id);
     setActiveView('stream');
     sideTabs.openFile(task.id, target);
-    if (task.kind === 'workspace') setRightPanelOpen(true);
-    else setChatPanelOpen((prev) => ({ ...prev, [task.id]: true }));
+    showSidePanel(task);
   };
   // The result of a plan holds what its jobs made.
   const mergedJobs = openPlan ? undefined : orchestrations.find((o) => o.resultTaskId === activeTask?.id);
@@ -2340,6 +2346,17 @@ export function App() {
       return toFileAddress(folder, file);
     },
   );
+  const taskTabs = sideTabs.get(activeTask?.id ?? '');
+  /** Writes a command from the chat into the shell that is open, or into a new one. */
+  const insertCommand = (command: string) => {
+    if (!activeTask) return;
+    const shells = taskTabs.tools.filter((tool) => tool.kind === 'terminal');
+    const shell = shells.find((tool) => tool.id === taskTabs.active) ?? shells[0];
+    if (shell) sideTabs.select(activeTask.id, shell.id);
+    else sideTabs.add(activeTask.id, 'terminal');
+    setTerminalInsert({ taskId: activeTask.id, command });
+    showSidePanel(activeTask);
+  };
   const artifacts = activeTask && (
     <ArtifactSection
       artifacts={fileLinks.recent.flatMap((path) => madeHere.flat().find((a) => a.path === path) ?? [])}
@@ -2349,7 +2366,6 @@ export function App() {
 
   const isWorkspaceTask = activeTask?.kind === 'workspace';
   const hasTools = Boolean(window.kumpanyaHost?.browser);
-  const taskTabs = sideTabs.get(activeTask?.id ?? '');
   const activeTool = taskTabs.tools.find((tool) => tool.id === taskTabs.active);
   const sidePanelOpen = Boolean(
     activeTask && (isWorkspaceTask ? rightPanelOpen : hasTools && chatPanelOpen[activeTask.id]),
@@ -2527,11 +2543,6 @@ export function App() {
         onPickDirectory={() => void handlePickDirectory()}
         onOpenProjectPath={(p) => void handleOpenProjectPath(p)}
         onNewTask={handleNewTask}
-        onNewTaskForProject={(projectId) => {
-          setActiveProjectId(projectId);
-          setActiveTaskId(null);
-          setActiveView('stream');
-        }}
         onOpenCommitsForProject={(projectId) => {
           setActiveProjectId(projectId);
           setActiveView('commits');
@@ -2746,6 +2757,7 @@ export function App() {
                 onCreateFixTask={(commit, issue) => void handleCreateFixTaskFromCommit(commit, issue)}
               />
             ) : activeTask && activeView === 'stream' ? (
+              <TerminalInsertProvider value={hasTools ? insertCommand : null}>
               <div className="flex min-h-0 flex-1 overflow-clip">
                 <StreamView
                   platform={platform}
@@ -2795,6 +2807,7 @@ export function App() {
                   }
                   onSavePastedFile={handleSavePastedFile}
                   onStopRun={() => void handleStopRun()}
+                  onUseVersion={(path) => handleQueueNote(`Go on with this version: ${getFileMentionToken(path)}`, true)}
                   onOpenDiff={(file, line) => {
                     if (file) {
                       handleJumpToLocation(file, line);
@@ -2845,6 +2858,8 @@ export function App() {
                         taskId={activeTool.id}
                         cwd={activeTask.worktreePath}
                         look={`${settings.theme} ${settings.themeOptions.accent}`}
+                        insert={terminalInsert?.taskId === activeTask.id ? terminalInsert.command : undefined}
+                        onInserted={() => setTerminalInsert(null)}
                       />
                     ) : activeTool?.kind === 'run' ? (
                       <TerminalPanel
@@ -2912,6 +2927,7 @@ export function App() {
                   </SidePanel>
                 )}
               </div>
+              </TerminalInsertProvider>
             ) : activeTask && activeView === 'diff' && activeTask.kind === 'workspace' ? (
               <div className="flex min-h-0 flex-1 overflow-hidden">
                 {isWideForSplit && (
@@ -2963,6 +2979,7 @@ export function App() {
                     }
                     onSavePastedFile={handleSavePastedFile}
                     onStopRun={() => void handleStopRun()}
+                    onUseVersion={(path) => handleQueueNote(`Go on with this version: ${getFileMentionToken(path)}`, true)}
                     onOpenDiff={(file, line) => {
                       if (file) {
                         handleJumpToLocation(file, line);

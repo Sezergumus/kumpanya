@@ -6,6 +6,15 @@ import type { TerminalOutput } from '../env';
 import { Button } from './Button';
 
 const FONT_SIZE = 12.5;
+/** A new shell is ready once it has been quiet for a moment. */
+const QUIET_MS = 350;
+
+/** What the terminal itself answers to a shell, unlike what the user types. */
+// eslint-disable-next-line no-control-regex
+const REPLY_RE = /^\x1b\[(?:[IO]|[\d;?>]*[cRny])$/;
+
+/** Commands from the chat that still stand untouched in their shell, so another one can replace them. */
+const written = new Map<string, string>();
 
 function readTheme(): ITheme {
   const styles = getComputedStyle(document.documentElement);
@@ -25,6 +34,8 @@ export function TerminalPanel({
   cwd,
   look,
   onRestart,
+  insert,
+  onInserted,
 }: {
   taskId: string;
   cwd: string;
@@ -32,6 +43,9 @@ export function TerminalPanel({
   look: string;
   /** Left out for a shell, which starts again by itself. */
   onRestart?: () => void;
+  /** A command to write behind the prompt. The user runs it. */
+  insert?: string;
+  onInserted?: () => void;
 }) {
   const api = window.kumpanyaHost?.terminal;
   const areaRef = useRef<HTMLDivElement>(null);
@@ -39,6 +53,18 @@ export function TerminalPanel({
   const [session, setSession] = useState(0);
   const [ended, setEnded] = useState<string | null>(null);
   const isShell = !onRestart;
+  const [ready, setReady] = useState(false);
+  const latest = useRef(onInserted);
+  latest.current = onInserted;
+
+  useEffect(() => {
+    if (!api || !ready || !insert) return;
+    const old = written.get(taskId) ?? '';
+    written.set(taskId, insert);
+    void api.write(taskId, '\x7f'.repeat(old.length) + insert);
+    terminalRef.current?.focus();
+    latest.current?.();
+  }, [api, ready, insert, taskId]);
 
   useEffect(() => {
     const area = areaRef.current;
@@ -46,6 +72,7 @@ export function TerminalPanel({
     let active = true;
     let cleanup = () => {};
     setEnded(null);
+    setReady(false);
 
     const fontFamily = getComputedStyle(document.documentElement)
       .getPropertyValue('--font-mono')
@@ -85,13 +112,21 @@ export function TerminalPanel({
 
       // Output can arrive before the snapshot does. Hold it, then skip what the snapshot has.
       let held: TerminalOutput[] | null = [];
+      let quiet = 0;
+      const waitForQuiet = () => {
+        window.clearTimeout(quiet);
+        quiet = window.setTimeout(() => active && setReady(true), QUIET_MS);
+      };
       const offOutput = api.onOutput((output) => {
         if (output.taskId !== taskId) return;
+        waitForQuiet();
         if (held) held.push(output);
         else terminal.write(output.data);
       });
       const offExit = api.onExit((id) => {
-        if (id === taskId) setEnded(isShell ? 'The shell has ended.' : 'The project has stopped.');
+        if (id !== taskId) return;
+        written.delete(taskId);
+        setEnded(isShell ? 'The shell has ended.' : 'The project has stopped.');
       });
       // Wait for the size to settle. The shell redraws its prompt on every step otherwise.
       let settle = 0;
@@ -107,6 +142,7 @@ export function TerminalPanel({
         offExit();
         resize.disconnect();
         window.clearTimeout(settle);
+        window.clearTimeout(quiet);
         terminal.dispose();
         terminalRef.current = null;
       };
@@ -121,7 +157,11 @@ export function TerminalPanel({
       if (snapshot.windowsBuild) {
         terminal.options.windowsPty = { backend: 'conpty', buildNumber: snapshot.windowsBuild };
       }
-      const send = () => terminal.onData((data) => void api.write(taskId, data));
+      const send = () => 
+        terminal.onData((data) => {
+          if (!REPLY_RE.test(data)) written.delete(taskId);
+          void api.write(taskId, data);
+        });
       // Replayed output may hold questions the shell already got an answer to. Do not answer twice.
       if (snapshot.fresh) send();
       terminal.write(snapshot.buffer, () => {
@@ -131,6 +171,7 @@ export function TerminalPanel({
         if (output.end > snapshot.end) terminal.write(output.data);
       }
       held = null;
+      if (!snapshot.fresh) waitForQuiet();
       resize.observe(area);
       terminal.focus();
     };
