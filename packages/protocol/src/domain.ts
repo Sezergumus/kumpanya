@@ -65,6 +65,18 @@ export interface SkillInfo {
   filePath: string;
 }
 
+/** A message that waits until the current run of its task has ended. */
+export interface QueuedMessage {
+  id: string;
+  at: string;
+  text: string;
+  attachments: string[];
+  provider?: ProviderId;
+  model?: string;
+  effort?: EffortLevel;
+  permissionMode?: PermissionMode;
+}
+
 export interface Task {
   id: string;
   projectId: string | null;
@@ -87,6 +99,8 @@ export interface Task {
   latestVerifyVerdict?: VerificationVerdict;
   prUrl?: string;
   archived?: boolean;
+  /** Sent one by one, each after a run that went well. */
+  queue?: QueuedMessage[];
   createdAt: string;
   updatedAt: string;
 }
@@ -164,6 +178,9 @@ export function getOpenQuestion(job: OrchestrationSubtask): JobQuestion | undefi
   if (!['running', 'waiting', 'done'].includes(job.status)) return undefined;
   return job.questions?.find((q) => q.id === job.openQuestionId);
 }
+
+/** How a prompt starts when a bot was stopped to read a message. */
+export const INTERRUPTION_START = 'The user interrupted your last step';
 
 /** What the user wrote to the bots of a running plan. */
 export interface PlanMessage {
@@ -550,7 +567,23 @@ export interface RpcMethodMap {
   };
   /** Writes to the bots of a started plan. Without jobs, to everyone who is not done. */
   'orchestration.message': {
-    params: { orchestrationId: string; text: string; jobIds?: string[] };
+    params: {
+      orchestrationId: string;
+      text: string;
+      jobIds?: string[];
+      /** Stops what these bots are doing, so that they read it at once. */
+      now?: boolean;
+    };
+    result: Orchestration;
+  };
+  /** Stops the bots that have not read a message yet, so that they read it at once. */
+  'orchestration.sendNow': {
+    params: { orchestrationId: string; messageId: string };
+    result: Orchestration;
+  };
+  /** Takes a message back from the bots that have not read it yet. */
+  'orchestration.unsend': {
+    params: { orchestrationId: string; messageId: string };
     result: Orchestration;
   };
   /** Adds a guest of a plan to the crew. */
@@ -582,6 +615,23 @@ export interface RpcMethodMap {
       attachments?: string[];
     };
     result: RunRecord;
+  };
+  /** Sends a message once the task is free. In a job of a plan it goes to the plan's messages. */
+  'task.queue': {
+    params: RpcMethodMap['task.run']['params'] & {
+      /** Stops the current run first, so that the bot reads it at once. */
+      now?: boolean;
+    };
+    result: { ok: true };
+  };
+  'task.unqueue': {
+    params: { taskId: string; messageId: string };
+    result: { ok: true };
+  };
+  /** Sends a waiting message before all others, and stops the current run for it. */
+  'task.sendQueued': {
+    params: { taskId: string; messageId: string };
+    result: { ok: true };
   };
   'task.cancel': {
     params: { taskId: string; runId?: string };

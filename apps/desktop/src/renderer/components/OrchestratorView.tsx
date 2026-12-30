@@ -79,7 +79,17 @@ interface OrchestratorViewProps {
   onDelete: (orchestrationId: string) => void;
   onNewPlan: () => void;
   /** Writes to the bots of the plan. Resolves to false when it could not be sent. */
-  onSendMessage: (orchestrationId: string, text: string, jobIds?: string[]) => Promise<boolean>;
+  onSendMessage: (
+    orchestrationId: string,
+    text: string,
+    jobIds?: string[],
+    now?: boolean,
+  ) => Promise<boolean>;
+  onQueueAction: (
+    orchestrationId: string,
+    messageId: string,
+    action: 'sendNow' | 'unsend',
+  ) => Promise<boolean>;
   onOpenTaskStream: (taskId: string) => void;
   onOpenTaskDiff: (taskId: string) => void;
   onVerifyTask: (taskId: string) => void;
@@ -140,6 +150,7 @@ export function OrchestratorView({
   onDelete,
   onNewPlan,
   onSendMessage,
+  onQueueAction,
   onOpenTaskStream,
   onOpenTaskDiff,
   onVerifyTask,
@@ -399,7 +410,8 @@ export function OrchestratorView({
             : 'The result of this plan is gone, so its bots have nothing to work on.'
       }
       writeRequest={writeRequest}
-      onSend={(text, jobIds) => onSendMessage(orchestration.id, text, jobIds)}
+      onSend={(text, jobIds, now) => onSendMessage(orchestration.id, text, jobIds, now)}
+      onQueueAction={(id, action) => onQueueAction(orchestration.id, id, action)}
       onClose={() => showChat(false)}
     />
   );

@@ -1,5 +1,6 @@
 import {
   getOpenQuestion,
+  INTERRUPTION_START,
   guestAsBot,
   splitPromptAttachments,
   type AgentEvent,
@@ -8,6 +9,7 @@ import {
   type PlanMessage,
   type RunRecord,
 } from '@kumpanya/protocol';
+import { canInterrupt } from './queue';
 import { activityOf, answerOf, type TalkItem } from './crew';
 
 /** An item of the chat and the jobs it belongs to. Without jobs it concerns the whole plan. */
@@ -47,6 +49,14 @@ export function buildPlanTalk(
     item: { type: 'message', id: 'goal', from: 'user', to: 'all', text: plan.goal },
   });
 
+  const canSendNow = (message: PlanMessage) =>
+    plan.subtasks.some(
+      (s) =>
+        message.unreadBy.includes(s.id) &&
+        canInterrupt(s) &&
+        (s.taskId ? runsByTask[s.taskId] : undefined)?.some((r) => r.status === 'running'),
+    );
+
   for (const message of plan.messages) {
     const [first] = plan.subtasks.filter((s) => message.jobIds.includes(s.id));
     timed.push({
@@ -57,8 +67,9 @@ export function buildPlanTalk(
         id: message.id,
         from: 'user',
         to: message.toAll ? 'all' : botById(first?.botId),
-        text: message.text,
+        text: splitPromptAttachments(message.text).text,
         job: !message.toAll && message.jobIds.length === 1 ? first?.title : undefined,
+        waiting: message.unreadBy.length > 0 ? { canSendNow: canSendNow(message) } : undefined,
         unread: describeUnread(plan, message, (id) => botById(id)?.name ?? 'the bot'),
       },
     });
@@ -110,6 +121,12 @@ export function buildPlanTalk(
       if (run.status === 'running') {
         const now = activityOf(run, runs, events, botOf);
         if (now) activity.push({ jobIds: [job.id], item: now });
+      } else if (run.status === 'cancelled' && wasInterrupted(run, runs)) {
+        add(run.completedAt ?? run.startedAt, {
+          type: 'note',
+          id: `${run.id}:i`,
+          text: `${bot?.name ?? 'The bot'} stopped to read your message`,
+        });
       } else {
         const answer = answerOf(run, events, bot, other);
         add(run.completedAt ?? run.startedAt, isAsk ? answer : { ...answer, job: job.title });
@@ -118,6 +135,12 @@ export function buildPlanTalk(
   }
   timed.sort((a, b) => a.at.localeCompare(b.at));
   return [...timed, ...activity];
+}
+
+/** The bot stopped for a message and went on, which is no failure. */
+function wasInterrupted(run: RunRecord, runs: readonly RunRecord[]): boolean {
+  const next = runs.slice(runs.indexOf(run) + 1).find((r) => r.kind === 'author');
+  return run.kind === 'author' && Boolean(next?.prompt.startsWith(INTERRUPTION_START));
 }
 
 function describeUnread(

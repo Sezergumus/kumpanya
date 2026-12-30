@@ -24,6 +24,7 @@ import {
   type RpcMethod,
   type RpcMethodMap,
   type RpcResponse,
+  type QueuedMessage,
   type RunRecord,
   type Task,
   type TaskStatus,
@@ -48,6 +49,7 @@ import { collectCliUsage } from '../cli/usage.js';
 import { searchMessages } from '../db/search.js';
 import { DaemonStore } from '../db/store.js';
 import { Crew, type CrewSeat } from './crew.js';
+import { interruptionNote } from './interruption.js';
 import { PlanRunner } from './plan-runner.js';
 import { assignWorkers, keepGuestDistinct } from './plan-workers.js';
 import { getBranchInfo, listPullRequests, pushBranch } from '../git/github.js';
@@ -684,6 +686,8 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     params: RpcMethodMap['task.run']['params'],
     /** Set for messages of a plan. Its text is not the user's, so a bot name in it is not a call for that bot. */
     fromPlan?: { runId: string },
+    /** The run that was stopped for this message. */
+    interrupted?: RunRecord,
   ): RunRecord {
     const task = requireTask(params.taskId);
     if (getTaskActiveRunIds(task.id).length > 0) {
@@ -694,7 +698,11 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     }
 
     const allBots = store.listBots();
-    const mentionedBots = fromPlan ? [] : extractBotMentions(params.prompt, allBots);
+    let mentionedBots = fromPlan ? [] : extractBotMentions(params.prompt, allBots);
+    // The bot that was called into the task goes on, not the one that lives there.
+    if (interrupted && mentionedBots.length === 0) {
+      mentionedBots = extractBotMentions(interrupted.prompt, allBots);
+    }
     const taskBot =
       task.kind === 'bot' && task.botId ? store.getBot(task.botId) : plannedBot(task.id);
     const leadBot = mentionedBots.length > 0 ? mentionedBots[0] : taskBot;
@@ -762,6 +770,11 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       promptSections.push(
         "The user is not watching this run. When a decision is really the user's, ask with the tool ask_user of kumpanya_crew instead of ending with an open question.",
       );
+    }
+
+    if (interrupted) {
+      const remembers = Boolean(resumeSessionId) && interrupted.sessionId === resumeSessionId;
+      promptSections.push(interruptionNote(remembers ? undefined : interrupted.prompt));
     }
 
     const invokedSkills = extractSkillInvocations(params.prompt);
@@ -1002,6 +1015,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
 
       unregisterActiveRun(task.id, run.id);
       plans.jobEnded(task.id, finalStatus);
+      sendNextQueued(task.id, finalStatus, run.id);
     };
 
     try {
@@ -1284,6 +1298,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         }
 
         unregisterActiveRun(task.id, run.id);
+        sendNextQueued(task.id, finalStatus, run.id);
         resolve(verification ? { run: updatedRun, verification } : { run: updatedRun });
       };
 
@@ -1802,6 +1817,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       );
     },
     isBusy: (taskId) => getTaskActiveRunIds(taskId).length > 0,
+    stopRun: (taskId) => void cancelTaskRuns(taskId),
     isClosing: () => closePromise !== null,
     planChanged: (orchestration) => broadcast({ type: 'orchestration.updated', orchestration }),
     taskChanged: (task) => broadcast({ type: 'task.updated', task }),
@@ -1840,6 +1856,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   }
 
   async function stopJobs(orch: Orchestration): Promise<void> {
+    plans.forgetInterruptions(orch);
     const taskIds = orch.subtasks.flatMap((s) => (s.taskId ? [s.taskId] : []));
     const runIds = taskIds.flatMap(getTaskActiveRunIds);
     for (const id of taskIds) await cancelTaskRuns(id);
@@ -2259,12 +2276,19 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         if (!orch) {
           throw new RpcError('NOT_FOUND', `Orchestration not found: ${p.orchestrationId}`);
         }
-        try {
-          plans.sendMessage(orch, p.text, p.jobIds);
-        } catch (err) {
-          throw new RpcError('CONFLICT', err instanceof Error ? err.message : String(err));
-        }
+        sendToPlan(() => plans.sendMessage(orch, p.text, p.jobIds, p.now));
         return store.getOrchestration(orch.id)! as RpcMethodMap[M]['result'];
+      }
+
+      case 'orchestration.sendNow':
+      case 'orchestration.unsend': {
+        const p = params as RpcMethodMap['orchestration.sendNow']['params'];
+        if (!store.getOrchestration(p.orchestrationId)) {
+          throw new RpcError('NOT_FOUND', `Orchestration not found: ${p.orchestrationId}`);
+        }
+        if (method === 'orchestration.sendNow') plans.sendNow(p.orchestrationId, p.messageId);
+        else sendToPlan(() => plans.unsend(p.orchestrationId, p.messageId));
+        return store.getOrchestration(p.orchestrationId)! as RpcMethodMap[M]['result'];
       }
 
       case 'orchestration.keepGuest': {
@@ -2320,9 +2344,27 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         return startAuthorRun(p) as RpcMethodMap[M]['result'];
       }
 
+      case 'task.queue': {
+        queueMessage(params as RpcMethodMap['task.queue']['params']);
+        return { ok: true } as RpcMethodMap[M]['result'];
+      }
+
+      case 'task.unqueue': {
+        const p = params as RpcMethodMap['task.unqueue']['params'];
+        unqueue(p.taskId, p.messageId);
+        return { ok: true } as RpcMethodMap[M]['result'];
+      }
+
+      case 'task.sendQueued': {
+        const p = params as RpcMethodMap['task.sendQueued']['params'];
+        sendQueued(p.taskId, p.messageId);
+        return { ok: true } as RpcMethodMap[M]['result'];
+      }
+
       case 'task.cancel': {
         const p = params as RpcMethodMap['task.cancel']['params'];
         requireTask(p.taskId);
+        interruptedTasks.delete(p.taskId);
         const cancelled = await cancelTaskRuns(p.taskId, p.runId);
         return { cancelled } as RpcMethodMap[M]['result'];
       }
@@ -2536,6 +2578,116 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       default: {
         throw new RpcError('METHOD_NOT_FOUND', `Unknown RPC method: ${String(method)}`, 404);
       }
+    }
+  }
+
+  /** Tasks whose run was stopped to make way for the first message in the queue. */
+  const interruptedTasks = new Set<string>();
+
+  function setQueue(taskId: string, queue: QueuedMessage[]): void {
+    const task = store.updateTask(taskId, { queue });
+    if (task) broadcast({ type: 'task.updated', task });
+  }
+
+  /** The plan and the job a task belongs to. Their messages go through the plan. */
+  function plannedJob(taskId: string) {
+    const orch = store.getOrchestrationByTaskId(taskId);
+    const job = orch?.subtasks.find((s) => s.taskId === taskId);
+    return orch?.resultTaskId && job ? { orch, job } : undefined;
+  }
+
+  function startQueued(taskId: string, message: QueuedMessage, interrupted?: RunRecord): void {
+    const { text, attachments, provider, model, effort, permissionMode } = message;
+    startAuthorRun(
+      { taskId, prompt: text, attachments, provider, model, effort, permissionMode },
+      undefined,
+      interrupted,
+    );
+    const rest = store.getTask(taskId)?.queue?.filter((m) => m.id !== message.id);
+    setQueue(taskId, rest ?? []);
+  }
+
+  /** After a stopped or failed run the queue waits for the user. */
+  function sendNextQueued(taskId: string, status: RunRecord['status'], runId: string): void {
+    const wasInterrupted = interruptedTasks.delete(taskId);
+    if (closePromise || (status !== 'success' && !wasInterrupted)) return;
+    const [next] = store.getTask(taskId)?.queue ?? [];
+    if (!next || getTaskActiveRunIds(taskId).length > 0) return;
+    const run = store.getRun(runId);
+    const cutOff = wasInterrupted && status === 'cancelled' && run?.kind === 'author';
+    try {
+      startQueued(taskId, next, cutOff ? run : undefined);
+    } catch {
+      // The message stays in the queue, where the user can send it again and read why it fails.
+      const failed = store.updateTask(taskId, { status: 'error' });
+      if (failed) broadcast({ type: 'task.updated', task: failed });
+    }
+  }
+
+  function queueMessage({ now, ...message }: RpcMethodMap['task.queue']['params']): void {
+    const task = requireTask(message.taskId);
+    let attachments: string[];
+    try {
+      // Copied now, because the files may be gone when the message is sent.
+      const dir = store.getTaskAttachmentsDir(task.id);
+      attachments = prepareAttachments(dir, task.worktreePath, message.attachments ?? []);
+    } catch (err) {
+      throw new RpcError('ATTACHMENT_MISSING', err instanceof Error ? err.message : String(err));
+    }
+    const planned = plannedJob(task.id);
+    if (planned) {
+      const text = joinPromptAttachments(message.prompt, attachments);
+      sendToPlan(() => plans.sendMessage(planned.orch, text, [planned.job.id], now));
+      return;
+    }
+    const { provider, model, effort, permissionMode } = message;
+    const queued: QueuedMessage = {
+      id: `msg_${crypto.randomUUID()}`,
+      at: new Date().toISOString(),
+      text: message.prompt,
+      attachments,
+      provider,
+      model,
+      effort,
+      permissionMode,
+    };
+    // The run may have ended while the user was typing.
+    if (getTaskActiveRunIds(task.id).length === 0) return startQueued(task.id, queued);
+    setQueue(task.id, now ? [queued, ...(task.queue ?? [])] : [...(task.queue ?? []), queued]);
+    if (now) interruptTask(task.id);
+  }
+
+  function interruptTask(taskId: string): void {
+    interruptedTasks.add(taskId);
+    void cancelTaskRuns(taskId);
+  }
+
+  function sendQueued(taskId: string, messageId: string): void {
+    const planned = plannedJob(taskId);
+    if (planned) return plans.sendNow(planned.orch.id, messageId);
+    const queue = requireTask(taskId).queue ?? [];
+    const message = queue.find((m) => m.id === messageId);
+    if (!message) throw new RpcError('NOT_FOUND', 'This message was already sent.');
+    if (getTaskActiveRunIds(taskId).length === 0) return startQueued(taskId, message);
+    setQueue(taskId, [message, ...queue.filter((m) => m !== message)]);
+    interruptTask(taskId);
+  }
+
+  function unqueue(taskId: string, messageId: string): void {
+    const planned = plannedJob(taskId);
+    if (planned) return sendToPlan(() => plans.unsend(planned.orch.id, messageId));
+    const queue = requireTask(taskId).queue ?? [];
+    if (!queue.some((m) => m.id === messageId)) {
+      throw new RpcError('NOT_FOUND', 'This message was already sent.');
+    }
+    setQueue(taskId, queue.filter((m) => m.id !== messageId));
+  }
+
+  function sendToPlan(work: () => void): void {
+    try {
+      work();
+    } catch (err) {
+      throw new RpcError('CONFLICT', err instanceof Error ? err.message : String(err));
     }
   }
 

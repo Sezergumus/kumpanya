@@ -21,6 +21,7 @@ import {
   type PermissionMode,
   type Project,
   type ProviderId,
+  type QueuedMessage,
   type RunRecord,
   type Task,
   type TaskKind,
@@ -105,6 +106,7 @@ interface TaskRow {
   latest_verify_verdict: VerificationVerdict | null;
   pr_url: string | null;
   archived: number;
+  queue_json: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -333,6 +335,9 @@ function mapTask(row: TaskRow): Task {
   if (row.archived === 1) {
     task.archived = true;
   }
+  if (row.queue_json) {
+    task.queue = JSON.parse(row.queue_json) as QueuedMessage[];
+  }
   return task;
 }
 
@@ -496,6 +501,7 @@ export interface UpdateTaskPatch {
   changedFilesCount?: number;
   latestVerifyVerdict?: VerificationVerdict | null;
   prUrl?: string | null;
+  queue?: QueuedMessage[];
 }
 
 export interface CreateBotInput {
@@ -749,6 +755,7 @@ export class DaemonStore {
     this.ensureColumn('orchestrations', 'result_commit', 'TEXT');
     this.ensureColumn('tasks', 'pr_url', 'TEXT');
     this.ensureColumn('tasks', 'archived', 'INTEGER NOT NULL DEFAULT 0');
+    this.ensureColumn('tasks', 'queue_json', 'TEXT');
     this.ensureColumn('bots', 'schedule_json', 'TEXT');
     this.ensureColumn('bots', 'schedule_handled_at', 'TEXT');
     this.db.exec(`
@@ -1319,6 +1326,12 @@ export class DaemonStore {
     if (patch.changedFilesCount !== undefined) {
       sets.push('changed_files_count = ?');
       values.push(patch.changedFilesCount);
+    }
+    // Nobody can answer in a task whose folder is gone.
+    const queue = patch.status === 'settled' ? [] : patch.queue;
+    if (queue !== undefined) {
+      sets.push('queue_json = ?');
+      values.push(queue.length > 0 ? JSON.stringify(queue) : null);
     }
     if (patch.prUrl !== undefined) {
       sets.push('pr_url = ?');

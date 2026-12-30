@@ -53,6 +53,15 @@ export function clearDraft(key: string): void {
   writeDraft(key, EMPTY);
 }
 
+/** Puts a message back in front of whatever is being typed. */
+export function prependDraft(key: string, text: string, files: readonly string[]): void {
+  const current = drafts.get(key) ?? EMPTY;
+  writeDraft(key, {
+    text: [text, current.text].filter(Boolean).join('\n\n'),
+    files: Array.from(new Set([...files, ...current.files])),
+  });
+}
+
 /** Puts back a message that could not be sent, unless something new was typed meanwhile. */
 export function restoreDraft(key: string, text: string, files: readonly string[]): void {
   if (!drafts.has(key)) writeDraft(key, { text, files });

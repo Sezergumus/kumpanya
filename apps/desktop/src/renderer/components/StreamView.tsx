@@ -21,6 +21,7 @@ import {
   Terminal,
   Wrench,
   X,
+  Zap,
 } from 'lucide-react';
 import {
   PERMISSION_MODE_DESCRIPTIONS,
@@ -43,6 +44,12 @@ import {
 import { copyToClipboard } from '../lib/client';
 import { askedName, crewToolOf } from '../lib/crew';
 import { useFlash } from '../lib/useFlash';
+import {
+  QueuedMessages,
+  SEND_NOW_HINT,
+  type QueueHandlers,
+  type QueueRow,
+} from './QueuedMessages';
 import { MarkdownProse } from '../lib/markdown';
 import {
   buildRunStream,
@@ -108,6 +115,16 @@ export interface StreamViewProps {
   queuedNote: string | null;
   onClearQueuedNote: () => void;
   onSendMessage: (prompt: string, provider: ProviderId, files: readonly string[]) => void;
+  /** Messages that wait until the current run has ended. */
+  queue: readonly QueueRow[];
+  queueHandlers: QueueHandlers;
+  /** Sends a message while something runs: after it, or right away when it must stop for it. */
+  onQueueMessage: (
+    prompt: string,
+    provider: ProviderId,
+    files: readonly string[],
+    now: boolean,
+  ) => void;
   onSavePastedFile: SavePastedFile;
   onStopRun: () => void;
   onOpenDiff: (file?: string, line?: number) => void;
@@ -149,7 +166,8 @@ function getStepVerbAndIcon(tool: ToolCallItem): { verb: string; icon: React.Rea
   return { verb: 'Edited', icon: <FilePen size={14} strokeWidth={1.6} /> };
 }
 
-function ToolStepRow({ tool }: { tool: ToolCallItem }) {
+/** A step without an end in a run that is over was cut off. */
+function ToolStepRow({ tool, isRunLive }: { tool: ToolCallItem; isRunLive: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const summary = summarizeToolInput(tool);
   const { verb, icon } = getStepVerbAndIcon(tool);
@@ -159,7 +177,9 @@ function ToolStepRow({ tool }: { tool: ToolCallItem }) {
   const useMono = tool.kind !== 'web' && !crewToolOf(tool);
 
   const statusText =
-    tool.status === 'running' ? null : tool.status === 'error' ? (
+    tool.status === 'running' ? (
+      <span>stopped</span>
+    ) : tool.status === 'error' ? (
       <span style={{ color: 'var(--rd)' }}>
         {tool.exitCode !== undefined ? `exit ${tool.exitCode}` : 'failed'}
       </span>
@@ -194,7 +214,7 @@ function ToolStepRow({ tool }: { tool: ToolCallItem }) {
           </span>
         )}
         <span className="flex-1" />
-        {tool.status === 'running' ? (
+        {tool.status === 'running' && isRunLive ? (
           <LoaderCircle
             size={13}
             strokeWidth={1.8}
@@ -570,7 +590,7 @@ function RunBlockView({
             <div className="mb-3 pl-5">
               {toolCalls.map((call) => (
                 <React.Fragment key={call.id}>
-                  <ToolStepRow tool={call} />
+                  <ToolStepRow tool={call} isRunLive={run.status === 'running'} />
                   {call.status === 'denied' && (
                     <DeniedApprovalCard
                       tool={call}
@@ -801,6 +821,9 @@ export function StreamView({
   queuedNote,
   onClearQueuedNote,
   onSendMessage,
+  queue,
+  queueHandlers,
+  onQueueMessage,
   onSavePastedFile,
   onStopRun,
   onOpenDiff,
@@ -1017,8 +1040,7 @@ export function StreamView({
     draft.trim() || queuedNote?.trim() || attachments.files.length > 0,
   );
 
-  const submit = () => {
-    if (isRunning) return;
+  const submit = (now = false) => {
     const body = draft.trim();
     const note = queuedNote?.trim() ?? '';
     if (!canSend) return;
@@ -1027,7 +1049,8 @@ export function StreamView({
     clearDraft(task.id);
     if (note) onClearQueuedNote();
     nearBottomRef.current = true;
-    onSendMessage(combined, selectedProvider, attachments.files);
+    if (isRunning) onQueueMessage(combined, selectedProvider, attachments.files, now);
+    else onSendMessage(combined, selectedProvider, attachments.files);
   };
 
   const handleDrop = (e: React.DragEvent) => {
@@ -1285,6 +1308,8 @@ export function StreamView({
             boxShadow: 'inset 0 1px 0 var(--surface-highlight)',
           }}
         >
+          <QueuedMessages rows={queue} isRunning={isRunning} {...queueHandlers} />
+
           <ActiveContextChips bots={activeMentions.bots} skills={activeMentions.skills} />
 
           {queuedNote && (
@@ -1302,15 +1327,15 @@ export function StreamView({
                 style={{ borderColor: 'var(--ac)', color: 'var(--mu)' }}
               >
                 <div className="mb-0.5 text-[11px] font-[550]" style={{ color: 'var(--ac-fg)' }}>
-                  Queued note
+                  Goes with your next message
                 </div>
                 <div className="line-clamp-3 whitespace-pre-wrap">{queuedNote}</div>
               </div>
               <IconButton
                 size="sm"
                 onClick={onClearQueuedNote}
-                title="Remove queued note"
-                aria-label="Remove queued note"
+                title="Remove note"
+                aria-label="Remove note"
               >
                 <X size={13} strokeWidth={1.7} />
               </IconButton>
@@ -1369,12 +1394,12 @@ export function StreamView({
               }
               if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
                 e.preventDefault();
-                submit();
+                submit(e.shiftKey);
               }
             }}
             placeholder={
               queuedNote
-                ? 'Add instructions, or send the queued note…'
+                ? 'Add instructions, or send the note…'
                 : 'Write a message… (@ for bots, / for actions)'
             }
             aria-label="Message"
@@ -1505,7 +1530,18 @@ export function StreamView({
                 document.body,
               )}
 
-            {isRunning ? (
+            {isRunning && canSend && (
+              <Button
+                size="sm"
+                onClick={() => submit(true)}
+                title={`${SEND_NOW_HINT} (Ctrl+Shift+Enter)`}
+                className="ml-1 shrink-0"
+              >
+                <Zap size={12.5} strokeWidth={1.7} />
+                <span>Send now</span>
+              </Button>
+            )}
+            {isRunning && (
               <Button
                 variant="danger"
                 onClick={onStopRun}
@@ -1516,13 +1552,16 @@ export function StreamView({
               >
                 <Square size={11.5} fill="currentColor" strokeWidth={0} />
               </Button>
-            ) : (
+            )}
+            {(!isRunning || canSend) && (
               <Button
                 variant="primary"
                 disabled={!canSend}
-                onClick={submit}
-                aria-label="Send"
-                title="Send (Ctrl+Enter)"
+                onClick={() => submit()}
+                aria-label={isRunning ? 'Queue' : 'Send'}
+                title={
+                  isRunning ? 'Send when the current work is done (Ctrl+Enter)' : 'Send (Ctrl+Enter)'
+                }
                 style={{ padding: 0 }}
                 className="ml-1 h-[28px] w-[28px] rounded-[7px]"
               >

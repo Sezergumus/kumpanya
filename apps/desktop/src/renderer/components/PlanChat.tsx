@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, Users, X } from 'lucide-react';
+import { ArrowUp, Users, X, Zap } from 'lucide-react';
 import {
   getOpenQuestion,
   type AgentEvent,
@@ -7,7 +7,7 @@ import {
   type Orchestration,
   type RunRecord,
 } from '@kumpanya/protocol';
-import { clearDraft, useDraft } from '../lib/drafts';
+import { clearDraft, prependDraft, useDraft } from '../lib/drafts';
 import {
   applyComposerTrigger,
   detectComposerTrigger,
@@ -15,11 +15,13 @@ import {
   findActiveMentions,
   getBotMentionToken,
 } from '../lib/mentions';
+import { canInterrupt } from '../lib/queue';
 import { botsOfPlan, buildPlanTalk } from '../lib/planChat';
 import { BotAvatar } from './BotAvatar';
 import { Button, IconButton } from './Button';
 import { ComposerSuggestPopover } from './ComposerSuggestPopover';
 import { TalkList } from './CrewTalk';
+import { SEND_NOW_HINT, type QueueHandlers } from './QueuedMessages';
 import { Select } from './Select';
 
 const EVERYONE = 'everyone';
@@ -37,6 +39,7 @@ export function PlanChat({
   closedNote,
   writeRequest,
   onSend,
+  onQueueAction,
   onClose,
 }: {
   ref: React.Ref<HTMLElement>;
@@ -54,7 +57,9 @@ export function PlanChat({
   /** Goes up each time the user asks to write, and moves the cursor into the message box. */
   writeRequest: number;
   /** False when it could not be sent. */
-  onSend: (text: string, jobIds?: string[]) => Promise<boolean>;
+  onSend: (text: string, jobIds?: string[], now?: boolean) => Promise<boolean>;
+  /** For a message nobody has read yet. False when it was too late. */
+  onQueueAction: (messageId: string, action: 'sendNow' | 'unsend') => Promise<boolean>;
   onClose: () => void;
 }) {
   const draftKey = `plan:${plan.id}`;
@@ -115,10 +120,31 @@ export function PlanChat({
     });
   };
 
-  const send = async () => {
+  // Somebody is in the middle of something and would have to stop for this message.
+  const canSendNow =
+    canSend &&
+    (recipients ?? plan.subtasks).some(
+      (s) =>
+        canInterrupt(s) &&
+        (s.taskId ? runsByTask[s.taskId] : undefined)?.some((r) => r.status === 'running'),
+    );
+  const queueHandlers: QueueHandlers = {
+    onSendNow: (id) => void onQueueAction(id, 'sendNow'),
+    onRemove: (id) => void onQueueAction(id, 'unsend'),
+    onEdit: (id) => {
+      const text = plan.messages.find((m) => m.id === id)?.text ?? '';
+      void onQueueAction(id, 'unsend').then((taken) => {
+        if (!taken) return;
+        prependDraft(draftKey, text, []);
+        textRef.current?.focus();
+      });
+    },
+  };
+
+  const send = async (now = false) => {
     if (!canSend) return;
     setSending(true);
-    const sent = await onSend(draft.trim(), recipients?.map((s) => s.id));
+    const sent = await onSend(draft.trim(), recipients?.map((s) => s.id), now);
     if (sent) clearDraft(draftKey);
     setSending(false);
   };
@@ -138,7 +164,7 @@ export function PlanChat({
     }
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
       e.preventDefault();
-      void send();
+      void send(e.shiftKey && canSendNow);
     }
   };
 
@@ -194,6 +220,7 @@ export function PlanChat({
         label="Plan chat"
         items={items}
         empty="Nothing was said here yet."
+        queueHandlers={closedNote ? undefined : queueHandlers}
         onAnswer={closedNote ? undefined : (id, text) => onSend(text, [id])}
       />
 
@@ -244,6 +271,17 @@ export function PlanChat({
                   } as React.CSSProperties
                 }
               />
+              {canSendNow && (
+                <Button
+                  size="sm"
+                  onClick={() => void send(true)}
+                  title={`${SEND_NOW_HINT} (Ctrl+Shift+Enter)`}
+                  className="mr-1.5 mb-2 shrink-0"
+                >
+                  <Zap size={12.5} strokeWidth={1.7} />
+                  <span>Now</span>
+                </Button>
+              )}
               <Button
                 variant="primary"
                 disabled={!canSend}

@@ -21,6 +21,8 @@ export interface TalkMessage {
   job?: string;
   /** Who has not read it yet and when that happens. */
   unread?: string;
+  /** Set while the user can still take it back. */
+  waiting?: { canSendNow: boolean };
   /** Set for a question to the user that has no answer yet. */
   question?: { jobId: string; options: readonly string[] };
 }

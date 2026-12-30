@@ -3,6 +3,7 @@ import type { AgentEvent, Bot, RunRecord } from '@kumpanya/protocol';
 import { buildTalk, type TalkItem, type TalkMessage } from '../lib/crew';
 import { MarkdownProse } from '../lib/markdown';
 import { BotAvatar } from './BotAvatar';
+import { QueueActions, type QueueHandlers } from './QueuedMessages';
 import { QuestionAnswers } from './QuestionAnswers';
 
 type AnswerQuestion = (jobId: string, text: string) => Promise<boolean>;
@@ -11,10 +12,12 @@ function Message({
   item,
   last,
   onAnswer,
+  queueHandlers,
 }: {
   item: TalkMessage;
   last: boolean;
   onAnswer?: AnswerQuestion;
+  queueHandlers?: QueueHandlers;
 }) {
   const { from, to } = item;
   return (
@@ -69,6 +72,11 @@ function Message({
             {item.unread}
           </div>
         )}
+        {item.waiting && queueHandlers && (
+          <div className="-ml-2">
+            <QueueActions id={item.id} isRunning {...item.waiting} {...queueHandlers} />
+          </div>
+        )}
       </div>
     </li>
   );
@@ -100,12 +108,15 @@ export function TalkList({
   items,
   empty,
   onAnswer,
+  queueHandlers,
 }: {
   label: string;
   items: readonly TalkItem[];
   empty: string;
   /** Answers a question a bot asked the user. */
   onAnswer?: AnswerQuestion;
+  /** For messages of the user that nobody has read yet. */
+  queueHandlers?: QueueHandlers;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const nearBottom = useRef(true);
@@ -149,6 +160,7 @@ export function TalkList({
                 key={item.id}
                 item={item}
                 onAnswer={onAnswer}
+                queueHandlers={queueHandlers}
                 last={!running && idx === items.length - 1 && !item.failed}
               />
             ) : item.type === 'note' ? (

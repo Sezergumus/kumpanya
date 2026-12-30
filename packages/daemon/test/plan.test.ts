@@ -472,6 +472,32 @@ describe('plans', () => {
     expect(await resultFiles()).toEqual(['a.txt']);
   }, 60_000);
 
+  it('interrupts a bot for an urgent message and takes unread ones back', async () => {
+    const made = await makePlan(planText([job('job-a'), job('job-b', { after: [1] })]));
+    const [a] = made.subtasks.map((s) => s.id) as [string];
+    const { id } = made;
+    await rpc('orchestration.execute', { orchestrationId: id });
+    await until(async () => (await rpc('health', {})).activeRuns === 1);
+    const wrong = await rpc('orchestration.message', { orchestrationId: id, text: 'wrong' });
+    await rpc('orchestration.unsend', { orchestrationId: id, messageId: wrong.messages[0]!.id });
+    expect((await plan()).messages).toEqual([]);
+
+    const first = await rpc('orchestration.message', { orchestrationId: id, text: 'urgent job-a WRITE a.txt x', jobIds: [a] });
+    await rpc('orchestration.sendNow', { orchestrationId: id, messageId: first.messages[0]!.id });
+    await until(async () => (await plan()).messages[0]?.unreadBy.length === 0);
+    expect((await plan()).subtasks.map((s) => s.status)).toEqual(['running', 'pending']);
+    const taken = await rpc('orchestration.unsend', { orchestrationId: id, messageId: first.messages[0]!.id }).catch(String);
+    expect(taken).toContain('already read');
+    const { taskId } = (await plan()).subtasks[0]!;
+    const runs = await rpc('run.list', { taskId: taskId! });
+    expect(runs.map((r) => r.status)).toEqual(['cancelled', 'running']);
+    expect(runs[1]?.prompt).toMatch(/interrupted your last step[^]*urgent/);
+    go('a', 'b');
+    await finished();
+    expect((await plan()).status).toBe('completed');
+    expect(await resultFiles()).toEqual(['a.txt']);
+  }, 60_000);
+
   it('starts nothing for a message to everyone after the user stopped the plan', async () => {
     const made = await makePlan(planText([job('job-a'), job('job-b')]));
     await rpc('orchestration.execute', { orchestrationId: made.id });

@@ -22,6 +22,7 @@ import {
   takeSnapshot,
 } from '../git/plan-merge.js';
 import { createWorktree, removeWorktree } from '../git/worktree.js';
+import { interruptionNote } from './interruption.js';
 
 /** How often a bot may try to settle a conflict before the user has to look. */
 const MAX_CONFLICT_ROUNDS = 2;
@@ -34,6 +35,8 @@ export interface PlanHost {
   /** Starts the bot of a job. Throws when it cannot start. */
   startRun: (job: Job, taskId: string, prompt: string, runId: string) => void;
   isBusy: (taskId: string) => boolean;
+  /** Stops the bot of a job. What it changed stays. */
+  stopRun: (taskId: string) => void;
   isClosing: () => boolean;
   planChanged: (orch: Orchestration) => void;
   taskChanged: (task: Task) => void;
@@ -47,6 +50,8 @@ export class PlanRunner {
   /** Git work in one repository happens one step at a time. */
   private readonly queues = new Map<string, Promise<unknown>>();
   private readonly pending = new Set<Promise<unknown>>();
+  /** Jobs whose bot was stopped to read a message, not to end its work. */
+  private readonly interrupted = new Set<string>();
 
   constructor(private readonly host: PlanHost) {}
 
@@ -161,7 +166,12 @@ export class PlanRunner {
   }
 
   /** Passes on what the user wrote: at once to a bot that is free, else after its current run. */
-  sendMessage(orch: Orchestration, text: string, jobIds?: readonly string[]): void {
+  sendMessage(
+    orch: Orchestration,
+    text: string,
+    jobIds?: readonly string[],
+    now = false,
+  ): void {
     const { store } = this.host;
     const result = store.getTask(orch.resultTaskId ?? '');
     if (!result || result.status === 'settled' || !fs.existsSync(result.worktreePath)) {
@@ -207,6 +217,60 @@ export class PlanRunner {
     );
     for (const job of jobs) if (job.status === 'done') this.deliver(orch.id, job.id);
     this.next();
+    if (now) this.sendNow(orch.id, messageId);
+  }
+
+  /** Stops the bots that have not read a message, so that their next run starts with it. */
+  sendNow(planId: string, messageId: string): void {
+    const orch = this.host.store.getOrchestration(planId);
+    const message = orch?.messages.find((m) => m.id === messageId);
+    for (const job of orch?.subtasks ?? []) {
+      if (!message?.unreadBy.includes(job.id) || !job.taskId || !this.host.isBusy(job.taskId)) {
+        continue;
+      }
+      // A half settled conflict would get lost, and an open question needs its answer first.
+      if (job.conflict || getOpenQuestion(job)) continue;
+      this.interrupted.add(job.id);
+      this.host.stopRun(job.taskId);
+    }
+  }
+
+  /** Takes a message back from everyone who has not read it. */
+  unsend(planId: string, messageId: string): void {
+    const { store } = this.host;
+    const orch = store.getOrchestration(planId);
+    const message = orch?.messages.find((m) => m.id === messageId);
+    if (!orch || !message || message.unreadBy.length === 0) {
+      throw new Error('The bot has already read this message.');
+    }
+    const { unreadBy } = message;
+    const readBy = message.jobIds.filter((id) => !unreadBy.includes(id));
+    store.updateOrchestration(planId, {
+      messages:
+        readBy.length === 0
+          ? orch.messages.filter((m) => m !== message)
+          : orch.messages.map((m) => (m === message ? { ...m, jobIds: readBy, unreadBy: [] } : m)),
+    });
+    this.save(
+      planId,
+      orch.subtasks.map((s) => {
+        const question = unreadBy.includes(s.id)
+          ? s.questions?.find((q) => q.answerId === messageId)
+          : undefined;
+        if (!question) return s;
+        // Without its answer the question is open again.
+        return {
+          ...s,
+          openQuestionId: question.id,
+          questions: s.questions?.map((q) => (q === question ? { ...q, answerId: undefined } : q)),
+        };
+      }),
+    );
+  }
+
+  /** The user stopped these jobs for good, also when they were just being interrupted. */
+  forgetInterruptions(orch: Orchestration): void {
+    for (const job of orch.subtasks) this.interrupted.delete(job.id);
   }
 
   /** Called when any run in the task of a job has ended. */
@@ -317,7 +381,10 @@ export class PlanRunner {
   ): Promise<void> {
     try {
       const { orch, job } = this.read(planId, jobId);
+      const wasInterrupted = this.interrupted.delete(jobId);
       if (status !== 'success') {
+        const goesOn = wasInterrupted && ['running', 'done'].includes(job.status);
+        if (goesOn && this.deliver(planId, jobId, true)) return;
         // What it did before is still in the result, so a later message cannot undo "done".
         if (job.status === 'done') {
           if (status === 'error') this.deliver(planId, jobId);
@@ -367,7 +434,7 @@ export class PlanRunner {
   }
 
   /** Starts a run with the messages the bot of a job has not read. False when there is none. */
-  private deliver(planId: string, jobId: string): boolean {
+  private deliver(planId: string, jobId: string, afterInterruption = false): boolean {
     const { job } = this.read(planId, jobId);
     const task = this.host.store.getTask(job.taskId ?? '');
     // Going on without the answer would be the guess the bot did not want to make.
@@ -376,7 +443,11 @@ export class PlanRunner {
     const texts = this.takeMessages(planId, jobId);
     if (texts.length === 0) return false;
     // Without a session the bot would not know what this is about.
-    const intro = task.sessionId ? '' : `Your job in this folder was:\n${job.prompt}\n\n`;
+    const intro = afterInterruption
+      ? `${interruptionNote(task.sessionId ? undefined : job.prompt)}\n\n`
+      : task.sessionId
+        ? ''
+        : `Your job in this folder was:\n${job.prompt}\n\n`;
     this.startRun(planId, job, task.id, `${intro}${texts.join('\n\n')}`);
     return true;
   }

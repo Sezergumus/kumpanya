@@ -125,6 +125,16 @@ export const ThemeOptionsSchema = z.object({
   sidebarTint: z.number().min(0).max(100),
 });
 
+const TaskRunSchema = z.object({
+  taskId: z.string().min(1),
+  prompt: z.string().min(1),
+  provider: ProviderIdSchema.optional(),
+  model: z.string().max(120).optional(),
+  effort: EffortLevelSchema.optional(),
+  permissionMode: PermissionModeSchema.optional(),
+  attachments: z.array(z.string().min(1)).max(20).optional(),
+});
+
 export const RpcParamSchemas = {
   health: z.object({}).strict(),
   'cli.detect': z.object({ rescan: z.boolean().optional() }),
@@ -237,6 +247,15 @@ export const RpcParamSchemas = {
     orchestrationId: z.string().min(1),
     text: z.string().trim().min(1).max(16000),
     jobIds: z.array(z.string().min(1)).min(1).max(8).optional(),
+    now: z.boolean().optional(),
+  }),
+  'orchestration.sendNow': z.object({
+    orchestrationId: z.string().min(1),
+    messageId: z.string().min(1),
+  }),
+  'orchestration.unsend': z.object({
+    orchestrationId: z.string().min(1),
+    messageId: z.string().min(1),
   }),
   'orchestration.keepGuest': z.object({
     orchestrationId: z.string().min(1),
@@ -252,15 +271,10 @@ export const RpcParamSchemas = {
     taskId: z.string().min(1),
     title: z.string().min(1).max(200),
   }),
-  'task.run': z.object({
-    taskId: z.string().min(1),
-    prompt: z.string().min(1),
-    provider: ProviderIdSchema.optional(),
-    model: z.string().max(120).optional(),
-    effort: EffortLevelSchema.optional(),
-    permissionMode: PermissionModeSchema.optional(),
-    attachments: z.array(z.string().min(1)).max(20).optional(),
-  }),
+  'task.run': TaskRunSchema,
+  'task.queue': TaskRunSchema.extend({ now: z.boolean().optional() }),
+  'task.unqueue': z.object({ taskId: z.string().min(1), messageId: z.string().min(1) }),
+  'task.sendQueued': z.object({ taskId: z.string().min(1), messageId: z.string().min(1) }),
   'task.cancel': z.object({
     taskId: z.string().min(1),
     runId: z.string().min(1).optional(),

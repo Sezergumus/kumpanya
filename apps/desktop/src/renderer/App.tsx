@@ -47,7 +47,7 @@ import {
 import { applyLook, readLastLook, readOwnPicture, saveLastLook, THEMES } from './lib/look';
 import { hasTalk } from './lib/crew';
 import { getTaskBucket } from './lib/taskGrouping';
-import { clearDraft, restoreDraft } from './lib/drafts';
+import { clearDraft, prependDraft, restoreDraft } from './lib/drafts';
 import { isPrimaryMod } from './lib/shortcuts';
 import { formatVerificationSummary } from './lib/verification';
 import type { KumpanyaPlatform } from './env';
@@ -65,6 +65,8 @@ import { DiffView, type JumpTarget } from './components/DiffView';
 import { CommitReviewView } from './components/CommitReviewView';
 import { OrchestratorView } from './components/OrchestratorView';
 import { botsOfPlan } from './lib/planChat';
+import { planOfJob, queueOf } from './lib/queue';
+import type { QueueHandlers } from './components/QueuedMessages';
 import { hasPlanStarted, readPlanView, savePlanView, type PlanView } from './lib/planView';
 import { useSideTabs, type ToolKind } from './lib/sideTabs';
 import { TerminalPanel } from './components/TerminalPanel';
@@ -801,7 +803,11 @@ export function App() {
                 (o.status === 'running' || o.id === openPlanIdRef.current) &&
                 o.subtasks.some((s) => s.taskId === runTaskId),
             );
-            if (!isPlanJob && (run.status === 'success' || run.status === 'error')) {
+            // The next waiting message starts at once, so the task is not finished yet.
+            const goesOn =
+              run.status === 'success' &&
+              tasksRef.current.find((t) => t.id === runTaskId)?.queue?.length;
+            if (!isPlanJob && !goesOn && (run.status === 'success' || run.status === 'error')) {
               const body =
                 run.status === 'success' ? 'Finished and ready for you' : 'The run failed';
               notifyDesktop(runTaskId, body);
@@ -1451,14 +1457,34 @@ export function App() {
   );
 
   const handleSendPlanMessage = useCallback(
-    async (orchestrationId: string, text: string, jobIds?: string[]) => {
+    async (orchestrationId: string, text: string, jobIds?: string[], now?: boolean) => {
       if (!client) return false;
       try {
-        const plan = await client.rpc('orchestration.message', { orchestrationId, text, jobIds });
+        const plan = await client.rpc('orchestration.message', {
+          orchestrationId,
+          text,
+          jobIds,
+          now,
+        });
         setOrchestrations((prev) => upsertById(prev, plan));
         return true;
       } catch (err) {
         notify(err instanceof Error ? err.message : 'Failed to send the message', 'error');
+        return false;
+      }
+    },
+    [client, notify],
+  );
+
+  const handlePlanQueueAction = useCallback(
+    async (orchestrationId: string, messageId: string, action: 'sendNow' | 'unsend') => {
+      if (!client) return false;
+      try {
+        const plan = await client.rpc(`orchestration.${action}`, { orchestrationId, messageId });
+        setOrchestrations((prev) => upsertById(prev, plan));
+        return true;
+      } catch (err) {
+        notify(err instanceof Error ? err.message : 'Something went wrong', 'error');
         return false;
       }
     },
@@ -1657,6 +1683,64 @@ export function App() {
     },
     [client, activeTask, taskComposerModel, taskComposerEffort, taskComposerPermission, notify, clearError]
   );
+
+  const handleQueueMessage = useCallback(
+    async (prompt: string, provider: ProviderId, files: readonly string[], now: boolean) => {
+      if (!client || !activeTask) return;
+      clearError(activeTask.id);
+      try {
+        await client.rpc('task.queue', {
+          taskId: activeTask.id,
+          prompt,
+          provider,
+          model: taskComposerModel ?? undefined,
+          effort: taskComposerEffort ?? undefined,
+          permissionMode: taskComposerPermission,
+          attachments: [...files],
+          now,
+        });
+      } catch (err) {
+        restoreDraft(activeTask.id, prompt, files);
+        notify(err instanceof Error ? err.message : 'Failed to send message', 'error', activeTask.id);
+      }
+    },
+    [client, activeTask, taskComposerModel, taskComposerEffort, taskComposerPermission, notify, clearError],
+  );
+
+  const activeQueue = useMemo(
+    () => (activeTask ? queueOf(activeTask, orchestrations) : []),
+    [activeTask, orchestrations],
+  );
+  const queueHandlers = useMemo((): QueueHandlers => {
+    const act = async (method: 'task.sendQueued' | 'task.unqueue', messageId: string) => {
+      if (!client || !activeTask) return false;
+      try {
+        await client.rpc(method, { taskId: activeTask.id, messageId });
+        return true;
+      } catch (err) {
+        notify(err instanceof Error ? err.message : 'Something went wrong', 'error', activeTask.id);
+        return false;
+      }
+    };
+    return {
+      onSendNow: (id) => void act('task.sendQueued', id),
+      onRemove: (id) => void act('task.unqueue', id),
+      onEdit: (id) => {
+        if (!activeTask) return;
+        const planned = planOfJob(orchestrations, activeTask.id);
+        const inPlan = planned?.plan.messages.find((m) => m.id === id);
+        const own = activeTask.queue?.find((m) => m.id === id);
+        const { text, files } = inPlan
+          ? splitPromptAttachments(inPlan.text)
+          : { text: own?.text ?? '', files: own?.attachments ?? [] };
+        void act('task.unqueue', id).then((taken) => {
+          if (!taken) return;
+          prependDraft(activeTask.id, text, files);
+          composerRef.current?.focus();
+        });
+      },
+    };
+  }, [client, activeTask, orchestrations, notify]);
 
   const handleRetryAutoMode = useCallback(
     (prompt: string) => {
@@ -2389,6 +2473,7 @@ export function App() {
                 onDelete={(oid) => void handleDeleteOrchestration(oid)}
                 onNewPlan={() => setActiveOrchestrationId(null)}
                 onSendMessage={handleSendPlanMessage}
+                onQueueAction={handlePlanQueueAction}
                 view={planView}
                 onViewChange={(next) => {
                   savePlanView(next);
@@ -2470,6 +2555,11 @@ export function App() {
                   }
                   onSendMessage={(prompt, provider, files) =>
                     void handleSendMessage(prompt, provider, files)
+                  }
+                  queue={activeQueue}
+                  queueHandlers={queueHandlers}
+                  onQueueMessage={(prompt, provider, files, now) =>
+                    void handleQueueMessage(prompt, provider, files, now)
                   }
                   onSavePastedFile={handleSavePastedFile}
                   onStopRun={() => void handleStopRun()}
@@ -2608,7 +2698,12 @@ export function App() {
                     onSendMessage={(prompt, provider, files) =>
                     void handleSendMessage(prompt, provider, files)
                   }
-                  onSavePastedFile={handleSavePastedFile}
+                    queue={activeQueue}
+                    queueHandlers={queueHandlers}
+                    onQueueMessage={(prompt, provider, files, now) =>
+                      void handleQueueMessage(prompt, provider, files, now)
+                    }
+                    onSavePastedFile={handleSavePastedFile}
                     onStopRun={() => void handleStopRun()}
                     onOpenDiff={(file, line) => {
                       if (file) {
