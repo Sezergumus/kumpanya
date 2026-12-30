@@ -112,6 +112,7 @@ export function PlanJobs({
     if (isAnswering(sub) && sub.status === 'done') return 'Answering';
     if (sub.status === 'pending') {
       if (openBefore.length > 0) return `After ${names(openBefore)}`;
+      if (isRunning && orchestration.quotaHold?.provider === sub.provider) return 'Waits for quota';
       return isRunning ? 'Waiting for its turn' : '';
     }
     return { running: describeWork(sub), waiting: 'Asks you', done: 'Done', error: 'Failed', cancelled: 'Stopped' }[sub.status];

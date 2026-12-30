@@ -11,6 +11,7 @@ import {
   pickDistinctAvatar,
   pickFreeBotName,
   type Bot,
+  type CliUsageSummary,
   type DetectedCli,
   type OrchestrationSubtask,
   type RpcMethod,
@@ -150,6 +151,7 @@ describe('plans', () => {
   let rootDir: string;
   let daemon: RunningDaemon;
   let projectId: string;
+  let used: Record<string, number>;
   const file = (name: string) => path.join(rootDir, name);
 
   async function rpc<M extends RpcMethod>(method: M, params: RpcParams<M>): Promise<RpcResult<M>> {
@@ -194,7 +196,15 @@ describe('plans', () => {
     git('config', 'user.name', 'Kumpanya Test');
     git('config', 'user.email', 'test@kumpanya.local');
     git('commit', '--allow-empty', '-m', 'initial commit');
-    daemon = await startDaemon({ kumpanyaHome: file('home') });
+    used = {};
+    daemon = await startDaemon({
+      kumpanyaHome: file('home'),
+      readUsage: async () =>
+        Object.entries(used).map(([provider, usedPercent]) => ({
+          provider,
+          windows: [{ id: 'week', label: 'Week', usedPercent, remainingPercent: 100 - usedPercent }],
+        })) as unknown as CliUsageSummary[],
+    });
     const cliOverrides = { claude: cli, codex: cli, agy: cli, opencode: cli, copilot: cli };
     await rpc('settings.update', { cliOverrides, autoTitles: false, planApproval: 'always', reviewJobs: false });
     projectId = (await rpc('project.add', { path: repo })).id;
@@ -621,6 +631,27 @@ describe('plans', () => {
       expect(await kinds()).toEqual(['author', 'verify']);
     }, 60_000);
   });
+
+  it('starts nothing new on a low quota until the user goes on, and finishes what runs', async () => {
+    await rpc('settings.update', { maxParallelJobs: 1 });
+    const made = await makePlan(
+      planText([job('job-a'), job('job-b'), job('job-c', { provider: 'codex' })]),
+    );
+    await rpc('orchestration.execute', { orchestrationId: made.id });
+    await jobs('running pending pending');
+    used = { claude: 84, codex: 30 };
+    await rpc('cli.usage', { refresh: true });
+    go('a', 'c');
+    // The running job ends, a job on another CLI still starts, the next one on this CLI does not.
+    await jobs('done pending done');
+    const held = await plan();
+    expect(held).toMatchObject({ status: 'running', quotaHold: { provider: 'claude', left: 16 } });
+    go('b');
+    const goneOn = await rpc('orchestration.goOn', { orchestrationId: made.id });
+    expect(goneOn.quotaHold).toBeUndefined();
+    await finished();
+    expect((await plan()).status).toBe('completed');
+  }, 60_000);
 
   it('plans from a conversation and makes the plan again for a wish of the user', async () => {
     const task = await rpc('task.create', {

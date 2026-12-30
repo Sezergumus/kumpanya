@@ -71,6 +71,8 @@ interface PlanPageProps {
     messageId: string,
     action: 'sendNow' | 'unsend',
   ) => Promise<boolean>;
+  /** Goes on with a plan that waits because a limit is low. */
+  onGoOn: (orchestrationId: string) => Promise<void>;
   onOpenTaskStream: (taskId: string) => void;
   onOpenTaskDiff: (taskId: string) => void;
   onVerifyTask: (taskId: string) => void;
@@ -144,6 +146,7 @@ export function PlanPage({
   onDelete,
   onSendMessage,
   onQueueAction,
+  onGoOn,
   onOpenTaskStream,
   onOpenTaskDiff,
   onVerifyTask,
@@ -211,6 +214,8 @@ export function PlanPage({
   const answer = (jobId: string, text: string) => onSendMessage(orchestration.id, text, [jobId]);
   const doneCount = orchestration.subtasks.filter((s) => s.status === 'done').length;
 
+  const isAtWork = orchestration.subtasks.some((s) => s.status === 'running');
+
   const statusBadge = (
     <span
       className="tabular-nums shrink-0 rounded-[5px] px-2 py-0.5 text-[11.5px] font-medium capitalize"
@@ -235,8 +240,10 @@ export function PlanPage({
     >
       {orchestration.status === 'awaiting_approval'
         ? 'Awaiting approval'
-        : isRunning
-          ? `Running ${doneCount}/${orchestration.subtasks.length}`
+        : isRunning && orchestration.quotaHold && !isAtWork
+          ? 'Paused'
+          : isRunning
+            ? `Running ${doneCount}/${orchestration.subtasks.length}`
           : isMerged
             ? 'Merged'
             : orchestration.status}
@@ -310,6 +317,7 @@ export function PlanPage({
     writeRequest,
     onSend: (text: string, jobIds?: string[], now?: boolean) =>
       onSendMessage(orchestration.id, text, jobIds, now),
+    onGoOn: () => onGoOn(orchestration.id),
     onQueueAction: (id: string, action: 'sendNow' | 'unsend') => onQueueAction(orchestration.id, id, action),
   };
 

@@ -12,7 +12,7 @@ import { Button, IconButton } from './Button';
 /** Hints the user closed. They come back with the next limit or the next start of the app. */
 const closed = new Set<string>();
 
-function formatReset(iso: string | undefined): string {
+export function formatReset(iso: string | undefined): string {
   const ms = iso ? Date.parse(iso) : Number.NaN;
   if (!Number.isFinite(ms)) return '';
   const isSoon = ms - Date.now() < 86_400_000;

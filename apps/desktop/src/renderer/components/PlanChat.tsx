@@ -25,6 +25,7 @@ import { BotAvatar } from './BotAvatar';
 import { Button, IconButton } from './Button';
 import { ComposerSuggestPopover } from './ComposerSuggestPopover';
 import { TalkList } from './CrewTalk';
+import { QuotaHoldRow } from './QuotaHoldRow';
 import { SEND_NOW_HINT, type QueueHandlers } from './QueuedMessages';
 import { Select } from './Select';
 
@@ -44,6 +45,7 @@ export function PlanChat({
   writeRequest,
   onSend,
   onQueueAction,
+  onGoOn,
   planBlock,
   onRevise,
   onClose,
@@ -66,6 +68,8 @@ export function PlanChat({
   onSend: (text: string, jobIds?: string[], now?: boolean) => Promise<boolean>;
   /** For a message nobody has read yet. False when it was too late. */
   onQueueAction: (messageId: string, action: 'sendNow' | 'unsend') => Promise<boolean>;
+  /** Goes on although a limit is low. */
+  onGoOn: () => Promise<void>;
   /** The plan with its jobs, for the page. */
   planBlock?: React.ReactNode;
   /** Writes to the planner, as long as nothing has started. */
@@ -271,6 +275,9 @@ export function PlanChat({
           </p>
         ) : (
           <>
+            {plan.status === 'running' && plan.quotaHold && (
+              <QuotaHoldRow plan={plan} hold={plan.quotaHold} onGoOn={onGoOn} />
+            )}
             {hint && (
               <p className="mb-1.5 px-1 text-[12px]" style={{ color: 'var(--mu)' }}>
                 {hint}

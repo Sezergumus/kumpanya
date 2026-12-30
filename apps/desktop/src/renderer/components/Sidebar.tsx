@@ -771,7 +771,8 @@ export function Sidebar({
 
   const renderOrchestrationRow = (orc: Orchestration) => {
     const done = orc.subtasks.filter((s) => s.status === 'done').length;
-    const asks = orc.status !== 'cancelled' && orc.subtasks.some(getOpenQuestion);
+    const isHeld = orc.status === 'running' && Boolean(orc.quotaHold);
+    const asks = isHeld || (orc.status !== 'cancelled' && orc.subtasks.some(getOpenQuestion));
     const selected =
       activeView === 'orchestrate'
         ? activeOrchestrationId === orc.id

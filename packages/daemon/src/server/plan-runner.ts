@@ -2,7 +2,10 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import {
   getFinalText,
+  getLowQuota,
   getOpenQuestion,
+  type CliUsageSummary,
+  type LowQuota,
   type JobQuestion,
   type ProjectChecks,
   type Orchestration,
@@ -58,6 +61,8 @@ export interface PlanHost {
   isBusy: (taskId: string) => boolean;
   /** Stops the bot of a job. What it changed stays. */
   stopRun: (taskId: string) => void;
+  /** What is left of the CLIs. Null while that is being read, `next` is called again after it. */
+  usage: () => readonly CliUsageSummary[] | null;
   isClosing: () => boolean;
   planChanged: (orch: Orchestration) => void;
   taskChanged: (task: Task) => void;
@@ -168,17 +173,42 @@ export class PlanRunner {
     for (const orch of active) {
       // Answered questions come first, their bots are in the middle of something.
       const answered = orch.subtasks.filter(isAnswered);
+      let hold: LowQuota | undefined;
       for (const job of [...answered, ...orch.subtasks]) {
         if (room <= 0) return;
         const goesOn = isAnswered(job);
         if (!goesOn && (job.status !== 'pending' || !isUnlocked(job, orch.subtasks))) continue;
         if (job.taskId && this.host.isBusy(job.taskId)) continue;
         if (this.read(orch.id, job.id).job.status !== job.status) continue;
+        if (!goesOn) {
+          // Work that has begun is finished in any case, only new work waits.
+          const usage = this.host.usage();
+          if (!usage) return;
+          const low = getLowQuota(usage, job.provider, job.model);
+          if (low && !orch.quotaAccepted.includes(low.id)) {
+            hold ??= low;
+            continue;
+          }
+        }
         room -= 1;
         this.patch(orch.id, job.id, { status: 'running' });
         this.track(goesOn ? this.goOn(orch.id, job.id) : this.startJob(orch.id, job.id));
       }
+      if (hold?.id !== orch.quotaHold?.id || hold?.left !== orch.quotaHold?.left) {
+        const updated = store.updateOrchestration(orch.id, { quotaHold: hold ?? null });
+        if (updated) this.host.planChanged(updated);
+      }
     }
+  }
+
+  /** The user wants the plan to go on although a limit is low. */
+  acceptQuota(orch: Orchestration): void {
+    if (!orch.quotaHold) return;
+    this.host.store.updateOrchestration(orch.id, {
+      quotaHold: null,
+      quotaAccepted: [...orch.quotaAccepted, orch.quotaHold.id],
+    });
+    this.next();
   }
 
   /** Notes down what a bot wants to know. Its run ends, and the answer starts the next one. */

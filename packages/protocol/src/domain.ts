@@ -1,3 +1,4 @@
+import type { LowQuota } from './quota.js';
 import type { RiskArea } from './risk.js';
 import type { BotAvatar } from './bots.js';
 import type { AgentEvent } from './events.js';
@@ -345,6 +346,10 @@ export interface Orchestration {
   requests: PlanRequest[];
   /** What the planner had to guess about the goal. */
   assumptions: string[];
+  /** Why no new job starts. It ends when the user goes on or the limit resets. */
+  quotaHold?: LowQuota;
+  /** Low limits the user went on with. */
+  quotaAccepted: string[];
   /** The task whose conversation led to this plan. */
   fromTaskId?: string;
   /** The task that holds the combined work of all jobs. */
@@ -770,6 +775,10 @@ export interface RpcMethodMap {
     result: Orchestration;
   };
   /** Adds a guest of a plan to the crew. */
+  'orchestration.goOn': {
+    params: { orchestrationId: string };
+    result: Orchestration;
+  };
   'orchestration.keepGuest': {
     params: { orchestrationId: string; guestId: string };
     result: Bot;

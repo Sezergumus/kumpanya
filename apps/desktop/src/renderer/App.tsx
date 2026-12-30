@@ -935,6 +935,14 @@ export function App() {
               showNews({ title: plan.title, body, tone: 'info', target: { planId: plan.id } });
             }
           }
+          const { quotaHold } = plan;
+          if (quotaHold && before && before.quotaHold?.id !== quotaHold.id && plan.resultTaskId) {
+            const body = `${PROVIDER_SHORT_LABELS[quotaHold.provider]} has ${quotaHold.left}% left. New jobs wait for you.`;
+            notifyDesktop(plan.resultTaskId, body);
+            if (openPlanIdRef.current !== plan.id) {
+              showNews({ title: plan.title, body, tone: 'info', target: { planId: plan.id } });
+            }
+          }
           const ended = plan.status === 'completed' || plan.status === 'failed';
           if (before?.status === 'running' && ended && plan.resultTaskId) {
             const ok = plan.status === 'completed';
@@ -1553,6 +1561,19 @@ export function App() {
       } catch (err) {
         notify(err instanceof Error ? err.message : 'Something went wrong', 'error');
         return false;
+      }
+    },
+    [client, notify],
+  );
+
+  const handleGoOn = useCallback(
+    async (orchestrationId: string) => {
+      if (!client) return;
+      try {
+        const plan = await client.rpc('orchestration.goOn', { orchestrationId });
+        setOrchestrations((prev) => upsertById(prev, plan));
+      } catch (err) {
+        notify(err instanceof Error ? err.message : 'Something went wrong', 'error');
       }
     },
     [client, notify],
@@ -2774,6 +2795,7 @@ export function App() {
                 onDelete={(oid) => void handleDeleteOrchestration(oid)}
                 onSendMessage={handleSendPlanMessage}
                 onQueueAction={handlePlanQueueAction}
+                onGoOn={handleGoOn}
                 view={planView}
                 onViewChange={(next) => {
                   savePlanView(next);

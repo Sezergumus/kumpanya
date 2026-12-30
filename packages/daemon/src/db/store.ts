@@ -15,6 +15,7 @@ import {
   type BotSchedule,
   type EffortLevel,
   type GuestBot,
+  type LowQuota,
   type Orchestration,
   type OrchestrationStatus,
   type OrchestrationSubtask,
@@ -159,6 +160,7 @@ interface OrchestrationRow {
   messages_json: string | null;
   requests_json: string | null;
   assumptions_json: string | null;
+  quota_json: string | null;
   from_task_id: string | null;
   result_task_id: string | null;
   result_commit: string | null;
@@ -286,6 +288,12 @@ function mapOrchestration(row: OrchestrationRow): Orchestration {
   } catch {
     // The plan still works without them.
   }
+  let quota: { hold?: LowQuota | null; accepted?: string[] } = {};
+  try {
+    quota = JSON.parse(row.quota_json ?? '{}') as typeof quota;
+  } catch {
+    // It is worked out again when the next job is about to start.
+  }
   const orch: Orchestration = {
     id: row.id,
     projectId: row.project_id,
@@ -298,6 +306,7 @@ function mapOrchestration(row: OrchestrationRow): Orchestration {
     messages,
     requests,
     assumptions,
+    quotaAccepted: quota.accepted ?? [],
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -307,6 +316,7 @@ function mapOrchestration(row: OrchestrationRow): Orchestration {
   if (row.planner_run_id !== null) {
     orch.plannerRunId = row.planner_run_id;
   }
+  if (quota.hold) orch.quotaHold = quota.hold;
   if (row.from_task_id) orch.fromTaskId = row.from_task_id;
   if (row.result_task_id) orch.resultTaskId = row.result_task_id;
   if (row.result_commit) orch.resultCommit = row.result_commit;
@@ -619,6 +629,9 @@ export interface UpdateOrchestrationPatch {
   messages?: PlanMessage[];
   requests?: PlanRequest[];
   assumptions?: string[];
+  /** Null when nothing holds the plan back. */
+  quotaHold?: LowQuota | null;
+  quotaAccepted?: string[];
 }
 
 export interface UpdateRunPatch {
@@ -804,6 +817,7 @@ export class DaemonStore {
     this.ensureColumn('orchestrations', 'messages_json', 'TEXT');
     this.ensureColumn('orchestrations', 'requests_json', 'TEXT');
     this.ensureColumn('orchestrations', 'assumptions_json', 'TEXT');
+    this.ensureColumn('orchestrations', 'quota_json', 'TEXT');
     this.ensureColumn('orchestrations', 'from_task_id', 'TEXT');
     this.ensureColumn('orchestrations', 'result_task_id', 'TEXT');
     this.ensureColumn('orchestrations', 'result_commit', 'TEXT');
@@ -1738,6 +1752,11 @@ export class DaemonStore {
     if (patch.requests !== undefined) {
       sets.push('requests_json = ?');
       values.push(JSON.stringify(patch.requests));
+    }
+    if (patch.quotaHold !== undefined || patch.quotaAccepted !== undefined) {
+      sets.push('quota_json = ?');
+      const { quotaHold = current.quotaHold, quotaAccepted = current.quotaAccepted } = patch;
+      values.push(JSON.stringify({ hold: quotaHold, accepted: quotaAccepted }));
     }
     if (patch.assumptions !== undefined) {
       sets.push('assumptions_json = ?');

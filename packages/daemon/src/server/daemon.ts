@@ -5,6 +5,7 @@ import os from 'node:os';
 import {
   checkSchedule,
   getApprovalReasons,
+  getLowQuota,
   getFinalText,
   guestAsBot,
   PROVIDER_ORDER,
@@ -93,6 +94,8 @@ const MAX_BODY_BYTES = 10 * 1024 * 1024;
 const DISCARD_CANCEL_WAIT_MS = 2000;
 const SCHEDULE_TICK_MS = 20_000;
 const TITLE_TIMEOUT_MS = 60_000;
+const USAGE_FRESH_MS = 60_000;
+const USAGE_STALE_MS = 5 * 60_000;
 const MAX_ARTIFACTS = 200;
 
 export interface StartDaemonOptions {
@@ -103,6 +106,8 @@ export interface StartDaemonOptions {
   browser?: { url: string; token: string };
   /** How long one tool call waits for a teammate. */
   crewWaitMs?: number;
+  /** Reads what is left of the CLIs. Tests must not depend on the real ones. */
+  readUsage?: typeof collectCliUsage;
 }
 
 export interface RunningDaemon {
@@ -433,15 +438,14 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   }
 
   async function getCliUsageCached(refresh = false): Promise<CliUsageSummary[]> {
-    const TTL_MS = 60_000;
-    if (!refresh && cachedUsage && Date.now() - cachedUsageAt < TTL_MS) {
+    if (!refresh && cachedUsage && Date.now() - cachedUsageAt < USAGE_FRESH_MS) {
       return cachedUsage;
     }
     if (pendingUsageFetch) {
       return pendingUsageFetch;
     }
     const overrides = store.getSettings().cliOverrides;
-    const promise = collectCliUsage(overrides)
+    const promise = (options.readUsage ?? collectCliUsage)(overrides)
       .then((usage) => {
         cachedUsage = usage;
         cachedUsageAt = Date.now();
@@ -454,6 +458,21 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       });
     pendingUsageFetch = promise;
     return promise;
+  }
+
+  /** The usage without waiting. When it is old it is read again, and the plans look once more. */
+  function usageForPlans(): CliUsageSummary[] | null {
+    const age = Date.now() - cachedUsageAt;
+    if (age > USAGE_FRESH_MS && !pendingUsageFetch) {
+      void getCliUsageCached()
+        .catch(() => {
+          // Without numbers nothing is held back.
+          cachedUsage = [];
+          cachedUsageAt = Date.now();
+        })
+        .then(() => plans.next());
+    }
+    return cachedUsage && age < USAGE_STALE_MS ? cachedUsage : null;
   }
 
   function setTaskTitle(taskId: string, title: string): void {
@@ -1755,6 +1774,8 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   /** `begin` gives the plan its status. It comes last, so that a plan is never left half started. */
   async function runPlanner(projectId: string, begin: () => Orchestration): Promise<Orchestration> {
     const project = requireProject(projectId);
+    // Ready by the time the first job wants to start.
+    usageForPlans();
     const repoFiles = await listTrackedFiles(project.path, 200);
     const detected = await detectClisCached(false);
     const installedClis = detected.filter((c) => c.installed);
@@ -2020,11 +2041,14 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         clis.some((cli) => cli.id === id && cli.installed && cli.supportsVerify),
       );
       // Another model sees more than the one that wrote it.
-      const verifierProvider = usable.find((id) => id !== job.provider) ?? usable[0];
+      const others = usable.filter((id) => id !== job.provider);
+      const verifierProvider =
+        others.find((id) => !getLowQuota(cachedUsage ?? [], id, undefined)) ?? others[0] ?? usable[0];
       if (!verifierProvider) return null;
       const result = await runVerification({ taskId, verifierProvider }, instructions);
       return result.isUnreadable ? null : (result.verification ?? null);
     },
+    usage: usageForPlans,
     isClosing: () => closePromise !== null,
     planChanged: (orchestration) => broadcast({ type: 'orchestration.updated', orchestration }),
     taskChanged: (task) => broadcast({ type: 'task.updated', task }),
@@ -2536,6 +2560,16 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         if (method === 'orchestration.sendNow') plans.sendNow(p.orchestrationId, p.messageId);
         else sendToPlan(() => plans.unsend(p.orchestrationId, p.messageId));
         return store.getOrchestration(p.orchestrationId)! as RpcMethodMap[M]['result'];
+      }
+
+      case 'orchestration.goOn': {
+        const p = params as RpcMethodMap['orchestration.goOn']['params'];
+        const orch = store.getOrchestration(p.orchestrationId);
+        if (!orch) {
+          throw new RpcError('NOT_FOUND', `Orchestration not found: ${p.orchestrationId}`);
+        }
+        plans.acceptQuota(orch);
+        return store.getOrchestration(orch.id)! as RpcMethodMap[M]['result'];
       }
 
       case 'orchestration.keepGuest': {
@@ -3328,7 +3362,11 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   crewUrl = `http://127.0.0.1:${addr.port}/crew`;
 
   removeOldPastedFiles(store.attachmentsDir);
-  const scheduleTimer = setInterval(runDueSchedules, SCHEDULE_TICK_MS);
+  const scheduleTimer = setInterval(() => {
+    runDueSchedules();
+    // The limit may have been reset.
+    if (store.listOrchestrations().some((o) => o.status === 'running' && o.quotaHold)) plans.next();
+  }, SCHEDULE_TICK_MS);
   runDueSchedules();
 
   const close = (): Promise<void> => {
