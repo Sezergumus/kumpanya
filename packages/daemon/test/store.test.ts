@@ -206,6 +206,7 @@ describe('DaemonStore', () => {
       theme: 'light',
       defaultProvider: 'claude',
       cliOverrides: {},
+      notifications: true,
     });
 
     const updated = store.updateSettings({

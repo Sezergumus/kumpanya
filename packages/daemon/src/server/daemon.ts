@@ -2,6 +2,10 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import {
+  checkSchedule,
+  DEFAULT_SCHEDULE_PROMPT,
+  joinPromptAttachments,
+  splitPromptAttachments,
   RpcParamSchemas,
   type AgentEvent,
   type CliUsageSummary,
@@ -29,10 +33,13 @@ import {
   parseVerifyOutput,
   VERIFICATION_JSON_SCHEMA,
 } from '../cli/adapters/index.js';
+import { prepareAttachments, removeOldPastedFiles, savePastedFile } from '../attachments.js';
 import { RunProcessManager } from '../cli/process.js';
 import { detectInstalledClis, enrichCliModels, resolveExecutable } from '../cli/resolve.js';
 import { collectCliUsage } from '../cli/usage.js';
+import { searchMessages } from '../db/search.js';
 import { DaemonStore } from '../db/store.js';
+import { getBranchInfo, pushBranch } from '../git/github.js';
 import {
   commitWorktree,
   createWorktree,
@@ -55,6 +62,7 @@ import {
 const DAEMON_VERSION = '0.1.0';
 const MAX_BODY_BYTES = 10 * 1024 * 1024;
 const DISCARD_CANCEL_WAIT_MS = 2000;
+const SCHEDULE_TICK_MS = 20_000;
 
 export interface StartDaemonOptions {
   port?: number;
@@ -476,8 +484,17 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       }
     }
 
+    const attachmentsDir = store.getTaskAttachmentsDir(task.id);
+    let attached: string[];
+    try {
+      attached = prepareAttachments(attachmentsDir, task.worktreePath, params.attachments ?? []);
+    } catch (err) {
+      throw new RpcError('ATTACHMENT_MISSING', err instanceof Error ? err.message : String(err));
+    }
+    const userPrompt = joinPromptAttachments(params.prompt, attached);
+
     const effectivePrompt =
-      promptSections.length > 0 ? `${promptSections.join('\n\n')}\n\n${params.prompt}` : params.prompt;
+      promptSections.length > 0 ? `${promptSections.join('\n\n')}\n\n${userPrompt}` : userPrompt;
 
     const spec = adapter.buildRunSpec({
       cwd: task.worktreePath,
@@ -486,6 +503,8 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       effort,
       sessionId: resumeSessionId,
       permissionMode,
+      // Files from earlier messages stay readable for the whole conversation.
+      extraDirs: fs.existsSync(attachmentsDir) ? [attachmentsDir] : [],
     });
 
     const resolved = resolveExecutable(spec.binName, settings.cliOverrides[provider]);
@@ -503,15 +522,19 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       model: model ?? null,
       effort: effort ?? null,
       botId: leadBot?.id ?? null,
-      prompt: params.prompt,
+      prompt: userPrompt,
       status: 'running',
       sessionId: resumeSessionId,
     });
 
+    if (task.archived) store.setTaskArchived(task.id, false);
+    // A run that may edit files makes the last review out of date.
+    const staleReview = permissionMode === 'plan' ? {} : { latestVerifyVerdict: null };
     const updatedTask = isDelegatedBot
-      ? store.updateTask(task.id, { status: 'running' })
+      ? store.updateTask(task.id, { status: 'running', ...staleReview })
       : store.updateTask(task.id, {
           status: 'running',
+          ...staleReview,
           permissionMode,
           model: model ?? null,
           effort: effort ?? null,
@@ -1645,6 +1668,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
           permissionMode: p.permissionMode ?? 'plan',
           projectId: boundProject ? boundProject.id : null,
           avatar: p.avatar,
+          schedule: p.schedule,
           worktreePath: boundProject ? boundProject.path : '',
         });
         broadcast({ type: 'bot.updated', bot: created.bot });
@@ -1679,6 +1703,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
             permissionMode: p.permissionMode,
             projectId: p.projectId,
             avatar: p.avatar,
+            schedule: p.schedule,
           },
           nextWorktreePath,
         );
@@ -2011,6 +2036,66 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         return result as RpcMethodMap[M]['result'];
       }
 
+      case 'task.archive': {
+        const p = params as RpcMethodMap['task.archive']['params'];
+        for (const taskId of p.taskIds) {
+          if (p.archived && getTaskActiveRunIds(taskId).length > 0) {
+            throw new RpcError('CONFLICT', 'Stop the active run before archiving this task.');
+          }
+        }
+        for (const taskId of p.taskIds) {
+          const updated = store.setTaskArchived(taskId, p.archived);
+          if (updated) broadcast({ type: 'task.updated', task: updated });
+        }
+        return { ok: true } as RpcMethodMap[M]['result'];
+      }
+
+      case 'task.branchInfo': {
+        const p = params as RpcMethodMap['task.branchInfo']['params'];
+        const task = requireTask(p.taskId);
+        if (!task.projectId || !task.useWorktree || task.status === 'settled') {
+          return { ahead: 0, hasRemote: false, isGithub: false } as RpcMethodMap[M]['result'];
+        }
+        return (await getBranchInfo(task.worktreePath, task.baseBranch)) as RpcMethodMap[M]['result'];
+      }
+
+      case 'task.push': {
+        const p = params as RpcMethodMap['task.push']['params'];
+        const task = requireTask(p.taskId);
+        if (!task.projectId || !task.useWorktree || task.status === 'settled') {
+          throw new RpcError('NOT_PUSHABLE', 'Only tasks with their own worktree can be pushed.');
+        }
+        if (getTaskActiveRunIds(task.id).length > 0) {
+          throw new RpcError('CONFLICT', 'Stop the active run before pushing this task.');
+        }
+        const firstPrompt = store.listRuns(task.id).find((r) => r.kind === 'author')?.prompt ?? '';
+        const result = await pushBranch({
+          worktreePath: task.worktreePath,
+          branchName: task.branchName,
+          baseBranch: task.baseBranch,
+          title: p.title,
+          // The prompt may hold local paths, so only its text before attachments is shared.
+          body: splitPromptAttachments(firstPrompt).text,
+        });
+        if (result.prUrl) {
+          const updated = store.updateTask(task.id, { prUrl: result.prUrl });
+          if (updated) broadcast({ type: 'task.updated', task: updated });
+        }
+        await refreshTaskDiffStats(requireTask(task.id));
+        return result as RpcMethodMap[M]['result'];
+      }
+
+      case 'attachment.save': {
+        const p = params as RpcMethodMap['attachment.save']['params'];
+        const saved = savePastedFile(store.attachmentsDir, p.name, Buffer.from(p.dataBase64, 'base64'));
+        return { path: saved } as RpcMethodMap[M]['result'];
+      }
+
+      case 'message.search': {
+        const p = params as RpcMethodMap['message.search']['params'];
+        return (await searchMessages(store, p.query, p.limit ?? 20)) as RpcMethodMap[M]['result'];
+      }
+
       case 'task.discard': {
         const p = params as RpcMethodMap['task.discard']['params'];
         const task = requireTask(p.taskId);
@@ -2063,6 +2148,28 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
 
       default: {
         throw new RpcError('METHOD_NOT_FOUND', `Unknown RPC method: ${String(method)}`, 404);
+      }
+    }
+  }
+
+  function runDueSchedules(): void {
+    const now = new Date();
+    for (const bot of store.listBots()) {
+      if (!bot.schedule) continue;
+      const due = checkSchedule(bot.schedule, store.getScheduleHandledAt(bot.id), now);
+      // A busy bot keeps its start and gets it on a later tick.
+      if (!due || (due === 'run' && getTaskActiveRunIds(bot.taskId).length > 0)) continue;
+      store.markScheduleHandled(bot.id, now);
+      if (due === 'skip') continue;
+      try {
+        startAuthorRun({
+          taskId: bot.taskId,
+          prompt: bot.schedule.prompt.trim() || DEFAULT_SCHEDULE_PROMPT,
+        });
+      } catch {
+        // Nobody is watching a scheduled start, so leave the failure visible on the bot.
+        const failed = store.updateTask(bot.taskId, { status: 'error' });
+        if (failed) broadcast({ type: 'task.updated', task: failed });
       }
     }
   }
@@ -2236,8 +2343,13 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     throw new Error('Failed to determine bound daemon port.');
   }
 
+  removeOldPastedFiles(store.attachmentsDir);
+  const scheduleTimer = setInterval(runDueSchedules, SCHEDULE_TICK_MS);
+  runDueSchedules();
+
   const close = (): Promise<void> => {
     if (closePromise) return closePromise;
+    clearInterval(scheduleTimer);
     closePromise = (async () => {
       // Record interrupted runs as cancelled rather than failed.
       for (const id of processManager.activeRunIds()) {

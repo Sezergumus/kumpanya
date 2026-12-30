@@ -5,11 +5,13 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import {
   BotAvatarSchema,
+  BotScheduleSchema,
   deriveBotAvatarFromId,
   type AgentEvent,
   type AppSettings,
   type Bot,
   type BotAvatar,
+  type BotSchedule,
   type EffortLevel,
   type Orchestration,
   type OrchestrationStatus,
@@ -35,6 +37,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   theme: 'light',
   defaultProvider: 'claude',
   cliOverrides: {},
+  notifications: true,
 };
 
 const SAFE_RUN_ID_RE = /^[a-zA-Z0-9_-]+$/;
@@ -61,6 +64,8 @@ interface BotRow {
   project_id: string | null;
   task_id: string;
   avatar_json: string | null;
+  schedule_json: string | null;
+  schedule_handled_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -85,6 +90,8 @@ interface TaskRow {
   diff_removed: number;
   changed_files_count: number;
   latest_verify_verdict: VerificationVerdict | null;
+  pr_url: string | null;
+  archived: number;
   created_at: string;
   updated_at: string;
 }
@@ -171,6 +178,15 @@ function parseBotAvatar(raw: string | null | undefined, botId: string): BotAvata
   return deriveBotAvatarFromId(botId);
 }
 
+function parseBotSchedule(raw: string | null): BotSchedule | undefined {
+  if (!raw) return undefined;
+  try {
+    return BotScheduleSchema.safeParse(JSON.parse(raw)).data;
+  } catch {
+    return undefined;
+  }
+}
+
 function mapBot(row: BotRow): Bot {
   const bot: Bot = {
     id: row.id,
@@ -191,6 +207,10 @@ function mapBot(row: BotRow): Bot {
   }
   if (row.effort !== null) {
     bot.effort = row.effort;
+  }
+  const schedule = parseBotSchedule(row.schedule_json);
+  if (schedule) {
+    bot.schedule = schedule;
   }
   return bot;
 }
@@ -272,6 +292,12 @@ function mapTask(row: TaskRow): Task {
   }
   if (row.latest_verify_verdict !== null) {
     task.latestVerifyVerdict = row.latest_verify_verdict;
+  }
+  if (row.pr_url) {
+    task.prUrl = row.pr_url;
+  }
+  if (row.archived === 1) {
+    task.archived = true;
   }
   return task;
 }
@@ -432,6 +458,7 @@ export interface UpdateTaskPatch {
   diffRemoved?: number;
   changedFilesCount?: number;
   latestVerifyVerdict?: VerificationVerdict | null;
+  prUrl?: string | null;
 }
 
 export interface CreateBotInput {
@@ -444,6 +471,7 @@ export interface CreateBotInput {
   permissionMode?: PermissionMode;
   projectId?: string | null;
   avatar?: BotAvatar;
+  schedule?: BotSchedule | null;
   worktreePath: string;
 }
 
@@ -457,6 +485,7 @@ export interface UpdateBotPatch {
   permissionMode?: PermissionMode;
   projectId?: string | null;
   avatar?: BotAvatar;
+  schedule?: BotSchedule | null;
 }
 
 export interface CreateRunInput {
@@ -524,6 +553,7 @@ export class DaemonStore {
   public readonly worktreesDir: string;
   public readonly scratchDir: string;
   public readonly botsDir: string;
+  public readonly attachmentsDir: string;
   public readonly runLog: JsonlRunLog;
   private readonly db: DatabaseSync;
 
@@ -533,6 +563,7 @@ export class DaemonStore {
     this.worktreesDir = path.join(this.pergelHome, 'wt');
     this.scratchDir = path.join(this.pergelHome, 'scratch');
     this.botsDir = path.join(this.pergelHome, 'bots');
+    this.attachmentsDir = path.join(this.pergelHome, 'attachments');
     this.dbPath = path.join(this.pergelHome, 'state.db');
 
     fs.mkdirSync(this.pergelHome, { recursive: true });
@@ -666,6 +697,10 @@ export class DaemonStore {
     this.ensureColumn('bots', 'avatar_json', 'TEXT');
     this.ensureColumn('runs', 'effort', 'TEXT');
     this.ensureColumn('runs', 'bot_id', 'TEXT');
+    this.ensureColumn('tasks', 'pr_url', 'TEXT');
+    this.ensureColumn('tasks', 'archived', 'INTEGER NOT NULL DEFAULT 0');
+    this.ensureColumn('bots', 'schedule_json', 'TEXT');
+    this.ensureColumn('bots', 'schedule_handled_at', 'TEXT');
     this.db.exec(`
       UPDATE tasks SET provider = 'agy', model = NULL WHERE provider = 'gemini';
       UPDATE bots SET provider = 'agy', model = NULL WHERE provider = 'gemini';
@@ -944,6 +979,7 @@ export class DaemonStore {
         now,
       );
 
+    if (input.schedule) this.setBotSchedule(botId, input.schedule);
     return { bot: this.getBot(botId)!, task: this.getTask(taskId)! };
   }
 
@@ -993,6 +1029,8 @@ export class DaemonStore {
         botId,
       );
 
+    if (patch.schedule !== undefined) this.setBotSchedule(botId, patch.schedule);
+
     const taskPatch: UpdateTaskPatch = {
       title: name,
       provider,
@@ -1009,6 +1047,29 @@ export class DaemonStore {
     }
     const task = this.updateTask(current.taskId, taskPatch)!;
     return { bot: this.getBot(botId)!, task };
+  }
+
+  /** A changed schedule counts from now, so an earlier time today does not start at once. */
+  private setBotSchedule(botId: string, schedule: BotSchedule | null): void {
+    const next = schedule ? JSON.stringify(schedule) : null;
+    const current = this.getBot(botId)?.schedule;
+    if (next === (current ? JSON.stringify(current) : null)) return;
+    this.db
+      .prepare('UPDATE bots SET schedule_json = ?, schedule_handled_at = ? WHERE id = ?')
+      .run(next, new Date().toISOString(), botId);
+  }
+
+  public getScheduleHandledAt(botId: string): Date {
+    const row = this.db
+      .prepare('SELECT schedule_handled_at FROM bots WHERE id = ?')
+      .get(botId) as unknown as { schedule_handled_at: string | null } | undefined;
+    return new Date(row?.schedule_handled_at ?? 0);
+  }
+
+  public markScheduleHandled(botId: string, at: Date): void {
+    this.db
+      .prepare('UPDATE bots SET schedule_handled_at = ? WHERE id = ?')
+      .run(at.toISOString(), botId);
   }
 
   public deleteBot(botId: string): { deleted: boolean; taskId?: string } {
@@ -1209,6 +1270,10 @@ export class DaemonStore {
       sets.push('changed_files_count = ?');
       values.push(patch.changedFilesCount);
     }
+    if (patch.prUrl !== undefined) {
+      sets.push('pr_url = ?');
+      values.push(patch.prUrl);
+    }
     if (patch.latestVerifyVerdict !== undefined) {
       sets.push('latest_verify_verdict = ?');
       values.push(patch.latestVerifyVerdict);
@@ -1223,7 +1288,22 @@ export class DaemonStore {
     return this.getTask(taskId);
   }
 
+  /** Keeps updated_at, so archiving does not reorder the list. */
+  public setTaskArchived(taskId: string, archived: boolean): Task | undefined {
+    this.db.prepare('UPDATE tasks SET archived = ? WHERE id = ?').run(archived ? 1 : 0, taskId);
+    return this.getTask(taskId);
+  }
+
+  public getTaskAttachmentsDir(taskId: string): string {
+    return path.join(this.attachmentsDir, taskId);
+  }
+
   public deleteTask(taskId: string): boolean {
+    try {
+      fs.rmSync(this.getTaskAttachmentsDir(taskId), { recursive: true, force: true });
+    } catch {
+      // Ignore cleanup failures for attached files.
+    }
     const runs = this.db
       .prepare('SELECT id FROM runs WHERE task_id = ?')
       .all(taskId) as unknown as Array<{ id: string }>;
@@ -1243,6 +1323,13 @@ export class DaemonStore {
       'SELECT * FROM runs WHERE task_id = ? ORDER BY started_at ASC, id ASC',
     );
     return (stmt.all(taskId) as unknown as RunRow[]).map(mapRun);
+  }
+
+  public listRecentAuthorRuns(limit: number): RunRecord[] {
+    const stmt = this.db.prepare(
+      "SELECT * FROM runs WHERE kind = 'author' AND task_id IS NOT NULL ORDER BY started_at DESC LIMIT ?",
+    );
+    return (stmt.all(limit) as unknown as RunRow[]).map(mapRun);
   }
 
   public getRun(runId: string): RunRecord | undefined {
@@ -1513,6 +1600,7 @@ export class DaemonStore {
         theme: parsed.theme === 'light' || parsed.theme === 'dark' ? parsed.theme : DEFAULT_SETTINGS.theme,
         defaultProvider,
         cliOverrides: cliOverrides as Partial<Record<ProviderId, string>>,
+        notifications: parsed.notifications !== false,
       };
       if (parsed.defaultModels) {
         const defaultModels: Record<string, string> = { ...parsed.defaultModels };
@@ -1540,6 +1628,7 @@ export class DaemonStore {
         patch.cliOverrides !== undefined
           ? { ...current.cliOverrides, ...patch.cliOverrides }
           : { ...current.cliOverrides },
+      notifications: patch.notifications ?? current.notifications,
     };
 
     if (patch.defaultModels !== undefined || current.defaultModels !== undefined) {

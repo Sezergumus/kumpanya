@@ -14,6 +14,8 @@ export interface AdapterRunOptions {
   model?: string;
   effort?: EffortLevel;
   permissionMode?: PermissionMode;
+  /** Folders outside cwd the agent may read, for attached files. */
+  extraDirs?: string[];
 }
 
 export interface AdapterVerifyOptions {

@@ -63,6 +63,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   theme: 'light',
   defaultProvider: 'claude',
   cliOverrides: {},
+  notifications: true,
 };
 
 function deriveTaskTitle(prompt: string): string {

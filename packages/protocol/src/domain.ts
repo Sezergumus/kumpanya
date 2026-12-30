@@ -1,5 +1,6 @@
 import type { BotAvatar } from './bots.js';
 import type { AgentEvent } from './events.js';
+import type { BotSchedule } from './schedule.js';
 import type {
   CliUsageSummary,
   DetectedCli,
@@ -52,6 +53,7 @@ export interface Bot {
   projectId: string | null;
   taskId: string;
   avatar: BotAvatar;
+  schedule?: BotSchedule;
   createdAt: string;
   updatedAt: string;
 }
@@ -83,6 +85,8 @@ export interface Task {
   diffRemoved: number;
   changedFilesCount: number;
   latestVerifyVerdict?: VerificationVerdict;
+  prUrl?: string;
+  archived?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -196,6 +200,8 @@ export interface AppSettings {
   defaultModels?: Partial<Record<ProviderId, string>>;
   worktreeRoot?: string;
   cliOverrides: Partial<Record<ProviderId, string>>;
+  /** Desktop notification when an agent finishes in the background. */
+  notifications: boolean;
 }
 
 export type MergeStrategy = 'squash' | 'rebase' | 'merge';
@@ -205,6 +211,27 @@ export interface MergeResult {
   strategy: MergeStrategy;
   commitHash?: string;
   conflictDetails?: string;
+}
+
+export interface BranchInfo {
+  /** Commits on the task branch that the base branch does not have. */
+  ahead: number;
+  hasRemote: boolean;
+  isGithub: boolean;
+}
+
+export interface PushResult {
+  pushed: true;
+  prUrl?: string;
+  /** Page for opening the pull request by hand when gh could not do it. */
+  compareUrl?: string;
+  note?: string;
+}
+
+export interface MessageMatch {
+  taskId: string;
+  runId: string;
+  snippet: string;
 }
 
 export interface RpcMethodMap {
@@ -272,6 +299,7 @@ export interface RpcMethodMap {
       permissionMode?: PermissionMode;
       projectId?: string | null;
       avatar?: BotAvatar;
+      schedule?: BotSchedule | null;
     };
     result: Bot;
   };
@@ -287,6 +315,7 @@ export interface RpcMethodMap {
       permissionMode?: PermissionMode;
       projectId?: string | null;
       avatar?: BotAvatar;
+      schedule?: BotSchedule | null;
     };
     result: Bot;
   };
@@ -382,6 +411,8 @@ export interface RpcMethodMap {
       model?: string;
       effort?: EffortLevel;
       permissionMode?: PermissionMode;
+      /** Absolute paths of files the agent should look at. */
+      attachments?: string[];
     };
     result: RunRecord;
   };
@@ -400,6 +431,26 @@ export interface RpcMethodMap {
   'task.merge': {
     params: { taskId: string; message?: string; strategy?: MergeStrategy; commitFirst?: boolean };
     result: MergeResult;
+  };
+  'task.archive': {
+    params: { taskIds: string[]; archived: boolean };
+    result: { ok: true };
+  };
+  'task.branchInfo': {
+    params: { taskId: string };
+    result: BranchInfo;
+  };
+  'task.push': {
+    params: { taskId: string; title: string };
+    result: PushResult;
+  };
+  'attachment.save': {
+    params: { name: string; dataBase64: string };
+    result: { path: string };
+  };
+  'message.search': {
+    params: { query: string; limit?: number };
+    result: MessageMatch[];
   };
   'task.discard': {
     params: { taskId: string };

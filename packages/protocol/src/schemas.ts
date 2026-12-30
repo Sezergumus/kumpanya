@@ -21,6 +21,14 @@ export const BotAvatarSchema = z.object({
   color: BotAvatarColorSchema,
 });
 
+export const BotScheduleSchema = z.object({
+  enabled: z.boolean(),
+  days: z.array(z.number().int().min(0).max(6)).min(1).max(7),
+  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Invalid time'),
+  prompt: z.string().max(8000),
+  catchUp: z.boolean(),
+});
+
 export const ProviderIdSchema = z.enum([
   'claude',
   'codex',
@@ -120,6 +128,7 @@ export const RpcParamSchemas = {
     permissionMode: PermissionModeSchema.optional(),
     projectId: z.string().min(1).nullable().optional(),
     avatar: BotAvatarSchema.optional(),
+    schedule: BotScheduleSchema.nullable().optional(),
   }),
   'bot.update': z.object({
     botId: z.string().min(1),
@@ -132,6 +141,7 @@ export const RpcParamSchemas = {
     permissionMode: PermissionModeSchema.optional(),
     projectId: z.string().min(1).nullable().optional(),
     avatar: BotAvatarSchema.optional(),
+    schedule: BotScheduleSchema.nullable().optional(),
   }),
   'bot.delete': z.object({ botId: z.string().min(1) }),
   'skill.list': z.object({
@@ -210,6 +220,7 @@ export const RpcParamSchemas = {
     model: z.string().max(120).optional(),
     effort: EffortLevelSchema.optional(),
     permissionMode: PermissionModeSchema.optional(),
+    attachments: z.array(z.string().min(1)).max(20).optional(),
   }),
   'task.cancel': z.object({
     taskId: z.string().min(1),
@@ -225,6 +236,20 @@ export const RpcParamSchemas = {
     message: z.string().min(1).max(500).optional(),
     strategy: MergeStrategySchema.optional(),
     commitFirst: z.boolean().optional(),
+  }),
+  'task.archive': z.object({
+    taskIds: z.array(z.string().min(1)).min(1).max(1000),
+    archived: z.boolean(),
+  }),
+  'task.branchInfo': z.object({ taskId: z.string().min(1) }),
+  'task.push': z.object({ taskId: z.string().min(1), title: z.string().min(1).max(250) }),
+  'attachment.save': z.object({
+    name: z.string().min(1).max(255),
+    dataBase64: z.string().min(1),
+  }),
+  'message.search': z.object({
+    query: z.string().min(1).max(200),
+    limit: z.number().int().min(1).max(50).optional(),
   }),
   'task.discard': z.object({ taskId: z.string().min(1) }),
   'task.verify': z.object({
@@ -243,5 +268,6 @@ export const RpcParamSchemas = {
     defaultModels: z.partialRecord(ProviderIdSchema, z.string()).optional(),
     worktreeRoot: z.string().optional(),
     cliOverrides: z.partialRecord(ProviderIdSchema, z.string()).optional(),
+    notifications: z.boolean().optional(),
   }),
 } as const;

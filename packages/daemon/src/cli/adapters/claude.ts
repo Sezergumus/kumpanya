@@ -392,6 +392,9 @@ export const claudeAdapter: CliAdapter = {
     if (opts.effort) {
       args.push('--effort', opts.effort);
     }
+    for (const dir of opts.extraDirs ?? []) {
+      args.push('--add-dir', dir);
+    }
     if (opts.sessionId) {
       args.push('--resume', opts.sessionId);
     }

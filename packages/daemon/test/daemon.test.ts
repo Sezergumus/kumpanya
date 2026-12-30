@@ -239,4 +239,99 @@ describe('daemon server', () => {
       ws.close();
     }
   });
+
+  it('archives tasks, finds them by message text and brings them back when they run', async () => {
+    daemon = await startDaemon({ pergelHome: home });
+    await rpc('settings.update', { cliOverrides: { claude: cliPath } });
+    const task = await rpc('task.create', { projectId: null, title: 'Colours', provider: 'claude' });
+    await rpc('task.run', { taskId: task.id, prompt: 'Pick a shade of\nTEAL for the header' });
+    await expect(rpc('task.archive', { taskIds: [task.id], archived: true })).rejects.toThrow();
+    await waitFor(() => fs.existsSync(pidFile) && fs.readFileSync(pidFile, 'utf8') !== '');
+    await rpc('task.cancel', { taskId: task.id });
+    await waitFor(() => !isAlive(Number(fs.readFileSync(pidFile, 'utf8'))));
+    while ((await rpc('health', {})).activeRuns > 0) await new Promise((r) => setTimeout(r, 25));
+
+    await rpc('task.archive', { taskIds: [task.id], archived: true });
+    expect((await rpc('task.list', {}))[0]?.archived).toBe(true);
+    const found = await rpc('message.search', { query: 'of teal' });
+    expect(found.map((m) => m.taskId)).toEqual([task.id]);
+    expect(await rpc('message.search', { query: 'magenta' })).toEqual([]);
+
+    await rpc('task.run', { taskId: task.id, prompt: 'again' });
+    expect((await rpc('task.list', {}))[0]?.archived).toBeUndefined();
+  });
+
+  it('copies attached files that live outside the working directory', async () => {
+    daemon = await startDaemon({ pergelHome: home });
+    await rpc('settings.update', { cliOverrides: { claude: cliPath } });
+    const outside = path.join(rootDir, 'private', 'notes.txt');
+    fs.mkdirSync(path.dirname(outside));
+    fs.writeFileSync(outside, 'hello');
+    const pasted = await rpc('attachment.save', {
+      name: '../../evil:name.png',
+      dataBase64: Buffer.from('png').toString('base64'),
+    });
+    expect(path.relative(path.join(home, 'attachments'), pasted.path).startsWith('..')).toBe(false);
+
+    const task = await rpc('task.create', { projectId: null, title: 'Files', provider: 'claude' });
+    const run = await rpc('task.run', {
+      taskId: task.id,
+      prompt: 'Read these',
+      attachments: [outside, pasted.path],
+    });
+    expect(run.prompt).toContain('Attached files:');
+    expect(run.prompt).toContain('evil_name.png');
+    expect(run.prompt).not.toContain(outside);
+    const copied = /- (.*notes\.txt)/.exec(run.prompt)![1]!;
+    expect(fs.readFileSync(copied, 'utf8')).toBe('hello');
+  });
+
+  it('commits and pushes a task branch', async () => {
+    const repoDir = path.join(rootDir, 'repo');
+    const remoteDir = path.join(rootDir, 'remote.git');
+    fs.mkdirSync(repoDir);
+    git(rootDir, ['init', '--bare', remoteDir]);
+    git(repoDir, ['init', '-b', 'main']);
+    git(repoDir, ['config', 'user.name', 'Pergel Test']);
+    git(repoDir, ['config', 'user.email', 'test@pergel.local']);
+    git(repoDir, ['commit', '--allow-empty', '-m', 'initial commit']);
+
+    daemon = await startDaemon({ pergelHome: home });
+    const project = await rpc('project.add', { path: repoDir });
+    const task = await rpc('task.create', { projectId: project.id, title: 'Add file', provider: 'claude' });
+    await expect(rpc('task.push', { taskId: task.id, title: 'Add file' })).rejects.toThrow('origin');
+
+    git(repoDir, ['remote', 'add', 'origin', remoteDir]);
+    await expect(rpc('task.push', { taskId: task.id, title: 'Add file' })).rejects.toThrow('no commits');
+    fs.writeFileSync(path.join(task.worktreePath, 'a.txt'), 'a');
+    expect(await rpc('task.push', { taskId: task.id, title: 'Add file' })).toEqual({ pushed: true });
+    expect(git(remoteDir, ['log', '-1', '--format=%s', task.branchName])).toBe('Add file');
+    expect(await rpc('task.branchInfo', { taskId: task.id })).toEqual({
+      ahead: 1,
+      hasRemote: true,
+      isGithub: false,
+    });
+  });
+
+  it('starts a bot whose scheduled time passed while the app was closed', async () => {
+    daemon = await startDaemon({ pergelHome: home });
+    await rpc('settings.update', { cliOverrides: { claude: cliPath } });
+    const bot = await rpc('bot.create', {
+      name: 'Nightly',
+      instructions: '',
+      provider: 'claude',
+      schedule: { enabled: true, days: [0, 1, 2, 3, 4, 5, 6], time: '00:00', prompt: 'Check mail', catchUp: true },
+    });
+    expect(bot.schedule?.time).toBe('00:00');
+    await daemon.close();
+
+    const store = new DaemonStore(home);
+    expect(store.listRuns(bot.taskId)).toEqual([]);
+    store.markScheduleHandled(bot.id, new Date(Date.now() - 3 * 24 * 3600_000));
+    store.close();
+
+    daemon = await startDaemon({ pergelHome: home });
+    const runs = await rpc('run.list', { taskId: bot.taskId });
+    expect(runs.map((r) => r.prompt)).toEqual(['Check mail']);
+  });
 });
