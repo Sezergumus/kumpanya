@@ -493,6 +493,25 @@ export function App() {
           setTasks((prev) => upsertById(prev, msg.task, true));
           break;
         }
+        case 'task.deleted': {
+          const deletedId = msg.taskId;
+          setTasks((prev) => prev.filter((t) => t.id !== deletedId));
+          setDiffByTask((prev) => {
+            const next = { ...prev };
+            delete next[deletedId];
+            return next;
+          });
+          setRunsByTask((prev) => {
+            const next = { ...prev };
+            delete next[deletedId];
+            return next;
+          });
+          if (activeTaskIdRef.current === deletedId) {
+            setActiveTaskId(null);
+            setActiveView('stream');
+          }
+          break;
+        }
         case 'run.updated': {
           const run = msg.run;
           if (run.status !== 'running') {
@@ -1438,18 +1457,48 @@ export function App() {
     [client, activeTask, refreshTasks, loadDiff, notify]
   );
 
+  const handleDeleteTask = useCallback(
+    async (taskId: string, toastMessage?: string) => {
+      if (!client) return;
+      const target = tasks.find((t) => t.id === taskId);
+      try {
+        await client.rpc('task.discard', { taskId });
+        const allTasks = await refreshTasks(client);
+        setDiffByTask((prev) => {
+          const next = { ...prev };
+          delete next[taskId];
+          return next;
+        });
+        setRunsByTask((prev) => {
+          const next = { ...prev };
+          delete next[taskId];
+          return next;
+        });
+        if (activeTaskIdRef.current === taskId) {
+          const nextActive = allTasks.find(
+            (t) =>
+              t.id !== taskId &&
+              t.kind !== 'bot' &&
+              t.status !== 'settled' &&
+              (target?.projectId ? t.projectId === target.projectId : t.projectId === activeProjectId),
+          );
+          setActiveTaskId(nextActive?.id ?? null);
+          setActiveView('stream');
+        }
+        notify(
+          toastMessage ?? (target?.kind === 'chat' ? 'Chat deleted' : 'Task deleted'),
+        );
+      } catch (err) {
+        notify(err instanceof Error ? err.message : 'Failed to delete task');
+      }
+    },
+    [client, tasks, activeProjectId, refreshTasks, notify],
+  );
+
   const handleDiscardWorktree = useCallback(async () => {
-    if (!client || !activeTask) return;
-    await client.rpc('task.discard', { taskId: activeTask.id });
-    const allTasks = await refreshTasks(client);
-    setDiffByTask((prev) => ({ ...prev, [activeTask.id]: null }));
-    const nextActive = allTasks.find(
-      (t) => t.projectId === activeProjectId && t.status !== 'settled' && t.id !== activeTask.id
-    );
-    setActiveTaskId(nextActive?.id ?? null);
-    setActiveView('stream');
-    notify('Worktree discarded');
-  }, [client, activeTask, activeProjectId, refreshTasks, notify]);
+    if (!activeTask) return;
+    await handleDeleteTask(activeTask.id, 'Worktree discarded');
+  }, [activeTask, handleDeleteTask]);
 
   const handleRescanClis = useCallback(async () => {
     if (!client) return;
@@ -1663,7 +1712,27 @@ export function App() {
         onNewChat={() => void handleNewChat()}
         onNewBot={openNewBotPage}
         onEditBot={openEditBotPage}
+        onDeleteBot={handleDeleteBot}
         onSelectTask={handleSelectTask}
+        onRenameTask={(id, title) => void handleRenameTask(id, title)}
+        onDeleteTask={(id) => handleDeleteTask(id)}
+        onDeleteOrchestration={handleDeleteOrchestration}
+        onOpenInTerminal={
+          window.pergelHost?.openInTerminal
+            ? (cwd) => {
+                void window.pergelHost?.openInTerminal(cwd).then((res) => {
+                  if (res && !res.ok) notify(res.error ?? 'Failed to open terminal');
+                });
+              }
+            : undefined
+        }
+        onRevealFolder={
+          window.pergelHost?.openPath
+            ? (targetPath) => {
+                void window.pergelHost?.openPath(targetPath);
+              }
+            : undefined
+        }
         onRescanClis={() => void handleRescanClis()}
         onOpenSettings={() => setSettingsOpen(true)}
         rescanning={rescanning}

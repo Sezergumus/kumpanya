@@ -9,11 +9,15 @@ import {
   GitMerge,
   Layers,
   LoaderCircle,
+  MessageSquare,
   PanelLeft,
+  Pencil,
   Plus,
   RefreshCw,
   Search,
   Settings,
+  Terminal,
+  Trash2,
 } from 'lucide-react';
 import {
   PROVIDER_LABELS,
@@ -36,6 +40,7 @@ import { formatCompactAge } from '../lib/time';
 import { BotAvatar, getBotAvatarMood } from './BotAvatar';
 import { BrandMark } from './BrandMark';
 import { Button, IconButton } from './Button';
+import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { ProviderIcon } from './ProviderIcon';
 
 type SidebarGroupBy = 'status' | 'project';
@@ -72,7 +77,13 @@ interface SidebarProps {
   onNewChat: () => void;
   onNewBot: () => void;
   onEditBot: (bot: Bot) => void;
+  onDeleteBot: (botId: string) => Promise<void>;
   onSelectTask: (taskId: string) => void;
+  onRenameTask: (taskId: string, title: string) => void;
+  onDeleteTask: (taskId: string) => Promise<void>;
+  onDeleteOrchestration?: (orchestrationId: string) => Promise<void>;
+  onOpenInTerminal?: (cwd: string) => void;
+  onRevealFolder?: (targetPath: string) => void;
   onRescanClis: () => void;
   onOpenSettings: () => void;
   rescanning?: boolean;
@@ -163,7 +174,13 @@ export function Sidebar({
   onNewChat,
   onNewBot,
   onEditBot,
+  onDeleteBot,
   onSelectTask,
+  onRenameTask,
+  onDeleteTask,
+  onDeleteOrchestration,
+  onOpenInTerminal,
+  onRevealFolder,
   onRescanClis,
   onOpenSettings,
   rescanning,
@@ -173,6 +190,13 @@ export function Sidebar({
   const [showManualAdd, setShowManualAdd] = useState(false);
   const [manualPath, setManualPath] = useState('');
   const [cliPopoverOpen, setCliPopoverOpen] = useState(false);
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    items: ContextMenuItem[];
+  } | null>(null);
+  const [renamingTaskId, setRenamingTaskId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
   const [cliPos, setCliPos] = useState<{
     left: number;
     bottom: number;
@@ -290,6 +314,102 @@ export function Sidebar({
   const readyCount = clis.filter((c) => c.installed).length;
   const hiddenBotsCount = Math.max(0, sortedBots.length - visibleBots.length);
 
+  const openContextMenu = (e: React.MouseEvent, items: ContextMenuItem[]) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setCliPopoverOpen(false);
+    setContextMenu({ x: e.clientX, y: e.clientY, items });
+  };
+
+  const commitTaskRename = (task: Task) => {
+    const next = renameDraft.trim();
+    setRenamingTaskId(null);
+    if (next && next !== task.title) {
+      onRenameTask(task.id, next);
+    }
+  };
+
+  const buildTaskMenuItems = (task: Task): ContextMenuItem[] => {
+    const items: ContextMenuItem[] = [
+      {
+        id: 'open',
+        label: task.kind === 'chat' ? 'Open chat' : 'Open task',
+        icon: <MessageSquare size={14} strokeWidth={1.6} />,
+        onSelect: () => onSelectTask(task.id),
+      },
+      {
+        id: 'rename',
+        label: 'Rename',
+        icon: <Pencil size={14} strokeWidth={1.6} />,
+        onSelect: () => {
+          setRenameDraft(task.title);
+          setRenamingTaskId(task.id);
+        },
+      },
+    ];
+
+    if (task.kind === 'workspace' && task.worktreePath) {
+      if (onOpenInTerminal) {
+        items.push({
+          id: 'terminal',
+          label: 'Open in Terminal',
+          icon: <Terminal size={14} strokeWidth={1.6} />,
+          onSelect: () => onOpenInTerminal(task.worktreePath),
+        });
+      }
+      if (onRevealFolder) {
+        items.push({
+          id: 'reveal',
+          label: 'Reveal folder',
+          icon: <FolderOpen size={14} strokeWidth={1.6} />,
+          onSelect: () => onRevealFolder(task.worktreePath),
+        });
+      }
+    }
+
+    items.push(
+      { type: 'separator', id: 'sep-del' },
+      {
+        id: 'delete',
+        label: task.kind === 'chat' ? 'Delete chat' : 'Delete task',
+        description:
+          task.kind === 'workspace' && task.useWorktree && task.status !== 'settled'
+            ? 'Removes worktree & branch'
+            : undefined,
+        icon: <Trash2 size={14} strokeWidth={1.6} />,
+        danger: true,
+        confirmLabel: 'Confirm delete',
+        onSelect: () => onDeleteTask(task.id),
+      },
+    );
+
+    return items;
+  };
+
+  const buildBotMenuItems = (bot: Bot): ContextMenuItem[] => [
+    {
+      id: 'open-bot-chat',
+      label: 'Open chat',
+      icon: <MessageSquare size={14} strokeWidth={1.6} />,
+      onSelect: () => onSelectTask(bot.taskId),
+    },
+    {
+      id: 'edit-bot',
+      label: 'Edit bot',
+      icon: <Settings size={14} strokeWidth={1.6} />,
+      onSelect: () => onEditBot(bot),
+    },
+    { type: 'separator', id: 'sep-bot-del' },
+    {
+      id: 'delete-bot',
+      label: 'Delete bot',
+      icon: <Trash2 size={14} strokeWidth={1.6} />,
+      danger: true,
+      confirmLabel: 'Confirm delete',
+      onSelect: () => onDeleteBot(bot.id),
+    },
+  ];
+
   const renderStatusTaskRow = (task: Task) => {
     const selected =
       task.id === activeTaskId &&
@@ -297,6 +417,7 @@ export function Sidebar({
       activeView !== 'orchestrate' &&
       activeView !== 'bot';
     const isRunning = task.status === 'running';
+    const isRenaming = renamingTaskId === task.id;
     const projectLabel =
       task.kind === 'chat'
         ? 'Chat'
@@ -307,7 +428,10 @@ export function Sidebar({
       <button
         key={task.id}
         type="button"
-        onClick={() => onSelectTask(task.id)}
+        onClick={() => {
+          if (!isRenaming) onSelectTask(task.id);
+        }}
+        onContextMenu={(e) => openContextMenu(e, buildTaskMenuItems(task))}
         className={`grid w-full grid-cols-[18px_1fr_auto] items-center gap-x-[9px] gap-y-[1px] rounded-[7px] p-2 text-left transition-colors ${
           selected ? 'bg-[var(--sl)]' : 'hover:bg-[var(--hv)]'
         }`}
@@ -315,12 +439,39 @@ export function Sidebar({
         <span className="grid place-items-center">
           <ProviderIcon provider={task.provider} size={15} />
         </span>
-        <span
-          className="truncate text-[13.5px] font-medium leading-[1.3]"
-          style={{ color: task.status === 'settled' ? 'var(--mu)' : 'var(--ink)' }}
-        >
-          {task.title}
-        </span>
+        {isRenaming ? (
+          <input
+            type="text"
+            autoFocus
+            value={renameDraft}
+            onClick={(e) => e.stopPropagation()}
+            onChange={(e) => setRenameDraft(e.target.value)}
+            onBlur={() => commitTaskRename(task)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                commitTaskRename(task);
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                setRenamingTaskId(null);
+              }
+            }}
+            className="h-5 w-full rounded-[4px] border px-1 text-[13px] font-medium outline-none"
+            style={{
+              backgroundColor: 'var(--in)',
+              borderColor: 'var(--ac)',
+              color: 'var(--ink)',
+            }}
+          />
+        ) : (
+          <span
+            className="truncate text-[13.5px] font-medium leading-[1.3]"
+            style={{ color: task.status === 'settled' ? 'var(--mu)' : 'var(--ink)' }}
+          >
+            {task.title}
+          </span>
+        )}
         {isRunning ? (
           <LoaderCircle
             size={13}
@@ -357,13 +508,17 @@ export function Sidebar({
       activeView !== 'orchestrate' &&
       activeView !== 'bot';
     const bucket = getTaskBucket(task);
+    const isRenaming = renamingTaskId === task.id;
     const age = formatCompactAge(task.updatedAt);
 
     return (
       <button
         key={task.id}
         type="button"
-        onClick={() => onSelectTask(task.id)}
+        onClick={() => {
+          if (!isRenaming) onSelectTask(task.id);
+        }}
+        onContextMenu={(e) => openContextMenu(e, buildTaskMenuItems(task))}
         className={`grid w-full grid-cols-[18px_1fr_auto] items-center gap-x-[9px] gap-y-[1px] rounded-[7px] p-2 text-left transition-colors ${
           selected ? 'bg-[var(--sl)]' : 'hover:bg-[var(--hv)]'
         }`}
@@ -371,12 +526,39 @@ export function Sidebar({
         <span className="grid place-items-center">
           <BucketIcon bucket={bucket} size={15} />
         </span>
-        <span
-          className="truncate text-[13.5px] font-medium leading-[1.3]"
-          style={{ color: task.status === 'settled' ? 'var(--mu)' : 'var(--ink)' }}
-        >
-          {task.title}
-        </span>
+        {isRenaming ? (
+          <input
+            type="text"
+            autoFocus
+            value={renameDraft}
+            onClick={(e) => e.stopPropagation()}
+            onChange={(e) => setRenameDraft(e.target.value)}
+            onBlur={() => commitTaskRename(task)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                commitTaskRename(task);
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                setRenamingTaskId(null);
+              }
+            }}
+            className="h-5 w-full rounded-[4px] border px-1 text-[13px] font-medium outline-none"
+            style={{
+              backgroundColor: 'var(--in)',
+              borderColor: 'var(--ac)',
+              color: 'var(--ink)',
+            }}
+          />
+        ) : (
+          <span
+            className="truncate text-[13.5px] font-medium leading-[1.3]"
+            style={{ color: task.status === 'settled' ? 'var(--mu)' : 'var(--ink)' }}
+          >
+            {task.title}
+          </span>
+        )}
         {bucket === 'needs_you' ? (
           <span
             className="whitespace-nowrap text-[12px]"
@@ -504,6 +686,7 @@ export function Sidebar({
                   key={bot.id}
                   type="button"
                   onClick={() => onEditBot(bot)}
+                  onContextMenu={(e) => openContextMenu(e, buildBotMenuItems(bot))}
                   className={`grid w-full min-w-0 grid-cols-[34px_minmax(0,1fr)_auto] items-center gap-x-[10px] overflow-hidden rounded-[7px] px-2 py-[6px] text-left leading-[1.35] transition-colors ${
                     selected ? 'bg-[var(--sl)]' : 'hover:bg-[var(--hv)]'
                   }`}
@@ -705,6 +888,30 @@ export function Sidebar({
                         key={orc.id}
                         type="button"
                         onClick={() => onSelectOrchestration(orc.id)}
+                        onContextMenu={(e) => {
+                          const menuItems: ContextMenuItem[] = [
+                            {
+                              id: 'open-plan',
+                              label: 'Open plan',
+                              icon: <Layers size={14} strokeWidth={1.6} />,
+                              onSelect: () => onSelectOrchestration(orc.id),
+                            },
+                          ];
+                          if (onDeleteOrchestration) {
+                            menuItems.push(
+                              { type: 'separator', id: 'sep-orch-del' },
+                              {
+                                id: 'delete-plan',
+                                label: 'Delete plan',
+                                icon: <Trash2 size={14} strokeWidth={1.6} />,
+                                danger: true,
+                                confirmLabel: 'Confirm delete',
+                                onSelect: () => onDeleteOrchestration(orc.id),
+                              },
+                            );
+                          }
+                          openContextMenu(e, menuItems);
+                        }}
                         className={`flex h-[34px] w-full items-center gap-2 rounded-[7px] px-2 text-left transition-colors ${
                           selected ? 'bg-[var(--sl)]' : 'hover:bg-[var(--hv)]'
                         }`}
@@ -966,6 +1173,15 @@ export function Sidebar({
           </IconButton>
         )}
       </div>
+
+      {contextMenu && (
+        <ContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          items={contextMenu.items}
+          onClose={() => setContextMenu(null)}
+        />
+      )}
     </aside>
   );
 }
