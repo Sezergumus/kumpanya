@@ -2529,7 +2529,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         if (result.ok) {
           const plan = planOfResult(task.id);
           if (plan) await plans.closeJobs(plan);
-          await removeWorktree(project.path, task.worktreePath, task.branchName, true);
+          await removeWorktree(project.path, task.worktreePath, task.branchName);
           const updated = store.updateTask(task.id, {
             status: 'settled',
             diffAdded: 0,
@@ -2626,7 +2626,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
           await Promise.all(activeIds.map((id) => waitForRunExit(id, DISCARD_CANCEL_WAIT_MS)));
         }
         if (task.useWorktree && project && task.status !== 'settled') {
-          await removeWorktree(project.path, task.worktreePath, task.branchName, true);
+          await removeWorktree(project.path, task.worktreePath, task.branchName);
         }
         store.deleteTask(task.id);
         broadcast({ type: 'task.deleted', taskId: task.id });

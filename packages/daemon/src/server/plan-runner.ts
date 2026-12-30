@@ -75,7 +75,7 @@ export class PlanRunner {
     );
     const head = await getHead(wt.worktreePath);
     if (store.getOrchestration(orch.id)?.status !== orch.status) {
-      await removeWorktree(project.path, wt.worktreePath, wt.branchName, true);
+      await removeWorktree(project.path, wt.worktreePath, wt.branchName);
       throw new Error('The plan changed while it was starting.');
     }
     const task = store.createTask({
@@ -290,7 +290,7 @@ export class PlanRunner {
       for (const { taskId } of orch.subtasks) {
         const task = taskId ? store.getTask(taskId) : undefined;
         if (!task || task.status === 'settled') continue;
-        await removeWorktree(project.path, task.worktreePath, task.branchName, true);
+        await removeWorktree(project.path, task.worktreePath, task.branchName);
         const updated = store.updateTask(task.id, { status: 'settled' });
         if (updated) this.host.taskChanged(updated);
       }

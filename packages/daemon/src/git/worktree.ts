@@ -15,7 +15,6 @@ import { getKumpanyaHome } from '../db/store.js';
 
 const EMPTY_TREE_HASH = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
 const MAX_OUTPUT_BYTES = 32 * 1024 * 1024;
-const REMOVE_BACKOFF_MS = [150, 300, 600, 1200, 2400] as const;
 
 let configuredGitBinary = 'git';
 
@@ -695,48 +694,22 @@ export async function mergeWorktree(
   };
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 export async function removeWorktree(
   repoPath: string,
   worktreePath: string,
   branchName: string,
-  force = true,
 ): Promise<void> {
   const mainRepo = normalizePath(repoPath);
   const wtPath = path.resolve(worktreePath);
 
-  if (fs.existsSync(wtPath)) {
-    const args = ['worktree', 'remove'];
-    if (force) args.push('--force');
-    args.push(wtPath);
-
-    let removed = false;
-    for (let i = 0; i < REMOVE_BACKOFF_MS.length; i++) {
-      const res = await runGit(args, { cwd: mainRepo, allowFailure: true });
-      if (res.exitCode === 0) {
-        removed = true;
-        break;
-      }
-      await sleep(REMOVE_BACKOFF_MS[i] ?? 300);
-    }
-
-    if (!removed && fs.existsSync(wtPath)) {
-      await fsp.rm(wtPath, {
-        recursive: true,
-        force: true,
-        maxRetries: 6,
-        retryDelay: 250,
-      });
-    }
-  }
+  // Not `git worktree remove`: on Windows it follows folder links, for example a linked
+  // node_modules, and deletes what they point to. This removes only the link.
+  await fsp.rm(wtPath, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 });
 
   await runGit(['worktree', 'prune'], { cwd: mainRepo, allowFailure: true });
 
   if (branchName && (await branchExists(mainRepo, branchName))) {
-    await runGit(['branch', force ? '-D' : '-d', branchName], {
+    await runGit(['branch', '-D', branchName], {
       cwd: mainRepo,
       allowFailure: true,
     });

@@ -97,6 +97,18 @@ describe('git worktree utilities', () => {
     expect(fs.existsSync(second.worktreePath)).toBe(false);
   });
 
+  it('never deletes what a folder link in the worktree points to', async () => {
+    const wt = await createWorktree(repoDir, 'linked', 'main', wtRoot);
+    const outside = path.join(repoDir, 'node_modules');
+    fs.mkdirSync(outside);
+    fs.writeFileSync(path.join(outside, 'keep.txt'), 'x');
+    fs.symlinkSync(outside, path.join(wt.worktreePath, 'node_modules'), 'junction');
+    await removeWorktree(repoDir, wt.worktreePath, wt.branchName);
+    expect(fs.existsSync(wt.worktreePath)).toBe(false);
+    expect(fs.existsSync(path.join(outside, 'keep.txt'))).toBe(true);
+    expect(git(repoDir, ['worktree', 'list']).split('\n')).toHaveLength(1);
+  });
+
   it('computes non-invasive diff including untracked files without mutating real .git/index', async () => {
     const wt = await createWorktree(repoDir, 'diff-check', 'main', wtRoot);
     const gitFile = fs.readFileSync(path.join(wt.worktreePath, '.git'), 'utf8');
