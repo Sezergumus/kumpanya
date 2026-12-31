@@ -1452,7 +1452,7 @@ export function StreamView({
       )}
 
       {/* Composer */}
-      <div className={`shrink-0 pb-4 ${error || showDockedSummary ? '' : '[anchor-name:--composer]'}`}>
+      <div className={`shrink-0 pb-3 ${error || showDockedSummary ? '' : '[anchor-name:--composer]'}`}>
         <div
           ref={composerCardRef}
           onDragOver={(e) => {

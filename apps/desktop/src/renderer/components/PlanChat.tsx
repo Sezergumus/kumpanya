@@ -274,7 +274,7 @@ export function PlanChat({
         }
       />
 
-      <div className={isPage ? 'mx-auto w-full max-w-[808px] shrink-0 px-6 pb-4' : 'shrink-0 p-3'}>
+      <div className={isPage ? 'mx-auto w-full max-w-[808px] shrink-0 px-6 pb-3' : 'shrink-0 p-3'}>
         {closedNote ? (
           <p className="px-1 text-[12px]" style={{ color: 'var(--mu)' }}>
             {closedNote}

@@ -436,7 +436,7 @@ export function TaskInspector({
         )}
 
         <div
-          className="flex h-12 items-center gap-2 border-t px-4"
+          className="flex h-14 items-center gap-2 border-t px-4"
           style={{ borderColor: 'var(--ln)' }}
         >
           {onOpenInEditor && (

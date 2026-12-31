@@ -1273,7 +1273,7 @@ export function Sidebar({
 
       {/* Sidebar footer */}
       <div
-        className="relative flex h-12 shrink-0 items-center gap-0.5 border-t px-2.5"
+        className="relative flex h-14 shrink-0 items-center gap-0.5 border-t px-2.5"
         style={{ borderColor: 'var(--ln)' }}
       >
         <IconButton onClick={() => onOpenSettings('general')} title={withKeys('Settings', 'settings')} aria-label="Settings">
