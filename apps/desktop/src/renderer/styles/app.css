@@ -176,6 +176,13 @@
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ac), #000 14%), inset 0 2px 0 #ffffff38, 0 1px 2px #0003;
 }
 
+.kumpanya-btn-primary:disabled {
+  color: var(--fa);
+  background: var(--sl);
+  box-shadow: none;
+  opacity: 1;
+}
+
 .kumpanya-btn-primary:hover:not(:disabled) {
   background: var(--ac);
 }
@@ -217,6 +224,12 @@
 
 .kumpanya-icon-btn:active:not(:disabled) {
   transform: scale(0.95);
+}
+
+/* The toolbars cut off what sticks out, so the ring lies inside. */
+[data-composer-toolbar] :focus-visible,
+[data-new-task-toolbar] :focus-visible {
+  outline-offset: -2px;
 }
 
 .kumpanya-icon-btn-sm {

@@ -862,11 +862,6 @@ function RunBlockView({
                 </span>
               )}
               <ProviderIcon provider={run.provider} size={14} decorative />
-              {age && (
-                <span className="text-[12px]" style={{ color: 'var(--fa)' }}>
-                  {age === 'now' ? 'now' : `${age} ago`}
-                </span>
-              )}
             </div>
             {assistantBody}
           </div>
@@ -1258,16 +1253,13 @@ export function StreamView({
                     <BotAvatar avatar={activeBot.avatar} size={56} mood={activeBotMood ?? 'open'} />
                   )}
                   <div className="text-[15px] font-medium" style={{ color: 'var(--ink)' }}>
-                    {activeBot ? activeBot.name : 'Start a conversation'}
+                    {activeBot ? `What should ${activeBot.name} do?` : 'Start a conversation'}
                   </div>
-                  {activeBot?.role && (
-                    <div className="-mt-1.5 text-[13px]" style={{ color: 'var(--mu)' }}>
-                      {activeBot.role}
-                    </div>
+                  {activeBot && (
+                    <p className="-mt-1 max-w-[420px] text-center text-[13px]" style={{ color: 'var(--mu)' }}>
+                      {activeBot.instructions.trim().split('\n')[0] || 'This bot has no instructions yet.'}
+                    </p>
                   )}
-                  <p className="mt-0.5 text-[13px]" style={{ color: 'var(--fa)' }}>
-                    Send a message to begin.
-                  </p>
                 </div>
               ) : (
                 <>
@@ -1663,19 +1655,19 @@ export function StreamView({
                 aria-expanded={permOpen}
                 onClick={() => setPermOpen((v) => !v)}
                 title={PERMISSION_MODE_DESCRIPTIONS[selectedPermission]}
-                className="kumpanya-btn kumpanya-btn-ghost h-[28px] shrink-0 whitespace-nowrap px-2 text-[13px] font-normal"
+                className="kumpanya-press inline-flex h-7 shrink-0 items-center gap-1 rounded-[8px] px-2 text-[12px] font-medium whitespace-nowrap hover:bg-[var(--hv)]"
                 style={{
                   color:
                     selectedPermission === 'turbo'
                       ? 'var(--am)'
                       : selectedPermission === 'plan'
                         ? 'var(--ac-fg)'
-                        : 'var(--mu)',
+                        : 'var(--ink)',
                 }}
               >
                 <ShieldCheck size={14} strokeWidth={1.7} className="hidden @max-[360px]:block" />
                 <span className="@max-[360px]:hidden">{PERMISSION_MODE_LABELS[selectedPermission]}</span>
-                <ChevronDown size={14} strokeWidth={1.7} />
+                <ChevronDown size={12} strokeWidth={1.7} style={{ color: 'var(--fa)' }} />
               </button>
             )}
 

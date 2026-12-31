@@ -23,6 +23,7 @@ import {
   type EffortLevel,
   type Issue,
   type PermissionMode,
+  type Project,
   type ProviderId,
   type SkillInfo,
   type Task,
@@ -44,6 +45,7 @@ import { AttachmentChips, useAttachments, type SavePastedFile } from './Attachme
 import { BrandMark } from './BrandMark';
 import { Button } from './Button';
 import { ComposerAddMenu } from './ComposerAddMenu';
+import { Select } from './Select';
 import { QuotaHintRow } from './QuotaHintRow';
 import { IssuePicker } from './IssuePicker';
 import { ActiveContextChips, ComposerSuggestPopover } from './ComposerSuggestPopover';
@@ -198,6 +200,8 @@ export function NoProjectEmptyState({
 
 interface NewTaskEmptyStateProps {
   projectId: string;
+  projects: readonly Project[];
+  onProjectChange: (projectId: string) => void;
   platform: KumpanyaPlatform;
   baseBranch: string;
   provider: ProviderId;
@@ -278,6 +282,8 @@ function RecentHeading({ children }: { children: React.ReactNode }) {
 
 export function NewTaskEmptyState({
   projectId,
+  projects,
+  onProjectChange,
   platform,
   baseBranch,
   provider,
@@ -463,6 +469,16 @@ export function NewTaskEmptyState({
   return (
     <div className="flex h-full w-full flex-col items-center justify-center px-6 pb-10">
       <div className="w-full max-w-[760px]">
+        <div className="mb-3 flex items-center gap-2 px-2.5 text-[15px] font-medium" style={{ color: 'var(--ink)' }}>
+          <span>{crew ? 'New plan in' : 'New task in'}</span>
+          <Select
+            ariaLabel="Project"
+            value={projectId}
+            onChange={onProjectChange}
+            minMenuWidth={200}
+            options={projects.map((project) => ({ value: project.id, label: project.name }))}
+          />
+        </div>
         {error && <ErrorStrip message={error} onClose={onCloseError} className="mx-3" />}
         <div
           ref={composerCardRef}
@@ -627,7 +643,7 @@ export function NewTaskEmptyState({
                       ? 'var(--am)'
                       : permissionMode === 'plan'
                         ? 'var(--ac-fg)'
-                        : 'var(--mu)',
+                        : 'var(--ink)',
                 }}
               >
                 <span>{PERMISSION_MODE_LABELS[permissionMode]}</span>
@@ -691,32 +707,20 @@ export function NewTaskEmptyState({
                 style={{ backgroundColor: 'var(--ln)' }}
               />
 
-              <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => onWorktreeChange(!useWorktree)}
-                  title={
-                    useWorktree
-                      ? `Isolated worktree from ${baseBranch}`
-                      : `Run directly in ${baseBranch}`
-                  }
-                  className="kumpanya-press inline-flex h-7 min-w-7 items-center gap-1.5 whitespace-nowrap rounded-[6px] px-2 text-[12px] hover:bg-[var(--hv)]"
-                  style={{
-                    color: useWorktree ? 'var(--ac-fg)' : 'var(--mu)',
-                  }}
-                >
-                  <GitBranch size={12} strokeWidth={1.7} className="shrink-0" />
-                  <span className="truncate @max-[720px]:hidden">{useWorktree ? 'Worktree' : 'Current repo'}</span>
-                </button>
-
-                <span
-                  title={baseBranch}
-                  className="no-ligatures min-w-0 truncate font-mono text-[12px]"
-                  style={{ color: 'var(--fa)' }}
-                >
-                  {useWorktree ? 'from' : 'on'} {baseBranch}
-                </span>
-              </div>
+              <button
+                type="button"
+                onClick={() => onWorktreeChange(!useWorktree)}
+                title={
+                  useWorktree
+                    ? `Works in its own folder and branch, made from ${baseBranch}. Click to work in the project itself.`
+                    : `Works in the project itself, on ${baseBranch}. Click for a folder and branch of its own.`
+                }
+                className="kumpanya-press inline-flex h-7 min-w-7 items-center gap-1.5 rounded-[6px] px-2 text-[12px] font-medium whitespace-nowrap hover:bg-[var(--hv)]"
+                style={{ color: useWorktree ? 'var(--ac-fg)' : 'var(--ink)' }}
+              >
+                <GitBranch size={12} strokeWidth={1.7} className="shrink-0" />
+                <span className="max-w-[160px] truncate @max-[720px]:hidden">{useWorktree ? 'Own branch' : `On ${baseBranch}`}</span>
+              </button>
               </>)}
             </div>
 
@@ -786,7 +790,9 @@ export function NewTaskEmptyState({
                     detail={
                       getTaskBucket(task) === 'needs_you'
                         ? getNeedsYouReason(task).label
-                        : 'Ready to review'
+                        : getTaskBucket(task) === 'ready'
+                          ? 'Ready to review'
+                          : 'Answered'
                     }
                     onClick={() => onSelectTask(task.id)}
                   />

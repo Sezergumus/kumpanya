@@ -11,6 +11,7 @@ import {
   GitPullRequest,
   Plus,
   RefreshCw,
+  Trash2,
   X,
 } from 'lucide-react';
 import {
@@ -28,7 +29,7 @@ import {
   type ParsedDiffFile,
   type ParsedDiffLine,
 } from '../lib/diff';
-import { highlightCodeLine } from '../lib/highlight';
+import { highlightFileLine } from '../lib/highlight';
 import { usePanelWidth } from '../lib/panelWidth';
 import { PanelResizer } from './PanelResizer';
 import { Button, IconButton } from './Button';
@@ -760,7 +761,7 @@ export function DiffView({
                                           {signChar(line.kind)}
                                         </span>
                                         <span className="pr-4">
-                                          {highlightCodeLine(line.content)}
+                                          {highlightFileLine(line.content, stat.path)}
                                         </span>
                                       </div>
 
@@ -836,7 +837,7 @@ export function DiffView({
                                             {row.left?.oldNum ?? ''}
                                           </span>
                                           <span className="overflow-x-auto whitespace-pre px-2">
-                                            {row.left ? highlightCodeLine(row.left.content) : ''}
+                                            {row.left ? highlightFileLine(row.left.content, stat.path) : ''}
                                           </span>
                                         </div>
                                         <div
@@ -874,7 +875,7 @@ export function DiffView({
                                             {row.right?.newNum ?? ''}
                                           </span>
                                           <span className="overflow-x-auto whitespace-pre px-2">
-                                            {row.right ? highlightCodeLine(row.right.content) : ''}
+                                            {row.right ? highlightFileLine(row.right.content, stat.path) : ''}
                                           </span>
                                         </div>
                                       </div>
@@ -944,6 +945,17 @@ export function DiffView({
           borderColor: 'var(--ln)',
         }}
       >
+        {!isSettled && task.useWorktree && (
+          <IconButton
+            disabled={busyAction !== null}
+            onClick={() => setDiscardDialogOpen(true)}
+            title="Discard these changes"
+            aria-label="Discard these changes"
+            className="hover:!text-[var(--rd)]"
+          >
+            <Trash2 size={16} strokeWidth={1.7} />
+          </IconButton>
+        )}
         {findingsPlacement.totalOpen > 0 ? (
           <>
             <span
@@ -973,16 +985,6 @@ export function DiffView({
               color: 'var(--ink)',
             }}
           />
-        )}
-
-        {!isSettled && task.useWorktree && (
-          <Button
-            variant="danger"
-            disabled={busyAction !== null}
-            onClick={() => setDiscardDialogOpen(true)}
-          >
-            Discard
-          </Button>
         )}
 
         <Button
@@ -1108,8 +1110,8 @@ export function DiffView({
 
       <ConfirmDialog
         open={discardDialogOpen}
-        title="Discard worktree?"
-        description={`Are you sure you want to discard "${task.title}"? Its worktree and uncommitted changes will be permanently deleted.`}
+        title="Discard this task?"
+        description={`The folder, the branch and all changes of "${task.title}" are deleted for good.`}
         confirmLabel="Discard"
         danger
         busy={busyAction === 'discard'}

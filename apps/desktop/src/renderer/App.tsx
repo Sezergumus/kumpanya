@@ -440,7 +440,7 @@ export function App() {
   );
 
   const openTasks = useMemo(() => {
-    const rank = (t: Task) => ['needs_you', 'ready'].indexOf(getTaskBucket(t));
+    const rank = (t: Task) => ['needs_you', 'ready', 'answered'].indexOf(getTaskBucket(t));
     return projectTasks
       .filter((t) => rank(t) !== -1)
       .sort((a, b) => rank(a) - rank(b) || b.updatedAt.localeCompare(a.updatedAt));
@@ -1194,7 +1194,7 @@ export function App() {
       effort: null,
       permissionMode: 'plan',
       projectId: null,
-      avatar: pickRandomBotAvatar(),
+      avatar: pickRandomBotAvatar(bots.map((b) => b.avatar)),
       schedule: null,
     });
     setActiveView('bot');
@@ -1210,13 +1210,13 @@ export function App() {
   const handleSurpriseBot = useCallback(() => {
     setBotDraft((prev) => {
       if (!prev) return prev;
-      const otherNames = bots
-        .filter((b) => b.id !== activeBotId)
-        .map((b) => b.name);
+      const others = bots.filter((b) => b.id !== activeBotId);
+      const otherNames = others.map((b) => b.name);
       return {
         ...prev,
-        name: pickUnusedBotName(otherNames),
-        avatar: pickRandomBotAvatar(),
+        // A bot the user knows by name keeps it.
+        name: activeBotId === 'new' ? pickUnusedBotName(otherNames) : prev.name,
+        avatar: pickRandomBotAvatar(others.map((b) => b.avatar)),
       };
     });
   }, [bots, activeBotId]);
@@ -2581,15 +2581,12 @@ export function App() {
       const count = taskTabs.tools.filter((tool) => tool.kind === kind).length;
       return count > 0 ? `${count} open` : undefined;
     };
-    if (isWorkspaceTask) {
+    // With changes, the button at the bottom of the panel opens them.
+    if (isWorkspaceTask && changedFilesCount === 0) {
       panelActions.push({
         id: 'changes',
         label: 'View changes',
         icon: <FileDiff size={16} strokeWidth={1.7} />,
-        detail:
-          changedFilesCount > 0
-            ? `${changedFilesCount} ${changedFilesCount === 1 ? 'file' : 'files'}`
-            : undefined,
         onSelect: () => handleViewChange('diff'),
       });
     }
@@ -3215,6 +3212,8 @@ export function App() {
             ) : (
               <NewTaskEmptyState
                 projectId={activeProject.id}
+                projects={projects}
+                onProjectChange={setActiveProjectId}
                 platform={platform}
                 baseBranch={activeProject.baseBranch}
                 provider={newTaskProvider}

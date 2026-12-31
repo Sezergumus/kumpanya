@@ -14,6 +14,7 @@ import {
   GitPullRequestArrow,
   LoaderCircle,
   Terminal,
+  Trash2,
   Wrench,
 } from 'lucide-react';
 import {
@@ -330,7 +331,7 @@ export function TaskInspector({
 
       <span className="min-h-[16px] flex-1" />
 
-      {/* Footer: branch menu + Discard + Open in editor */}
+      {/* Footer: branch menu, the editor and the next step */}
       <div className="sticky bottom-0 shrink-0" style={{ backgroundColor: 'var(--bg)' }}>
         {task.branchName && (
           <>
@@ -411,6 +412,22 @@ export function TaskInspector({
                         <span>Reveal folder</span>
                       </button>
                     )}
+                    {task.status !== 'settled' && task.useWorktree && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={discarding}
+                        onClick={() => {
+                          setBranchMenuOpen(false);
+                          setDiscardDialogOpen(true);
+                        }}
+                        className="mt-1 flex w-full items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[var(--hv)]"
+                        style={{ color: 'var(--rd)' }}
+                      >
+                        <Trash2 size={14} strokeWidth={1.7} />
+                        <span>Discard the task…</span>
+                      </button>
+                    )}
                   </div>
                 </>,
                 document.body,
@@ -422,16 +439,6 @@ export function TaskInspector({
           className="flex h-12 items-center gap-2 border-t px-4"
           style={{ borderColor: 'var(--ln)' }}
         >
-          {task.status !== 'settled' && task.useWorktree && (
-            <Button
-              variant="danger"
-              disabled={discarding}
-              onClick={() => setDiscardDialogOpen(true)}
-            >
-              Discard
-            </Button>
-          )}
-          <span className="flex-1" />
           {onOpenInEditor && (
             <Button
               variant="secondary"
@@ -440,13 +447,19 @@ export function TaskInspector({
               Open in editor
             </Button>
           )}
+          <span className="flex-1" />
+          {files.length > 0 && (
+            <Button variant="primary" onClick={() => onOpenReview()}>
+              Review changes
+            </Button>
+          )}
         </div>
       </div>
 
       <ConfirmDialog
         open={discardDialogOpen}
-        title="Discard worktree?"
-        description={`Are you sure you want to discard "${task.title}"? Its worktree and uncommitted changes will be permanently deleted.`}
+        title="Discard this task?"
+        description={`The folder, the branch and all changes of "${task.title}" are deleted for good.`}
         confirmLabel="Discard"
         danger
         busy={discarding}

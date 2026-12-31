@@ -28,8 +28,8 @@ const LAYOUT_PARTS: ReadonlyArray<{ id: UiPart; label: string; hint: string }> =
   { id: 'usageBar', label: 'Usage', hint: 'Remaining CLI limits, next to the settings icon' },
   { id: 'bots', label: 'Bots', hint: 'Bot list in the sidebar. Scheduled bots run even when hidden.' },
   { id: 'verify', label: 'AI review button', hint: 'Ask another CLI to check the changes' },
-  { id: 'commitReview', label: 'Commit reviewer', hint: 'Commit icon next to each project' },
-  { id: 'orchestrator', label: 'Orchestrator', hint: 'Plan one goal with several agents' },
+  { id: 'commitReview', label: 'Commit review', hint: 'Commit icon next to each project' },
+  { id: 'orchestrator', label: 'Crew', hint: 'Plans that split one goal between several bots' },
 ];
 
 const PLAN_APPROVAL_HINTS: Record<PlanApproval, string> = {
@@ -54,6 +54,17 @@ interface SettingsModalProps {
   onSaveProject: (projectId: string, checks: ProjectChecks, grow: boolean) => Promise<void>;
   /** Closes the settings and gets a task for it ready. */
   onWriteTests: (projectId: string) => void;
+}
+
+function SettingsGroup({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="border-t py-5 first:border-t-0 first:pt-0" style={{ borderColor: 'var(--ln)' }}>
+      <h4 className="mb-3 text-[12px] font-[550]" style={{ color: 'var(--mu)' }}>
+        {title}
+      </h4>
+      <div className="space-y-4">{children}</div>
+    </section>
+  );
 }
 
 export function SettingsModal({
@@ -210,7 +221,7 @@ export function SettingsModal({
         role="dialog"
         aria-modal="true"
         aria-label="Settings"
-        className="kumpanya-modal flex h-[520px] max-h-[88vh] w-full max-w-[740px] overflow-hidden rounded-[12px] border"
+        className="kumpanya-modal flex h-[640px] max-h-[88vh] w-full max-w-[740px] overflow-hidden rounded-[12px] border"
         style={{
           backgroundColor: 'var(--in)',
           borderColor: 'var(--l2)',
@@ -293,169 +304,160 @@ export function SettingsModal({
                 role="tabpanel"
                 id="settings-panel-general"
                 aria-labelledby="settings-tab-general"
-                className="space-y-5"
               >
-                {/* Default CLI */}
-                <div className="flex items-center justify-between gap-4">
-                  <div>
-                    <div className="text-[13px] font-medium" style={{ color: 'var(--ink)' }}>
-                      Default CLI
+                <SettingsGroup title="Tasks">
+                  {/* Default CLI */}
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      <div className="text-[13px] font-medium" style={{ color: 'var(--ink)' }}>
+                        Default CLI
+                      </div>
+                      <div className="mt-0.5 text-[12px]" style={{ color: 'var(--mu)' }}>
+                        New tasks start with it
+                      </div>
                     </div>
-                    <div className="mt-0.5 text-[12px]" style={{ color: 'var(--mu)' }}>
-                      Pre-selected when creating a new task
-                    </div>
+                    <Select
+                      ariaLabel="Default CLI"
+                      size="md"
+                      minMenuWidth={200}
+                      value={defaultProvider}
+                      onChange={(next) => setDefaultProvider(next)}
+                      options={PROVIDER_ORDER.map((id) => ({
+                        value: id,
+                        label: PROVIDER_LABELS[id],
+                        icon: <ProviderIcon provider={id} size={14} decorative />,
+                      }))}
+                    />
                   </div>
-                  <Select
-                    ariaLabel="Default CLI"
-                    size="md"
-                    minMenuWidth={200}
-                    value={defaultProvider}
-                    onChange={(next) => setDefaultProvider(next)}
-                    options={PROVIDER_ORDER.map((id) => ({
-                      value: id,
-                      label: PROVIDER_LABELS[id],
-                      icon: <ProviderIcon provider={id} size={14} decorative />,
-                    }))}
-                  />
-                </div>
 
-                <div className="border-t" style={{ borderColor: 'var(--ln)' }} />
-
-                {/* Notifications */}
-                <div className="flex items-center justify-between gap-4">
-                  <div>
-                    <div className="text-[13px] font-medium" style={{ color: 'var(--ink)' }}>
-                      Desktop notifications
+                  {/* Chat titles */}
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      <div className="text-[13px] font-medium" style={{ color: 'var(--ink)' }}>
+                        Name chats with AI
+                      </div>
+                      <div className="mt-0.5 text-[12px]" style={{ color: 'var(--mu)' }}>
+                        Uses a small model of the same CLI, once for each new chat
+                      </div>
                     </div>
-                    <div className="mt-0.5 text-[12px]" style={{ color: 'var(--mu)' }}>
-                      When an agent finishes and Kumpanya is in the background
-                    </div>
+                    <Switch
+                      label="Name chats with AI"
+                      checked={autoTitles}
+                      onChange={setAutoTitles}
+                    />
                   </div>
-                  <Switch
-                    label="Desktop notifications"
-                    checked={notifications}
-                    onChange={setNotifications}
-                  />
-                </div>
 
-                <div className="border-t" style={{ borderColor: 'var(--ln)' }} />
-
-                {/* Browser */}
-                <div className="flex items-center justify-between gap-4">
-                  <div>
-                    <div className="text-[13px] font-medium" style={{ color: 'var(--ink)' }}>
-                      Agents can use the browser
+                  {/* Notifications */}
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      <div className="text-[13px] font-medium" style={{ color: 'var(--ink)' }}>
+                        Desktop notifications
+                      </div>
+                      <div className="mt-0.5 text-[12px]" style={{ color: 'var(--mu)' }}>
+                        When a bot finishes while Kumpanya is in the background
+                      </div>
                     </div>
-                    <div className="mt-0.5 text-[12px]" style={{ color: 'var(--mu)' }}>
-                      Except in Plan mode. They can act on sites you sign in to there.
-                    </div>
+                    <Switch
+                      label="Desktop notifications"
+                      checked={notifications}
+                      onChange={setNotifications}
+                    />
                   </div>
-                  <Switch
-                    label="Agents can use the browser"
-                    checked={agentBrowser}
-                    onChange={setAgentBrowser}
-                  />
-                </div>
+                </SettingsGroup>
 
-                <div className="border-t" style={{ borderColor: 'var(--ln)' }} />
-
-                {/* Bots asking bots */}
-                <div className="flex items-center justify-between gap-4">
-                  <div>
-                    <div className="text-[13px] font-medium" style={{ color: 'var(--ink)' }}>
-                      Bots can ask each other
+                <SettingsGroup title="Bots">
+                  {/* Browser */}
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      <div className="text-[13px] font-medium" style={{ color: 'var(--ink)' }}>
+                        Bots can use the browser
+                      </div>
+                      <div className="mt-0.5 text-[12px]" style={{ color: 'var(--mu)' }}>
+                        Except in Plan mode. They can act on sites you sign in to there.
+                      </div>
                     </div>
-                    <div className="mt-0.5 text-[12px]" style={{ color: 'var(--mu)' }}>
-                      Up to 12 messages for each of yours. Each one runs the other bot's CLI and uses
-                      its quota.
-                    </div>
+                    <Switch
+                      label="Bots can use the browser"
+                      checked={agentBrowser}
+                      onChange={setAgentBrowser}
+                    />
                   </div>
-                  <Switch label="Bots can ask each other" checked={botTalk} onChange={setBotTalk} />
-                </div>
 
-                <div className="border-t" style={{ borderColor: 'var(--ln)' }} />
-
-                {/* Plans */}
-                <div className="flex items-center justify-between gap-4">
-                  <div>
-                    <div className="text-[13px] font-medium" style={{ color: 'var(--ink)' }}>
-                      Jobs at the same time
+                  {/* Bots asking bots */}
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      <div className="text-[13px] font-medium" style={{ color: 'var(--ink)' }}>
+                        Bots can ask each other
+                      </div>
+                      <div className="mt-0.5 text-[12px]" style={{ color: 'var(--mu)' }}>
+                        Up to 12 messages for each of yours. Each one runs the other bot's CLI and uses
+                        its quota.
+                      </div>
                     </div>
-                    <div className="mt-0.5 text-[12px]" style={{ color: 'var(--mu)' }}>
-                      For plans with several bots. The other jobs wait for their turn.
-                    </div>
+                    <Switch label="Bots can ask each other" checked={botTalk} onChange={setBotTalk} />
                   </div>
-                  <Select
-                    ariaLabel="Jobs at the same time"
-                    size="sm"
-                    minMenuWidth={80}
-                    value={String(maxParallelJobs)}
-                    onChange={(value) => setMaxParallelJobs(Number(value))}
-                    options={Array.from({ length: MAX_PARALLEL_JOBS }, (_, i) => ({
-                      value: String(i + 1),
-                      label: String(i + 1),
-                    }))}
-                  />
-                </div>
+                </SettingsGroup>
 
-                <div className="border-t" style={{ borderColor: 'var(--ln)' }} />
-
-                <div className="flex items-center justify-between gap-4">
-                  <div>
-                    <div className="text-[13px] font-medium" style={{ color: 'var(--ink)' }}>
-                      Ask before a plan starts
+                <SettingsGroup title="Plans">
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      <div className="text-[13px] font-medium" style={{ color: 'var(--ink)' }}>
+                        Ask before a plan starts
+                      </div>
+                      <div className="mt-0.5 text-[12px]" style={{ color: 'var(--mu)' }}>
+                        {PLAN_APPROVAL_HINTS[planApproval]}
+                      </div>
                     </div>
-                    <div className="mt-0.5 text-[12px]" style={{ color: 'var(--mu)' }}>
-                      {PLAN_APPROVAL_HINTS[planApproval]}
-                    </div>
+                    <Select
+                      ariaLabel="Ask before a plan starts"
+                      size="sm"
+                      minMenuWidth={140}
+                      value={planApproval}
+                      onChange={setPlanApproval}
+                      options={[
+                        { value: 'always', label: 'Always' },
+                        { value: 'big', label: 'Only big plans' },
+                        { value: 'never', label: 'Never' },
+                      ]}
+                    />
                   </div>
-                  <Select
-                    ariaLabel="Ask before a plan starts"
-                    size="sm"
-                    minMenuWidth={140}
-                    value={planApproval}
-                    onChange={setPlanApproval}
-                    options={[
-                      { value: 'always', label: 'Always' },
-                      { value: 'big', label: 'Only big plans' },
-                      { value: 'never', label: 'Never' },
-                    ]}
-                  />
-                </div>
 
-                <div className="border-t" style={{ borderColor: 'var(--ln)' }} />
-
-                <div className="flex items-center justify-between gap-4">
-                  <div>
-                    <div className="text-[13px] font-medium" style={{ color: 'var(--ink)' }}>
-                      Review each job
+                  {/* Plans */}
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      <div className="text-[13px] font-medium" style={{ color: 'var(--ink)' }}>
+                        Jobs at the same time
+                      </div>
+                      <div className="mt-0.5 text-[12px]" style={{ color: 'var(--mu)' }}>
+                        For plans with several bots. The other jobs wait for their turn.
+                      </div>
                     </div>
-                    <div className="mt-0.5 text-[12px]" style={{ color: 'var(--mu)' }}>
-                      Another CLI reads the work of every job in a plan and uses its quota. Tests run
-                      without any quota.
-                    </div>
+                    <Select
+                      ariaLabel="Jobs at the same time"
+                      size="sm"
+                      minMenuWidth={80}
+                      value={String(maxParallelJobs)}
+                      onChange={(value) => setMaxParallelJobs(Number(value))}
+                      options={Array.from({ length: MAX_PARALLEL_JOBS }, (_, i) => ({
+                        value: String(i + 1),
+                        label: String(i + 1),
+                      }))}
+                    />
                   </div>
-                  <Switch label="Review each job" checked={reviewJobs} onChange={setReviewJobs} />
-                </div>
 
-                <div className="border-t" style={{ borderColor: 'var(--ln)' }} />
-
-                {/* Chat titles */}
-                <div className="flex items-center justify-between gap-4">
-                  <div>
-                    <div className="text-[13px] font-medium" style={{ color: 'var(--ink)' }}>
-                      Name chats with AI
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      <div className="text-[13px] font-medium" style={{ color: 'var(--ink)' }}>
+                        Review each job
+                      </div>
+                      <div className="mt-0.5 text-[12px]" style={{ color: 'var(--mu)' }}>
+                        Another CLI reads the work of every job in a plan and uses its quota. Tests run
+                        without any quota.
+                      </div>
                     </div>
-                    <div className="mt-0.5 text-[12px]" style={{ color: 'var(--mu)' }}>
-                      Uses a small model of the same CLI once per new chat
-                    </div>
+                    <Switch label="Review each job" checked={reviewJobs} onChange={setReviewJobs} />
                   </div>
-                  <Switch
-                    label="Name chats with AI"
-                    checked={autoTitles}
-                    onChange={setAutoTitles}
-                  />
-                </div>
+                </SettingsGroup>
               </div>
             )}
 
@@ -507,7 +509,7 @@ export function SettingsModal({
                       className="block text-[13px] font-medium"
                       style={{ color: 'var(--ink)' }}
                     >
-                      Worktree root directory
+                      Folder for worktrees
                     </label>
                     {worktreeRoot.trim() && (
                       <button
@@ -521,7 +523,7 @@ export function SettingsModal({
                     )}
                   </div>
                   <div className="mt-0.5 text-[12px]" style={{ color: 'var(--mu)' }}>
-                    Optional custom folder for isolated task worktrees. Leave blank for default.
+                    Tasks with a branch of their own work here. The branches are named kumpanya/your-task.
                   </div>
                   <input
                     id="settings-worktree-root"
@@ -536,36 +538,6 @@ export function SettingsModal({
                       color: 'var(--ink)',
                     }}
                   />
-                </div>
-
-                <div
-                  className="rounded-[8px] border p-4 text-[12px] leading-[1.55]"
-                  style={{
-                    backgroundColor: 'var(--pn)',
-                    borderColor: 'var(--ln)',
-                    color: 'var(--mu)',
-                  }}
-                >
-                  <div className="font-medium" style={{ color: 'var(--ink)' }}>
-                    Default worktree layout
-                  </div>
-                  <p className="mt-1">
-                    Tasks create isolated Git worktrees under{' '}
-                    <code
-                      className="no-ligatures rounded-[4px] px-1 py-0.5 font-mono text-[12px]"
-                      style={{ backgroundColor: 'var(--sl)', color: 'var(--ink)' }}
-                    >
-                      ~/.kumpanya/worktrees
-                    </code>{' '}
-                    using branch prefix{' '}
-                    <code
-                      className="no-ligatures rounded-[4px] px-1 py-0.5 font-mono text-[12px]"
-                      style={{ backgroundColor: 'var(--sl)', color: 'var(--ink)' }}
-                    >
-                      kumpanya/&lt;slug&gt;
-                    </code>
-                    .
-                  </p>
                 </div>
               </div>
             )}
@@ -592,10 +564,10 @@ export function SettingsModal({
                 <div className="mb-4 flex items-center justify-between gap-3">
                   <div>
                     <div className="text-[13px] font-medium" style={{ color: 'var(--ink)' }}>
-                      CLI binary paths
+                      Where the CLIs are
                     </div>
                     <div className="mt-0.5 text-[12px]" style={{ color: 'var(--mu)' }}>
-                      Override auto-detected executable locations if needed
+                      Kumpanya finds them by itself. Fill in a path only if it finds the wrong one.
                     </div>
                   </div>
                   <RescanButton
@@ -641,7 +613,7 @@ export function SettingsModal({
                         </div>
                         <input
                           type="text"
-                          aria-label={`${PROVIDER_LABELS[id]} binary path`}
+                          aria-label={`${PROVIDER_LABELS[id]} path`}
                           value={cliOverrides[id] ?? ''}
                           onChange={(e) =>
                             setCliOverrides((prev) => ({ ...prev, [id]: e.target.value }))

@@ -281,7 +281,7 @@ export function TitleBar({
         ) : activeView === 'commits' ? (
           <div className="flex min-w-0 items-center gap-2">
             <span className="truncate text-[13px] font-[550]" style={{ color: 'var(--ink)' }}>
-              Commit reviewer
+              Commit review
             </span>
             {!message && activeProject && (
               <span className="truncate text-[13px]" style={{ color: 'var(--fa)' }}>
@@ -406,10 +406,12 @@ export function TitleBar({
                 className="tabular-nums font-mono !text-[12px]"
               >
                 <span style={{ color: 'var(--gr)' }}>+{task.diffAdded}</span>
-                <span style={{ color: 'var(--rd)' }}>
-                  {'\u2212'}
-                  {task.diffRemoved}
-                </span>
+                {task.diffRemoved > 0 && (
+                  <span style={{ color: 'var(--rd)' }}>
+                    {'\u2212'}
+                    {task.diffRemoved}
+                  </span>
+                )}
               </Button>
             )}
           </div>

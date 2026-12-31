@@ -1,6 +1,6 @@
 import type { RunRecord, Task } from '@kumpanya/protocol';
 
-export type TaskBucket = 'needs_you' | 'running' | 'ready' | 'idle' | 'done';
+export type TaskBucket = 'needs_you' | 'running' | 'ready' | 'answered' | 'idle' | 'done';
 
 export type BotStatusTone = 'muted' | 'running' | 'waiting' | 'error' | 'ok';
 
@@ -22,8 +22,9 @@ export function taskHasChanges(task: Task): boolean {
  * 4. latest verdict concerns or fail -> Needs you
  * 5. verified -> Ready to review
  * 6. has changes -> Ready to review
- * 7. waiting without changes -> Needs you
- * 8. otherwise -> Idle
+ * 7. messages in the queue that wait after a stop or a restart -> Needs you
+ * 8. waiting without changes -> Answered: the bot is done and asked for nothing
+ * 9. otherwise -> Idle
  */
 export function getTaskBucket(task: Task): TaskBucket {
   if (task.status === 'running') return 'running';
@@ -34,18 +35,20 @@ export function getTaskBucket(task: Task): TaskBucket {
   }
   if (task.status === 'verified') return 'ready';
   if (taskHasChanges(task)) return 'ready';
-  if (task.status === 'waiting') return task.kind === 'chat' ? 'idle' : 'needs_you';
+  if (task.queue?.length) return 'needs_you';
+  if (task.status === 'waiting') return task.kind === 'chat' ? 'idle' : 'answered';
   return 'idle';
 }
 
-/** Why a task sits in the "Needs you" group, in the same priority order as getTaskBucket. */
+/** Why a task is in the "Needs you" group, in the same priority order as getTaskBucket. */
 export function getNeedsYouReason(task: Task): { label: string; tone: 'error' | 'waiting' } {
   if (task.latestVerifyVerdict === 'fail') return { label: 'Review failed', tone: 'error' };
   if (task.status === 'error') return { label: 'Run failed', tone: 'error' };
   if (task.latestVerifyVerdict === 'concerns') {
     return { label: 'Review raised concerns', tone: 'waiting' };
   }
-  return { label: 'Waiting for your reply', tone: 'waiting' };
+  if (task.queue?.length) return { label: 'Messages not sent yet', tone: 'waiting' };
+  return { label: 'Waits for you', tone: 'waiting' };
 }
 
 export function getLatestAuthorRun(runs: readonly RunRecord[] | undefined): RunRecord | undefined {

@@ -111,14 +111,14 @@ export function CommandPalette({
       {
         id: 'act_new_chat',
         group: 'Actions',
-        label: 'New chat (no project)',
+        label: 'New chat without a project',
         icon: <MessageSquare size={14} strokeWidth={1.7} />,
         onSelect: onNewChat,
       },
       {
         id: 'act_new_bot',
         group: 'Actions',
-        label: 'New local bot',
+        label: 'New bot',
         icon: <BotIcon size={14} strokeWidth={1.7} />,
         onSelect: onNewBot,
       },
@@ -129,7 +129,7 @@ export function CommandPalette({
         {
           id: 'act_new_task',
           group: 'Actions',
-          label: 'New worktree task',
+          label: 'New task',
           shortcut: formatShortcut(platform, 'Mod+N'),
           icon: <Plus size={14} strokeWidth={1.7} />,
           onSelect: onNewTask,
@@ -156,7 +156,7 @@ export function CommandPalette({
         {
           id: 'act_stream',
           group: 'Actions',
-          label: 'Switch to Stream',
+          label: 'Show the chat',
           shortcut: formatShortcut(platform, 'Mod+1'),
           icon: <MessageSquare size={14} strokeWidth={1.7} />,
           onSelect: () => onSwitchView('stream'),
@@ -164,7 +164,7 @@ export function CommandPalette({
         {
           id: 'act_diff',
           group: 'Actions',
-          label: 'Switch to Diff',
+          label: 'Show the changes',
           shortcut: formatShortcut(platform, 'Mod+2'),
           icon: <FileDiff size={14} strokeWidth={1.7} />,
           onSelect: () => onSwitchView('diff'),
@@ -200,7 +200,7 @@ export function CommandPalette({
       {
         id: 'act_rescan',
         group: 'Actions',
-        label: 'Rescan local CLIs',
+        label: 'Look for CLIs again',
         icon: <RefreshCw size={14} strokeWidth={1.7} />,
         onSelect: onRescanClis,
       },

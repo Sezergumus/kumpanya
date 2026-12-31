@@ -51,8 +51,8 @@ export function LibraryPage(props: LibraryPageProps) {
   const list = { ...props, isWanted, isFiltered: words.length > 0 || projectId !== ALL };
 
   return (
-    <div className="@container min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable_both-edges]">
-      <div className="mx-auto w-full max-w-[960px] px-6 pt-6 pb-12">
+    <div className="@container min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
+      <div className="w-full max-w-[1120px] px-6 pt-4 pb-12">
         <div className="flex items-center gap-2">
           <label
             className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-[8px] border px-2.5 focus-within:border-[var(--ac)]"
@@ -123,7 +123,7 @@ function Group({ title, children }: { title?: string; children: React.ReactNode[
   return (
     <section aria-label={title} className="pt-4">
       {title && (
-        <h2 className="px-2.5 pb-1.5 text-[12px] font-[550]" style={{ color: 'var(--mu)' }}>
+        <h2 className="pb-1.5 text-[12px] font-[550]" style={{ color: 'var(--mu)' }}>
           {title}
         </h2>
       )}
@@ -154,7 +154,7 @@ function Row({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex min-h-14 items-center gap-3 rounded-[8px] pr-2.5 transition-colors hover:bg-[var(--hv)]">
+    <div className="-mx-2.5 flex min-h-14 items-center gap-3 rounded-[8px] pr-2.5 transition-colors hover:bg-[var(--hv)]">
       <button
         type="button"
         title={openTitle}

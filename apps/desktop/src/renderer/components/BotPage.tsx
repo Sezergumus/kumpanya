@@ -126,7 +126,7 @@ export function BotPage({
             </div>
             <Button variant="secondary" onClick={onSurpriseMe}>
               <Dices size={16} strokeWidth={1.7} />
-              <span>Surprise me</span>
+              <span>{bot ? 'New look' : 'Surprise me'}</span>
             </Button>
           </div>
 
@@ -163,106 +163,10 @@ export function BotPage({
             />
           </div>
 
-          <ScheduleEditor
-            schedule={draft.schedule}
-            onChange={(schedule) => onChangeDraft({ ...draft, schedule })}
-          />
-
-          {error && (
-            <p className="mt-3 text-[13px]" style={{ color: 'var(--rd)' }}>
-              {error}
-            </p>
-          )}
-        </div>
-      </section>
-
-      {/* Right inspector: look & runs with */}
-      <aside
-        className="flex w-[276px] shrink-0 flex-col overflow-y-auto border-l lg:w-[324px]"
-        style={{
-          backgroundColor: 'var(--bg)',
-          borderColor: 'var(--ln)',
-        }}
-      >
-        {AVATAR_PART_GROUPS.map((group) => (
-          <div key={group.key} className="shrink-0">
-            <div
-              className="mt-4 mb-0.5 flex h-[26px] items-center px-4 text-[13px] font-[550]"
-              style={{ color: 'var(--ink)' }}
-            >
-              {group.label}
-            </div>
-            <div className="flex flex-wrap gap-1 px-3 pb-1">
-              {group.options.map((opt) => {
-                const selected = draft.avatar[group.key] === opt;
-                const previewAvatar: BotAvatarData = {
-                  ...draft.avatar,
-                  [group.key]: opt,
-                } as BotAvatarData;
-                return (
-                  <button
-                    key={opt}
-                    type="button"
-                    aria-label={`${group.label}: ${opt}`}
-                    aria-pressed={selected}
-                    onClick={() => setPart(group.key, opt)}
-                    className={`grid h-[44px] w-[44px] place-items-center rounded-[8px] transition-colors ${
-                      selected ? 'bg-[var(--sl)]' : 'hover:bg-[var(--hv)]'
-                    }`}
-                    style={{
-                      boxShadow: selected ? 'inset 0 0 0 1.5px var(--ac)' : 'none',
-                    }}
-                  >
-                    <BotAvatar avatar={previewAvatar} size={34} mood="open" />
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        ))}
-
-        <div className="shrink-0">
-          <div
-            className="mt-4 mb-1 flex h-[26px] items-center px-4 text-[13px] font-[550]"
-            style={{ color: 'var(--ink)' }}
-          >
-            Colour
-          </div>
-          <div className="flex flex-wrap gap-2 px-4 pt-1 pb-2">
-            {BOT_AVATAR_COLORS.map((color, idx) => {
-              const selected = draft.avatar.color === color;
-              return (
-                <button
-                  key={color}
-                  type="button"
-                  aria-label={`Colour ${idx + 1}`}
-                  aria-pressed={selected}
-                  onClick={() =>
-                    onChangeDraft({
-                      ...draft,
-                      avatar: { ...draft.avatar, color },
-                    })
-                  }
-                  className="h-[22px] w-[22px] rounded-full transition-[box-shadow,transform] hover:scale-110"
-                  style={{
-                    backgroundColor: color,
-                    outline: selected ? '2px solid var(--ac)' : 'none',
-                    outlineOffset: selected ? '2px' : '0px',
-                  }}
-                />
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="shrink-0 space-y-3 px-4 pt-4 pb-4">
-          <div
-            className="text-[13px] font-[550]"
-            style={{ color: 'var(--ink)' }}
-          >
+          <h2 className="mt-7 text-[14px] font-[550]" style={{ color: 'var(--ink)' }}>
             Runs with
-          </div>
-
+          </h2>
+          <div className="mt-2 grid grid-cols-1 gap-x-4 gap-y-3 min-[1000px]:grid-cols-2">
           <div>
             <span className="mb-1 block text-[12px]" style={{ color: 'var(--mu)' }}>
               CLI and model
@@ -361,6 +265,98 @@ export function BotPage({
                 };
               })}
             />
+          </div>
+        </div>
+
+          <ScheduleEditor
+            schedule={draft.schedule}
+            onChange={(schedule) => onChangeDraft({ ...draft, schedule })}
+          />
+
+          {error && (
+            <p className="mt-3 text-[13px]" style={{ color: 'var(--rd)' }}>
+              {error}
+            </p>
+          )}
+        </div>
+      </section>
+
+      {/* Right inspector: the look */}
+      <aside
+        className="flex w-[276px] shrink-0 flex-col overflow-y-auto border-l lg:w-[324px]"
+        style={{
+          backgroundColor: 'var(--bg)',
+          borderColor: 'var(--ln)',
+        }}
+      >
+        {AVATAR_PART_GROUPS.map((group) => (
+          <div key={group.key} className="shrink-0">
+            <div
+              className="mt-4 mb-0.5 flex h-[26px] items-center px-4 text-[13px] font-[550]"
+              style={{ color: 'var(--ink)' }}
+            >
+              {group.label}
+            </div>
+            <div className="flex flex-wrap gap-1 px-3 pb-1">
+              {group.options.map((opt) => {
+                const selected = draft.avatar[group.key] === opt;
+                const previewAvatar: BotAvatarData = {
+                  ...draft.avatar,
+                  [group.key]: opt,
+                } as BotAvatarData;
+                return (
+                  <button
+                    key={opt}
+                    type="button"
+                    aria-label={`${group.label}: ${opt}`}
+                    aria-pressed={selected}
+                    onClick={() => setPart(group.key, opt)}
+                    className={`grid h-[44px] w-[44px] place-items-center rounded-[8px] transition-colors ${
+                      selected ? 'bg-[var(--sl)]' : 'hover:bg-[var(--hv)]'
+                    }`}
+                    style={{
+                      boxShadow: selected ? 'inset 0 0 0 1.5px var(--ac)' : 'none',
+                    }}
+                  >
+                    <BotAvatar avatar={previewAvatar} size={34} mood="open" />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+
+        <div className="shrink-0">
+          <div
+            className="mt-4 mb-1 flex h-[26px] items-center px-4 text-[13px] font-[550]"
+            style={{ color: 'var(--ink)' }}
+          >
+            Color
+          </div>
+          <div className="flex flex-wrap gap-2 px-4 pt-1 pb-2">
+            {BOT_AVATAR_COLORS.map((color, idx) => {
+              const selected = draft.avatar.color === color;
+              return (
+                <button
+                  key={color}
+                  type="button"
+                  aria-label={`Color ${idx + 1}`}
+                  aria-pressed={selected}
+                  onClick={() =>
+                    onChangeDraft({
+                      ...draft,
+                      avatar: { ...draft.avatar, color },
+                    })
+                  }
+                  className="h-[22px] w-[22px] rounded-full transition-[box-shadow,transform] hover:scale-110"
+                  style={{
+                    backgroundColor: color,
+                    outline: selected ? '2px solid var(--ac)' : 'none',
+                    outlineOffset: selected ? '2px' : '0px',
+                  }}
+                />
+              );
+            })}
           </div>
         </div>
 

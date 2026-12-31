@@ -23,15 +23,43 @@ const SLASH = buildPattern('\\/\\/.*$|\\/\\*.*?\\*\\/', `${SCRIPT_WORDS}|${MORE_
 const HASH = buildPattern('(?<!\\S)#.*$', `${SCRIPT_WORDS}|${MORE_WORDS}`);
 const DASH = buildPattern('--.*$', MORE_WORDS, 'gi');
 
+const MARKUP_RE = /^(html|htm|xml|svg|xhtml)$/;
+const MARKUP = /(<!--.*?(?:-->|$))|(<\/?[A-Za-z][\w:-]*|\/?>)|([\w:@-]+)(?==["'{])|("[^"]*"|'[^']*')(?=[^<]*>)/g;
+
+/** Colors tags, attributes and their values. The text of the page stays plain. */
+function highlightMarkup(line: string): React.ReactNode {
+  const nodes: React.ReactNode[] = [];
+  let end = 0;
+  for (const match of line.matchAll(MARKUP)) {
+    if (match.index > end) nodes.push(line.slice(end, match.index));
+    const color = match[1] ? 'var(--fa)' : match[2] ? 'var(--syn-ty)' : match[3] ? 'var(--syn-kw)' : 'var(--syn-str)';
+    nodes.push(
+      <span key={match.index} style={{ color }}>
+        {match[0]}
+      </span>,
+    );
+    end = match.index + match[0].length;
+  }
+  if (end < line.length) nodes.push(line.slice(end));
+  return nodes;
+}
+
+/** Colors a line of a file. Kinds of files we cannot read stay plain. */
+export function highlightFileLine(line: string, path: string): React.ReactNode {
+  const name = path.split('.').pop()!.toLowerCase();
+  return isKnownLanguage(name) ? highlightCodeLine(line, name) : line || ' ';
+}
+
 export function isKnownLanguage(name: string): boolean {
   const word = name.split(' ')[0]!;
-  return SCRIPT_RE.test(word) || SLASH_RE.test(word) || HASH_RE.test(word) || DASH_RE.test(word);
+  return MARKUP_RE.test(word) || SCRIPT_RE.test(word) || SLASH_RE.test(word) || HASH_RE.test(word) || DASH_RE.test(word);
 }
 
 /** Colors a line of code. Without a language it is read as TypeScript. */
 export function highlightCodeLine(line: string, language = 'ts'): React.ReactNode {
   if (!line) return ' ';
   const name = language.split(' ')[0]!;
+  if (MARKUP_RE.test(name)) return highlightMarkup(line);
   const pattern = SLASH_RE.test(name) ? SLASH : HASH_RE.test(name) ? HASH : DASH_RE.test(name) ? DASH : SCRIPT;
   const nodes: React.ReactNode[] = [];
   let end = 0;

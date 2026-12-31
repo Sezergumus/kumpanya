@@ -46,7 +46,7 @@ export const EFFORT_LABELS: Record<EffortLevel, string> = {
   low: 'Low',
   medium: 'Medium',
   high: 'High',
-  xhigh: 'XHigh',
+  xhigh: 'Very high',
   max: 'Max',
   ultra: 'Ultra',
   persistent: 'Persistent',
@@ -142,7 +142,7 @@ export const PROVIDER_LABELS: Record<ProviderId, string> = {
 export const PROVIDER_SHORT_LABELS: Record<ProviderId, string> = {
   claude: 'Claude',
   codex: 'Codex',
-  agy: 'AGY',
+  agy: 'Antigravity',
   opencode: 'OpenCode',
   copilot: 'Copilot',
 };

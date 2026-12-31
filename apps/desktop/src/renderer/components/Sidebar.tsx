@@ -8,7 +8,7 @@ import {
   ChevronRight,
   CircleCheck,
   CircleDashed,
-  CircleDot,
+  BellDot,
   FolderOpen,
   GitBranch,
   GitCommitHorizontal,
@@ -171,7 +171,7 @@ const BOT_TONE_ORDER: Record<BotStatusTone, number> = {
 function BucketIcon({ bucket, size = 16 }: { bucket: TaskBucket; size?: number }) {
   switch (bucket) {
     case 'needs_you':
-      return <CircleDot size={size} strokeWidth={1.7} style={{ color: 'var(--am)' }} className="shrink-0" />;
+      return <BellDot size={size} strokeWidth={1.7} style={{ color: 'var(--am)' }} className="shrink-0" />;
     case 'running':
       return (
         <LoaderCircle
@@ -183,6 +183,8 @@ function BucketIcon({ bucket, size = 16 }: { bucket: TaskBucket; size?: number }
       );
     case 'ready':
       return <CircleCheck size={size} strokeWidth={1.7} style={{ color: 'var(--gr)' }} className="shrink-0" />;
+    case 'answered':
+      return <MessageSquare size={size} strokeWidth={1.7} style={{ color: 'var(--fa)' }} className="shrink-0" />;
     case 'idle':
       return <CircleDashed size={size} strokeWidth={1.7} style={{ color: 'var(--fa)' }} className="shrink-0" />;
     case 'done':
@@ -190,13 +192,12 @@ function BucketIcon({ bucket, size = 16 }: { bucket: TaskBucket; size?: number }
   }
 }
 
-/** Tint that lifts a waiting or failed task out of the list. */
-const NEEDS_YOU_ROW = {
-  waiting:
-    'bg-[var(--am-tint)] hover:bg-[var(--am-tint-hv)]',
-  error:
-    'bg-[color-mix(in_srgb,var(--rd)_9%,transparent)] hover:bg-[color-mix(in_srgb,var(--rd)_15%,transparent)]',
-} as const;
+function getPlanReason(orc: Orchestration): string | null {
+  if (orc.status === 'awaiting_approval') return 'Plan is ready, start it?';
+  if (orc.status === 'running' && orc.quotaHold) return 'Limit nearly used up, go on?';
+  if (orc.status !== 'cancelled' && orc.subtasks.some(getOpenQuestion)) return 'Has a question';
+  return null;
+}
 
 function DiffCounts({ added, removed }: { added: number; removed: number }) {
   if (added === 0 && removed === 0) return null;
@@ -255,6 +256,7 @@ const STATUS_GROUP_META: ReadonlyArray<{ id: TaskBucket; label: string }> = [
   { id: 'needs_you', label: 'Needs you' },
   { id: 'running', label: 'Running' },
   { id: 'ready', label: 'Ready to review' },
+  { id: 'answered', label: 'Answered' },
   { id: 'idle', label: 'Idle' },
   { id: 'done', label: 'Done' },
 ];
@@ -440,11 +442,16 @@ export function Sidebar({
     };
   }, [allTasks]);
 
+  /** Plans that stand still until the user does something. */
+  const askingPlans = useMemo(() => orchestrations.filter((orc) => getPlanReason(orc) !== null), [orchestrations]);
+  const otherPlans = useMemo(() => orchestrations.filter((orc) => getPlanReason(orc) === null), [orchestrations]);
+
   const groupedByStatus = useMemo(() => {
     const buckets: Record<TaskBucket, Task[]> = {
       needs_you: [],
       running: [],
       ready: [],
+      answered: [],
       idle: [],
       done: [],
     };
@@ -691,7 +698,7 @@ export function Sidebar({
         }}
         onContextMenu={(e) => openContextMenu(e, buildTaskMenuItems(task))}
         className={`grid w-full grid-cols-[20px_1fr_auto] items-center gap-x-2 gap-y-0.5 rounded-[8px] py-1.5 pr-2 pl-1.5 text-left transition-colors ${
-          selected ? 'bg-[var(--sl)]' : reason ? NEEDS_YOU_ROW[reason.tone] : 'hover:bg-[var(--hv)]'
+          selected ? 'bg-[var(--sl)]' : 'hover:bg-[var(--hv)]'
         }`}
       >
         <span className="grid place-items-center">
@@ -766,8 +773,7 @@ export function Sidebar({
 
   const renderOrchestrationRow = (orc: Orchestration) => {
     const done = orc.subtasks.filter((s) => s.status === 'done').length;
-    const isHeld = orc.status === 'running' && Boolean(orc.quotaHold);
-    const asks = isHeld || (orc.status !== 'cancelled' && orc.subtasks.some(getOpenQuestion));
+    const reason = getPlanReason(orc);
     const selected =
       activeView === 'orchestrate'
         ? activeOrchestrationId === orc.id
@@ -807,9 +813,9 @@ export function Sidebar({
           }
           openContextMenu(e, menuItems);
         }}
-        className={`flex h-8 w-full items-center gap-2.5 rounded-[8px] px-2 text-left transition-colors ${
-          selected ? 'bg-[var(--sl)]' : 'hover:bg-[var(--hv)]'
-        }`}
+        className={`flex w-full gap-2.5 rounded-[8px] px-2 text-left transition-colors ${
+          reason ? 'items-start py-1.5' : 'h-8 items-center'
+        } ${selected ? 'bg-[var(--sl)]' : 'hover:bg-[var(--hv)]'}`}
       >
         <Layers
           size={16}
@@ -826,21 +832,21 @@ export function Sidebar({
                     : 'var(--mu)',
           }}
         />
-        <span className="min-w-0 flex-1 truncate text-[13px] font-medium" style={{ color: 'var(--ink)' }}>
-          {orc.title}
+        <span className="min-w-0 flex-1 text-[13px]">
+          <span className="block truncate leading-[1.3] font-medium" style={{ color: 'var(--ink)' }}>
+            {orc.title}
+          </span>
+          {reason && (
+            <span className="mt-0.5 block truncate text-[12px]" style={{ color: 'var(--am)' }}>
+              {reason}
+            </span>
+          )}
         </span>
-        <span
-          className="tabular-nums shrink-0 text-[12px]"
-          style={{ color: asks ? 'var(--am)' : 'var(--fa)' }}
-        >
-          {asks
-            ? 'asks you'
-            : orc.status === 'awaiting_approval'
-              ? 'plan'
-              : orc.status === 'planning'
-                ? '…'
-                : `${done}/${orc.subtasks.length}`}
-        </span>
+        {orc.status !== 'awaiting_approval' && (
+          <span className="tabular-nums shrink-0 text-[12px]" style={{ color: 'var(--fa)' }}>
+            {orc.status === 'planning' ? 'Planning' : `${done}/${orc.subtasks.length}`}
+          </span>
+        )}
       </button>
     );
   };
@@ -863,7 +869,7 @@ export function Sidebar({
         }}
         onContextMenu={(e) => openContextMenu(e, buildTaskMenuItems(task))}
         className={`grid w-full grid-cols-[20px_1fr_auto] items-center gap-x-2 gap-y-0.5 rounded-[8px] py-1.5 pr-2 pl-1.5 text-left transition-colors ${
-          selected ? 'bg-[var(--sl)]' : reason ? NEEDS_YOU_ROW[reason.tone] : 'hover:bg-[var(--hv)]'
+          selected ? 'bg-[var(--sl)]' : 'hover:bg-[var(--hv)]'
         }`}
       >
         <span className="grid place-items-center">
@@ -921,6 +927,48 @@ export function Sidebar({
           <DiffCounts added={task.diffAdded} removed={task.diffRemoved} />
         </span>
       </button>
+    );
+  };
+
+  // Plans that go on by themselves come before the tasks that are finished.
+  const plansAt = STATUS_GROUP_META.findIndex((group) => group.id === 'answered');
+
+  const renderStatusGroup = ({ id, label }: (typeof STATUS_GROUP_META)[number]) => {
+    const items = groupedByStatus[id];
+    const plans = id === 'needs_you' ? askingPlans : [];
+    if (items.length + plans.length === 0) return null;
+    if (id === 'done') {
+      return (
+        <div key={id}>
+          <CollapsibleHeader
+            label={label}
+            count={items.length}
+            collapsed={doneCollapsed}
+            onToggle={toggleDoneCollapsed}
+          />
+          {!doneCollapsed && (
+            <div className="space-y-0.5">{items.map(renderStatusTaskRow)}</div>
+          )}
+        </div>
+      );
+    }
+    return (
+      <div key={id}>
+        <div
+          className="mt-3 flex h-8 items-center gap-2.5 pr-1 pl-2 text-[13px] font-[550]"
+          style={{ color: 'var(--ink)' }}
+        >
+          <BucketIcon bucket={id} size={16} />
+          <span>{label}</span>
+          <span className="tabular-nums font-normal" style={{ color: 'var(--fa)' }}>
+            {items.length + plans.length}
+          </span>
+        </div>
+        <div className="space-y-0.5">
+          {plans.map(renderOrchestrationRow)}
+          {items.map(renderStatusTaskRow)}
+        </div>
+      </div>
     );
   };
 
@@ -1014,42 +1062,9 @@ export function Sidebar({
       <nav className="flex-1 overflow-y-auto pt-1 pb-3 pl-2 [scrollbar-gutter:stable]">
         {groupBy === 'status' ? (
           <>
-            {STATUS_GROUP_META.map(({ id, label }) => {
-              const items = groupedByStatus[id];
-              if (items.length === 0) return null;
-              if (id === 'done') {
-                return (
-                  <div key={id}>
-                    <CollapsibleHeader
-                      label={label}
-                      count={items.length}
-                      collapsed={doneCollapsed}
-                      onToggle={toggleDoneCollapsed}
-                    />
-                    {!doneCollapsed && (
-                      <div className="space-y-0.5">{items.map(renderStatusTaskRow)}</div>
-                    )}
-                  </div>
-                );
-              }
-              return (
-                <div key={id}>
-                  <div
-                    className="mt-3 flex h-8 items-center gap-2.5 pr-1 pl-2 text-[13px] font-[550]"
-                    style={{ color: 'var(--ink)' }}
-                  >
-                    <BucketIcon bucket={id} size={16} />
-                    <span>{label}</span>
-                    <span className="tabular-nums font-normal" style={{ color: 'var(--fa)' }}>
-                      {items.length}
-                    </span>
-                  </div>
-                  <div className="space-y-0.5">{items.map(renderStatusTaskRow)}</div>
-                </div>
-              );
-            })}
+            {STATUS_GROUP_META.slice(0, plansAt).map(renderStatusGroup)}
 
-            {orchestrations.length > 0 && (
+            {otherPlans.length > 0 && (
               <div>
                 <div
                   className="mt-3 flex h-8 items-center gap-2.5 pr-1 pl-2 text-[13px] font-[550]"
@@ -1058,12 +1073,14 @@ export function Sidebar({
                   <Layers size={16} strokeWidth={1.7} style={{ color: 'var(--fa)' }} />
                   <span>Plans</span>
                   <span className="tabular-nums font-normal" style={{ color: 'var(--fa)' }}>
-                    {orchestrations.length}
+                    {otherPlans.length}
                   </span>
                 </div>
-                {orchestrations.map(renderOrchestrationRow)}
+                {otherPlans.map(renderOrchestrationRow)}
               </div>
             )}
+
+            {STATUS_GROUP_META.slice(plansAt).map(renderStatusGroup)}
 
             {nonBotTasks.length === 0 && orchestrations.length === 0 && (
               <div className="px-2 py-4 text-[12px]" style={{ color: 'var(--fa)' }}>
@@ -1226,7 +1243,7 @@ export function Sidebar({
                     ) : showLabel ? (
                       status.label
                     ) : (
-                      formatCompactAge(botTask?.updatedAt)
+                      getLatestAuthorRun(runsByTask[bot.taskId]) && formatCompactAge(botTask?.updatedAt)
                     )}
                   </span>
                 </button>
@@ -1291,7 +1308,9 @@ export function Sidebar({
                 backgroundColor: readyCount > 0 ? 'var(--gr)' : 'var(--am)',
               }}
             />
-            <span className="tabular-nums">{readyCount}</span>
+            <span className="tabular-nums">
+              {readyCount} {readyCount === 1 ? 'CLI' : 'CLIs'}
+            </span>
           </button>
 
           {cliPopoverOpen &&

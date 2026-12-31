@@ -172,8 +172,16 @@ export function EffortSelector({
       >
         <span className="inline-flex items-center gap-1.5">
           <SlidersHorizontal size={12} strokeWidth={1.7} />
-          <span className={`font-medium ${!compact ? '' : value ? '@max-[400px]:hidden' : '@max-[520px]:hidden'}`}>
-            {value ? EFFORT_LABELS[value] : compact ? 'Effort' : 'Default'}
+          {compact && (
+            <>
+              <span className="font-medium @max-[600px]:hidden" style={{ color: 'var(--ink)' }}>
+                Effort
+              </span>
+              <span className="@max-[600px]:hidden">·</span>
+            </>
+          )}
+          <span className={compact ? '@max-[520px]:hidden' : 'font-medium'}>
+            {value ? EFFORT_LABELS[value] : 'Default'}
           </span>
         </span>
         <ChevronDown size={12} strokeWidth={1.7} style={{ color: 'var(--text-muted)' }} />

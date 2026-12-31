@@ -30,13 +30,21 @@ function pickOne<T>(items: readonly T[]): T {
   return items[Math.floor(Math.random() * items.length)]!;
 }
 
-export function pickRandomBotAvatar(): BotAvatarData {
+/** Grey looks switched off, so only the user picks it. */
+const LIVELY_COLORS = BOT_AVATAR_COLORS.filter((color) => color !== '#a3a7b3');
+
+/** A picture whose color and body no other bot has, as long as there are some left. */
+export function pickRandomBotAvatar(taken: readonly BotAvatarData[]): BotAvatarData {
+  const freeOf = <T,>(items: readonly T[], used: readonly T[]) => {
+    const free = items.filter((item) => !used.includes(item));
+    return free.length > 0 ? free : items;
+  };
   return {
-    body: pickOne(BOT_AVATAR_BODIES),
+    body: pickOne(freeOf(BOT_AVATAR_BODIES, taken.map((a) => a.body))),
     eyes: pickOne(BOT_AVATAR_EYES),
     head: pickOne(BOT_AVATAR_HEADS),
     mouth: pickOne(BOT_AVATAR_MOUTHS),
-    color: pickOne(BOT_AVATAR_COLORS),
+    color: pickOne(freeOf(LIVELY_COLORS, taken.map((a) => a.color))),
   };
 }
 

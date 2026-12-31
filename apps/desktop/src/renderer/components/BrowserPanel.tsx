@@ -174,7 +174,7 @@ export function BrowserPanel({
             <Globe size={20} strokeWidth={1.7} className="mx-auto mb-2.5" style={{ color: 'var(--fa)' }} />
             {state?.error
               ? `The page did not load: ${state.error}`
-              : 'Open your app or any page here. The agent in this task can use it too.'}
+              : 'Open your app or any page here. The bot in this task can use it too.'}
           </div>
         )}
       </div>
