@@ -24,6 +24,7 @@ import iznik from '../assets/scenes/iznik.webp?inline';
 import karagoz from '../assets/scenes/karagoz.webp?inline';
 import kilim from '../assets/scenes/kilim.webp?inline';
 import lagoon from '../assets/scenes/lagoon.webp?inline';
+import lantern from '../assets/scenes/lantern.webp?inline';
 import library from '../assets/scenes/library.webp?inline';
 import meadow from '../assets/scenes/meadow.webp?inline';
 import orbit from '../assets/scenes/orbit.webp?inline';
@@ -144,6 +145,14 @@ export const THEMES: Record<ThemeId, ThemeInfo> = {
     bg: '#f8fcf6',
     side: '#e9f2f8',
     scene: { picture: hills, subjectMiddle: 0.4, motion: 'cloudShadows' },
+  },
+  lantern: {
+    label: 'Lantern',
+    mode: 'dark',
+    accent: '#ee5f45',
+    bg: '#13131b',
+    side: '#171721',
+    scene: { picture: lantern, subjectMiddle: 0.31, motion: 'lantern' },
   },
   grotesque: {
     label: 'Grotesque',
@@ -286,7 +295,7 @@ export const THEMES: Record<ThemeId, ThemeInfo> = {
 /** The order of the page with all themes. */
 export const THEME_GROUPS: readonly { title: string; ids: readonly ThemeId[] }[] = [
   { title: 'Plain', ids: ['light', 'dark'] },
-  { title: 'Photo', ids: ['alps', 'rain', 'orbit', 'horizon', 'dunes', 'aurora', 'volcano', 'library', 'street', 'hills'] },
+  { title: 'Photo', ids: ['alps', 'rain', 'orbit', 'horizon', 'dunes', 'aurora', 'volcano', 'library', 'street', 'hills', 'lantern'] },
   { title: 'Art', ids: ['babel', 'wave', 'amphora', 'iznik', 'karagoz', 'kilim', 'grotesque'] },
   { title: 'Pixel', ids: ['bosphorus', 'lagoon', 'meadow', 'winter'] },
   { title: 'Text only', ids: ['terminal', 'amber', 'blueprint', 'manuscript', 'newsprint', 'ink'] },

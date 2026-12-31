@@ -525,6 +525,7 @@ export const THEME_IDS = [
   'library',
   'street',
   'hills',
+  'lantern',
   'grotesque',
   'lagoon',
   'meadow',

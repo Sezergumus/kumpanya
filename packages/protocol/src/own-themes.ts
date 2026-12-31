@@ -122,6 +122,7 @@ export const THEME_PICTURES = {
   library: 'photo, an old wooden library with one warm lamp',
   street: 'photo, an old Japanese street after rain with paper lanterns and pink blossoms',
   hills: 'photo, bright green grass hills under a blue sky with small clouds',
+  lantern: 'photo, one round red paper lantern on a branch in the mist at dusk, violet and grey',
   grotesque: 'drawing, Renaissance ornament with small monsters on cream paper',
   lagoon: 'pixel art, Venice at night, deep blue with gold lights',
   meadow: 'pixel art, a sunny village on a green hill with a windmill',

@@ -328,6 +328,22 @@
   --bb: #ffffff;
 }
 
+[data-look='lantern'] {
+  --sd: #171721;
+  --bg: #13131b;
+  --pn: #1a1a25;
+  --in: #1f1f2b;
+  --me: #2e2d3c;
+  --cd: #2e2d3c;
+  --cc: var(--ac-fg);
+  --ink: #f2eef0;
+  --mu: #c0bcc8;
+  --fa: #9995a4;
+  --ln: #ffffff18;
+  --l2: #ffffff28;
+  --bb: #282734;
+}
+
 [data-look='grotesque'] {
   --sd: #f5e8d2;
   --bg: #fbf3e4;

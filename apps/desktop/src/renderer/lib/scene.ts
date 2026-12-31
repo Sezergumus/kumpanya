@@ -16,7 +16,7 @@ export interface SceneInfo {
   motion?: SceneMotion;
 }
 
-export type SceneMotion = 'drops' | 'stars' | 'disk' | 'canal' | 'strait' | 'clouds' | 'snow' | 'shadowPlay' | 'desertNight' | 'sand' | 'aurora' | 'embers' | 'dust' | 'petals' | 'cloudShadows';
+export type SceneMotion = 'drops' | 'stars' | 'disk' | 'canal' | 'strait' | 'clouds' | 'snow' | 'shadowPlay' | 'desertNight' | 'sand' | 'aurora' | 'embers' | 'dust' | 'petals' | 'cloudShadows' | 'lantern';
 
 export interface Box {
   x: number;
@@ -633,6 +633,45 @@ function cloudShadows(width: number, height: number): Draw {
   };
 }
 
+/** A flame that breathes in the paper lantern, and mist that drifts over the water. */
+function lantern(width: number, height: number, image: HTMLImageElement): Draw {
+  const [x, y] = [0.501 * width, 0.31 * height];
+  const bright = brighten(image, width, height, 1.45, (context) => {
+    const area = context.createRadialGradient(x, y, 10, x, y, 66);
+    area.addColorStop(0, 'rgba(0, 0, 0, 1)');
+    area.addColorStop(0.6, 'rgba(0, 0, 0, 0.8)');
+    area.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    return area;
+  });
+  const random = randomFrom(23);
+  const mist = Array.from({ length: 7 }, (_, i) => ({
+    start: i / 7 + random() * 0.08,
+    y: 0.5 + random() * 0.24,
+    wide: 190 + random() * 170,
+    high: 22 + random() * 26,
+    time: 80 + random() * 50,
+  }));
+  return (context, seconds) => {
+    for (const { start, y: at, wide, high, time } of mist) {
+      const share = (seconds / time + start) % 1;
+      context.save();
+      context.translate(share * (width + 2 * wide) - wide, at * height);
+      context.scale(wide, high);
+      const cloud = context.createRadialGradient(0, 0, 0, 0, 0, 1);
+      cloud.addColorStop(0, 'rgba(176, 178, 200, 0.15)');
+      cloud.addColorStop(0.5, 'rgba(176, 178, 200, 0.07)');
+      cloud.addColorStop(1, 'rgba(176, 178, 200, 0)');
+      context.fillStyle = cloud;
+      context.fillRect(-1, -1, 2, 2);
+      context.restore();
+    }
+    const flame = 0.5 + 0.28 * Math.sin(seconds * 1.1) + 0.14 * Math.sin(seconds * 2.7) + 0.08 * Math.sin(seconds * 6.1);
+    context.globalAlpha = Math.max(0, flame) * 0.8;
+    context.drawImage(bright, 0, 0);
+    context.globalAlpha = 1;
+  };
+}
+
 export function createMotion(motion: SceneMotion, pixel: number | undefined, image: HTMLImageElement): MotionLayer {
   // The puppets are parts of the picture, so they need all of its pixels.
   const size = pixel ?? (motion === 'shadowPlay' ? 1 : 1.6);
@@ -655,6 +694,7 @@ export function createMotion(motion: SceneMotion, pixel: number | undefined, ima
     dust: () => dust(width, height),
     petals: () => petals(width, height),
     cloudShadows: () => cloudShadows(width, height),
+    lantern: () => lantern(width, height, image),
   };
   return { width, height, rate: pixel ? 12 : 20, draw: draws[motion]() };
 }
