@@ -158,7 +158,7 @@ export function BotPage({
               aria-label="Bot instructions"
               onChange={(e) => onChangeDraft({ ...draft, instructions: e.target.value })}
               placeholder="Describe what this bot should do and how it should respond."
-              className="block w-full resize-y bg-transparent px-4 py-3 text-[13px] leading-[1.6] outline-none placeholder:text-[var(--fa)]"
+              className="block w-full kumpanya-grow min-h-[190px] bg-transparent px-4 py-3 text-[13px] leading-[1.6] outline-none placeholder:text-[var(--fa)]"
               style={{ color: 'var(--ink)' }}
             />
           </div>

@@ -139,7 +139,18 @@ async function checkPicture(picture: string | null): Promise<string | null> {
 
 export async function importTheme(file: File): Promise<OwnTheme> {
   const theme = file.size <= MAX_FILE_SIZE ? readThemeFile(await file.text(), newThemeId()) : null;
-  if (!theme) throw new Error(`${file.name} is not a theme. Choose a file that ends in ${THEME_FILE_ENDING}.`);
+  if (!theme) {
+    throw new Error(
+      file.name.endsWith(THEME_FILE_ENDING)
+        ? `${file.name} could not be read. It is damaged, or it was not made with Export.`
+        : `${file.name} is not a theme. Choose a file that ends in ${THEME_FILE_ENDING}.`,
+    );
+  }
   const [picture, edgePicture] = await Promise.all([checkPicture(theme.picture), checkPicture(theme.edgePicture)]);
   return { ...theme, mode: isDark(theme.colors.background) ? 'dark' : 'light', picture, edgePicture };
+}
+
+/** Where a theme starts that the user only describes: plain, as bright as the window is now. */
+export function createPlain(): OwnTheme {
+  return { ...copyTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'), name: 'My theme' };
 }

@@ -11,6 +11,8 @@ import {
 } from '@kumpanya/protocol';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DaemonStore } from '../src/db/store.js';
+import { startDaemon } from '../src/server/daemon.js';
+import { buildThemePrompt, parseThemeReply } from '../src/server/theme-maker.js';
 
 const theme: OwnTheme = {
   ...DEFAULT_OWN_THEME,
@@ -50,6 +52,12 @@ describe('themes of the user', () => {
     store.deleteTheme('own_a1');
     expect(store.listThemes()).toEqual([]);
     expect(store.getSettings().theme).toBe('dark');
+  });
+
+  it('reads a theme from before the picture could be made larger', () => {
+    const { zoom: _zoom, ...old } = theme;
+    store.saveTheme(old as OwnTheme);
+    expect(store.listThemes()).toEqual([{ ...theme, zoom: 100 }]);
   });
 
   it('refuses a picture or a color that is something else', () => {
@@ -152,4 +160,87 @@ describe('the style of a theme', () => {
       { line: 8, text: 'body', reason: 'is not a part of the window' },
     ]);
   });
+});
+
+describe('the theme maker', () => {
+  const { id: _id, picture: _picture, edgePicture: _edge, focus: _focus, zoom: _zoom, ...settings } = theme;
+  const question = { theme: settings, picture: 'own', problems: ['Line 3: url() loads a file'], talk: [{ by: 'user' as const, text: 'Make it warmer' }] };
+
+  it('gets the settings, the talk and the problems, but no picture', () => {
+    const prompt = buildThemePrompt(question);
+    for (const part of ['Night shift', 'Make it warmer', 'url() loads a file', '"kilim"', 'You cannot see it']) {
+      expect(prompt).toContain(part);
+    }
+    expect(prompt).not.toContain('base64');
+    expect(buildThemePrompt({ ...question, picture: 'alps' })).toContain('uses the picture "alps"');
+  });
+
+  it('may only change known settings', () => {
+    const reply = {
+      text: ' Warmer now. ',
+      changes: {
+        colors: { accent: '#f0a04b', text: 'red', glow: '#ffffff' },
+        frame: 'gold',
+        edge: 'own',
+        corners: 'spiky',
+        strength: 900,
+        picture: 'https://example.com/a.png',
+        id: 'own_other',
+        edgePicture: 'x',
+      },
+    };
+    expect(parseThemeReply(`Here it is:\n\`\`\`json\n${JSON.stringify(reply)}\n\`\`\``)).toEqual({
+      text: 'Warmer now.',
+      changes: { colors: { accent: '#f0a04b' }, frame: 'gold' },
+    });
+    expect(parseThemeReply('{"text":"","changes":{"picture":null}}')).toEqual({ text: '', changes: { picture: null } });
+    expect(parseThemeReply('{"text":"","changes":{"picture":"constructor"}}')).toBeUndefined();
+    expect(parseThemeReply('I cannot do that.')).toBeUndefined();
+  });
+
+  it('answers through a CLI, says why it could not, and can be stopped', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kumpanya-maker-'));
+    const script = path.join(dir, 'fake.js');
+    fs.writeFileSync(
+      script,
+      `#!${process.execPath}
+let input = '';
+process.stdin.on('data', (d) => (input += d)).on('end', () => {
+  const all = input + process.argv.join(' ');
+  if (all.includes('HANG')) return setInterval(() => {}, 1000);
+  const text = all.includes('BABBLE') ? 'no' : JSON.stringify({ text: 'Done', changes: { frame: 'gold' } });
+  console.log(JSON.stringify({ type: 'result', subtype: 'success', result: text }));
+});
+`,
+    );
+    let cli = script;
+    if (process.platform === 'win32') {
+      cli = path.join(dir, 'fake.cmd');
+      fs.writeFileSync(cli, '@ECHO off\r\n"%_prog%"  "%dp0%\\fake.js" %*\r\n');
+    } else fs.chmodSync(script, 0o755);
+
+    const daemon = await startDaemon({ kumpanyaHome: path.join(dir, 'home') });
+    const rpc = async (method: string, params: unknown) => {
+      const res = await fetch(`http://127.0.0.1:${daemon.port}/rpc`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${daemon.token}` },
+        body: JSON.stringify({ id: 't', method, params }),
+      });
+      return (await res.json()) as { result?: unknown; error?: { message: string } };
+    };
+    const ask = (text: string, requestId: string) =>
+      rpc('theme.ask', { ...question, talk: [{ by: 'user', text }], requestId, provider: 'claude', model: null });
+    try {
+      await rpc('settings.update', { cliOverrides: { claude: cli } });
+      expect((await ask('Gold please', 'a')).result).toEqual({ text: 'Done', changes: { frame: 'gold' } });
+      expect((await ask('BABBLE', 'b')).error?.message).toContain('could not be read');
+      const hanging = ask('HANG', 'c');
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      await rpc('theme.stopAsking', { requestId: 'c' });
+      expect((await hanging).error?.message).toContain('gave no answer');
+    } finally {
+      await daemon.close();
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    }
+  }, 30_000);
 });

@@ -8,6 +8,8 @@ export interface SceneInfo {
   subjectMiddle: number;
   /** The point the user chose, in percent. It replaces the line above. */
   focus?: { x: number; y: number };
+  /** Percent. Left out, the picture just fills the window. */
+  zoom?: number;
   /** Left out for a picture that stands still. */
   motion?: SceneMotion;
 }
@@ -31,9 +33,9 @@ const SUBJECT_LINE = 0.34;
 export function placeScene(
   view: { width: number; height: number },
   picture: { width: number; height: number },
-  { subjectMiddle, focus }: SceneInfo,
+  { subjectMiddle, focus, zoom = 100 }: SceneInfo,
 ): Box {
-  const scale = Math.max(view.width / picture.width, view.height / picture.height);
+  const scale = Math.max(view.width / picture.width, view.height / picture.height) * (zoom / 100);
   const width = picture.width * scale;
   const height = picture.height * scale;
   if (focus) {

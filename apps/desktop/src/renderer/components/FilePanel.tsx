@@ -7,6 +7,7 @@ import { highlightCodeLine, isKnownLanguage } from '../lib/highlight';
 import { MarkdownProse } from '../lib/markdown';
 import { Button, IconButton } from './Button';
 import { FileIcon } from './FileIcon';
+import { MediaPlayer } from './MediaPlayer';
 import { MermaidBlock } from './MermaidBlock';
 import { NotebookView } from './NotebookView';
 import { SheetsView, WordView } from './OfficeViews';
@@ -189,25 +190,13 @@ export function FilePanel({
       ) : file.kind === 'video' ? (
         <div className="grid min-h-0 flex-1 place-items-center p-4">
           {address && (
-            <video
-              key={address}
-              src={address}
-              controls
-              onError={() => setUnplayable(file.version)}
-              className="max-h-full max-w-full rounded-[8px]"
-            />
+            <MediaPlayer key={address} kind="video" src={address} onError={() => setUnplayable(file.version)} />
           )}
         </div>
       ) : file.kind === 'audio' ? (
         <div className="grid min-h-0 flex-1 place-items-center p-6">
           {address && (
-            <audio
-              key={address}
-              src={address}
-              controls
-              onError={() => setUnplayable(file.version)}
-              className="w-full max-w-[460px]"
-            />
+            <MediaPlayer key={address} kind="audio" src={address} onError={() => setUnplayable(file.version)} />
           )}
         </div>
       ) : file.kind === 'word' ? (

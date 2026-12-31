@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { ProviderId } from './providers.js';
 
 /** Themes made by the user. They hold values and choices, and a style that `cleanStyle` checks. */
 
@@ -14,6 +15,7 @@ const picture = z
   .regex(/^data:image\/(webp|png|jpeg);base64,[a-z0-9+/]+=*$/i)
   .nullable();
 
+export const MAX_ZOOM = 300;
 export const MAX_STYLE_LENGTH = 4000;
 
 export const THEME_CORNERS = ['sharp', 'soft', 'round'] as const;
@@ -33,6 +35,8 @@ export const OwnThemeSchema = z.object({
   picture,
   /** The point of the picture that stays in sight, in percent. */
   focus: z.object({ x: percent, y: percent }),
+  /** Percent of the size at which the picture just fills the window. */
+  zoom: z.number().min(100).max(MAX_ZOOM).default(100),
   /** Percent of the picture that shows on the start screen and in a chat. */
   strength: percent,
   chatStrength: percent,
@@ -55,6 +59,7 @@ export type ThemeMotion = OwnTheme['motion'];
 export const DEFAULT_OWN_THEME: Omit<OwnTheme, 'id' | 'name' | 'mode' | 'colors'> = {
   picture: null,
   focus: { x: 50, y: 30 },
+  zoom: 100,
   strength: 90,
   chatStrength: 30,
   corners: 'soft',
@@ -103,6 +108,76 @@ export function readThemeFile(text: string, id: OwnThemeId): OwnTheme | null {
   }
   const read = OwnThemeSchema.safeParse(theme);
   return read.success ? read.data : null;
+}
+
+/** Pictures of the app that the theme maker can choose, with the id of their theme. */
+export const THEME_PICTURES = {
+  alps: 'photo, a snowy peak at dusk over fog, blue and pink',
+  rain: 'photo, a wet street at night with warm blurred lights',
+  orbit: 'photo, a dark planet with rings in teal light',
+  horizon: 'photo, a glowing orange black hole in a purple nebula',
+  grotesque: 'drawing, Renaissance ornament with small monsters on cream paper',
+  lagoon: 'pixel art, Venice at night, deep blue with gold lights',
+  meadow: 'pixel art, a sunny village on a green hill with a windmill',
+  winter: 'pixel art, cosy lit cabins in the snow at night',
+  babel: 'old painting, the tower of Babel, brown and gold',
+  wave: 'woodblock print, a great blue wave on cream',
+  amphora: 'Greek pottery, black and orange figures',
+  iznik: 'Turkish tiles, blue and red flowers on white',
+  karagoz: 'Turkish shadow play, warm light on a screen',
+  kilim: 'Turkish kilim, dark red with geometric figures',
+  bosphorus: 'pixel art, the Bosphorus at a purple sunset',
+} as const;
+export type ThemePictureId = keyof typeof THEME_PICTURES;
+
+/** What the theme maker may change. A picture is named, never sent. */
+export type ThemeChanges = Partial<Omit<OwnTheme, 'id' | 'mode' | 'colors' | 'picture' | 'edgePicture' | 'focus' | 'zoom'>> & {
+  colors?: Partial<OwnTheme['colors']>;
+  picture?: ThemePictureId | null;
+};
+
+const { id: _id, mode: _mode, picture: _picture, edgePicture: _edgePicture, focus: _focus, zoom: _zoom, colors: _colors, ...CHANGEABLE } =
+  OwnThemeSchema.shape;
+
+export const ThemeQuestionSchema = z.object({
+  /** Names the question, so that it can be stopped. */
+  requestId: z.string().regex(/^[a-z0-9-]{1,60}$/i),
+  theme: OwnThemeSchema.omit({ id: true, picture: true, edgePicture: true, focus: true, zoom: true }),
+  picture: z.union([z.enum(['none', 'own']), z.string().refine((id) => id in THEME_PICTURES)]),
+  /** What `cleanStyle` left out and what is hard to read. */
+  problems: z.array(z.string().max(300)).max(20),
+  talk: z
+    .array(z.object({ by: z.enum(['user', 'you']), text: z.string().max(2000) }))
+    .min(1)
+    .max(12),
+  model: z.string().max(200).nullable(),
+});
+export type ThemeQuestion = z.infer<typeof ThemeQuestionSchema> & { provider: ProviderId };
+
+export interface ThemeAnswer {
+  text: string;
+  changes: ThemeChanges;
+}
+
+/** Reads the changes of a model. Values that do not fit are left out. */
+export function readThemeChanges(values: unknown): ThemeChanges {
+  if (typeof values !== 'object' || values === null) return {};
+  const given = values as Record<string, unknown>;
+  const changes: Record<string, unknown> = {};
+  for (const [key, schema] of Object.entries(CHANGEABLE)) {
+    const read = key in given ? schema.safeParse(given[key]) : undefined;
+    if (read?.success && read.data !== 'own') changes[key] = read.data;
+  }
+  if (typeof given['colors'] === 'object' && given['colors'] !== null) {
+    const colors: Record<string, string> = {};
+    for (const [name, value] of Object.entries(given['colors'])) {
+      if (name in OwnThemeSchema.shape.colors.shape && color.safeParse(value).success) colors[name] = value as string;
+    }
+    if (Object.keys(colors).length > 0) changes['colors'] = colors;
+  }
+  const named = given['picture'];
+  if (named === null || (typeof named === 'string' && Object.hasOwn(THEME_PICTURES, named))) changes['picture'] = named;
+  return changes as ThemeChanges;
 }
 
 /** The parts of the window a style can name. The names stay the same when the app changes inside. */

@@ -15,7 +15,7 @@ import {
   THEME_IDS,
   UI_PARTS,
 } from './domain.js';
-import { OwnThemeSchema } from './own-themes.js';
+import { OwnThemeSchema, ThemeQuestionSchema } from './own-themes.js';
 import { RISK_AREAS } from './risk.js';
 
 export const BotAvatarBodySchema = z.enum(BOT_AVATAR_BODIES);
@@ -411,6 +411,8 @@ export const RpcParamSchemas = {
   'theme.list': z.object({}).strict(),
   'theme.save': OwnThemeSchema,
   'theme.delete': OwnThemeSchema.pick({ id: true }),
+  'theme.ask': ThemeQuestionSchema.extend({ provider: ProviderIdSchema }),
+  'theme.stopAsking': ThemeQuestionSchema.pick({ requestId: true }),
   'settings.get': z.object({}).strict(),
   'settings.update': z.object({
     theme: z.union([z.enum(THEME_IDS), OwnThemeSchema.shape.id]).optional(),

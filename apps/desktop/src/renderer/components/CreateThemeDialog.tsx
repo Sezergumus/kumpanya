@@ -1,20 +1,23 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Copy, ImagePlus } from 'lucide-react';
+import { Copy, ImagePlus, MessageSquare } from 'lucide-react';
 import type { OwnTheme } from '@kumpanya/protocol';
 import { getThemeInfo, THEME_GROUPS, type AnyThemeId } from '../lib/look';
 import { getOwnThemes } from '../lib/ownThemes';
 import { copyTheme, createFromPicture } from '../lib/themeFiles';
 import { Button } from './Button';
 
-/** Where a new theme starts. Both ways lead to the same editor. */
+/** Where a new theme starts. All ways lead to the same editor. */
 export function CreateThemeDialog({
   renderPreview,
   onCreate,
+  onDescribe,
   onClose,
 }: {
   renderPreview: (id: AnyThemeId) => React.ReactNode;
   onCreate: (theme: OwnTheme) => void;
+  /** Opens the talk with the theme maker. */
+  onDescribe: () => void;
   onClose: () => void;
 }) {
   const titleId = useId();
@@ -43,6 +46,7 @@ export function CreateThemeDialog({
       onClick: () => fileRef.current?.click(),
     },
     { icon: Copy, title: 'Copy a theme', text: 'Start from one you like and change it.', onClick: () => setCopies(true) },
+    { icon: MessageSquare, title: 'Describe it', text: 'The theme maker builds it with you.', onClick: onDescribe },
   ];
 
   return createPortal(
@@ -79,7 +83,7 @@ export function CreateThemeDialog({
             ))}
           </div>
         ) : (
-          <div className="mt-4 grid grid-cols-2 gap-3">
+          <div className="mt-4 grid grid-cols-3 gap-3">
             {ways.map(({ icon: Icon, title, text, onClick }) => (
               <button
                 key={title}

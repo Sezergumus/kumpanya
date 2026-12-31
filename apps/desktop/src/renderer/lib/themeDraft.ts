@@ -8,6 +8,24 @@ export interface ThemeDraft {
   theme: OwnTheme;
   past: readonly OwnTheme[];
   future: readonly OwnTheme[];
+  tab: 'adjust' | 'ask';
+  /** The talk with the theme maker. */
+  talk: readonly ThemeTalk[];
+  /** What the user is writing to it. */
+  note: string;
+  /** The question it works on. */
+  asking: string | null;
+}
+
+export interface ThemeTalk {
+  /** `you` is the bot, as the bot reads it. */
+  by: 'user' | 'you';
+  text: string;
+  /** Said by the app, so the bot does not hear about it. */
+  isError?: boolean;
+  changes?: { label: string; value: string; isColor?: boolean }[];
+  /** The theme it left, to see if that is still the last step. */
+  after?: OwnTheme;
 }
 
 const MAX_STEPS = 80;
@@ -23,19 +41,28 @@ function set(next: ThemeDraft | null) {
   for (const listener of listeners) listener();
 }
 
-export function openDraft(theme: OwnTheme, kind: ThemeDraft['kind']): void {
+export function openDraft(theme: OwnTheme, kind: ThemeDraft['kind'], tab: ThemeDraft['tab'] = 'adjust'): void {
   last = { field: '', at: 0 };
-  set({ kind, theme, past: [], future: [] });
+  set({ kind, theme, past: [], future: [], tab, talk: [], note: '', asking: null });
 }
 
 export const closeDraft = () => set(null);
+export const getDraft = () => draft;
 
-export function changeDraft(patch: Partial<OwnTheme>, field = Object.keys(patch).join()): void {
+const patch = (values: Partial<ThemeDraft>) => {
+  if (draft) set({ ...draft, ...values });
+};
+export const setDraftTab = (tab: ThemeDraft['tab']) => patch({ tab });
+export const setDraftNote = (note: string) => patch({ note });
+export const setAsking = (asking: string | null) => patch({ asking });
+export const addTalk = (entry: ThemeTalk) => patch({ talk: [...(draft?.talk ?? []), entry] });
+
+export function changeDraft(changes: Partial<OwnTheme>, field = Object.keys(changes).join()): void {
   if (!draft) return;
   const sameStep = field === last.field && Date.now() - last.at < SAME_STEP_MS && draft.past.length > 0;
   last = { field, at: Date.now() };
   const past = sameStep ? draft.past : [...draft.past, draft.theme].slice(-MAX_STEPS);
-  set({ ...draft, theme: { ...draft.theme, ...patch }, past, future: [] });
+  set({ ...draft, theme: { ...draft.theme, ...changes }, past, future: [] });
 }
 
 export function undoDraft(): void {

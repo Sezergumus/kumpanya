@@ -246,7 +246,7 @@ export function describeOwnTheme(theme: OwnTheme): ThemeInfo {
       accent,
       bg: background,
       side: sidebar,
-      scene: theme.picture ? { picture: theme.picture, subjectMiddle: 0.34, focus: theme.focus } : undefined,
+      scene: theme.picture ? { picture: theme.picture, subjectMiddle: 0.34, focus: theme.focus, zoom: theme.zoom } : undefined,
       font: theme.picture ? undefined : THEME_FONTS[theme.font],
       own: theme,
     };

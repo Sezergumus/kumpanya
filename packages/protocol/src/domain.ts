@@ -1,4 +1,4 @@
-import type { OwnTheme, OwnThemeId } from './own-themes.js';
+import type { OwnTheme, OwnThemeId, ThemeAnswer, ThemeQuestion } from './own-themes.js';
 import type { LowQuota } from './quota.js';
 import type { RiskArea } from './risk.js';
 import type { BotAvatar } from './bots.js';
@@ -1105,6 +1105,15 @@ export interface RpcMethodMap {
   'theme.delete': {
     params: { id: OwnThemeId };
     result: { themes: OwnTheme[]; settings: AppSettings };
+  };
+  /** Asks the theme maker. Nothing is saved, the editor applies the changes. */
+  'theme.ask': {
+    params: ThemeQuestion;
+    result: ThemeAnswer;
+  };
+  'theme.stopAsking': {
+    params: { requestId: string };
+    result: { ok: true };
   };
   'settings.get': {
     params: Record<string, never>;

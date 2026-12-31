@@ -95,6 +95,7 @@ import { usePullRequest } from './lib/pullRequests';
 import { useDevServers } from './lib/devServers';
 import { LibraryPage } from './components/LibraryPage';
 import { ThemesPage } from './components/ThemesPage';
+import { Tooltips } from './components/Tooltips';
 import { RunSettingsDialog } from './components/RunSettingsDialog';
 import type { RunButtonProps } from './components/RunButton';
 import { useFlash } from './lib/useFlash';
@@ -2970,6 +2971,7 @@ export function App() {
       className="relative flex h-screen w-screen flex-col overflow-hidden"
       style={{ backgroundColor: 'var(--bg)', color: 'var(--ink)' }}
     >
+      <Tooltips />
       <Backdrop quiet={activeView !== 'stream' || Boolean(activeTask)} />
       <div className="relative flex min-h-0 flex-1 overflow-clip">
       {/* Left sidebar */}
@@ -3220,6 +3222,7 @@ export function App() {
               <ThemesPage
                 settings={settings}
                 client={client}
+                clis={clis}
                 onSelect={(theme) => void handleSelectTheme(theme)}
                 onSettings={setSettings}
                 onAdjust={() => openSettings('appearance')}

@@ -1082,3 +1082,61 @@
 .kumpanya-resizer:focus-visible::after {
   opacity: 1;
 }
+
+/* Sliders */
+.kumpanya-slider {
+  appearance: none;
+  height: 16px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  outline: none;
+  --track: linear-gradient(var(--ac), var(--ac)) 0 0 / calc(8px + (100% - 16px) * var(--share)) 100% no-repeat var(--l2);
+}
+
+.kumpanya-slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--track);
+}
+
+.kumpanya-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -6px;
+  border: 0;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px #0000002e, 0 1px 3px #0000004d;
+}
+
+.kumpanya-slider:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid var(--ac-fg);
+  outline-offset: 2px;
+}
+
+.kumpanya-slider:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.kumpanya-slider-hue {
+  --track: linear-gradient(90deg, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff, #ff0000);
+}
+
+.kumpanya-slider-hue::-webkit-slider-runnable-track {
+  height: 10px;
+  border-radius: 5px;
+}
+
+.kumpanya-slider-hue::-webkit-slider-thumb {
+  margin-top: -3px;
+}
+
+/* A text box that grows with its text instead of having a grip in its corner. */
+.kumpanya-grow {
+  field-sizing: content;
+  max-height: 480px;
+  resize: none;
+}

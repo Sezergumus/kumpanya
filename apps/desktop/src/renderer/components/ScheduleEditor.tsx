@@ -1,6 +1,7 @@
 import React from 'react';
 import { nextScheduledRun, type BotSchedule } from '@kumpanya/protocol';
 import { Switch } from './Switch';
+import { TimeField } from './TimeField';
 
 const DEFAULT_SCHEDULE: BotSchedule = {
   enabled: true,
@@ -92,16 +93,7 @@ export function ScheduleEditor({
               );
             })}
             <span className="flex-1" />
-            <input
-              type="time"
-              aria-label="Start time"
-              value={value.time}
-              onChange={(e) => {
-                if (e.target.value) onChange({ ...value, time: e.target.value });
-              }}
-              className="h-8 rounded-[8px] border px-2 text-[13px] tabular-nums outline-none focus:border-[var(--ac)]"
-              style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--l2)', color: 'var(--ink)' }}
-            />
+            <TimeField label="Start time" value={value.time} onChange={(time) => onChange({ ...value, time })} />
           </div>
 
           <textarea
@@ -110,7 +102,7 @@ export function ScheduleEditor({
             aria-label="Scheduled message"
             onChange={(e) => onChange({ ...value, prompt: e.target.value })}
             placeholder="Message to send at that time. Leave empty to just follow the instructions."
-            className="block w-full resize-y rounded-[8px] border px-2.5 py-2 text-[13px] leading-[1.5] outline-none placeholder:text-[var(--fa)] focus:border-[var(--ac)]"
+            className="block w-full kumpanya-grow min-h-[56px] rounded-[8px] border px-2.5 py-2 text-[13px] leading-[1.5] outline-none placeholder:text-[var(--fa)] focus:border-[var(--ac)]"
             style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--l2)', color: 'var(--ink)' }}
           />
 

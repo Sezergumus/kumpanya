@@ -64,6 +64,7 @@ import { collectCliUsage } from '../cli/usage.js';
 import { searchMessages } from '../db/search.js';
 import { DaemonStore } from '../db/store.js';
 import { Crew, type CrewSeat } from './crew.js';
+import { buildThemePrompt, parseThemeReply } from './theme-maker.js';
 import { growTestsNote } from './tests-note.js';
 import { interruptionNote, undoNote } from './interruption.js';
 import { PlanRunner } from './plan-runner.js';
@@ -116,6 +117,8 @@ const MAX_BODY_BYTES = 10 * 1024 * 1024;
 const DISCARD_CANCEL_WAIT_MS = 2000;
 const SCHEDULE_TICK_MS = 20_000;
 const SMALL_MODEL_TIMEOUT_MS = 60_000;
+/** A large model with much reasoning may design the theme. */
+const THEME_TIMEOUT_MS = 240_000;
 const USAGE_FRESH_MS = 60_000;
 const USAGE_STALE_MS = 5 * 60_000;
 const MAX_ARTIFACTS = 200;
@@ -511,8 +514,14 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     if (updated) broadcast({ type: 'task.updated', task: updated });
   }
 
-  /** The answer of a small model that sees nothing but the prompt. Undefined when it gives none. */
-  async function askSmallModel(provider: ProviderId, model: string, prompt: string): Promise<string | undefined> {
+  /** The answer of a model that sees nothing but the prompt. Undefined when it gives none. */
+  async function askModel(
+    provider: ProviderId,
+    /** Undefined leaves the choice to the CLI. */
+    model: string | undefined,
+    prompt: string,
+    { id = `small-${crypto.randomUUID()}`, timeoutMs = SMALL_MODEL_TIMEOUT_MS } = {},
+  ): Promise<string | undefined> {
     if (closePromise) return undefined;
     const adapter = getAdapter(provider);
     // An empty place, so that it cannot read the project or load its rules.
@@ -521,7 +530,6 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     const resolved = resolveExecutable(spec.binName, store.getSettings().cliOverrides[provider]);
     if (!resolved) return undefined;
 
-    const id = `small-${crypto.randomUUID()}`;
     let seq = 0;
     let finalText: string | undefined;
     const texts: string[] = [];
@@ -533,7 +541,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       }
     };
     return new Promise((resolve) => {
-      const timer = setTimeout(() => processManager.cancel(id), SMALL_MODEL_TIMEOUT_MS);
+      const timer = setTimeout(() => processManager.cancel(id), timeoutMs);
       timer.unref();
       const finish = (answer?: string) => {
         clearTimeout(timer);
@@ -568,7 +576,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     const cli = (await detectClisCached()).find((c) => c.id === provider);
     const model = pickSmallModel(provider, cli?.models ?? [], chatModel);
     if (!model) return;
-    const title = parseTitle((await askSmallModel(provider, model, buildTitlePrompt(message))) ?? '');
+    const title = parseTitle((await askModel(provider, model, buildTitlePrompt(message))) ?? '');
     // A different title means the user renamed or deleted the chat meanwhile.
     if (title && !closePromise && store.getTask(taskId)?.title === firstTitle) setTaskTitle(taskId, title);
   }
@@ -601,7 +609,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       const prompt = buildCommandPrompt(evidence.text, process.platform === 'win32', failure);
       // The first one may not be signed in.
       for (const { provider, model, label } of small.slice(0, 2)) {
-        const guess = parseCommandReply((await askSmallModel(provider, model, prompt)) ?? '', evidence);
+        const guess = parseCommandReply((await askModel(provider, model, prompt)) ?? '', evidence);
         if (guess) return { ...guess, by: `${PROVIDER_LABELS[provider]}, ${label}` };
       }
       throw new RpcError('NO_ANSWER', 'The small model gave no answer that could be read.');
@@ -980,7 +988,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     if (judges.length === 0) judges.push({ provider: task.provider, model: task.model ?? '' });
     let verdict: ReturnType<typeof parseGoalReply>;
     for (const { provider, model } of judges) {
-      verdict ??= parseGoalReply((await askSmallModel(provider, model, prompt)) ?? '');
+      verdict ??= parseGoalReply((await askModel(provider, model, prompt)) ?? '');
     }
     const usage = await getCliUsageCached().catch(() => []);
 
@@ -3372,6 +3380,28 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         const p = params as RpcMethodMap['theme.delete']['params'];
         store.deleteTheme(p.id);
         return { themes: store.listThemes(), settings: store.getSettings() } as RpcMethodMap[M]['result'];
+      }
+
+      case 'theme.ask': {
+        const { provider, model, requestId, ...question } = params as RpcMethodMap['theme.ask']['params'];
+        const cli = (await detectClisCached()).find((c) => c.id === provider);
+        if (!cli?.installed) throw new RpcError('CLI_MISSING', `${PROVIDER_LABELS[provider]} is not installed.`);
+        const reply = await askModel(provider, model ?? undefined, buildThemePrompt(question), {
+          id: `theme-${requestId}`,
+          timeoutMs: THEME_TIMEOUT_MS,
+        });
+        if (reply === undefined) {
+          throw new RpcError('NO_ANSWER', `${PROVIDER_LABELS[provider]} gave no answer. It may not be signed in, or its limit is used up.`);
+        }
+        const answer = parseThemeReply(reply);
+        if (!answer) throw new RpcError('NO_ANSWER', 'The answer could not be read. Try again or choose another model.');
+        return answer as RpcMethodMap[M]['result'];
+      }
+
+      case 'theme.stopAsking': {
+        const { requestId } = params as RpcMethodMap['theme.stopAsking']['params'];
+        processManager.cancel(`theme-${requestId}`);
+        return { ok: true } as RpcMethodMap[M]['result'];
       }
 
       case 'settings.get': {

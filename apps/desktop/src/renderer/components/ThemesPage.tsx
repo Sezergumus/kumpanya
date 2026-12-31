@@ -1,19 +1,21 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, Ellipsis, Play, Plus, SlidersHorizontal } from 'lucide-react';
-import { THEME_FILE_ENDING, type AppSettings, type OwnTheme } from '@kumpanya/protocol';
+import { THEME_FILE_ENDING, type AppSettings, type DetectedCli, type OwnTheme } from '@kumpanya/protocol';
 import { anchorRect } from '../lib/anchorRect';
 import type { DaemonClient } from '../lib/client';
 import { getThemeInfo, THEME_GROUPS, useShownLook, type AnyThemeId } from '../lib/look';
 import { setOwnThemes, useOwnThemes } from '../lib/ownThemes';
 import { createMotion, type SceneInfo } from '../lib/scene';
 import { openDraft, useThemeDraft } from '../lib/themeDraft';
-import { copyTheme, exportTheme, importTheme } from '../lib/themeFiles';
+import { copyTheme, createPlain, exportTheme, importTheme } from '../lib/themeFiles';
 import { Button, IconButton } from './Button';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { CreateThemeDialog } from './CreateThemeDialog';
 import { Switch } from './Switch';
+import { BotAvatar } from './BotAvatar';
 import { ThemeEditor } from './ThemeEditor';
+import { THEME_MAKER_AVATAR } from './ThemeMaker';
 import { Weather } from './Weather';
 
 /** What moves in a scene, over its picture on the card. */
@@ -66,6 +68,7 @@ function ThemePreview({ id, moves }: { id: AnyThemeId; moves: boolean }) {
       style={{
         backgroundColor: bg,
         backgroundImage: scene ? `url(${scene.picture})` : undefined,
+        backgroundSize: scene?.zoom && scene.zoom > 100 ? `${scene.zoom}%` : undefined,
         backgroundPosition: scene?.focus && `${scene.focus.x}% ${scene.focus.y}%`,
       }}
     >
@@ -164,6 +167,7 @@ function ThemeCard({ id, active, canMove, onSelect, onMenu }: CardProps) {
 export function ThemesPage({
   settings,
   client,
+  clis,
   onSelect,
   onSettings,
   onAdjust,
@@ -171,6 +175,7 @@ export function ThemesPage({
 }: {
   settings: AppSettings;
   client: DaemonClient | null;
+  clis: DetectedCli[];
   onSelect: (theme: AnyThemeId) => void;
   onSettings: (settings: AppSettings) => void;
   onAdjust: () => void;
@@ -202,6 +207,9 @@ export function ThemesPage({
       <ThemeEditor
         key={draft.theme.id}
         draft={draft}
+        client={client}
+        clis={clis}
+        defaultProvider={settings.defaultProvider}
         stylesOn={customStyles}
         onStylesOn={() => void setCustomStyles(true)}
         onSave={async (theme) => {
@@ -239,9 +247,15 @@ export function ThemesPage({
   const getMenuItems = (id: AnyThemeId): ContextMenuItem[] => {
     const { own } = getThemeInfo(id);
     const copy: ContextMenuItem = { id: 'copy', label: 'Make a copy', onSelect: () => openDraft(copyTheme(id), 'new') };
-    if (!own) return [copy];
+    const ask: ContextMenuItem = {
+      id: 'ask',
+      label: 'Ask the theme maker',
+      onSelect: () => openDraft(own ?? copyTheme(id), own ? 'edit' : 'new', 'ask'),
+    };
+    if (!own) return [copy, ask];
     return [
       { id: 'edit', label: 'Edit', onSelect: () => openDraft(own, 'edit') },
+      ask,
       copy,
       { id: 'export', label: 'Export…', onSelect: () => exportTheme(own) },
       { type: 'separator', id: 'line' },
@@ -331,7 +345,19 @@ export function ThemesPage({
               <Plus size={16} strokeWidth={1.7} />
               <span className="font-medium">Create a theme</span>
               <span className="text-[12px]" style={{ color: 'var(--mu)' }}>
-                From a picture or another theme
+                From a picture, a copy or your words
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => openDraft(createPlain(), 'new', 'ask')}
+              className="flex min-h-[176px] cursor-pointer flex-col items-center justify-center gap-1 rounded-[12px] border border-[var(--l2)] px-4 text-center text-[13px] transition-colors hover:border-[var(--ac)]"
+              style={{ backgroundColor: 'var(--in)', color: 'var(--ink)' }}
+            >
+              <BotAvatar avatar={THEME_MAKER_AVATAR} size={48} mood="happy" />
+              <span className="font-medium">Theme maker</span>
+              <span className="text-[12px]" style={{ color: 'var(--mu)' }}>
+                Tell the bot what you have in mind
               </span>
             </button>
           </div>
@@ -353,6 +379,10 @@ export function ThemesPage({
           onCreate={(theme) => {
             setCreating(false);
             openDraft(theme, 'new');
+          }}
+          onDescribe={() => {
+            setCreating(false);
+            openDraft(createPlain(), 'new', 'ask');
           }}
           onClose={() => setCreating(false)}
         />

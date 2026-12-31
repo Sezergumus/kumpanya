@@ -303,7 +303,7 @@ export function PlanJobs({
                         onChange={(e) =>
                           onUpdateSubtask(orchestration.id, sub.id, { prompt: e.target.value })
                         }
-                        className="mt-3 w-full resize-y rounded-[8px] border px-3 py-2 text-[12px] leading-[1.5] outline-none focus:border-[var(--accent)]"
+                        className="mt-3 w-full kumpanya-grow min-h-[56px] rounded-[8px] border px-3 py-2 text-[12px] leading-[1.5] outline-none focus:border-[var(--accent)]"
                         style={{
                           backgroundColor: 'var(--bg-canvas)',
                           borderColor: 'var(--border)',

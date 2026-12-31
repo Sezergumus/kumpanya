@@ -3,6 +3,8 @@ import { Check, ImagePlus, Minus, Plus } from 'lucide-react';
 import { DEFAULT_THEME_OPTIONS, MAX_TRANSPARENCY, type PictureSource } from '@kumpanya/protocol';
 import { getThemeInfo, readPictureFile, type Look } from '../lib/look';
 import { UI_SCALES, resetUiScale, stepUiScale, useUiScale } from '../lib/uiScale';
+import { ColorPicker } from './ColorPicker';
+import { Slider } from './Slider';
 import { Button, IconButton } from './Button';
 import { Select } from './Select';
 import { Switch } from './Switch';
@@ -108,17 +110,15 @@ export function AppearanceSettings({
     screen: 'new' | 'chat' | null,
   ) => (
     <Row label={label}>
-      <input
-        type="range"
+      <Slider
         aria-label={label}
         min={min}
         max={max}
         value={look[key]}
         onFocus={() => peek(screen)}
         onBlur={() => peek(null)}
-        onChange={(e) => set({ [key]: Number(e.target.value) })}
-        className="w-[170px] cursor-pointer"
-        style={{ accentColor: 'var(--ac)' }}
+        onChange={(value) => set({ [key]: value })}
+        className="w-[170px]"
       />
     </Row>
   );
@@ -177,9 +177,11 @@ export function AppearanceSettings({
               {accent === color && <Check size={12} strokeWidth={2.6} />}
             </button>
           ))}
-          <label
-            title="Choose any color"
-            className="relative grid h-[20px] w-[20px] cursor-pointer place-items-center rounded-full"
+          <ColorPicker
+            label="Choose any accent color"
+            value={accent}
+            onChange={(color) => set({ accent: color })}
+            className="grid h-[20px] w-[20px] place-items-center rounded-full"
             style={{
               background: isCustomAccent
                 ? accent
@@ -188,14 +190,7 @@ export function AppearanceSettings({
             }}
           >
             {isCustomAccent && <Check size={12} strokeWidth={2.6} />}
-            <input
-              type="color"
-              aria-label="Choose any accent color"
-              value={accent}
-              onChange={(e) => set({ accent: e.target.value })}
-              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-            />
-          </label>
+          </ColorPicker>
         </div>
       </Row>
 
@@ -205,16 +200,14 @@ export function AppearanceSettings({
             <span className="tabular-nums text-[12px]" style={{ color: 'var(--mu)' }}>
               {look.transparency === 0 ? 'Off' : `${look.transparency}%`}
             </span>
-            <input
-              type="range"
+            <Slider
               aria-label="Window transparency"
               min={0}
               max={MAX_TRANSPARENCY}
               step={5}
               value={look.transparency}
-              onChange={(e) => set({ transparency: Number(e.target.value) })}
-              className="w-[170px] cursor-pointer"
-              style={{ accentColor: 'var(--ac)' }}
+              onChange={(transparency) => set({ transparency })}
+              className="w-[170px]"
             />
           </div>
         </Row>

@@ -1,14 +1,20 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ImagePlus, Redo2, TriangleAlert, Undo2 } from 'lucide-react';
-import { MAX_STYLE_LENGTH, STYLE_PARTS, type OwnTheme } from '@kumpanya/protocol';
+import { MAX_STYLE_LENGTH, MAX_ZOOM, STYLE_PARTS, type DetectedCli, type OwnTheme, type ProviderId } from '@kumpanya/protocol';
+import type { DaemonClient } from '../lib/client';
 import { isDark } from '../lib/color';
 import { previewTheme, readPictureFile } from '../lib/look';
 import { isTextWeak } from '../lib/ownThemes';
-import { changeDraft, closeDraft, redoDraft, undoDraft, type ThemeDraft } from '../lib/themeDraft';
+import { changeDraft, closeDraft, redoDraft, setDraftTab, undoDraft, type ThemeDraft } from '../lib/themeDraft';
 import { exportTheme, readEdgeFile } from '../lib/themeFiles';
+import { stopThemeMaker } from '../lib/themeMaker';
 import { findHardToRead, readStyle } from '../lib/themeStyle';
 import { Button, IconButton } from './Button';
 import { Collapse } from './Collapse';
+import { ColorPicker } from './ColorPicker';
+import { PicturePlace } from './PicturePlace';
+import { Slider } from './Slider';
+import { ThemeMaker } from './ThemeMaker';
 import { ThemeSample, type SampleScreen } from './ThemeSample';
 
 type Choices<K extends keyof OwnTheme> = readonly (readonly [OwnTheme[K], string])[];
@@ -70,6 +76,11 @@ const COLORS: [keyof OwnTheme['colors'], string][] = [
   ['accent', 'Accent'],
   ['message', 'Your messages'],
 ];
+
+const TABS = [
+  { id: 'adjust', label: 'Adjust' },
+  { id: 'ask', label: 'Ask the theme maker' },
+] as const;
 
 /** Which sections are open, for as long as the app runs. */
 const openSections = new Set(['Colors', 'Picture']);
@@ -249,7 +260,7 @@ function StyleSection({ theme, stylesOn, onStylesOn }: { theme: OwnTheme; styles
         spellCheck={false}
         placeholder={'message-box {\n  border: 2px solid gold;\n}'}
         onChange={(e) => changeDraft({ style: e.target.value })}
-        className="no-ligatures block h-[160px] w-full resize-y rounded-[8px] border bg-transparent px-2.5 py-2 font-mono text-[12px] leading-[1.55] outline-none placeholder:text-[var(--fa)] focus:border-[var(--ac-fg)]"
+        className="no-ligatures kumpanya-grow block min-h-[160px] w-full rounded-[8px] border bg-transparent px-2.5 py-2 font-mono text-[12px] leading-[1.55] outline-none placeholder:text-[var(--fa)] focus:border-[var(--ac-fg)]"
         style={{ borderColor: 'var(--l2)' }}
       />
       <div aria-live="polite" className="space-y-2">
@@ -282,16 +293,14 @@ function Settings({ theme, stylesOn, onStylesOn, onScreen }: {
   const strength = (key: 'strength' | 'chatStrength', label: string, screen: SampleScreen) => (
     <label className="flex h-8 items-center justify-between gap-3">
       {label}
-      <input
-        type="range"
+      <Slider
         min={0}
         max={100}
         value={theme[key]}
         onFocus={() => onScreen(screen)}
         onPointerDown={() => onScreen(screen)}
-        onChange={(e) => changeDraft({ [key]: Number(e.target.value) })}
-        className="w-[150px] cursor-pointer"
-        style={{ accentColor: 'var(--ac)' }}
+        onChange={(value) => changeDraft({ [key]: value })}
+        className="w-[150px]"
       />
     </label>
   );
@@ -306,10 +315,13 @@ function Settings({ theme, stylesOn, onStylesOn, onScreen }: {
       <Section title="Colors">
         <div>
           {COLORS.map(([key, label]) => (
-            <label key={key} className="flex h-9 cursor-pointer items-center justify-between">
+            <div key={key} className="flex h-9 items-center justify-between">
               {label}
-              <span
-                className="relative flex h-7 items-center gap-2 rounded-[6px] px-2 font-mono text-[12px] focus-within:outline-2 focus-within:outline-[var(--ac-fg)]"
+              <ColorPicker
+                label={label}
+                value={theme.colors[key]}
+                onChange={(color) => changeDraft({ colors: { ...theme.colors, [key]: color } }, `color ${key}`)}
+                className="flex h-7 items-center gap-2 rounded-[6px] px-2 font-mono text-[12px] hover:bg-[var(--hv)]"
                 style={{ boxShadow: 'inset 0 0 0 1px var(--l2)' }}
               >
                 <span
@@ -317,15 +329,8 @@ function Settings({ theme, stylesOn, onStylesOn, onScreen }: {
                   style={{ backgroundColor: theme.colors[key], boxShadow: 'inset 0 0 0 1px var(--l2)' }}
                 />
                 {theme.colors[key]}
-                <input
-                  type="color"
-                  aria-label={label}
-                  value={theme.colors[key]}
-                  onChange={(e) => changeDraft({ colors: { ...theme.colors, [key]: e.target.value } }, `color ${key}`)}
-                  className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                />
-              </span>
-            </label>
+              </ColorPicker>
+            </div>
           ))}
         </div>
         {isTextWeak(theme) && (
@@ -336,39 +341,28 @@ function Settings({ theme, stylesOn, onStylesOn, onScreen }: {
       <Section title="Picture">
         {theme.picture ? (
           <>
-            <button
-              type="button"
-              aria-label="Choose the part of the picture that stays in sight"
-              className="relative block w-full cursor-crosshair overflow-hidden rounded-[8px]"
-              onClick={(e) => {
-                // A key press has no position.
-                if (e.detail === 0) return;
-                const box = e.currentTarget.getBoundingClientRect();
-                const share = (at: number, start: number, size: number) =>
-                  Math.min(100, Math.max(0, Math.round(((at - start) / size) * 100)));
-                changeDraft({ focus: { x: share(e.clientX, box.left, box.width), y: share(e.clientY, box.top, box.height) } });
+            <PicturePlace
+              picture={theme.picture}
+              focus={theme.focus}
+              zoom={theme.zoom}
+              onChange={(focus) => {
+                onScreen('new');
+                changeDraft({ focus });
               }}
-              onKeyDown={(e) => {
-                const step = { ArrowLeft: [-5, 0], ArrowRight: [5, 0], ArrowUp: [0, -5], ArrowDown: [0, 5] }[e.key];
-                if (!step) return;
-                e.preventDefault();
-                const clamp = (v: number) => Math.min(100, Math.max(0, v));
-                changeDraft({ focus: { x: clamp(theme.focus.x + step[0]!), y: clamp(theme.focus.y + step[1]!) } });
-              }}
-            >
-              <img src={theme.picture} alt="" className="block w-full" draggable={false} />
-              <span
-                className="pointer-events-none absolute h-5 w-5 -translate-1/2 rounded-full"
-                style={{
-                  left: `${theme.focus.x}%`,
-                  top: `${theme.focus.y}%`,
-                  border: '2px solid #ffffff',
-                  boxShadow: '0 0 0 1px #000000a6, inset 0 0 0 1px #000000a6',
-                }}
-              />
-            </button>
-            <Note>Click the part that should stay in sight.</Note>
+            />
+            <Note>A picture rarely has the shape of the window. The bright part is what shows. Drag it, or zoom in first.</Note>
             <div>
+              <label className="flex h-8 items-center justify-between gap-3">
+                Zoom
+                <Slider
+                  min={100}
+                  max={MAX_ZOOM}
+                  value={theme.zoom}
+                  onFocus={() => onScreen('new')}
+                  onChange={(zoom) => changeDraft({ zoom })}
+                  className="w-[150px]"
+                />
+              </label>
               {strength('strength', 'On a new task', 'new')}
               {strength('chatStrength', 'In a chat', 'chat')}
             </div>
@@ -498,16 +492,23 @@ function Incoming({ theme }: { theme: OwnTheme }) {
 /** A theme on the whole window, with a panel to change it or, for one from a file, to keep it. */
 export function ThemeEditor({
   draft,
+  client,
+  clis,
+  defaultProvider,
   stylesOn,
   onStylesOn,
   onSave,
 }: {
   draft: ThemeDraft;
+  client: DaemonClient | null;
+  clis: DetectedCli[];
+  defaultProvider: ProviderId;
   stylesOn: boolean;
   onStylesOn: () => void;
   onSave: (theme: OwnTheme) => Promise<void>;
 }) {
-  const { theme, kind } = draft;
+  const { theme, kind, tab } = draft;
+  const isAsking = kind !== 'import' && tab === 'ask';
   const [screen, setScreen] = useState<SampleScreen>(kind === 'import' ? 'chat' : 'new');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -530,6 +531,7 @@ export function ThemeEditor({
     mode: isDark(theme.colors.background) ? 'dark' : 'light',
   });
   const save = async (patch: Partial<OwnTheme> = {}) => {
+    stopThemeMaker(client, false);
     setSaving(true);
     setError(null);
     try {
@@ -586,7 +588,25 @@ export function ThemeEditor({
           )}
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        {kind !== 'import' && (
+          <div role="tablist" aria-label="How to change the theme" className="flex shrink-0 gap-1 border-b px-3 py-2" style={{ borderColor: 'var(--ln)' }}>
+            {TABS.map(({ id, label }) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={tab === id}
+                onClick={() => setDraftTab(id)}
+                className="h-7 flex-1 cursor-pointer rounded-[8px] text-[13px] font-medium text-[var(--mu)] hover:bg-[var(--hv)] aria-selected:bg-[var(--sl)] aria-selected:text-[var(--ink)]"
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {isAsking && <ThemeMaker draft={draft} client={client} clis={clis} defaultProvider={defaultProvider} />}
+        <div hidden={isAsking} className="min-h-0 flex-1 overflow-y-auto">
           {kind === 'import' ? (
             <Incoming theme={theme} />
           ) : (
@@ -600,7 +620,11 @@ export function ThemeEditor({
           </p>
         )}
         <div className="flex min-h-[56px] shrink-0 flex-wrap items-center gap-2 border-t px-3 py-3" style={{ borderColor: 'var(--ln)' }}>
-          <Button disabled={saving} onClick={closeDraft}>
+          <Button disabled={saving} onClick={() => {
+              stopThemeMaker(client, false);
+              closeDraft();
+            }}
+          >
             Cancel
           </Button>
           {kind !== 'import' && <Button onClick={() => exportTheme(finished())}>Export…</Button>}
