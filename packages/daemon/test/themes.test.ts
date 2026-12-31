@@ -45,13 +45,13 @@ describe('themes of the user', () => {
     store.saveTheme({ ...theme, name: 'New name' });
     expect(store.listThemes().map((t) => t.name)).toEqual(['New name', 'Second']);
 
-    store.updateSettings({ theme: 'own_a1' });
-    expect(store.getSettings().theme).toBe('own_a1');
+    store.updateSettings({ lightTheme: 'own_a1', darkTheme: 'own_a1' });
+    expect(store.getSettings().darkTheme).toBe('own_a1');
     store.deleteTheme('own_b2');
-    expect(store.getSettings().theme).toBe('own_a1');
+    expect(store.getSettings().lightTheme).toBe('own_a1');
     store.deleteTheme('own_a1');
     expect(store.listThemes()).toEqual([]);
-    expect(store.getSettings().theme).toBe('dark');
+    expect(store.getSettings()).toMatchObject({ lightTheme: 'dark', darkTheme: 'dark' });
   });
 
   it('reads a theme from before the picture could be made larger', () => {

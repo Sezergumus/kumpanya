@@ -623,6 +623,142 @@
   --bb: #161616;
 }
 
+/* The other version of themes that have a light and a dark one. */
+[data-look='alps'][data-theme='light'] {
+  --sd: #e6edf4;
+  --bg: #f6f9fc;
+  --pn: #edf2f7;
+  --in: #ffffff;
+  --me: #d9e4ee;
+  --cd: #d9e4ee;
+  --ink: #17212b;
+  --mu: #435464;
+  --fa: #566778;
+  --ln: #17324a1f;
+  --l2: #17324a38;
+  --bb: #ffffff;
+}
+
+[data-look='street'][data-theme='light'] {
+  --sd: #f4e9e8;
+  --bg: #fdf8f6;
+  --pn: #f8f0ee;
+  --in: #ffffff;
+  --me: #f3dfe1;
+  --cd: #f3dfe1;
+  --ink: #2b1f22;
+  --mu: #5a484d;
+  --fa: #6d5a5f;
+  --ln: #5a2a351f;
+  --l2: #5a2a3538;
+  --bb: #ffffff;
+}
+
+[data-look='library'][data-theme='light'] {
+  --sd: #f0e4d2;
+  --bg: #fbf5ea;
+  --pn: #f5ecdd;
+  --in: #fffdf8;
+  --me: #ecdcc2;
+  --cd: #ecdcc2;
+  --ink: #2b1d12;
+  --mu: #594431;
+  --fa: #6b5541;
+  --ln: #5a3b1f1f;
+  --l2: #5a3b1f38;
+  --bb: #fffdf8;
+}
+
+[data-look='lantern'][data-theme='light'] {
+  --sd: #eceeee;
+  --bg: #f8f9f8;
+  --pn: #f1f3f2;
+  --in: #ffffff;
+  --me: #e0e5e3;
+  --cd: #e0e5e3;
+  --ink: #1c2221;
+  --mu: #4a5452;
+  --fa: #5c6764;
+  --ln: #1f2f2c1f;
+  --l2: #1f2f2c38;
+  --bb: #ffffff;
+}
+
+[data-look='lagoon'][data-theme='light'] {
+  --sd: #e2f0f7;
+  --bg: #f5fafd;
+  --pn: #eaf4f9;
+  --in: #ffffff;
+  --me: #cfe5f0;
+  --cd: #cfe5f0;
+  --ink: #12222d;
+  --mu: #3d5462;
+  --fa: #506876;
+  --ln: #12364a1f;
+  --l2: #12364a38;
+  --bb: #ffffff;
+}
+
+[data-look='winter'][data-theme='light'] {
+  --sd: #e6eefb;
+  --bg: #f6f9ff;
+  --pn: #edf3fd;
+  --in: #ffffff;
+  --me: #d8e4f8;
+  --cd: #d8e4f8;
+  --ink: #17203a;
+  --mu: #434f6e;
+  --fa: #566282;
+  --ln: #1f33661f;
+  --l2: #1f336638;
+  --bb: #ffffff;
+}
+
+[data-look='bosphorus'][data-theme='light'] {
+  --sd: #dfeefb;
+  --bg: #f4f9fe;
+  --pn: #e8f2fc;
+  --in: #ffffff;
+  --me: #cde2f7;
+  --cd: #cde2f7;
+  --ink: #10213a;
+  --mu: #3b506e;
+  --fa: #4f6482;
+  --ln: #14345e1f;
+  --l2: #14345e38;
+  --bb: #ffffff;
+}
+
+[data-look='hills'][data-theme='dark'] {
+  --sd: #0a1118;
+  --bg: #070d13;
+  --pn: #0d151d;
+  --in: #111b24;
+  --me: #1c2a33;
+  --cd: #1c2a33;
+  --ink: #eaf0ec;
+  --mu: #b2c0bd;
+  --fa: #8a9a98;
+  --ln: #ffffff18;
+  --l2: #ffffff28;
+  --bb: #17232c;
+}
+
+[data-look='meadow'][data-theme='dark'] {
+  --sd: #0c1730;
+  --bg: #091228;
+  --pn: #101c38;
+  --in: #142243;
+  --me: #203257;
+  --cd: #203257;
+  --ink: #eff2f8;
+  --mu: #b8c4dc;
+  --fa: #8f9dbb;
+  --ln: #ffffff18;
+  --l2: #ffffff28;
+  --bb: #1b2c52;
+}
+
 /* What the window shows of the picture behind it. */
 :root {
   --side-bg: var(--sd);
@@ -634,6 +770,11 @@
   --side-bg: color-mix(in srgb, var(--sd) var(--side-tint), transparent);
   --main-bg: transparent;
   --head-bg: linear-gradient(color-mix(in srgb, var(--bg) 60%, transparent), transparent);
+}
+
+/* Dark shelves, roofs and leaves behind dark words. */
+:is([data-look='street'], [data-look='library'], [data-look='lantern'])[data-theme='light'][data-picture] {
+  --head-bg: linear-gradient(color-mix(in srgb, var(--bg) 88%, transparent) 60%, color-mix(in srgb, var(--bg) 66%, transparent));
 }
 
 /* The user keeps the picture out of the sidebar. */

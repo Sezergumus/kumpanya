@@ -550,12 +550,21 @@ export type ThemeId = (typeof THEME_IDS)[number];
 export const PICTURE_SOURCES = ['theme', 'own', 'none'] as const;
 export type PictureSource = (typeof PICTURE_SOURCES)[number];
 
-/** For a theme with a light and a dark version. `system` follows the computer. */
-export const THEME_MODES = ['system', 'light', 'dark'] as const;
+/** Which of the two chosen themes the window has. `system` follows the computer, `schedule` the clock. */
+export const THEME_MODES = ['system', 'light', 'dark', 'schedule'] as const;
 export type ThemeMode = (typeof THEME_MODES)[number];
+
+/** Whether a time of the day lies in the light part. All of them are `HH:MM`. */
+export function isLightTime(time: string, lightFrom: string, darkFrom: string): boolean {
+  if (lightFrom <= darkFrom) return time >= lightFrom && (time < darkFrom || lightFrom === darkFrom);
+  return time >= lightFrom || time < darkFrom;
+}
 
 export interface ThemeOptions {
   mode: ThemeMode;
+  /** For `schedule`, as `HH:MM`. */
+  lightFrom: string;
+  darkFrom: string;
   /** Hex color such as #2a62e4, or null for the theme's own. */
   accent: string | null;
   picture: PictureSource;
@@ -582,6 +591,8 @@ export const MAX_TRANSPARENCY = 50;
 
 export const DEFAULT_THEME_OPTIONS: ThemeOptions = {
   mode: 'system',
+  lightFrom: '07:00',
+  darkFrom: '19:00',
   accent: null,
   picture: 'theme',
   pixels: false,
@@ -599,7 +610,9 @@ export const PLAN_APPROVALS = ['always', 'big', 'never'] as const;
 export type PlanApproval = (typeof PLAN_APPROVALS)[number];
 
 export interface AppSettings {
-  theme: ThemeId | OwnThemeId;
+  /** The theme for a light and for a dark window. Any theme fits in both, also the same one. */
+  lightTheme: ThemeId | OwnThemeId;
+  darkTheme: ThemeId | OwnThemeId;
   themeOptions: ThemeOptions;
   defaultProvider: ProviderId;
   defaultModels?: Partial<Record<ProviderId, string>>;

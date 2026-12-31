@@ -1,38 +1,47 @@
 import { useSyncExternalStore } from 'react';
 import {
   DEFAULT_THEME_OPTIONS,
+  isLightTime,
   isOwnThemeId,
   THEME_IDS,
   type OwnTheme,
   type OwnThemeId,
   type ThemeId,
-  type ThemeMode,
   type ThemeMotion,
   type ThemeOptions,
 } from '@kumpanya/protocol';
 import alps from '../assets/scenes/alps.webp?inline';
+import alpsDay from '../assets/scenes/alps-day.webp?inline';
 import amphora from '../assets/scenes/amphora.webp?inline';
 import aurora from '../assets/scenes/aurora.webp?inline';
 import babel from '../assets/scenes/babel.webp?inline';
 import bosphorus from '../assets/scenes/bosphorus.webp?inline';
+import bosphorusDay from '../assets/scenes/bosphorus-day.webp?inline';
 import dunesDay from '../assets/scenes/dunes-day.webp?inline';
 import dunesNight from '../assets/scenes/dunes-night.webp?inline';
 import grotesque from '../assets/scenes/grotesque.webp?inline';
 import hills from '../assets/scenes/hills.webp?inline';
+import hillsNight from '../assets/scenes/hills-night.webp?inline';
 import horizon from '../assets/scenes/horizon.webp?inline';
 import iznik from '../assets/scenes/iznik.webp?inline';
 import karagoz from '../assets/scenes/karagoz.webp?inline';
 import kilim from '../assets/scenes/kilim.webp?inline';
 import lagoon from '../assets/scenes/lagoon.webp?inline';
+import lagoonDay from '../assets/scenes/lagoon-day.webp?inline';
 import lantern from '../assets/scenes/lantern.webp?inline';
+import lanternDay from '../assets/scenes/lantern-day.webp?inline';
 import library from '../assets/scenes/library.webp?inline';
+import libraryDay from '../assets/scenes/library-day.webp?inline';
 import meadow from '../assets/scenes/meadow.webp?inline';
+import meadowNight from '../assets/scenes/meadow-night.webp?inline';
 import orbit from '../assets/scenes/orbit.webp?inline';
 import rain from '../assets/scenes/rain.webp?inline';
 import street from '../assets/scenes/street.webp?inline';
+import streetDay from '../assets/scenes/street-day.webp?inline';
 import volcano from '../assets/scenes/volcano.webp?inline';
 import wave from '../assets/scenes/wave.webp?inline';
 import winter from '../assets/scenes/winter.webp?inline';
+import winterDay from '../assets/scenes/winter-day.webp?inline';
 import { contrast, isDark, readable } from './color';
 import { dressRoot, findOwnTheme, getOwnThemes, keepForNextStart } from './ownThemes';
 import type { SceneInfo } from './scene';
@@ -49,8 +58,8 @@ export interface ThemeInfo {
   scene?: SceneInfo;
   /** The letters on the preview card of a theme without a picture. */
   font?: string;
-  /** The light version of a dark theme that has both. Its colors are in tokens.css under `[data-theme='light']`. */
-  light?: ThemeInfo;
+  /** The version for the other mode. Its colors are in tokens.css, with that mode in `[data-theme]`. */
+  other?: ThemeInfo;
   /** Set for a theme of the user. */
   own?: OwnTheme;
 }
@@ -65,6 +74,14 @@ export const THEMES: Record<ThemeId, ThemeInfo> = {
     bg: '#0f1219',
     side: '#11141d',
     scene: { picture: alps, subjectMiddle: 0.31 },
+    other: {
+      label: 'Alps',
+      mode: 'light',
+      accent: '#2f6ca3',
+      bg: '#f6f9fc',
+      side: '#e6edf4',
+      scene: { picture: alpsDay, subjectMiddle: 0.31 },
+    },
   },
   rain: {
     label: 'Rain',
@@ -97,7 +114,7 @@ export const THEMES: Record<ThemeId, ThemeInfo> = {
     bg: '#0a0d14',
     side: '#0d111a',
     scene: { picture: dunesNight, subjectMiddle: 0.36, motion: 'desertNight' },
-    light: {
+    other: {
       label: 'Dunes',
       mode: 'light',
       accent: '#a8571f',
@@ -129,6 +146,14 @@ export const THEMES: Record<ThemeId, ThemeInfo> = {
     bg: '#120b06',
     side: '#170e08',
     scene: { picture: library, subjectMiddle: 0.36, motion: 'dust' },
+    other: {
+      label: 'Library',
+      mode: 'light',
+      accent: '#8a4b1c',
+      bg: '#fbf5ea',
+      side: '#f0e4d2',
+      scene: { picture: libraryDay, subjectMiddle: 0.36, motion: 'dust' },
+    },
   },
   street: {
     label: 'Old Street',
@@ -137,6 +162,14 @@ export const THEMES: Record<ThemeId, ThemeInfo> = {
     bg: '#100c12',
     side: '#151017',
     scene: { picture: street, subjectMiddle: 0.34, motion: 'petals' },
+    other: {
+      label: 'Old Street',
+      mode: 'light',
+      accent: '#b4446a',
+      bg: '#fdf8f6',
+      side: '#f4e9e8',
+      scene: { picture: streetDay, subjectMiddle: 0.34, motion: 'petals' },
+    },
   },
   hills: {
     label: 'Green Hills',
@@ -145,6 +178,14 @@ export const THEMES: Record<ThemeId, ThemeInfo> = {
     bg: '#f8fcf6',
     side: '#e9f2f8',
     scene: { picture: hills, subjectMiddle: 0.4, motion: 'cloudShadows' },
+    other: {
+      label: 'Green Hills',
+      mode: 'dark',
+      accent: '#7fc46a',
+      bg: '#070d13',
+      side: '#0a1118',
+      scene: { picture: hillsNight, subjectMiddle: 0.4, motion: 'nightHills' },
+    },
   },
   lantern: {
     label: 'Lantern',
@@ -153,6 +194,14 @@ export const THEMES: Record<ThemeId, ThemeInfo> = {
     bg: '#13131b',
     side: '#171721',
     scene: { picture: lantern, subjectMiddle: 0.31, motion: 'lantern' },
+    other: {
+      label: 'Lantern',
+      mode: 'light',
+      accent: '#c2321f',
+      bg: '#f8f9f8',
+      side: '#eceeee',
+      scene: { picture: lanternDay, subjectMiddle: 0.31, motion: 'mist' },
+    },
   },
   grotesque: {
     label: 'Grotesque',
@@ -169,6 +218,14 @@ export const THEMES: Record<ThemeId, ThemeInfo> = {
     bg: '#0b0a24',
     side: '#0e0c2b',
     scene: { picture: lagoon, pixel: 4.15, subjectMiddle: 0.34, motion: 'canal' },
+    other: {
+      label: 'Lagoon',
+      mode: 'light',
+      accent: '#b4541f',
+      bg: '#f5fafd',
+      side: '#e2f0f7',
+      scene: { picture: lagoonDay, pixel: 4.15, subjectMiddle: 0.34, motion: 'canalDay' },
+    },
   },
   meadow: {
     label: 'Meadow',
@@ -177,6 +234,14 @@ export const THEMES: Record<ThemeId, ThemeInfo> = {
     bg: '#f7fbf4',
     side: '#eaf4ea',
     scene: { picture: meadow, pixel: 4.2, subjectMiddle: 0.46, motion: 'clouds' },
+    other: {
+      label: 'Meadow',
+      mode: 'dark',
+      accent: '#f0b354',
+      bg: '#091228',
+      side: '#0c1730',
+      scene: { picture: meadowNight, pixel: 4.2, subjectMiddle: 0.46, motion: 'nightVillage' },
+    },
   },
   winter: {
     label: 'Winter',
@@ -185,6 +250,14 @@ export const THEMES: Record<ThemeId, ThemeInfo> = {
     bg: '#0a1230',
     side: '#0c1538',
     scene: { picture: winter, pixel: 4, subjectMiddle: 0.36, motion: 'snow' },
+    other: {
+      label: 'Winter',
+      mode: 'light',
+      accent: '#b3303c',
+      bg: '#f6f9ff',
+      side: '#e6eefb',
+      scene: { picture: winterDay, pixel: 4, subjectMiddle: 0.36, motion: 'snow' },
+    },
   },
   babel: {
     label: 'Babel',
@@ -241,6 +314,14 @@ export const THEMES: Record<ThemeId, ThemeInfo> = {
     bg: '#1d1038',
     side: '#221342',
     scene: { picture: bosphorus, pixel: 4, subjectMiddle: 0.34, motion: 'strait' },
+    other: {
+      label: 'Bosphorus',
+      mode: 'light',
+      accent: '#c23a2c',
+      bg: '#f4f9fe',
+      side: '#dfeefb',
+      scene: { picture: bosphorusDay, pixel: 4, subjectMiddle: 0.34, motion: 'straitDay' },
+    },
   },
   terminal: {
     label: 'Terminal',
@@ -332,22 +413,32 @@ export function describeOwnTheme(theme: OwnTheme): ThemeInfo {
 
 const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
 
+/** The window is light or dark, and each has its own theme. */
+export type Side = 'light' | 'dark';
+
+export function getSide({ mode, lightFrom, darkFrom }: Look): Side {
+  if (mode === 'light' || mode === 'dark') return mode;
+  if (mode === 'system') return systemDark.matches ? 'dark' : 'light';
+  const now = new Date();
+  const time = [now.getHours(), now.getMinutes()].map((n) => String(n).padStart(2, '0')).join(':');
+  return isLightTime(time, lightFrom, darkFrom) ? 'light' : 'dark';
+}
+
+/** The theme of the window. */
+export const getTheme = (look: Look, side = getSide(look)): AnyThemeId => (side === 'light' ? look.lightTheme : look.darkTheme);
+
 /**
  * Also answers for a theme of the user. One that is not loaded yet looks like the plain one. A theme
- * with a light and a dark version answers with the chosen one.
+ * with a light and a dark version answers with the one for that side.
  */
-export function getThemeInfo(id: AnyThemeId, mode: ThemeMode = saved.look.mode): ThemeInfo {
+export function getThemeInfo(id: AnyThemeId, side: Side = getSide(saved.look)): ThemeInfo {
   if (!isOwnThemeId(id)) {
     const info = THEMES[id];
-    const light = mode === 'system' ? !systemDark.matches : mode === 'light';
-    return light && info.light ? info.light : info;
+    return info.other?.mode === side ? info.other : info;
   }
   const own = findOwnTheme(id);
   return own ? describeOwnTheme(own) : THEMES.light;
 }
-
-/** Whether the theme has a light and a dark version. */
-export const hasBothModes = (id: AnyThemeId) => !isOwnThemeId(id) && THEMES[id].light !== undefined;
 
 /** The theme before or after this one, in the order of that page. */
 export function stepTheme(theme: AnyThemeId, step: 1 | -1): AnyThemeId {
@@ -356,7 +447,8 @@ export function stepTheme(theme: AnyThemeId, step: 1 | -1): AnyThemeId {
 }
 
 export interface Look extends ThemeOptions {
-  theme: AnyThemeId;
+  lightTheme: AnyThemeId;
+  darkTheme: AnyThemeId;
 }
 
 const LOOK_KEY = 'kumpanya.look';
@@ -365,17 +457,24 @@ const MAX_PICTURE_WIDTH = 1920;
 
 /** The look of the last session, so the window does not flash while settings load. */
 export function readLastLook(): Look {
-  const fallback: Look = { theme: 'light', ...DEFAULT_THEME_OPTIONS };
+  const known = (id: string | undefined) => findOwnTheme(id ?? '')?.id ?? THEME_IDS.find((themeId) => themeId === id);
   try {
-    const saved = JSON.parse(window.localStorage.getItem(LOOK_KEY) ?? '{}') as Partial<Look>;
-    return { ...fallback, ...saved, theme: findOwnTheme(saved.theme ?? '')?.id ?? THEME_IDS.find((id) => id === saved.theme) ?? 'light' };
+    const saved = JSON.parse(window.localStorage.getItem(LOOK_KEY) ?? '{}') as Partial<Look> & { theme?: string };
+    // Until 2026-12-31 there was one theme for both.
+    const { theme, ...rest } = saved;
+    return {
+      ...PLAIN,
+      ...rest,
+      lightTheme: known(saved.lightTheme ?? theme) ?? 'light',
+      darkTheme: known(saved.darkTheme ?? theme) ?? 'dark',
+    };
   } catch {
-    return fallback;
+    return PLAIN;
   }
 }
 
 export function saveLastLook(look: Look): void {
-  keepForNextStart(findOwnTheme(look.theme));
+  keepForNextStart(findOwnTheme(getTheme(look)));
   try {
     window.localStorage.setItem(LOOK_KEY, JSON.stringify(look));
   } catch {
@@ -415,6 +514,7 @@ export async function readPictureFile(file: File): Promise<string> {
 
 interface Shown {
   look: Look;
+  side: Side;
   /** The picture behind the window, or null for a plain one. */
   picture: string | null;
   /** Set when that picture is the theme's own. */
@@ -423,8 +523,8 @@ interface Shown {
   dark: boolean;
 }
 
-const PLAIN: Look = { theme: 'light', ...DEFAULT_THEME_OPTIONS };
-let shown: Shown = { look: PLAIN, picture: null, scene: null, weather: 'none', dark: false };
+const PLAIN: Look = { lightTheme: 'light', darkTheme: 'dark', ...DEFAULT_THEME_OPTIONS };
+let shown: Shown = { look: PLAIN, side: 'light', picture: null, scene: null, weather: 'none', dark: false };
 const listeners = new Set<() => void>();
 
 let saved: { look: Look; ownPicture: string | null } = { look: PLAIN, ownPicture: null };
@@ -455,7 +555,9 @@ function getSideTint(look: Look, own: OwnTheme | undefined, picture: string | nu
 
 function draw(): void {
   const look: Look = preview ? { ...saved.look, accent: null, picture: 'theme' } : saved.look;
-  const info = preview ? describeOwnTheme(preview) : getThemeInfo(look.theme, look.mode);
+  const side = getSide(look);
+  const theme = getTheme(look, side);
+  const info = preview ? describeOwnTheme(preview) : getThemeInfo(theme, side);
   const { own } = info;
   const scene = look.picture === 'theme' ? (info.scene ?? null) : null;
   const picture = look.picture === 'own' ? saved.ownPicture : (scene?.picture ?? null);
@@ -465,7 +567,7 @@ function draw(): void {
 
   const root = document.documentElement;
   root.dataset.theme = info.mode;
-  root.dataset.look = own ? 'own' : look.theme;
+  root.dataset.look = own ? 'own' : theme;
   root.toggleAttribute('data-picture', picture !== null || weather !== 'none');
   root.toggleAttribute('data-solid-side', !look.sidebarPicture);
   root.toggleAttribute('data-scene', scene !== null);
@@ -481,7 +583,7 @@ function draw(): void {
   windowMode = info.mode;
 
   const accentVars = ['--ac', '--ac-fg', '--ac-on'];
-  if (!look.accent && (look.theme === 'light' || look.theme === 'dark') && !own) {
+  if (!look.accent && (theme === 'light' || theme === 'dark') && !own) {
     // The plain themes have hand-picked accent shades in tokens.css.
     for (const name of accentVars) root.style.removeProperty(name);
   } else {
@@ -491,11 +593,15 @@ function draw(): void {
     [accent, text, onAccent].forEach((value, i) => root.style.setProperty(accentVars[i]!, value));
   }
 
-  shown = { look, picture, scene, weather, dark: info.mode === 'dark' };
+  shown = { look, side, picture, scene, weather, dark: info.mode === 'dark' };
   for (const listener of listeners) listener();
 }
 
 systemDark.addEventListener('change', draw);
+// For the schedule. A timer to the exact minute would be wrong after the computer slept.
+window.setInterval(() => {
+  if (getSide(saved.look) !== shown.side) draw();
+}, 15_000);
 
 function subscribe(listener: () => void) {
   listeners.add(listener);

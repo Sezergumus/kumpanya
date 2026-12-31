@@ -5,6 +5,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import {
   DEFAULT_THEME_OPTIONS,
+  isLightTime,
   deriveBotAvatarFromId,
   RpcParamSchemas,
   type AgentEvent,
@@ -204,7 +205,8 @@ describe('DaemonStore', () => {
   it('persists and merges settings including clearing CLI overrides', () => {
     const initial = store.getSettings();
     expect(initial).toEqual({
-      theme: 'light',
+      lightTheme: 'light',
+      darkTheme: 'dark',
       themeOptions: DEFAULT_THEME_OPTIONS,
       defaultProvider: 'claude',
       cliOverrides: {},
@@ -220,12 +222,12 @@ describe('DaemonStore', () => {
     });
 
     const updated = store.updateSettings({
-      theme: 'dark',
+      lightTheme: 'dark',
       defaultProvider: 'codex',
       worktreeRoot: 'D:\\kumpanya-wt',
       cliOverrides: { claude: 'C:\\bin\\claude.exe', codex: 'C:\\bin\\codex.exe' },
     });
-    expect(updated.theme).toBe('dark');
+    expect(updated.lightTheme).toBe('dark');
     expect(updated.defaultProvider).toBe('codex');
     expect(updated.worktreeRoot).toBe('D:\\kumpanya-wt');
     expect(updated.cliOverrides.claude).toBe('C:\\bin\\claude.exe');
@@ -239,27 +241,46 @@ describe('DaemonStore', () => {
     expect(cleared.cliOverrides.codex).toBe('C:\\bin\\codex.exe');
 
     store.updateSettings({ hiddenParts: ['usageBar', 'bots'] });
-    store.updateSettings({ theme: 'light' });
+    store.updateSettings({ lightTheme: 'light' });
     expect(store.getSettings().hiddenParts).toEqual(['usageBar', 'bots']);
     expect(store.updateSettings({ hiddenParts: [] }).hiddenParts).toEqual([]);
   });
 
   it('keeps theme options and refuses values that are not colors', () => {
     const themeOptions = { ...DEFAULT_THEME_OPTIONS, accent: '#7a5bd0', picture: 'own' as const, chatStrength: 30 };
-    store.updateSettings({ theme: 'alps', themeOptions });
+    store.updateSettings({ darkTheme: 'alps', themeOptions });
     store.updateSettings({ notifications: false });
-    expect(store.getSettings()).toMatchObject({ theme: 'alps', themeOptions });
+    expect(store.getSettings()).toMatchObject({ lightTheme: 'light', darkTheme: 'alps', themeOptions });
 
     const schema = RpcParamSchemas['settings.update'];
-    expect(schema.safeParse({ theme: 'alps', themeOptions }).success).toBe(true);
-    expect(schema.safeParse({ theme: 'unknown' }).success).toBe(false);
+    expect(schema.safeParse({ lightTheme: 'alps', themeOptions }).success).toBe(true);
+    expect(schema.safeParse({ darkTheme: 'unknown' }).success).toBe(false);
     // Options saved before there was a motion switch.
     const { motion: _motion, ...older } = themeOptions;
     expect(schema.parse({ themeOptions: older }).themeOptions?.motion).toBe(true);
     const { mode: _mode, ...oldest } = older;
     expect(schema.parse({ themeOptions: oldest }).themeOptions?.mode).toBe('system');
+    expect(schema.safeParse({ themeOptions: { ...themeOptions, darkFrom: '25:00' } }).success).toBe(false);
     expect(schema.safeParse({ themeOptions: { ...themeOptions, mode: 'dusk' } }).success).toBe(false);
     expect(schema.safeParse({ themeOptions: { ...themeOptions, accent: 'red;}' } }).success).toBe(false);
+  });
+
+  it('keeps the theme from when there was one for both', () => {
+    store.updateSettings({ notifications: true });
+    const db = new DatabaseSync(path.join(tempDir, 'state.db'));
+    const { value_json } = db.prepare("SELECT value_json FROM settings WHERE key = 'app'").get() as { value_json: string };
+    const { lightTheme: _light, darkTheme: _dark, ...old } = JSON.parse(value_json);
+    db.prepare("UPDATE settings SET value_json = ? WHERE key = 'app'").run(JSON.stringify({ ...old, theme: 'orbit' }));
+    db.close();
+    expect(store.getSettings()).toMatchObject({ lightTheme: 'orbit', darkTheme: 'orbit' });
+  });
+
+  it('knows which part of the day is light', () => {
+    const isLight = (time: string) => isLightTime(time, '07:00', '19:00');
+    expect(['06:59', '07:00', '18:59', '19:00', '00:00'].map(isLight)).toEqual([false, true, true, false, false]);
+    // Light over midnight, for somebody who works at night.
+    const isLightAtNight = (time: string) => isLightTime(time, '20:00', '04:00');
+    expect(['19:59', '20:00', '03:59', '04:00'].map(isLightAtNight)).toEqual([false, true, true, false]);
   });
 
   it('accepts partial provider maps from the settings form and clears blank values', () => {
@@ -269,7 +290,7 @@ describe('DaemonStore', () => {
     });
 
     const schema = RpcParamSchemas['settings.update'];
-    expect(schema.safeParse({ theme: 'dark', cliOverrides: {} }).success).toBe(true);
+    expect(schema.safeParse({ darkTheme: 'dark', cliOverrides: {} }).success).toBe(true);
     expect(schema.safeParse({ defaultModels: { codex: 'some-model' } }).success).toBe(true);
     expect(schema.safeParse({ cliOverrides: { unknown: 'x' } }).success).toBe(false);
 

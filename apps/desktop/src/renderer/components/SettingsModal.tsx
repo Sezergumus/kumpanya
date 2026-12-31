@@ -13,7 +13,7 @@ import {
   type ProviderId,
   type UiPart,
 } from '@kumpanya/protocol';
-import { applyLook, readOwnPicture, saveOwnPicture, type Look } from '../lib/look';
+import { applyLook, readOwnPicture, saveOwnPicture, type Look, type Side } from '../lib/look';
 import { AppearanceSettings } from './AppearanceSettings';
 import { ShortcutList } from './ShortcutList';
 import { Button, IconButton } from './Button';
@@ -53,7 +53,7 @@ interface SettingsModalProps {
   projectId: string | null;
   onSuggestChecks: (projectId: string) => Promise<ProjectChecks | null>;
   onSaveProject: (projectId: string, checks: ProjectChecks, grow: boolean) => Promise<void>;
-  onBrowseThemes: () => void;
+  onBrowseThemes: (side: Side) => void;
   /** Closes the settings and gets a task for it ready. */
   onWriteTests: (projectId: string) => void;
 }
@@ -68,6 +68,8 @@ function SettingsGroup({ title, children }: { title: string; children: React.Rea
     </section>
   );
 }
+
+const readLook = ({ lightTheme, darkTheme, themeOptions }: AppSettings): Look => ({ lightTheme, darkTheme, ...themeOptions });
 
 export function SettingsModal({
   open,
@@ -86,7 +88,7 @@ export function SettingsModal({
   onWriteTests,
 }: SettingsModalProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
-  const [look, setLook] = useState<Look>({ theme: settings.theme, ...settings.themeOptions });
+  const [look, setLook] = useState<Look>(() => readLook(settings));
   const [ownPicture, setOwnPicture] = useState(readOwnPicture);
   const [defaultProvider, setDefaultProvider] = useState<ProviderId>(settings.defaultProvider);
   const [worktreeRoot, setWorktreeRoot] = useState(settings.worktreeRoot ?? '');
@@ -125,7 +127,7 @@ export function SettingsModal({
   useEffect(() => {
     if (open) {
       setTestDrafts({});
-      setLook({ theme: settings.theme, ...settings.themeOptions });
+      setLook(readLook(settings));
       setOwnPicture(readOwnPicture());
       setDefaultProvider(settings.defaultProvider);
       setWorktreeRoot(settings.worktreeRoot ?? '');
@@ -166,13 +168,14 @@ export function SettingsModal({
       for (const id of PROVIDER_ORDER) {
         nextOverrides[id] = cliOverrides[id]?.trim() ?? '';
       }
-      const { theme, ...themeOptions } = look;
+      const { lightTheme, darkTheme, ...themeOptions } = look;
       if (ownPicture && ownPicture !== readOwnPicture()) saveOwnPicture(ownPicture);
       for (const [id, { test, setup, grow }] of Object.entries(testDrafts)) {
         await onSaveProject(id, { test: test.trim(), setup: setup.trim() }, grow);
       }
       await onSave({
-        theme,
+        lightTheme,
+        darkTheme,
         themeOptions,
         defaultProvider,
         worktreeRoot: worktreeRoot.trim(),
@@ -192,6 +195,19 @@ export function SettingsModal({
       setSaveError(err instanceof Error ? err.message : 'Failed to save settings');
     } finally {
       setSaving(false);
+    }
+  };
+
+  /** The page with the themes takes the place of the dialog, so what was changed here is kept first. */
+  const browseThemes = async (side: Side) => {
+    setSaveError(null);
+    try {
+      const { lightTheme, darkTheme, ...themeOptions } = look;
+      if (ownPicture && ownPicture !== readOwnPicture()) saveOwnPicture(ownPicture);
+      await onSave({ lightTheme, darkTheme, themeOptions });
+      onBrowseThemes(side);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Failed to save settings');
     }
   };
 
@@ -297,7 +313,7 @@ export function SettingsModal({
                 <AppearanceSettings
                   look={look}
                   ownPicture={ownPicture}
-                  onBrowseThemes={onBrowseThemes}
+                  onBrowseThemes={(side) => void browseThemes(side)}
                   onChange={(nextLook, nextPicture) => {
                     setLook(nextLook);
                     setOwnPicture(nextPicture);

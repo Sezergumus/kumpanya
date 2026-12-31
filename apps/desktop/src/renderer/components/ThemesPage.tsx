@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, Ellipsis, Monitor, Moon, Play, Plus, SlidersHorizontal, Sun } from 'lucide-react';
-import { THEME_FILE_ENDING, type AppSettings, type DetectedCli, type OwnTheme, type ThemeMode } from '@kumpanya/protocol';
+import { Check, Ellipsis, Moon, Play, Plus, SlidersHorizontal, Sun } from 'lucide-react';
+import { THEME_FILE_ENDING, type AppSettings, type DetectedCli, type OwnTheme } from '@kumpanya/protocol';
 import { anchorRect } from '../lib/anchorRect';
 import type { DaemonClient } from '../lib/client';
-import { getThemeInfo, hasBothModes, THEME_GROUPS, useShownLook, type AnyThemeId } from '../lib/look';
+import { getThemeInfo, THEME_GROUPS, useShownLook, type AnyThemeId, type Side } from '../lib/look';
 import { setOwnThemes, useOwnThemes } from '../lib/ownThemes';
 import { createMotion, type SceneInfo } from '../lib/scene';
 import { openDraft, useThemeDraft } from '../lib/themeDraft';
@@ -51,14 +51,14 @@ function MovingPicture({ scene }: { scene: SceneInfo }) {
   return <canvas ref={ref} className="absolute inset-0 h-full w-full object-cover" />;
 }
 
-function isAnimated(id: AnyThemeId): boolean {
-  const { scene, own } = getThemeInfo(id);
+function isAnimated(id: AnyThemeId, side?: Side): boolean {
+  const { scene, own } = getThemeInfo(id, side);
   return Boolean(scene?.motion) || (own !== undefined && own.motion !== 'none');
 }
 
 /** The window in small: sidebar, message box and the accent on the button. */
-function ThemePreview({ id, moves }: { id: AnyThemeId; moves: boolean }) {
-  const { scene, side, bg, accent, mode, font, own } = getThemeInfo(id);
+function ThemePreview({ id, moves, forSide }: { id: AnyThemeId; moves: boolean; forSide?: Side }) {
+  const { scene, side, bg, accent, mode, font, own } = getThemeInfo(id, forSide);
   const weather = own?.motion ?? 'none';
   const line = mode === 'dark' ? '#ffffff' : '#1b1c1f';
   return (
@@ -74,7 +74,7 @@ function ThemePreview({ id, moves }: { id: AnyThemeId; moves: boolean }) {
     >
       {scene && moves && <MovingPicture scene={scene} />}
       {weather !== 'none' && moves && <Weather kind={weather} dark={mode === 'dark'} />}
-      {isAnimated(id) && !moves && (
+      {isAnimated(id, forSide) && !moves && (
         <span
           className="absolute top-2 right-2 grid h-6 w-6 place-items-center rounded-full"
           style={{ backgroundColor: '#000000a6', color: '#ffffff' }}
@@ -110,33 +110,35 @@ function ThemePreview({ id, moves }: { id: AnyThemeId; moves: boolean }) {
   );
 }
 
-const MODES: { mode: ThemeMode; label: string; Icon: typeof Sun }[] = [
-  { mode: 'system', label: 'Like the computer', Icon: Monitor },
-  { mode: 'light', label: 'Light', Icon: Sun },
-  { mode: 'dark', label: 'Dark', Icon: Moon },
+const SIDES: { side: Side; label: string; Icon: typeof Sun }[] = [
+  { side: 'light', label: 'Light theme', Icon: Sun },
+  { side: 'dark', label: 'Dark theme', Icon: Moon },
 ];
 
 interface CardProps {
   id: AnyThemeId;
   active: boolean;
   canMove: boolean;
-  /** Set for a theme with a light and a dark version. */
-  mode?: ThemeMode;
-  onSelect: (mode?: ThemeMode) => void;
+  /** The card shows the theme as it looks on this side. */
+  side: Side;
+  /** Also chosen for the other side. */
+  onOther: boolean;
+  onSelect: () => void;
   onMenu: (x: number, y: number) => void;
 }
 
-function ThemeCard({ id, active, canMove, mode, onSelect, onMenu }: CardProps) {
+function ThemeCard({ id, active, canMove, side, onOther, onSelect, onMenu }: CardProps) {
   const [hovered, setHovered] = useState(false);
-  const { label } = getThemeInfo(id);
+  const { label } = getThemeInfo(id, side);
+  const other = SIDES.find((s) => s.side !== side)!;
   return (
     <div className="relative" onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
       <button
         type="button"
         role="radio"
         aria-checked={active}
-        title={isAnimated(id) ? 'Animated' : undefined}
-        onClick={() => onSelect()}
+        title={isAnimated(id, side) ? 'Animated' : undefined}
+        onClick={onSelect}
         onContextMenu={(e) => {
           e.preventDefault();
           onMenu(e.clientX, e.clientY);
@@ -147,32 +149,20 @@ function ThemeCard({ id, active, canMove, mode, onSelect, onMenu }: CardProps) {
           boxShadow: active ? '0 0 0 2px var(--ac)' : '0 0 0 1px var(--l2)',
         }}
       >
-        <ThemePreview id={id} moves={canMove && hovered} />
+        <ThemePreview id={id} moves={canMove && hovered} forSide={side} />
         <span
           className="flex h-8 items-center gap-1.5 pt-1 pr-8 pl-1 text-[13px] font-medium"
           style={{ color: 'var(--ink)' }}
         >
           <span className="truncate">{label}</span>
           {active && <Check size={14} strokeWidth={2} className="shrink-0" style={{ color: 'var(--ac-fg)' }} />}
+          {onOther && (
+            <span title={other.label} className="shrink-0" style={{ color: 'var(--mu)' }}>
+              <other.Icon size={14} strokeWidth={1.7} aria-label={other.label} />
+            </span>
+          )}
         </span>
       </button>
-      {mode && (
-        <span role="group" aria-label={`Light or dark for ${label}`} className="absolute right-11 bottom-1.5 flex">
-          {MODES.map(({ mode: value, label: name, Icon }) => (
-            <IconButton
-              key={value}
-              title={name}
-              aria-label={name}
-              aria-pressed={mode === value}
-              active={mode === value}
-              style={{ color: mode === value ? 'var(--ac-fg)' : undefined }}
-              onClick={() => onSelect(value)}
-            >
-              <Icon size={14} strokeWidth={1.7} />
-            </IconButton>
-          ))}
-        </span>
-      )}
       <IconButton
         aria-label={`More for ${label}`}
         aria-haspopup="menu"
@@ -193,6 +183,8 @@ export function ThemesPage({
   settings,
   client,
   clis,
+  side,
+  onSide,
   onSelect,
   onSettings,
   onAdjust,
@@ -201,12 +193,16 @@ export function ThemesPage({
   settings: AppSettings;
   client: DaemonClient | null;
   clis: DetectedCli[];
-  onSelect: (theme: AnyThemeId, mode?: ThemeMode) => void;
+  /** The side a click chooses a theme for. */
+  side: Side;
+  onSide: (side: Side) => void;
+  /** Without a side for the one on the window. */
+  onSelect: (theme: AnyThemeId, side?: Side | 'both') => void;
   onSettings: (settings: AppSettings) => void;
   onAdjust: () => void;
   onNotify: (message: string, tone?: 'error') => void;
 }) {
-  const { look } = useShownLook();
+  const { look, side: windowSide } = useShownLook();
   const ownThemes = useOwnThemes();
   const draft = useThemeDraft();
   const [creating, setCreating] = useState(false);
@@ -277,8 +273,10 @@ export function ThemesPage({
       label: 'Ask the theme maker',
       onSelect: () => openDraft(own ?? copyTheme(id), own ? 'edit' : 'new', 'ask'),
     };
-    if (!own) return [copy, ask];
+    const both: ContextMenuItem = { id: 'both', label: 'Use for light and dark', onSelect: () => onSelect(id, 'both') };
+    if (!own) return [both, copy, ask];
     return [
+      both,
       { id: 'edit', label: 'Edit', onSelect: () => openDraft(own, 'edit') },
       ask,
       copy,
@@ -292,10 +290,11 @@ export function ThemesPage({
     <ThemeCard
       key={id}
       id={id}
-      active={id === settings.theme}
+      active={id === (side === 'light' ? settings.lightTheme : settings.darkTheme)}
       canMove={canMove}
-      mode={hasBothModes(id) ? settings.themeOptions.mode : undefined}
-      onSelect={(mode) => onSelect(id, mode)}
+      side={side}
+      onOther={id === (side === 'light' ? settings.darkTheme : settings.lightTheme)}
+      onSelect={() => onSelect(id, side)}
       onMenu={(x, y) => setMenu({ id, x, y })}
     />
   );
@@ -321,8 +320,20 @@ export function ThemesPage({
     >
       <div className="mx-auto max-w-[1120px]" role="radiogroup" aria-label="Theme">
         <div className="flex items-center justify-between gap-4">
-          <p className="text-[13px]" style={{ color: 'var(--mu)' }}>
-            {dragging ? 'Drop the theme to look at it.' : 'A click changes the window at once.'}
+          <div className="flex items-center gap-1" role="group" aria-label="Choose for">
+            {SIDES.map(({ side: value, label, Icon }) => (
+              <Button key={value} variant="ghost" active={side === value} aria-pressed={side === value} onClick={() => onSide(value)}>
+                <Icon size={14} strokeWidth={1.7} />
+                <span>{label}</span>
+              </Button>
+            ))}
+          </div>
+          <p className="mr-auto text-[13px]" style={{ color: 'var(--mu)' }}>
+            {dragging
+              ? 'Drop the theme to look at it.'
+              : side === windowSide
+                ? 'A click changes the window at once.'
+                : `Shows when the window is ${side}.`}
           </p>
           <Button variant="secondary" onClick={onAdjust}>
             <SlidersHorizontal size={14} strokeWidth={1.7} />

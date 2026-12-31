@@ -49,7 +49,7 @@ import {
   getDaemonBootstrap,
   type ConnectionStatus,
 } from './lib/client';
-import { applyLook, getThemeInfo, hasBothModes, isPreviewing, readLastLook, readOwnPicture, saveLastLook, stepTheme, useShownLook, type AnyThemeId } from './lib/look';
+import { applyLook, getSide, getTheme, getThemeInfo, isPreviewing, readLastLook, readOwnPicture, saveLastLook, stepTheme, useShownLook, type AnyThemeId, type Look, type Side } from './lib/look';
 import { setOwnThemes, useOwnThemes } from './lib/ownThemes';
 import { hasTalk } from './lib/crew';
 import { getTaskBucket } from './lib/taskGrouping';
@@ -125,7 +125,8 @@ import { NewTaskEmptyState, NoProjectEmptyState } from './components/EmptyStates
 import { getSupportedEfforts } from './components/EffortSelector';
 
 const DEFAULT_SETTINGS: AppSettings = {
-  theme: 'light',
+  lightTheme: 'light',
+  darkTheme: 'dark',
   themeOptions: DEFAULT_THEME_OPTIONS,
   defaultProvider: 'claude',
   cliOverrides: {},
@@ -186,8 +187,8 @@ export function App() {
   const [wsStatus, setWsStatus] = useState<ConnectionStatus>('connecting');
 
   const [settings, setSettings] = useState<AppSettings>(() => {
-    const { theme, ...themeOptions } = readLastLook();
-    return { ...DEFAULT_SETTINGS, theme, themeOptions };
+    const { lightTheme, darkTheme, ...themeOptions } = readLastLook();
+    return { ...DEFAULT_SETTINGS, lightTheme, darkTheme, themeOptions };
   });
   const [clis, setClis] = useState<DetectedCli[]>([]);
   const [rescanning, setRescanning] = useState(false);
@@ -436,15 +437,19 @@ export function App() {
 
   // Apply theme to document root & native window chrome
   const ownThemes = useOwnThemes();
-  // Drawn again when the computer changes between light and dark.
+  // Drawn again when the computer or the clock changes between light and dark.
   useShownLook();
-  const themeMode = getThemeInfo(settings.theme, settings.themeOptions.mode).mode;
+  const look: Look = { lightTheme: settings.lightTheme, darkTheme: settings.darkTheme, ...settings.themeOptions };
+  const side = getSide(look);
+  const currentTheme = getTheme(look, side);
+  const themeMode = getThemeInfo(currentTheme, side).mode;
+  // The side the page with the themes fills. Without a choice the one on the window.
+  const [themesSide, setThemesSide] = useState<Side | null>(null);
   useLayoutEffect(() => {
-    const look = { theme: settings.theme, ...settings.themeOptions };
     applyLook(look, readOwnPicture());
     saveLastLook(look);
     // Closing the settings without saving also brings the saved look back.
-  }, [settings.theme, settings.themeOptions, ownThemes, settingsOpen]);
+  }, [settings.lightTheme, settings.darkTheme, settings.themeOptions, ownThemes, settingsOpen]);
 
   const activeProject = useMemo(
     () => projects.find((p) => p.id === activeProjectId) ?? null,
@@ -2353,23 +2358,25 @@ export function App() {
     [client]
   );
 
-  const handleSelectTheme = async (theme: AnyThemeId, mode = settings.themeOptions.mode) => {
+  const handleSelectTheme = async (theme: AnyThemeId, forSide: Side | 'both' = side) => {
     // A theme starts with its own color and picture. A picture chosen in the settings stays, but
     // not over a theme the user made.
-    // Between its light and its dark version nothing else changes.
+    // For the other side the window stays as it is.
     const { picture } = settings.themeOptions;
-    const onlyMode = theme === settings.theme && mode !== settings.themeOptions.mode;
+    const themes = {
+      ...(forSide !== 'dark' && { lightTheme: theme }),
+      ...(forSide !== 'light' && { darkTheme: theme }),
+    };
     const themeOptions = {
       ...settings.themeOptions,
-      mode,
-      ...(!onlyMode && {
+      ...((forSide === side || (forSide === 'both' && theme !== currentTheme)) && {
         accent: null,
         picture: picture === 'own' && !isOwnThemeId(theme) ? picture : ('theme' as const),
       }),
     };
-    setSettings((prev) => ({ ...prev, theme, themeOptions }));
+    setSettings((prev) => ({ ...prev, ...themes, themeOptions }));
     try {
-      await client?.rpc('settings.update', { theme, themeOptions });
+      await client?.rpc('settings.update', { ...themes, themeOptions });
     } catch {
       notify('The theme could not be kept for the next start', 'error');
     }
@@ -2378,24 +2385,27 @@ export function App() {
   const goToTheme = (step: 1 | -1) => {
     // The window shows the theme in the editor.
     if (isPreviewing()) return;
-    const theme = stepTheme(settings.theme, step);
+    const theme = stepTheme(currentTheme, step);
     void handleSelectTheme(theme);
     notify(`Theme: ${getThemeInfo(theme).label}`);
   };
 
   const handleToggleTheme = useCallback(() => {
-    const nextTheme = themeMode === 'light' ? 'dark' : 'light';
-    if (hasBothModes(settings.theme)) {
-      void handleSelectTheme(settings.theme, nextTheme);
-      return;
-    }
-    setSettings((prev) => ({ ...prev, theme: nextTheme }));
+    const next: Side = themeMode === 'light' ? 'dark' : 'light';
+    // A dark theme can be chosen for the light side too. Then the plain one has to do.
+    const chosen = next === 'light' ? settings.lightTheme : settings.darkTheme;
+    const theme = getThemeInfo(chosen, next).mode === next ? chosen : next;
+    const patch = {
+      ...(next === 'light' ? { lightTheme: theme } : { darkTheme: theme }),
+      themeOptions: { ...settings.themeOptions, mode: next },
+    };
+    setSettings((prev) => ({ ...prev, ...patch }));
     if (client) {
-      void client.rpc('settings.update', { theme: nextTheme }).catch(() => {
+      void client.rpc('settings.update', patch).catch(() => {
         // Keep local theme even if persistence fails momentarily.
       });
     }
-  }, [themeMode, client, settings.theme, settings.themeOptions]);
+  }, [themeMode, client, settings.lightTheme, settings.darkTheme, settings.themeOptions]);
 
   const handleStartProject = async (task: Task) => {
     const host = window.kumpanyaHost;
@@ -3235,7 +3245,9 @@ export function App() {
                 settings={settings}
                 client={client}
                 clis={clis}
-                onSelect={(theme, mode) => void handleSelectTheme(theme, mode)}
+                side={themesSide ?? side}
+                onSide={setThemesSide}
+                onSelect={(theme, forSide) => void handleSelectTheme(theme, forSide)}
                 onSettings={setSettings}
                 onAdjust={() => openSettings('appearance')}
                 onNotify={notify}
@@ -3363,7 +3375,7 @@ export function App() {
                         key={activeTool.id}
                         taskId={activeTool.id}
                         cwd={activeTask.worktreePath}
-                        look={`${settings.theme} ${settings.themeOptions.accent}`}
+                        look={`${currentTheme} ${themeMode} ${settings.themeOptions.accent}`}
                         insert={terminalInsert?.taskId === activeTask.id ? terminalInsert.command : undefined}
                         onInserted={() => setTerminalInsert(null)}
                       />
@@ -3372,7 +3384,7 @@ export function App() {
                         key={`${activeTool.id} ${devServers[activeTask.id]?.start}`}
                         taskId={activeTool.id}
                         cwd={activeTask.worktreePath}
-                        look={`${settings.theme} ${settings.themeOptions.accent}`}
+                        look={`${currentTheme} ${themeMode} ${settings.themeOptions.accent}`}
                         onRestart={() => void handleStartProject(activeTask)}
                         onFix={
                           settings.aiCommands && devServers[activeTask.id]?.status === 'failed'
@@ -3642,7 +3654,7 @@ export function App() {
         open={paletteOpen}
         platform={platform}
         theme={themeMode}
-        look={settings.theme}
+        look={currentTheme}
         projects={projects}
         tasks={tasks}
         bots={bots}
@@ -3665,7 +3677,10 @@ export function App() {
         onOpenLibrary={openLibrary}
         onVerify={handleQuickVerify}
         onToggleTheme={handleToggleTheme}
-        onOpenThemes={() => setActiveView('themes')}
+        onOpenThemes={() => {
+          setThemesSide(null);
+          setActiveView('themes');
+        }}
         onSelectTheme={(theme) => void handleSelectTheme(theme)}
         onOpenShortcuts={() => openSettings('shortcuts')}
         onOpenSettings={() => openSettings('general')}
@@ -3687,7 +3702,8 @@ export function App() {
         projectId={activeProjectId}
         onSuggestChecks={suggestChecks}
         onSaveProject={handleSaveProjectTests}
-        onBrowseThemes={() => {
+        onBrowseThemes={(forSide) => {
+          setThemesSide(forSide);
           setSettingsOpen(false);
           setActiveView('themes');
         }}

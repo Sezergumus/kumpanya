@@ -130,6 +130,8 @@ export const OrchestrationPlanOutputSchema = z.object({
   subtasks: z.array(OrchestrationPlanSubtaskSchema).min(1).max(8),
 });
 
+const TimeOfDaySchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+
 export const ThemeOptionsSchema = z.object({
   accent: z
     .string()
@@ -142,6 +144,8 @@ export const ThemeOptionsSchema = z.object({
   sidebarTint: z.number().min(0).max(100),
   // Settings from before these options have no value.
   mode: z.enum(THEME_MODES).default('system'),
+  lightFrom: TimeOfDaySchema.default('07:00'),
+  darkFrom: TimeOfDaySchema.default('19:00'),
   motion: z.boolean().default(true),
   transparency: z.number().min(0).max(MAX_TRANSPARENCY).default(0),
   customStyles: z.boolean().default(true),
@@ -418,7 +422,8 @@ export const RpcParamSchemas = {
   'theme.stopAsking': ThemeQuestionSchema.pick({ requestId: true }),
   'settings.get': z.object({}).strict(),
   'settings.update': z.object({
-    theme: z.union([z.enum(THEME_IDS), OwnThemeSchema.shape.id]).optional(),
+    lightTheme: z.union([z.enum(THEME_IDS), OwnThemeSchema.shape.id]).optional(),
+    darkTheme: z.union([z.enum(THEME_IDS), OwnThemeSchema.shape.id]).optional(),
     themeOptions: ThemeOptionsSchema.optional(),
     defaultProvider: ProviderIdSchema.optional(),
     defaultModels: z.partialRecord(ProviderIdSchema, z.string()).optional(),

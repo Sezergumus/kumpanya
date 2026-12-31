@@ -106,6 +106,13 @@ Made with the image tool of Codex from one short line each, nothing else added:
 - Green Hills: "Realistic photo, rolling green grass hills under a blue sky with a few white clouds, fresh and bright, calm lower half. 1536x1024."
 - Lantern: "Realistic photo, one round red paper lantern hanging from a branch at dusk in light mist, small, centred in the upper half, dark calm lower half. 1536x1024."
 
+## The other version of a theme
+
+Made on 2026-12-31 with the picture of the theme as reference and one short line:
+
+- Photos: "The same place from the same view, same composition, realistic photo, in clear morning sunlight, pale blue sky, light mist in the valley." (Alps), and the same start for Green Hills (night), Old Street, Library and Lantern (day). Library was made a little brighter afterwards.
+- Pixel: "The same pixel art scene, same composition, same pixel size, same style, on a bright sunny day, light blue sky." (Lagoon, Bosphorus, Winter) or "at night, moon and stars, lit windows." (Meadow). The rays of the sun in Winter and Bosphorus were painted over.
+
 ## Added to Rain, Orbit, Grotesque and Meadow
 
 Format: 3:2 landscape, 1536x1024 pixels. It is the background of a desktop app, with chat text on top.

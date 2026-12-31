@@ -1,18 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, ImagePlus, Minus, Plus } from 'lucide-react';
 import { DEFAULT_THEME_OPTIONS, MAX_TRANSPARENCY, type PictureSource, type ThemeMode } from '@kumpanya/protocol';
-import { getThemeInfo, hasBothModes, readPictureFile, type Look } from '../lib/look';
+import { getSide, getTheme, getThemeInfo, readPictureFile, type Look, type Side } from '../lib/look';
 import { UI_SCALES, resetUiScale, stepUiScale, useUiScale } from '../lib/uiScale';
 import { ColorPicker } from './ColorPicker';
 import { Slider } from './Slider';
 import { Button, IconButton } from './Button';
 import { Select } from './Select';
 import { Switch } from './Switch';
+import { TimeField } from './TimeField';
 
 const MODES: { value: ThemeMode; label: string }[] = [
-  { value: 'system', label: 'Like the computer' },
+  { value: 'system', label: 'System' },
   { value: 'light', label: 'Light' },
   { value: 'dark', label: 'Dark' },
+  { value: 'schedule', label: 'Schedule' },
 ];
 
 const ACCENTS = ['#2a62e4', '#2f7d5b', '#e08a4f', '#b8405e', '#7a5bd0'];
@@ -82,12 +84,12 @@ export function AppearanceSettings({
   look: Look;
   ownPicture: string | null;
   onChange: (look: Look, ownPicture: string | null) => void;
-  /** Leaves the dialog for the page with all themes. */
-  onBrowseThemes: () => void;
+  /** Leaves the dialog for the page with all themes, to choose one for this side. */
+  onBrowseThemes: (side: Side) => void;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [fileError, setFileError] = useState<string | null>(null);
-  const info = getThemeInfo(look.theme, look.mode);
+  const info = getThemeInfo(getTheme(look), getSide(look));
   const accent = look.accent ?? info.accent;
   const hasPicture = look.picture === 'own' ? ownPicture !== null : look.picture === 'theme' && Boolean(info.scene);
   const set = (patch: Partial<Look>) => onChange({ ...look, ...patch }, ownPicture);
@@ -148,27 +150,67 @@ export function AppearanceSettings({
         </>
       )}
 
-      <Row label="Theme">
-        <Button variant="secondary" onClick={onBrowseThemes}>
-          <span
-            className="h-4 w-6 rounded-[4px] bg-cover bg-center"
-            style={{
-              backgroundImage: info.scene
-                ? `url(${info.scene.picture})`
-                : `linear-gradient(90deg, ${info.side} 30%, ${info.bg} 30%)`,
-              boxShadow: '0 0 0 1px var(--l2)',
-            }}
-          />
-          <span>{info.label}</span>
-          <span style={{ color: 'var(--mu)' }}>Change…</span>
-        </Button>
+      <Row
+        label="Color scheme"
+        hint={look.mode === 'system' ? 'Follows the setting of your computer' : look.mode === 'schedule' ? 'Changes with the time of the day' : undefined}
+      >
+        <div
+          role="radiogroup"
+          aria-label="Color scheme"
+          className="flex h-8 items-center gap-0.5 rounded-[8px] p-0.5"
+          style={{ backgroundColor: 'var(--sl)' }}
+        >
+          {MODES.map(({ value, label }) => (
+            <button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={look.mode === value}
+              onClick={() => set({ mode: value })}
+              className="h-7 cursor-pointer rounded-[6px] px-3 text-[13px]"
+              style={{
+                color: look.mode === value ? 'var(--ink)' : 'var(--mu)',
+                backgroundColor: look.mode === value ? 'var(--bb)' : undefined,
+                boxShadow: look.mode === value ? 'inset 0 0 0 1px var(--l2)' : undefined,
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </Row>
 
-      {hasBothModes(look.theme) && (
-        <Row label="Light or dark">
-          <Select ariaLabel="Light or dark" value={look.mode} options={MODES} onChange={(mode) => set({ mode })} />
+      {look.mode === 'schedule' && (
+        <Row label="Times">
+          <div className="flex items-center gap-2 text-[13px]" style={{ color: 'var(--mu)' }}>
+            Light from
+            <TimeField label="Light from" value={look.lightFrom} onChange={(lightFrom) => set({ lightFrom })} />
+            <span className="ml-2">Dark from</span>
+            <TimeField label="Dark from" value={look.darkFrom} onChange={(darkFrom) => set({ darkFrom })} />
+          </div>
         </Row>
       )}
+
+      {(['light', 'dark'] as const).map((side) => {
+        const chosen = getThemeInfo(getTheme(look, side), side);
+        return (
+          <Row key={side} label={side === 'light' ? 'Light theme' : 'Dark theme'}>
+            <Button variant="secondary" onClick={() => onBrowseThemes(side)}>
+              <span
+                className="h-4 w-6 rounded-[4px] bg-cover bg-center"
+                style={{
+                  backgroundImage: chosen.scene
+                    ? `url(${chosen.scene.picture})`
+                    : `linear-gradient(90deg, ${chosen.side} 30%, ${chosen.bg} 30%)`,
+                  boxShadow: '0 0 0 1px var(--l2)',
+                }}
+              />
+              <span>{chosen.label}</span>
+              <span style={{ color: 'var(--mu)' }}>Change…</span>
+            </Button>
+          </Row>
+        );
+      })}
 
       <Row label="Accent color">
         <div className="flex items-center gap-2">

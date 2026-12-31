@@ -16,7 +16,7 @@ export interface SceneInfo {
   motion?: SceneMotion;
 }
 
-export type SceneMotion = 'drops' | 'stars' | 'disk' | 'canal' | 'strait' | 'clouds' | 'snow' | 'shadowPlay' | 'desertNight' | 'sand' | 'aurora' | 'embers' | 'dust' | 'petals' | 'cloudShadows' | 'lantern';
+export type SceneMotion = 'drops' | 'stars' | 'disk' | 'canal' | 'strait' | 'clouds' | 'snow' | 'shadowPlay' | 'desertNight' | 'sand' | 'aurora' | 'embers' | 'dust' | 'petals' | 'cloudShadows' | 'lantern' | 'mist' | 'canalDay' | 'straitDay' | 'nightHills' | 'nightVillage';
 
 export interface Box {
   x: number;
@@ -265,18 +265,18 @@ function water(
 }
 
 /** A gondola crosses the canal. */
-function canal(width: number, height: number, image: HTMLImageElement): Draw {
+function canal(width: number, height: number, image: HTMLImageElement, day = false): Draw {
   const shore = 115;
-  const drawWater = water(width, height, image, shore, ['#1c5f7a', '#0f4a64']);
+  const drawWater = water(width, height, image, shore, day ? ['#c4ecf2', '#58aecb'] : ['#1c5f7a', '#0f4a64']);
   return (context, seconds) => {
     drawWater(context, seconds);
     const x = ((seconds * 2.2 + 210) % (width + 60)) - 40;
     const y = shore + 11 + Math.round(Math.sin(seconds * 0.9) * 0.6);
     const lamp = Math.sin(seconds * 5) > -0.6 ? '#ffd27a' : '#f0a94e';
     sprite(context, GONDOLA, { k: '#0a0818', r: '#7a2438', p: '#c9a27a', h: '#2a2348', b: '#e8e0d0', l: lamp }, x, y);
-    context.fillStyle = '#05202f';
+    context.fillStyle = day ? '#0a5878' : '#05202f';
     context.fillRect(Math.round(x) + 3, y + 9, 17, 1);
-    context.fillStyle = '#b87a3c';
+    context.fillStyle = day ? '#a8dde8' : '#b87a3c';
     for (const [dy, w] of [[11, 3], [13, 2], [16, 2]] as const) {
       context.fillRect(Math.round(x + 3 + Math.sin(seconds * 2 + dy)), y + dy, w, 1);
     }
@@ -298,9 +298,9 @@ const FERRY = [
 ];
 
 /** A city ferry passes the tower, and a few gulls circle around it. */
-function strait(width: number, height: number, image: HTMLImageElement): Draw {
+function strait(width: number, height: number, image: HTMLImageElement, day = false): Draw {
   const shore = 124;
-  const drawWater = water(width, height, image, shore, ['#a8407a', '#5c3478']);
+  const drawWater = water(width, height, image, shore, day ? ['#d2ecff', '#4a9cec'] : ['#a8407a', '#5c3478']);
   const gulls = [
     { x: 150, y: 62, wide: 34, high: 9, speed: 0.32, start: 0 },
     { x: 222, y: 50, wide: 40, high: 12, speed: -0.26, start: 2 },
@@ -313,17 +313,18 @@ function strait(width: number, height: number, image: HTMLImageElement): Draw {
     for (let i = 0; i < 6; i += 1) {
       const age = (seconds / 5 + i / 6) % 1;
       const size = 1 + Math.floor(age * 3);
-      context.fillStyle = `rgba(214, 170, 196, ${(0.4 * (1 - age)).toFixed(3)})`;
+      context.fillStyle = `rgba(${day ? '240, 246, 252' : '214, 170, 196'}, ${(0.4 * (1 - age)).toFixed(3)})`;
       context.fillRect(Math.round(x + 16 - age * 15), Math.round(y - 2 - age * 9), size, size);
     }
-    sprite(context, FERRY, { k: '#1c1030', y: '#f0b43c', w: '#f3dccf', l: '#ffb84a', r: '#8c2438' }, x, y);
-    context.fillStyle = '#c9789a';
+    const colors = day ? { w: '#ffffff', l: '#3a5f8c' } : { w: '#f3dccf', l: '#ffb84a' };
+    sprite(context, FERRY, { k: '#1c1030', y: '#f0b43c', r: '#8c2438', ...colors }, x, y);
+    context.fillStyle = day ? '#e4f3ff' : '#c9789a';
     context.fillRect(Math.round(x) - 7, y + 10, 8, 1);
-    context.fillStyle = '#d98a5c';
+    context.fillStyle = day ? '#a9d4fa' : '#d98a5c';
     for (const [dy, w] of [[13, 16], [15, 10], [18, 6]] as const) {
       context.fillRect(Math.round(x + 10 + Math.sin(seconds * 2 + dy) * 1.5), y + dy, w, 1);
     }
-    context.fillStyle = '#f6d8dc';
+    context.fillStyle = day ? '#ffffff' : '#f6d8dc';
     for (const gull of gulls) {
       const turn = seconds * gull.speed + gull.start;
       const gx = Math.round(gull.x + Math.cos(turn) * gull.wide);
@@ -633,8 +634,48 @@ function cloudShadows(width: number, height: number): Draw {
   };
 }
 
-/** A flame that breathes in the paper lantern, and mist that drifts over the water. */
-function lantern(width: number, height: number, image: HTMLImageElement): Draw {
+/** Fireflies over the grass, each one lights up for a moment. */
+function fireflies(width: number, height: number, from: number, pixels: boolean): Draw {
+  const random = randomFrom(29);
+  const all = Array.from({ length: pixels ? 16 : 26 }, () => ({
+    x: random() * width,
+    y: (from + random() * (0.97 - from)) * height,
+    pace: 0.12 + random() * 0.2,
+    sway: random() * 6,
+  }));
+  const reach = pixels ? 9 : 24;
+  return (context, seconds) => {
+    for (const { x, y, pace, sway } of all) {
+      const light = Math.max(0, Math.sin(seconds * pace * 4 + sway * 3)) ** 2;
+      if (light < 0.05) continue;
+      const atX = x + Math.sin(seconds * pace + sway) * reach;
+      const atY = y + Math.cos(seconds * pace * 1.4 + sway) * reach * 0.5;
+      if (pixels) {
+        context.fillStyle = `rgba(240, 236, 130, ${light.toFixed(3)})`;
+        context.fillRect(Math.round(atX), Math.round(atY), 1, 1);
+        continue;
+      }
+      const glow = context.createRadialGradient(atX, atY, 0, atX, atY, 5);
+      glow.addColorStop(0, `rgba(236, 244, 150, ${(0.95 * light).toFixed(3)})`);
+      glow.addColorStop(0.3, `rgba(200, 224, 100, ${(0.4 * light).toFixed(3)})`);
+      glow.addColorStop(1, 'rgba(180, 210, 80, 0)');
+      context.fillStyle = glow;
+      context.fillRect(atX - 5, atY - 5, 10, 10);
+    }
+  };
+}
+
+function nightHills(width: number, height: number): Draw {
+  const drawStars = stars(width, height, { x: 0.5, y: 1, wide: 5, high: 0.42 });
+  const drawFireflies = fireflies(width, height, 0.7, false);
+  return (context, seconds) => {
+    drawStars(context, seconds);
+    drawFireflies(context, seconds);
+  };
+}
+
+/** A flame that breathes in the paper lantern, and mist that drifts over the water. By day only the mist. */
+function lantern(width: number, height: number, image: HTMLImageElement, day = false): Draw {
   const [x, y] = [0.501 * width, 0.31 * height];
   const bright = brighten(image, width, height, 1.45, (context) => {
     const area = context.createRadialGradient(x, y, 10, x, y, 66);
@@ -643,6 +684,7 @@ function lantern(width: number, height: number, image: HTMLImageElement): Draw {
     area.addColorStop(1, 'rgba(0, 0, 0, 0)');
     return area;
   });
+  const color = day ? '250, 251, 250' : '176, 178, 200';
   const random = randomFrom(23);
   const mist = Array.from({ length: 7 }, (_, i) => ({
     start: i / 7 + random() * 0.08,
@@ -658,13 +700,14 @@ function lantern(width: number, height: number, image: HTMLImageElement): Draw {
       context.translate(share * (width + 2 * wide) - wide, at * height);
       context.scale(wide, high);
       const cloud = context.createRadialGradient(0, 0, 0, 0, 0, 1);
-      cloud.addColorStop(0, 'rgba(176, 178, 200, 0.15)');
-      cloud.addColorStop(0.5, 'rgba(176, 178, 200, 0.07)');
-      cloud.addColorStop(1, 'rgba(176, 178, 200, 0)');
+      cloud.addColorStop(0, `rgba(${color}, ${day ? 0.34 : 0.15})`);
+      cloud.addColorStop(0.5, `rgba(${color}, ${day ? 0.16 : 0.07})`);
+      cloud.addColorStop(1, `rgba(${color}, 0)`);
       context.fillStyle = cloud;
       context.fillRect(-1, -1, 2, 2);
       context.restore();
     }
+    if (day) return;
     const flame = 0.5 + 0.28 * Math.sin(seconds * 1.1) + 0.14 * Math.sin(seconds * 2.7) + 0.08 * Math.sin(seconds * 6.1);
     context.globalAlpha = Math.max(0, flame) * 0.8;
     context.drawImage(bright, 0, 0);
@@ -695,6 +738,11 @@ export function createMotion(motion: SceneMotion, pixel: number | undefined, ima
     petals: () => petals(width, height),
     cloudShadows: () => cloudShadows(width, height),
     lantern: () => lantern(width, height, image),
+    mist: () => lantern(width, height, image, true),
+    canalDay: () => canal(width, height, image, true),
+    straitDay: () => strait(width, height, image, true),
+    nightHills: () => nightHills(width, height),
+    nightVillage: () => fireflies(width, height, 0.72, true),
   };
   return { width, height, rate: pixel ? 12 : 20, draw: draws[motion]() };
 }

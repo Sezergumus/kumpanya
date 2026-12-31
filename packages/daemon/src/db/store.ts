@@ -52,8 +52,13 @@ export function getKumpanyaHome(): string {
   return configured ? path.resolve(configured) : path.join(os.homedir(), '.kumpanya');
 }
 
+function readThemeId(value: unknown): AppSettings['lightTheme'] | undefined {
+  return THEME_IDS.find((id) => id === value) ?? OwnThemeSchema.shape.id.safeParse(value).data;
+}
+
 const DEFAULT_SETTINGS: AppSettings = {
-  theme: 'light',
+  lightTheme: 'light',
+  darkTheme: 'dark',
   themeOptions: DEFAULT_THEME_OPTIONS,
   defaultProvider: 'claude',
   cliOverrides: {},
@@ -1843,6 +1848,7 @@ export class DaemonStore {
       > & {
         defaultProvider?: string;
         cliOverrides?: Record<string, string>;
+        theme?: string;
         defaultModels?: Record<string, string>;
         autoStartPlans?: boolean;
       };
@@ -1856,10 +1862,9 @@ export class DaemonStore {
         : {};
       delete cliOverrides['gemini'];
       const merged: AppSettings = {
-        theme:
-          THEME_IDS.find((id) => id === parsed.theme) ??
-          OwnThemeSchema.shape.id.safeParse(parsed.theme).data ??
-          DEFAULT_SETTINGS.theme,
+        // Until 2026-12-31 there was one theme for both.
+        lightTheme: readThemeId(parsed.lightTheme) ?? readThemeId(parsed.theme) ?? DEFAULT_SETTINGS.lightTheme,
+        darkTheme: readThemeId(parsed.darkTheme) ?? readThemeId(parsed.theme) ?? DEFAULT_SETTINGS.darkTheme,
         themeOptions:
           ThemeOptionsSchema.safeParse(parsed.themeOptions).data ?? DEFAULT_SETTINGS.themeOptions,
         defaultProvider,
@@ -1915,13 +1920,17 @@ export class DaemonStore {
   public deleteTheme(id: OwnThemeId): void {
     const theme = this.listThemes().find((t) => t.id === id);
     this.db.prepare('DELETE FROM themes WHERE id = ?').run(id);
-    if (this.getSettings().theme === id) this.updateSettings({ theme: theme?.mode ?? DEFAULT_SETTINGS.theme });
+    const { lightTheme, darkTheme } = this.getSettings();
+    const plain = theme?.mode ?? 'light';
+    if (lightTheme === id) this.updateSettings({ lightTheme: plain });
+    if (darkTheme === id) this.updateSettings({ darkTheme: plain });
   }
 
   public updateSettings(patch: Partial<AppSettings>): AppSettings {
     const current = this.getSettings();
     const next: AppSettings = {
-      theme: patch.theme ?? current.theme,
+      lightTheme: patch.lightTheme ?? current.lightTheme,
+      darkTheme: patch.darkTheme ?? current.darkTheme,
       themeOptions: patch.themeOptions ?? current.themeOptions,
       defaultProvider: patch.defaultProvider ?? current.defaultProvider,
       cliOverrides:
