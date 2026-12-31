@@ -1140,11 +1140,13 @@ describe('CLI model discovery parsers', () => {
   });
 
   it('puts the chosen level into the name of an agy model', () => {
-    const argsFor = (model: string | undefined, effort?: 'low') =>
+    const argsFor = (model: string | undefined, effort?: 'low' | 'none') =>
       getAdapter('agy').buildRunSpec({ cwd: '.', prompt: 'hi', model, effort }).args.join(' ');
     expect(argsFor('gemini-4-neon-high', 'low')).toContain('--model gemini-4-neon-low');
     expect(argsFor('gemini-4-neon-high', 'low')).not.toContain('--effort');
     expect(argsFor('gemini-4-neon-high')).toContain('--model gemini-4-neon-high');
+    expect(argsFor('gemini-4-neon-high', 'none')).toContain('--model gemini-4-neon-high');
+    expect(argsFor('gemini-4-neon-high', 'none')).not.toContain('--effort');
     expect(argsFor('my-model', 'low')).toContain('--model my-model --effort low');
     expect(argsFor(undefined, 'low')).toContain('--effort low');
   });

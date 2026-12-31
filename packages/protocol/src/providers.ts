@@ -79,11 +79,15 @@ export function splitModelLevel(provider: ProviderId, model: string): { name: st
   return match ? { name: model.slice(0, match.index), level: match[1] as EffortLevel } : { name: model };
 }
 
-/** The same model with another level, or nothing when its name has no place for that level. */
+/**
+ * The same model with another level, or nothing when it has none in its name.
+ * A level that no name has, such as `none`, leaves the model as it is.
+ */
 export function withModelLevel(provider: ProviderId, model: string, effort: EffortLevel): string | undefined {
   const { name, level } = splitModelLevel(provider, model);
   const next = `${name}-${effort}`;
-  return level && LEVEL_IN_ID.test(next) ? next : undefined;
+  if (!level) return undefined;
+  return LEVEL_IN_ID.test(next) ? next : model;
 }
 
 /** Whether both are the same model, maybe with another level in the ID. */

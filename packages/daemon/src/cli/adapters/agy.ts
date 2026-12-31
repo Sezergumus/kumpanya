@@ -366,7 +366,7 @@ export const agyAdapter: CliAdapter = {
   buildRunSpec(opts: AdapterRunOptions): AdapterInvocationSpec {
     const args = ['--output-format', 'stream-json', ...permissionArgs(opts.permissionMode)];
     const model = opts.model?.trim();
-    // Most models have the level in their name. `--effort` next to it could contradict it.
+    // Most models have the level in their name. The CLI refuses an `--effort` that contradicts it.
     const leveled = model && opts.effort ? withModelLevel('agy', model, opts.effort) : undefined;
     if (leveled) {
       args.push('--model', leveled);

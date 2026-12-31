@@ -70,7 +70,7 @@ export function ModelMenu({
   const cliOf = (id: ProviderId) => clis.find((c) => c.id === id);
   const presetOf = (id: ProviderId, name: string) => findModelPreset(id, cliOf(id)?.models, name);
   const efforts = getSupportedEfforts(provider, model, clis);
-  const shownEffort = effort ?? efforts.defaultEffort;
+  const shownEffort = effort && efforts.levels.includes(effort) ? effort : efforts.defaultEffort;
   const modelLabel = model ? (presetOf(provider, model)?.label ?? model) : PROVIDER_LABELS[provider];
 
   const close = () => {
