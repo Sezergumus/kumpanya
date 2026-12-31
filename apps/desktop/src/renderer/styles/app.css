@@ -637,7 +637,7 @@
   border-radius: inherit;
   pointer-events: none;
   opacity: 0.55;
-  background: linear-gradient(90deg, #9a5be0, #e0567c 22%, #ffc27a 50%, #e0567c 78%, #9a5be0);
+  background: linear-gradient(90deg, #8a3442, #e8703a 22%, #ffd9a0 50%, #e8703a 78%, #8a3442);
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
   transition: opacity 200ms var(--ease-out);
 }

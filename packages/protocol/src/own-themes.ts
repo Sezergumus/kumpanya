@@ -115,7 +115,7 @@ export const THEME_PICTURES = {
   alps: 'photo, a snowy peak at dusk over fog, blue and pink',
   rain: 'photo, a wet street at night with warm blurred lights',
   orbit: 'photo, a dark planet with rings in teal light',
-  horizon: 'photo, a glowing orange black hole in a purple nebula',
+  horizon: 'photo, a glowing orange black hole in a red and blue nebula',
   grotesque: 'drawing, Renaissance ornament with small monsters on cream paper',
   lagoon: 'pixel art, Venice at night, deep blue with gold lights',
   meadow: 'pixel art, a sunny village on a green hill with a windmill',

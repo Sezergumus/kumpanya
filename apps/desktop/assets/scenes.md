@@ -87,9 +87,11 @@ Palette: deep madder red field, indigo blue, cream wool, ochre yellow, a little 
 
 ## Event Horizon
 
-Subject: one majestic black hole in deep space. Exactly in the centre a perfectly black round shadow with a razor thin bright photon ring, around it a glowing accretion disk seen almost edge-on, its far side bent by gravity into a luminous arch above and a thinner one below the shadow. The disk has fine flowing streaks of gas, white gold at the inner edge, then amber, coral, magenta and violet at its thin outer ends. The whole black hole with its disk is not wider than 52 percent of the picture and stands between 13 and 47 percent from the top, all whole. Behind it a rich but soft nebula of deep violet, magenta and teal blue gas with many fine stars, brighter near the black hole and fading to nearly black indigo at the bottom and at the outer edges.
-Style: cinematic space photograph, physically believable, very fine detail, natural film-like grading, no cartoon look.
-Palette: black, white gold, amber, coral, magenta, violet, teal blue. Colorful and grand, but the lower half is dark and calm. No planets, no spaceships, no lens flare.
+Made with the image tool of Codex from this short prompt, nothing else added (the user chose it over longer ones):
+
+"Black hole, realistic nebula. Black hole centred in the upper half, dark lower half. 1536x1024."
+
+Then moved 90 pixels down, the free strip at the top filled from its own sky with a soft blend, so the arch stays clear of the title bar.
 
 ## Added to Rain, Orbit, Grotesque and Meadow
 
@@ -97,7 +99,7 @@ Format: 3:2 landscape, 1536x1024 pixels. It is the background of a desktop app, 
 Composition: the scene must be understood at a glance. Keep the main subject whole and inside the middle 55 percent of the width and the middle 60 percent of the height and away from every edge, because the left and right edges can be cropped. Let the outer edges be simple continuation of the scene. Keep large calm areas.
 Avoid: people, text, letters, logos, signature, watermark, frame, border.
 
-## Added to Alps, Lagoon, Winter, Amphora, Iznik, Karagöz, Bosphorus, Kilim and Event Horizon
+## Added to Alps, Lagoon, Winter, Amphora, Iznik, Karagöz, Bosphorus and Kilim
 
 Use this one for new pictures: the subject stays clear of the panels and the start form.
 

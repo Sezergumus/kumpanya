@@ -75,8 +75,8 @@ export const THEMES: Record<ThemeId, ThemeInfo> = {
     label: 'Event Horizon',
     mode: 'dark',
     accent: '#f08a4b',
-    bg: '#0b0914',
-    side: '#0e0b19',
+    bg: '#0a0708',
+    side: '#100b0d',
     scene: { picture: horizon, subjectMiddle: 0.31, motion: 'disk' },
   },
   grotesque: {

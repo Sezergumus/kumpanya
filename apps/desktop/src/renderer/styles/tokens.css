@@ -201,19 +201,19 @@
 }
 
 [data-look='horizon'] {
-  --sd: #0e0b19;
-  --bg: #0b0914;
-  --pn: #110e1e;
-  --in: #161226;
-  --me: #241d38;
-  --cd: #241d38;
+  --sd: #100b0d;
+  --bg: #0a0708;
+  --pn: #130e10;
+  --in: #181113;
+  --me: #2d1d1c;
+  --cd: #2d1d1c;
   --cc: var(--ac-fg);
-  --ink: #f4eef6;
-  --mu: #bdb2c9;
-  --fa: #968aa6;
+  --ink: #f8efea;
+  --mu: #c8b5ae;
+  --fa: #a38f89;
   --ln: #ffffff18;
   --l2: #ffffff28;
-  --bb: #1f1932;
+  --bb: #241819;
 }
 
 [data-look='grotesque'] {

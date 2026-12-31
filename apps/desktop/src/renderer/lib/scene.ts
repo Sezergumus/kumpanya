@@ -169,15 +169,15 @@ function stars(width: number, height: number, clear = { x: 0.5, y: 0.5, wide: 0.
 
 /** Gas that circles the black hole: in front of it along the disk, behind it over the bent arch. */
 function disk(width: number, height: number): Draw {
-  const drawStars = stars(width, height, { x: 0.5, y: 0.31, wide: 0.31, high: 0.13 });
+  const drawStars = stars(width, height, { x: 0.5, y: 0.34, wide: 0.42, high: 0.2 });
   const random = randomFrom(17);
-  const [centerX, shadowY, diskY] = [479, 191, 208];
+  const [centerX, shadowY, diskY] = [479, 215, 231];
   const front = Array.from({ length: 90 }, () => {
-    const radius = 56 + random() ** 1.5 * 185;
-    return { radius, start: random(), lift: (random() - 0.5) * 2, speed: 5.2 / radius };
+    const radius = 90 + random() ** 1.5 * 200;
+    return { radius, start: random(), lift: (random() - 0.5) * 2, speed: 8 / radius };
   });
-  const arch = Array.from({ length: 46 }, () => ({ radius: 66 + random() * 26, start: random(), speed: 0.05 + random() * 0.03 }));
-  const colorAt = (radius: number) => (radius < 90 ? '255, 236, 196' : radius < 150 ? '255, 186, 120' : radius < 195 ? '244, 128, 140' : '200, 120, 235');
+  const arch = Array.from({ length: 46 }, () => ({ radius: 90 + random() * 26, start: random(), speed: 0.05 + random() * 0.03 }));
+  const colorAt = (radius: number) => (radius < 130 ? '255, 236, 196' : radius < 200 ? '255, 190, 112' : radius < 250 ? '255, 142, 78' : '222, 98, 72');
   return (context, seconds) => {
     drawStars(context, seconds);
     context.lineCap = 'round';
@@ -186,7 +186,7 @@ function disk(width: number, height: number): Draw {
       const angle = Math.PI * (1 - share);
       const reach = (r: number) => centerX + Math.cos(r) * radius;
       // The disk is thickest near the hole and ends in a point.
-      const y = diskY + Math.sin(angle) * 4 + lift * 7 * (1 - radius / 250);
+      const y = diskY + Math.sin(angle) * 4 + lift * 12 * (1 - radius / 340);
       context.strokeStyle = `rgba(${colorAt(Math.abs(reach(angle) - centerX))}, ${(0.5 * Math.sin(angle)).toFixed(3)})`;
       context.lineWidth = 0.9;
       context.beginPath();
