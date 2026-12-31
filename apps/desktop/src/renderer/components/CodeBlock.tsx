@@ -24,9 +24,9 @@ export function CopyButton({ text, label = 'Copy' }: { text: string; label?: str
       onClick={() => void copyToClipboard(text).then((ok) => ok && flash())}
     >
       {copied ? (
-        <Check size={13} strokeWidth={2} style={{ color: 'var(--gr)' }} />
+        <Check size={14} strokeWidth={2} style={{ color: 'var(--gr)' }} />
       ) : (
-        <Copy size={13} strokeWidth={1.6} />
+        <Copy size={14} strokeWidth={1.7} />
       )}
     </IconButton>
   );
@@ -54,7 +54,7 @@ function TerminalButton({ language, code }: { language: string; code: string }) 
           setMenu({ x: rect.left, y: rect.bottom + 6 });
         }}
       >
-        <SquareTerminal size={14} strokeWidth={1.6} />
+        <SquareTerminal size={14} strokeWidth={1.7} />
       </IconButton>
       {menu && (
         <ContextMenu
@@ -82,7 +82,7 @@ function DiffRows({ rows }: { rows: readonly DiffRow[] }) {
     row.kind === 'gap' ? (
       <span key={i} aria-hidden="true" className="block h-2.5" />
     ) : (
-      <span key={i} className="-mx-3.5 block px-3.5" style={{ backgroundColor: ROW_COLORS[row.kind] }}>
+      <span key={i} className="-mx-4 block px-4" style={{ backgroundColor: ROW_COLORS[row.kind] }}>
         {hasNumbers && (
           <span className="inline-block w-[34px] select-none" style={{ color: 'var(--fa)' }}>
             {row.number}
@@ -136,7 +136,7 @@ export function CodeBlock({
 
   if (!actions && isShellLanguage(language) && lines.length === 1 && code.trim()) {
     return (
-      <div className="kumpanya-code no-ligatures my-2.5 flex min-h-[38px] items-center pr-1.5 pl-3.5 font-mono text-[12.5px]">
+      <div className="kumpanya-code no-ligatures my-2.5 flex min-h-[38px] items-center pr-1.5 pl-4 font-mono text-[13px]">
         {!/^\s*(\$|PS .*>)\s/.test(code) && (
           <span aria-hidden="true" className="mr-2.5 select-none" style={{ color: 'var(--fa)' }}>
             $
@@ -150,13 +150,13 @@ export function CodeBlock({
     );
   }
   return (
-    <div className="kumpanya-code my-3.5">
+    <div className="kumpanya-code my-4">
       <div
-        className="kumpanya-code-head flex h-[34px] items-center gap-0.5 pr-1.5 pl-3.5 text-[12px]"
+        className="kumpanya-code-head flex h-[34px] items-center gap-0.5 pr-1.5 pl-4 text-[12px]"
         style={{ color: 'var(--mu)' }}
       >
         <span className="no-ligatures flex min-w-0 flex-1 items-center gap-1.5 font-mono">
-          {diff?.file && <FileIcon path={diff.file} size={13} />}
+          {diff?.file && <FileIcon path={diff.file} size={14} />}
           <span className="truncate">{diff?.file ?? (language || 'text')}</span>
           {diff && (
             <span className="ml-1 shrink-0 font-semibold">
@@ -167,7 +167,7 @@ export function CodeBlock({
         </span>
         {buttons}
       </div>
-      <pre className="no-ligatures overflow-x-auto px-3.5 py-2.5 font-mono text-[12.5px] leading-[1.6]">
+      <pre className="no-ligatures overflow-x-auto px-4 py-2.5 font-mono text-[13px] leading-[1.6]">
         <code className="block w-max min-w-full">
           {diff ? (
             <DiffRows rows={diff.rows.slice(0, end)} />
@@ -181,10 +181,10 @@ export function CodeBlock({
           type="button"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
-          className="kumpanya-code-head flex h-[32px] w-full items-center gap-1.5 px-3.5 text-[12.5px] transition-colors hover:text-[var(--ink)]"
+          className="kumpanya-code-head flex h-[32px] w-full items-center gap-1.5 px-4 text-[12px] transition-colors hover:text-[var(--ink)]"
           style={{ color: 'var(--mu)' }}
         >
-          {open ? <ChevronUp size={13} strokeWidth={1.7} /> : <ChevronDown size={13} strokeWidth={1.7} />}
+          {open ? <ChevronUp size={14} strokeWidth={1.7} /> : <ChevronDown size={14} strokeWidth={1.7} />}
           <span>{open ? 'Show less' : `Show all ${lines.length} lines`}</span>
         </button>
       )}

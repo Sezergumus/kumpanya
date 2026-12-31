@@ -3,6 +3,12 @@
 @import "@fontsource-variable/jetbrains-mono";
 @import "./tokens.css";
 
+/* Every distance is a whole number of pixels. The default step follows the font size of the page,
+   which put edges on 6.75 or 13.5 pixels. */
+@theme {
+  --spacing: 4px;
+}
+
 @layer base {
   html,
   body,
@@ -15,7 +21,7 @@
     background-color: var(--bg);
     color: var(--ink);
     font-family: var(--font-sans);
-    font-size: 13.5px;
+    font-size: 13px;
     font-weight: 400;
     line-height: 1.45;
     -webkit-font-smoothing: antialiased;
@@ -82,14 +88,9 @@
 }
 
 /* Thin overlay scrollbars */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--scrollbar-thumb) transparent;
-}
-
 *::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
 }
 
 *::-webkit-scrollbar-track {
@@ -98,6 +99,8 @@
 
 *::-webkit-scrollbar-thumb {
   background-color: var(--scrollbar-thumb);
+  background-clip: content-box;
+  border: 2px solid transparent;
   border-radius: 999px;
 }
 
@@ -107,15 +110,15 @@
 
 /* Shared button system: 1px ring, soft shadow, top-lit gradient on primary */
 .kumpanya-btn {
-  height: 30px;
-  padding: 0 11px;
-  border-radius: 7px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   white-space: nowrap;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 500;
   flex-shrink: 0;
   border: 0;
@@ -134,9 +137,9 @@
 }
 
 .kumpanya-btn-sm {
-  height: 26px;
-  padding: 0 9px;
-  border-radius: 7px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
   font-size: 13px;
 }
 
@@ -158,13 +161,13 @@
 
 .kumpanya-btn-danger:hover:not(:disabled) {
   background: color-mix(in srgb, var(--bb), var(--ink) 5%);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--rd), transparent 60%), 0 1px 2px #0000000f;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rd), transparent 60%), 0 1px 2px #0000000f;
 }
 
 .kumpanya-btn-primary {
   color: var(--ac-on);
   background: linear-gradient(color-mix(in srgb, var(--ac), #fff 17%), var(--ac));
-  box-shadow: inset 0 1px 0 #ffffff47, 0 0 0 1px color-mix(in srgb, var(--ac), #000 14%), 0 1px 2px #0003;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ac), #000 14%), inset 0 2px 0 #ffffff38, 0 1px 2px #0003;
 }
 
 .kumpanya-btn-primary:hover:not(:disabled) {
@@ -191,7 +194,7 @@
 .kumpanya-icon-btn {
   width: 28px;
   height: 28px;
-  border-radius: 7px;
+  border-radius: 8px;
   display: inline-grid;
   place-items: center;
   color: var(--mu);
@@ -261,7 +264,7 @@
 /* A block of code. Its head is one tone darker, there is no line between them. */
 .kumpanya-code {
   overflow: hidden;
-  border-radius: 9px;
+  border-radius: 8px;
   background: var(--me);
   color: var(--ink);
 }

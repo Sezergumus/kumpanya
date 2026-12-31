@@ -162,7 +162,7 @@ export function FileLink({
       className="kumpanya-file-link"
     >
       <span className="mr-[4px] inline-block align-[-2px]">
-        <FileIcon path={target.path} size={13} />
+        <FileIcon path={target.path} size={14} />
       </span>
       {children}
     </button>

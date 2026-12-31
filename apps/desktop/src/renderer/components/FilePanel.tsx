@@ -98,11 +98,11 @@ export function FilePanel({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div
-        className="flex h-[44px] shrink-0 items-center gap-1 border-b pr-2 pl-3.5"
+        className="flex h-[44px] shrink-0 items-center gap-1 border-b pr-2 pl-4"
         style={{ borderColor: 'var(--ln)' }}
       >
         <span className="mr-1 shrink-0" style={{ color: 'var(--mu)' }}>
-          <FileIcon path={path} size={15} />
+          <FileIcon path={path} size={16} />
         </span>
         <span className="min-w-0 flex-1 truncate text-[13px]" title={file?.absolutePath ?? path}>
           <span className="font-medium" style={{ color: 'var(--ink)' }}>
@@ -122,7 +122,7 @@ export function FilePanel({
             aria-label={showCode ? 'Show preview' : 'Show source'}
             onClick={() => setShowCode(!showCode)}
           >
-            {showCode ? <Eye size={15} strokeWidth={1.7} /> : <Code size={15} strokeWidth={1.7} />}
+            {showCode ? <Eye size={16} strokeWidth={1.7} /> : <Code size={16} strokeWidth={1.7} />}
           </IconButton>
         )}
         {file && host && (
@@ -145,7 +145,7 @@ export function FilePanel({
               aria-label="Show in folder"
               onClick={() => void host.showInFolder(file.absolutePath)}
             >
-              <FolderOpen size={15} strokeWidth={1.7} />
+              <FolderOpen size={16} strokeWidth={1.7} />
             </IconButton>
             {canOpenOutside && (
               <IconButton
@@ -161,9 +161,9 @@ export function FilePanel({
       </div>
 
       {error ? (
-        <Empty icon={<FileQuestion size={20} strokeWidth={1.5} />} text={error} />
+        <Empty icon={<FileQuestion size={20} strokeWidth={1.7} />} text={error} />
       ) : !file ? null : file.kind === 'binary' || unplayable === file.version ? (
-        <Empty icon={<FileText size={20} strokeWidth={1.5} />} text="This file cannot be shown here.">
+        <Empty icon={<FileText size={20} strokeWidth={1.7} />} text="This file cannot be shown here.">
           {host && canOpenOutside && (
             <Button variant="secondary" size="sm" onClick={() => void openOutside(file.absolutePath)}>
               Open with its app
@@ -275,7 +275,7 @@ function CodeText({ file, line, request }: { file: FileContent; line?: number; r
 
   return (
     <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto">
-      <div className="no-ligatures w-max min-w-full pb-4 font-mono text-[12.5px]" style={{ color: 'var(--ink)' }}>
+      <div className="no-ligatures w-max min-w-full pb-4 font-mono text-[12px]" style={{ color: 'var(--ink)' }}>
         {groups.map((lines, g) => (
           <div
             key={g}
@@ -311,7 +311,7 @@ function CodeText({ file, line, request }: { file: FileContent; line?: number; r
         ))}
       </div>
       {isCut && (
-        <p className="px-4 pb-4 text-[12.5px]" style={{ color: 'var(--mu)' }}>
+        <p className="px-4 pb-4 text-[12px]" style={{ color: 'var(--mu)' }}>
           Only the start of this file is shown.
         </p>
       )}

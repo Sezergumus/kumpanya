@@ -23,7 +23,7 @@ export function QuotaHoldRow({
   return (
     <div
       role="note"
-      className="kumpanya-glass mb-1.5 flex items-center gap-2.5 rounded-[9px] py-1 pr-1 pl-3 text-[13px]"
+      className="kumpanya-glass mb-1.5 flex items-center gap-2.5 rounded-[8px] py-1 pr-1 pl-3 text-[13px]"
       style={{ color: 'var(--mu)' }}
     >
       <Gauge size={14} strokeWidth={1.7} className="shrink-0" style={{ color: 'var(--am)' }} />

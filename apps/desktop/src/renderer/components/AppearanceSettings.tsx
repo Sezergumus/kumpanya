@@ -11,7 +11,7 @@ const ACCENTS = ['#2a62e4', '#2f7d5b', '#e08a4f', '#b8405e', '#7a5bd0'];
 
 function Row({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
-    <div className="flex min-h-[30px] items-center justify-between gap-4">
+    <div className="flex min-h-8 items-center justify-between gap-4">
       <div>
         <div className="text-[13px] font-medium" style={{ color: 'var(--ink)' }}>
           {label}
@@ -40,13 +40,13 @@ function SizeRow() {
           disabled={scale === UI_SCALES[0]}
           onClick={() => stepUiScale(-1)}
         >
-          <Minus size={15} strokeWidth={1.7} />
+          <Minus size={16} strokeWidth={1.7} />
         </IconButton>
         <button
           type="button"
           title="Back to 100%"
           onClick={resetUiScale}
-          className="tabular-nums h-[28px] w-[50px] rounded-[7px] text-[13px] transition-colors hover:bg-[var(--hv)]"
+          className="tabular-nums h-[28px] w-[50px] rounded-[8px] text-[13px] transition-colors hover:bg-[var(--hv)]"
           style={{ color: 'var(--ink)' }}
         >
           {scale}%
@@ -57,7 +57,7 @@ function SizeRow() {
           disabled={scale === UI_SCALES[UI_SCALES.length - 1]}
           onClick={() => stepUiScale(1)}
         >
-          <Plus size={15} strokeWidth={1.7} />
+          <Plus size={16} strokeWidth={1.7} />
         </IconButton>
       </div>
     </Row>
@@ -151,11 +151,11 @@ export function AppearanceSettings({
               onClick={() =>
                 set({ theme: id, accent: null, picture: look.picture === 'own' ? 'own' : 'theme' })
               }
-              className="cursor-pointer text-left text-[12.5px]"
+              className="cursor-pointer text-left text-[12px]"
               style={{ color: active ? 'var(--ink)' : 'var(--mu)', fontWeight: active ? 550 : 400 }}
             >
               <span
-                className="relative mb-1.5 block h-[74px] rounded-[9px] bg-cover bg-center"
+                className="relative mb-1.5 block h-[74px] rounded-[8px] bg-cover bg-center"
                 style={{
                   backgroundImage: theme.scene
                     ? `url(${theme.scene})`
@@ -244,7 +244,7 @@ export function AppearanceSettings({
         </div>
       </Row>
       {fileError && (
-        <p role="alert" className="!mt-1.5 text-[12.5px]" style={{ color: 'var(--rd)' }}>
+        <p role="alert" className="!mt-1.5 text-[12px]" style={{ color: 'var(--rd)' }}>
           {fileError}
         </p>
       )}
@@ -263,7 +263,7 @@ export function AppearanceSettings({
               const { pixels, strength, chatStrength, sidebarTint } = DEFAULT_THEME_OPTIONS;
               set({ pixels, strength, chatStrength, sidebarTint });
             }}
-            className="rounded-[6px] text-[12.5px] hover:underline"
+            className="rounded-[6px] text-[12px] hover:underline"
             style={{ color: 'var(--mu)' }}
           >
             Reset picture settings

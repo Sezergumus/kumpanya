@@ -200,7 +200,7 @@ export function TerminalPanel({
       </div>
       {ended && (
         <div
-          className="flex h-[46px] shrink-0 items-center justify-between gap-3 border-t px-3.5 text-[12.5px]"
+          className="flex h-12 shrink-0 items-center justify-between gap-3 border-t px-4 text-[12px]"
           style={{ borderColor: 'var(--ln)', color: 'var(--mu)' }}
         >
           <span className="min-w-0 truncate">{ended}</span>

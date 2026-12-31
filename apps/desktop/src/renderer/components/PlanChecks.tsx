@@ -26,7 +26,7 @@ function Command({
         onChange={(e) => onChange(e.target.value)}
         placeholder={hint}
         spellCheck={false}
-        className="no-ligatures h-8 min-w-0 flex-1 rounded-[7px] border px-2.5 font-mono text-[12.5px] outline-none placeholder:font-sans placeholder:text-[var(--fa)] focus:border-[var(--accent)]"
+        className="no-ligatures h-8 min-w-0 flex-1 rounded-[8px] border px-2.5 font-mono text-[12px] outline-none placeholder:font-sans placeholder:text-[var(--fa)] focus:border-[var(--ac)]"
         style={{ backgroundColor: 'var(--in)', borderColor: 'var(--l2)', color: 'var(--ink)' }}
       />
     </div>
@@ -53,8 +53,8 @@ export function PlanChecks({
   const review = reviews ? 'a review by another CLI' : '';
   const isOpen = isEditing || (isNew && checks.test !== '');
   return (
-    <div className="mt-4 flex gap-2 text-[13.5px] leading-[1.5]" style={{ color: 'var(--ink)' }}>
-      <ListChecks size={15} strokeWidth={1.7} className="mt-[3px] shrink-0" style={{ color: 'var(--mu)' }} />
+    <div className="mt-4 flex gap-2 text-[13px] leading-[1.5]" style={{ color: 'var(--ink)' }}>
+      <ListChecks size={16} strokeWidth={1.7} className="mt-[3px] shrink-0" style={{ color: 'var(--mu)' }} />
       <div className="min-w-0 flex-1">
         {isOpen ? (
           <>
@@ -83,7 +83,7 @@ export function PlanChecks({
           <p className="flex flex-wrap items-center gap-x-1.5">
             <span>After each job:</span>
             {checks.test ? (
-              <code className="no-ligatures font-mono text-[12.5px]">{checks.test}</code>
+              <code className="no-ligatures font-mono text-[12px]">{checks.test}</code>
             ) : (
               <span>no tests</span>
             )}

@@ -45,7 +45,7 @@ export function PullRequestsButton({ projects, tasks, onLoad, onSelectTask, onFi
     <FooterPopover
       icon={<GitPullRequest size={16} strokeWidth={1.7} />}
       label="Pull requests"
-      width={392}
+      width={360}
       onOpen={() => void load()}
     >
       {(close) => (
@@ -59,17 +59,17 @@ export function PullRequestsButton({ projects, tasks, onLoad, onSelectTask, onFi
               title="Refresh pull requests"
               aria-label="Refresh pull requests"
             >
-              <RefreshCw size={13} strokeWidth={1.7} className={loading ? 'kumpanya-spin' : ''} />
+              <RefreshCw size={14} strokeWidth={1.7} className={loading ? 'kumpanya-spin' : ''} />
             </IconButton>
           </div>
 
           {problems.map((problem) => (
-            <p key={problem} role="alert" className="mt-1.5 text-[12.5px] break-words" style={{ color: 'var(--rd)' }}>
+            <p key={problem} role="alert" className="mt-1.5 text-[12px] break-words" style={{ color: 'var(--rd)' }}>
               {problem}
             </p>
           ))}
           {(emptyText || (loading && !list)) && (
-            <p className="mt-1.5 text-[12.5px]" style={{ color: 'var(--fa)' }}>
+            <p className="mt-1.5 text-[12px]" style={{ color: 'var(--fa)' }}>
               {emptyText ?? 'Asking GitHub…'}
             </p>
           )}
@@ -84,7 +84,7 @@ export function PullRequestsButton({ projects, tasks, onLoad, onSelectTask, onFi
               return (
                 <div
                   key={pr.url}
-                  className="flex items-center gap-1 rounded-[7px] pr-1 transition-colors hover:bg-[var(--hv)]"
+                  className="flex items-center gap-1 rounded-[8px] pr-1 transition-colors hover:bg-[var(--hv)]"
                 >
                   <button
                     type="button"
@@ -95,7 +95,7 @@ export function PullRequestsButton({ projects, tasks, onLoad, onSelectTask, onFi
                     }}
                     className="grid min-w-0 flex-1 grid-cols-[18px_1fr_auto] items-center gap-x-2 gap-y-[1px] px-1.5 py-[7px] text-left"
                   >
-                    <Icon size={15} strokeWidth={1.7} style={{ color: state.color }} />
+                    <Icon size={16} strokeWidth={1.7} style={{ color: state.color }} />
                     <span className="truncate font-medium">{pr.title}</span>
                     <span className="tabular-nums text-[12px]" style={{ color: 'var(--fa)' }}>
                       {formatCompactAge(pr.updatedAt)}

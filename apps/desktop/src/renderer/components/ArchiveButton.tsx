@@ -16,7 +16,7 @@ interface ArchiveButtonProps {
 
 export function ArchiveButton({ tasks, projects, onSelectTask, onRestore, onTaskMenu }: ArchiveButtonProps) {
   return (
-    <FooterPopover icon={<Archive size={16} strokeWidth={1.7} />} label="Archive" width={344}>
+    <FooterPopover icon={<Archive size={16} strokeWidth={1.7} />} label="Archive" width={360}>
       {(close) => (
         <>
           <div className="flex h-[26px] items-center gap-1.5 pt-0.5" style={{ color: 'var(--mu)' }}>
@@ -28,7 +28,7 @@ export function ArchiveButton({ tasks, projects, onSelectTask, onRestore, onTask
             )}
           </div>
           {tasks.length === 0 && (
-            <p className="mt-1.5 text-[12.5px]" style={{ color: 'var(--fa)' }}>
+            <p className="mt-1.5 text-[12px]" style={{ color: 'var(--fa)' }}>
               Nothing here yet. Right-click a task to archive it.
             </p>
           )}
@@ -37,7 +37,7 @@ export function ArchiveButton({ tasks, projects, onSelectTask, onRestore, onTask
               <div
                 key={task.id}
                 onContextMenu={(e) => onTaskMenu(e, task)}
-                className="flex items-center gap-1 rounded-[7px] pr-1 transition-colors hover:bg-[var(--hv)]"
+                className="flex items-center gap-1 rounded-[8px] pr-1 transition-colors hover:bg-[var(--hv)]"
               >
                 <button
                   type="button"
@@ -47,7 +47,7 @@ export function ArchiveButton({ tasks, projects, onSelectTask, onRestore, onTask
                   }}
                   className="grid min-w-0 flex-1 grid-cols-[18px_1fr_auto] items-center gap-x-2 gap-y-[1px] px-1.5 py-[7px] text-left"
                 >
-                  <ProviderIcon provider={task.provider} size={15} />
+                  <ProviderIcon provider={task.provider} size={16} />
                   <span className="truncate font-medium">{task.title}</span>
                   <span className="tabular-nums text-[12px]" style={{ color: 'var(--fa)' }}>
                     {formatCompactAge(task.updatedAt)}

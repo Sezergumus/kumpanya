@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Dices, Folder, Eye, FilePen, Zap } from 'lucide-react';
+import { Dices, Eye, FilePen, Zap } from 'lucide-react';
 import {
   BOT_AVATAR_BODIES,
   BOT_AVATAR_COLORS,
@@ -94,19 +94,12 @@ export function BotPage({
     setDeleteDialogOpen(false);
   };
 
-  const PermIcon =
-    draft.permissionMode === 'plan'
-      ? Eye
-      : draft.permissionMode === 'auto'
-        ? FilePen
-        : Zap;
-
   return (
     <div className="flex min-h-0 flex-1 overflow-hidden" style={{ backgroundColor: 'var(--bg)' }}>
       {/* Main editable bot card */}
       <section className="flex min-w-0 flex-1 flex-col overflow-y-auto">
         <div className="mx-auto w-full max-w-[720px] px-6 py-8">
-          <div className="flex flex-wrap items-center gap-3.5">
+          <div className="flex flex-wrap items-center gap-4">
             <BotAvatar avatar={draft.avatar} size={84} mood={mood} />
             <div className="min-w-[180px] flex-1">
               <input
@@ -117,7 +110,7 @@ export function BotPage({
                 aria-label="Bot name"
                 onChange={(e) => onChangeDraft({ ...draft, name: e.target.value })}
                 placeholder="Bot name"
-                className="block w-full max-w-[300px] rounded-[7px] border border-transparent bg-transparent px-2 py-0.5 -ml-2 text-[20px] font-semibold tracking-[-0.015em] outline-none hover:border-[var(--l2)] focus:border-[var(--ac)]"
+                className="block w-full max-w-[300px] rounded-[8px] border border-transparent bg-transparent px-2 py-0.5 -ml-2 text-[20px] font-semibold tracking-[-0.015em] outline-none hover:border-[var(--l2)] focus:border-[var(--ac)]"
                 style={{ color: 'var(--ink)' }}
               />
               <input
@@ -127,12 +120,12 @@ export function BotPage({
                 aria-label="Bot role"
                 onChange={(e) => onChangeDraft({ ...draft, role: e.target.value })}
                 placeholder="Short role description"
-                className="mt-0.5 block w-full max-w-[300px] rounded-[7px] border border-transparent bg-transparent px-2 py-0.5 -ml-2 text-[13.5px] font-normal outline-none hover:border-[var(--l2)] focus:border-[var(--ac)]"
+                className="mt-0.5 block w-full max-w-[300px] rounded-[8px] border border-transparent bg-transparent px-2 py-0.5 -ml-2 text-[13px] font-normal outline-none hover:border-[var(--l2)] focus:border-[var(--ac)]"
                 style={{ color: 'var(--mu)' }}
               />
             </div>
             <Button variant="secondary" onClick={onSurpriseMe}>
-              <Dices size={15} strokeWidth={1.7} />
+              <Dices size={16} strokeWidth={1.7} />
               <span>Surprise me</span>
             </Button>
           </div>
@@ -145,7 +138,7 @@ export function BotPage({
               Instructions
             </h2>
             <span
-              className="no-ligatures truncate font-mono text-[11.5px]"
+              className="no-ligatures truncate font-mono text-[12px]"
               style={{ color: 'var(--fa)' }}
             >
               ~/.kumpanya/bots/{bot ? bot.slug : '<slug>'}/BOT.md
@@ -153,7 +146,7 @@ export function BotPage({
           </div>
 
           <div
-            className="mt-2 overflow-hidden rounded-[9px] border"
+            className="mt-2 overflow-hidden rounded-[8px] border"
             style={{
               backgroundColor: 'var(--in)',
               borderColor: 'var(--ln)',
@@ -165,7 +158,7 @@ export function BotPage({
               aria-label="Bot instructions"
               onChange={(e) => onChangeDraft({ ...draft, instructions: e.target.value })}
               placeholder="Describe what this bot should do and how it should respond."
-              className="block w-full resize-y bg-transparent px-3.5 py-3 text-[13.5px] leading-[1.6] outline-none placeholder:text-[var(--fa)]"
+              className="block w-full resize-y bg-transparent px-4 py-3 text-[13px] leading-[1.6] outline-none placeholder:text-[var(--fa)]"
               style={{ color: 'var(--ink)' }}
             />
           </div>
@@ -194,7 +187,7 @@ export function BotPage({
         {AVATAR_PART_GROUPS.map((group) => (
           <div key={group.key} className="shrink-0">
             <div
-              className="mt-3.5 mb-0.5 flex h-[26px] items-center px-3.5 text-[13.5px] font-[550]"
+              className="mt-4 mb-0.5 flex h-[26px] items-center px-4 text-[13px] font-[550]"
               style={{ color: 'var(--ink)' }}
             >
               {group.label}
@@ -213,7 +206,7 @@ export function BotPage({
                     aria-label={`${group.label}: ${opt}`}
                     aria-pressed={selected}
                     onClick={() => setPart(group.key, opt)}
-                    className={`grid h-[44px] w-[44px] place-items-center rounded-[9px] transition-colors ${
+                    className={`grid h-[44px] w-[44px] place-items-center rounded-[8px] transition-colors ${
                       selected ? 'bg-[var(--sl)]' : 'hover:bg-[var(--hv)]'
                     }`}
                     style={{
@@ -230,12 +223,12 @@ export function BotPage({
 
         <div className="shrink-0">
           <div
-            className="mt-3.5 mb-1 flex h-[26px] items-center px-3.5 text-[13.5px] font-[550]"
+            className="mt-4 mb-1 flex h-[26px] items-center px-4 text-[13px] font-[550]"
             style={{ color: 'var(--ink)' }}
           >
             Colour
           </div>
-          <div className="flex flex-wrap gap-2 px-3.5 pt-1 pb-2">
+          <div className="flex flex-wrap gap-2 px-4 pt-1 pb-2">
             {BOT_AVATAR_COLORS.map((color, idx) => {
               const selected = draft.avatar.color === color;
               return (
@@ -262,16 +255,16 @@ export function BotPage({
           </div>
         </div>
 
-        <div className="shrink-0 space-y-2.5 px-3.5 pt-4 pb-4">
+        <div className="shrink-0 space-y-3 px-4 pt-4 pb-4">
           <div
-            className="text-[13.5px] font-[550]"
+            className="text-[13px] font-[550]"
             style={{ color: 'var(--ink)' }}
           >
             Runs with
           </div>
 
-          <div className="space-y-1">
-            <span className="text-[12px]" style={{ color: 'var(--mu)' }}>
+          <div>
+            <span className="mb-1 block text-[12px]" style={{ color: 'var(--mu)' }}>
               CLI and model
             </span>
             <ModelSelector
@@ -301,8 +294,8 @@ export function BotPage({
             />
           </div>
 
-          <div className="space-y-1">
-            <span className="text-[12px]" style={{ color: 'var(--mu)' }}>
+          <div>
+            <span className="mb-1 block text-[12px]" style={{ color: 'var(--mu)' }}>
               Effort
             </span>
             <EffortSelector
@@ -317,14 +310,13 @@ export function BotPage({
             />
           </div>
 
-          <div className="space-y-1">
+          <div>
             <label
               htmlFor="bot-page-project"
-              className="flex items-center gap-1.5 text-[12px]"
+              className="mb-1 block text-[12px]"
               style={{ color: 'var(--mu)' }}
             >
-              <Folder size={13} strokeWidth={1.6} />
-              <span>Project</span>
+              Project
             </label>
             <Select
               id="bot-page-project"
@@ -343,14 +335,13 @@ export function BotPage({
             />
           </div>
 
-          <div className="space-y-1">
+          <div>
             <label
               htmlFor="bot-page-permission"
-              className="flex items-center gap-1.5 text-[12px]"
+              className="mb-1 block text-[12px]"
               style={{ color: 'var(--mu)' }}
             >
-              <PermIcon size={13} strokeWidth={1.6} />
-              <span>Permission</span>
+              Permission
             </label>
             <Select
               id="bot-page-permission"
@@ -366,7 +357,7 @@ export function BotPage({
                   value: mode,
                   label: PERMISSION_MODE_LABELS[mode],
                   description: PERMISSION_MODE_DESCRIPTIONS[mode],
-                  icon: <ModeIcon size={13.5} strokeWidth={1.6} style={{ color: 'var(--mu)' }} />,
+                  icon: <ModeIcon size={14} strokeWidth={1.7} style={{ color: 'var(--mu)' }} />,
                 };
               })}
             />
@@ -377,7 +368,7 @@ export function BotPage({
 
         {bot && onDelete && (
           <div
-            className="flex shrink-0 flex-wrap items-center gap-2 border-t px-3 py-2.5"
+            className="flex shrink-0 flex-wrap items-center gap-2 border-t px-4 py-2"
             style={{ borderColor: 'var(--ln)' }}
           >
             <Button

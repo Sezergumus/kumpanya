@@ -78,7 +78,7 @@ export function SidePanel({
     >
       {hasTools && (
         <div
-          className="flex h-[40px] shrink-0 items-center gap-1 border-b px-2"
+          className="flex h-10 shrink-0 items-center gap-1 border-b px-2.5"
           style={{ borderColor: 'var(--ln)' }}
         >
           <IconButton
@@ -88,7 +88,7 @@ export function SidePanel({
             aria-pressed={!tabs.active}
             onClick={() => onSelect(null)}
           >
-            <LayoutList size={15} strokeWidth={1.7} />
+            <LayoutList size={16} strokeWidth={1.7} />
           </IconButton>
           <div className="flex min-w-0 items-center gap-1 kumpanya-no-scrollbar overflow-x-auto">
           {tabs.tools.map((tool) => {
@@ -102,7 +102,7 @@ export function SidePanel({
                 onAuxClick={(e) => {
                   if (e.button === 1) onClose(tool);
                 }}
-                className={`flex h-[28px] max-w-[180px] min-w-[96px] items-center rounded-[7px] pr-1 transition-colors hover:text-[var(--ink)] ${
+                className={`flex h-[28px] max-w-[180px] min-w-[96px] items-center rounded-[8px] pr-1 transition-colors hover:text-[var(--ink)] ${
                   selected
                     ? 'bg-[var(--sl)] text-[var(--ink)]'
                     : 'text-[var(--mu)] hover:bg-[var(--hv)]'
@@ -118,7 +118,7 @@ export function SidePanel({
                   {tool.file ? (
                     <FileIcon path={tool.file.path} size={14} />
                   ) : (
-                    <Icon size={14} strokeWidth={1.6} className="shrink-0" />
+                    <Icon size={14} strokeWidth={1.7} className="shrink-0" />
                   )}
                   <span className="truncate">{label}</span>
                 </button>
@@ -127,9 +127,9 @@ export function SidePanel({
                   title="Close tab"
                   aria-label={`Close ${label}`}
                   onClick={() => onClose(tool)}
-                  className="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-[5px] transition-colors hover:bg-[var(--hv)]"
+                  className="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-[6px] transition-colors hover:bg-[var(--hv)]"
                 >
-                  <X size={12} strokeWidth={1.8} />
+                  <X size={12} strokeWidth={1.7} />
                 </button>
               </div>
             );
@@ -146,7 +146,7 @@ export function SidePanel({
               if (rect) setMenu({ x: rect.left, y: rect.bottom + 6 });
             }}
           >
-            <Plus size={15} strokeWidth={1.7} />
+            <Plus size={16} strokeWidth={1.7} />
           </IconButton>
           {menu && (
             <ContextMenu
@@ -157,13 +157,13 @@ export function SidePanel({
                 {
                   id: 'terminal',
                   label: 'Terminal',
-                  icon: <SquareTerminal size={14} strokeWidth={1.6} />,
+                  icon: <SquareTerminal size={14} strokeWidth={1.7} />,
                   onSelect: () => onAdd('terminal'),
                 },
                 {
                   id: 'browser',
                   label: 'Browser',
-                  icon: <Globe size={14} strokeWidth={1.6} />,
+                  icon: <Globe size={14} strokeWidth={1.7} />,
                   onSelect: () => onAdd('browser'),
                 },
               ]}
@@ -193,7 +193,7 @@ export function PanelActions({ actions }: { actions: readonly PanelAction[] }) {
           key={id}
           type="button"
           onClick={onSelect}
-          className="flex h-[32px] w-full items-center gap-[9px] px-3.5 text-left text-[13px] transition-colors hover:bg-[var(--hv)]"
+          className="flex h-[32px] w-full items-center gap-2.5 px-4 text-left text-[13px] transition-colors hover:bg-[var(--hv)]"
           style={{ color: 'var(--ink)' }}
         >
           <span className="grid shrink-0 place-items-center" style={{ color: 'var(--mu)' }}>
@@ -201,7 +201,7 @@ export function PanelActions({ actions }: { actions: readonly PanelAction[] }) {
           </span>
           <span className="min-w-0 flex-1 truncate">{label}</span>
           {detail && (
-            <span className="tabular-nums shrink-0 text-[12.5px]" style={{ color: 'var(--mu)' }}>
+            <span className="tabular-nums shrink-0 text-[12px]" style={{ color: 'var(--mu)' }}>
               {detail}
             </span>
           )}

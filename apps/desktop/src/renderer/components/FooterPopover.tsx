@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { anchorRect } from '../lib/anchorRect';
 import { IconButton } from './Button';
 
-const MARGIN = 10;
+const MARGIN = 8;
 const GAP = 6;
 
 interface FooterPopoverProps {
@@ -84,7 +84,7 @@ export function FooterPopover({
             <div
               role="dialog"
               aria-label={label}
-              className="kumpanya-popover-up fixed z-[80] rounded-[11px] border px-3.5 pt-2 pb-3 text-[13.5px]"
+              className="kumpanya-popover-up fixed z-[80] rounded-[12px] border px-4 pt-2 pb-3 text-[13px]"
               style={{
                 left: `${MARGIN}px`,
                 bottom: `${pos.bottom}px`,

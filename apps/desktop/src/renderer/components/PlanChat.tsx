@@ -214,7 +214,7 @@ export function PlanChat({
         {
           value: EVERYONE,
           label: 'Everyone',
-          icon: <Users size={16} strokeWidth={1.6} />,
+          icon: <Users size={16} strokeWidth={1.7} />,
         },
         ...plan.subtasks.map((s) => {
           const bot = botOf(s.botId);
@@ -246,7 +246,7 @@ export function PlanChat({
           {jobSelect}
         </div>
         <IconButton title="Close chat" aria-label="Close chat" onClick={onClose}>
-          <X size={15} strokeWidth={1.7} />
+          <X size={16} strokeWidth={1.7} />
         </IconButton>
       </div>
       )}
@@ -268,9 +268,9 @@ export function PlanChat({
         }
       />
 
-      <div className={isPage ? 'mx-auto w-full max-w-[816px] shrink-0 px-5 pb-3.5' : 'shrink-0 p-3'}>
+      <div className={isPage ? 'mx-auto w-full max-w-[808px] shrink-0 px-6 pb-4' : 'shrink-0 p-3'}>
         {closedNote ? (
-          <p className="px-1 text-[12.5px]" style={{ color: 'var(--mu)' }}>
+          <p className="px-1 text-[12px]" style={{ color: 'var(--mu)' }}>
             {closedNote}
           </p>
         ) : (
@@ -285,7 +285,7 @@ export function PlanChat({
             )}
             <div
               ref={cardRef}
-              className="kumpanya-composer relative flex items-end rounded-[11px] border pr-2"
+              className="kumpanya-composer relative flex items-end rounded-[12px] border pr-2"
               style={{ backgroundColor: 'var(--in)', borderColor: 'var(--l2)' }}
             >
               <textarea
@@ -311,7 +311,7 @@ export function PlanChat({
                       : 'Write to everyone, or @ a bot or file'
                 }
                 className={`block min-w-0 flex-1 resize-none bg-transparent leading-[1.5] outline-none placeholder:text-[var(--fa)] ${
-                  isPage ? 'px-4 pt-3 pb-[46px] text-[14.5px]' : 'px-3 py-2.5 text-[13.5px]'
+                  isPage ? 'px-4 pt-3 pb-[46px] text-[15px]' : 'px-3 py-2.5 text-[13px]'
                 }`}
                 style={
                   {
@@ -325,7 +325,7 @@ export function PlanChat({
               {isPage && (
                 <div className="absolute bottom-2 left-2.5">
                   {toPlanner ? (
-                    <span className="flex h-7 items-center px-1.5 text-[12.5px]" style={{ color: 'var(--mu)' }}>
+                    <span className="flex h-7 items-center px-1.5 text-[12px]" style={{ color: 'var(--mu)' }}>
                       To the planner
                     </span>
                   ) : (
@@ -340,7 +340,7 @@ export function PlanChat({
                   title={`${SEND_NOW_HINT} (Ctrl+Shift+Enter)`}
                   className="mr-1.5 mb-2 shrink-0"
                 >
-                  <Zap size={12.5} strokeWidth={1.7} />
+                  <Zap size={12} strokeWidth={1.7} />
                   <span>Now</span>
                 </Button>
               )}
@@ -351,9 +351,9 @@ export function PlanChat({
                 aria-label="Send"
                 title="Send (Ctrl+Enter)"
                 style={{ padding: 0 }}
-                className="mb-2 h-[28px] w-[28px] shrink-0 rounded-[7px]"
+                className="mb-2 h-[28px] w-[28px] shrink-0 rounded-[8px]"
               >
-                <ArrowUp size={15} strokeWidth={2} />
+                <ArrowUp size={16} strokeWidth={2} />
               </Button>
             </div>
             {trigger?.kind === 'bot' && (

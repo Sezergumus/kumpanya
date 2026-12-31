@@ -19,7 +19,7 @@ export function CrewToggle({
       aria-label="Crew"
       title={on ? 'Back to one bot' : 'Split the work between several bots (/orchestrate)'}
       onClick={() => onChange(!on)}
-      className={`kumpanya-press inline-flex h-7 shrink-0 items-center gap-1.5 rounded-[7px] px-2 text-[12.5px] font-medium whitespace-nowrap ${
+      className={`kumpanya-press inline-flex h-7 shrink-0 items-center gap-1.5 rounded-[8px] px-2 text-[12px] font-medium whitespace-nowrap ${
         on ? '' : 'hover:bg-[var(--hv)]'
       }`}
       style={{
@@ -27,9 +27,9 @@ export function CrewToggle({
         backgroundColor: on ? 'var(--accent-soft)' : undefined,
       }}
     >
-      <Layers size={13.5} strokeWidth={1.7} />
+      <Layers size={14} strokeWidth={1.7} />
       {(on || !compact) && <span>Crew</span>}
-      {on && <X size={12} strokeWidth={1.8} />}
+      {on && <X size={12} strokeWidth={1.7} />}
     </button>
   );
 }

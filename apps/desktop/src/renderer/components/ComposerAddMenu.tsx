@@ -44,20 +44,20 @@ export function ComposerAddMenu({
             {
               id: 'files',
               label: 'Files',
-              icon: <Paperclip size={14} strokeWidth={1.6} />,
+              icon: <Paperclip size={14} strokeWidth={1.7} />,
               onSelect: () => inputRef.current?.click(),
             },
             {
               id: 'mentions',
               label: 'Mentions',
-              icon: <AtSign size={14} strokeWidth={1.6} />,
+              icon: <AtSign size={14} strokeWidth={1.7} />,
               shortcut: '@',
               onSelect: () => onInsertTrigger('@'),
             },
             {
               id: 'actions',
               label: 'Actions',
-              icon: <Slash size={14} strokeWidth={1.6} />,
+              icon: <Slash size={14} strokeWidth={1.7} />,
               shortcut: '/',
               onSelect: () => onInsertTrigger('/'),
             },
@@ -66,7 +66,7 @@ export function ComposerAddMenu({
                   {
                     id: 'issue',
                     label: 'GitHub issue…',
-                    icon: <CircleDot size={14} strokeWidth={1.6} />,
+                    icon: <CircleDot size={14} strokeWidth={1.7} />,
                     onSelect: onPickIssue,
                   },
                 ]

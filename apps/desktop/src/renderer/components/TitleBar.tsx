@@ -173,7 +173,7 @@ export function TitleBar({
   }, [editingTitle]);
 
   const mac = isMac(platform);
-  const leftPad = mac && !sidebarOpen ? 'pl-[76px]' : 'pl-4';
+  const leftPad = mac && !sidebarOpen ? 'pl-[76px]' : 'pl-6';
   const rightPad = mac ? 'pr-3' : 'pr-2';
   const showWindowControls = !mac && Boolean(window.kumpanyaHost?.closeWindow);
 
@@ -230,9 +230,9 @@ export function TitleBar({
             onClick={onToggleSidebar}
             title="Show sidebar"
             aria-label="Show sidebar"
-            className="app-no-drag -ml-1.5"
+            className="app-no-drag -ml-3.5"
           >
-            <PanelLeft size={15} strokeWidth={1.7} />
+            <PanelLeft size={16} strokeWidth={1.7} />
           </IconButton>
         )}
 
@@ -240,7 +240,7 @@ export function TitleBar({
           <div className="flex min-w-0 items-center gap-2">
             <BotAvatar avatar={botHeader.avatar} size={26} mood={botHeader.mood} />
             <span
-              className="truncate text-[13.5px] font-[550]"
+              className="truncate text-[13px] font-[550]"
               style={{ color: 'var(--ink)' }}
             >
               {botHeader.name.trim() || (botHeader.isNew ? 'New bot' : 'Bot')}
@@ -248,7 +248,7 @@ export function TitleBar({
           </div>
         ) : activeView === 'commits' ? (
           <div className="flex min-w-0 items-center gap-2">
-            <span className="truncate text-[13.5px] font-[550]" style={{ color: 'var(--ink)' }}>
+            <span className="truncate text-[13px] font-[550]" style={{ color: 'var(--ink)' }}>
               Commit reviewer
             </span>
             {!message && activeProject && (
@@ -259,7 +259,7 @@ export function TitleBar({
           </div>
         ) : activeView === 'orchestrate' ? (
           <div className="flex min-w-0 items-center gap-2">
-            <span className="truncate text-[13.5px] font-[550]" style={{ color: 'var(--ink)' }}>
+            <span className="truncate text-[13px] font-[550]" style={{ color: 'var(--ink)' }}>
               {roomTitle}
             </span>
             {!message && activeProject && (
@@ -284,7 +284,7 @@ export function TitleBar({
                   if (e.key === 'Enter') commitRename();
                   if (e.key === 'Escape') setEditingTitle(false);
                 }}
-                className="app-no-drag h-7 max-w-[320px] rounded-[6px] border px-2 text-[13.5px] font-[550] outline-none"
+                className="app-no-drag h-7 max-w-[320px] rounded-[6px] border px-2 text-[13px] font-[550] outline-none"
                 style={{
                   backgroundColor: 'var(--in)',
                   borderColor: 'var(--ac)',
@@ -296,7 +296,7 @@ export function TitleBar({
                 type="button"
                 onClick={startRename}
                 title="Click to rename"
-                className="app-no-drag -mx-1.5 min-w-0 truncate rounded-[5px] px-1.5 py-0.5 text-left text-[13.5px] font-[550] transition-colors hover:bg-[var(--hv)]"
+                className="app-no-drag -mx-1.5 min-w-0 truncate rounded-[6px] px-1.5 py-0.5 text-left text-[13px] font-[550] transition-colors hover:bg-[var(--hv)]"
                 style={{ color: 'var(--ink)' }}
               >
                 {task.title}
@@ -318,7 +318,7 @@ export function TitleBar({
           </div>
         ) : (
           activeProject && (
-            <span className="truncate text-[13.5px] font-[550]" style={{ color: 'var(--ink)' }}>
+            <span className="truncate text-[13px] font-[550]" style={{ color: 'var(--ink)' }}>
               {activeProject.name}
             </span>
           )
@@ -348,7 +348,7 @@ export function TitleBar({
             >
               {botHeader.saved && !botHeader.saving && !botHeader.dirty ? (
                 <>
-                  <Check size={13.5} strokeWidth={2} />
+                  <Check size={14} strokeWidth={2} />
                   <span>Saved</span>
                 </>
               ) : botHeader.saving ? (
@@ -386,7 +386,7 @@ export function TitleBar({
         {hasBotChatActions && activeBot && (
           <div className="flex shrink-0 items-center gap-2">
             <Button variant="secondary" onClick={() => onEditBot(activeBot)}>
-              <Settings size={14} strokeWidth={1.6} />
+              <Settings size={14} strokeWidth={1.7} />
               <span>Edit bot</span>
             </Button>
           </div>
@@ -402,7 +402,7 @@ export function TitleBar({
             title="Toggle side panel"
             aria-label="Toggle side panel"
           >
-            <PanelRight size={15} strokeWidth={1.7} />
+            <PanelRight size={16} strokeWidth={1.7} />
           </IconButton>
         )}
 
@@ -411,7 +411,7 @@ export function TitleBar({
         {hasBackAction && (
           <div className="flex shrink-0 items-center gap-2">
             <Button variant="secondary" onClick={() => onViewChange('stream')}>
-              <ChevronDown size={13} strokeWidth={1.7} className="rotate-90" />
+              <ChevronDown size={14} strokeWidth={1.7} className="rotate-90" />
               <span>Back to tasks</span>
             </Button>
           </div>

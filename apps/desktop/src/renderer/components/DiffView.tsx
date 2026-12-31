@@ -105,7 +105,7 @@ function InlineCommentBox({
 
   return (
     <div
-      className="mx-3.5 my-2 max-w-[520px] rounded-[9px] border p-3"
+      className="mx-4 my-2 max-w-[520px] rounded-[8px] border p-3"
       style={{
         backgroundColor: 'var(--in)',
         borderColor: 'var(--l2)',
@@ -132,7 +132,7 @@ function InlineCommentBox({
           }
         }}
         placeholder="Describe what to change on this line…"
-        className="w-full resize-none rounded-[7px] border px-2.5 py-2 text-[13px] outline-none placeholder:text-[var(--fa)] focus:border-[var(--ac)]"
+        className="w-full resize-none rounded-[8px] border px-2.5 py-2 text-[13px] outline-none placeholder:text-[var(--fa)] focus:border-[var(--ac)]"
         style={{
           backgroundColor: 'var(--bg)',
           borderColor: 'var(--l2)',
@@ -166,14 +166,14 @@ function InlineFindingCard({
 }) {
   return (
     <div
-      className="my-2 mr-3.5 ml-[60px] max-w-[520px] rounded-[9px] border font-sans text-[13.5px] leading-[1.5] whitespace-normal"
+      className="my-2 mr-4 ml-[60px] max-w-[520px] rounded-[8px] border font-sans text-[13px] leading-[1.5] whitespace-normal"
       style={{
         backgroundColor: 'var(--in)',
         borderColor: 'var(--l2)',
       }}
     >
-      <div className="flex items-center gap-2 py-2 pr-2 pl-3.5">
-        <ProviderIcon provider={verifierProvider} size={15} decorative />
+      <div className="flex items-center gap-2 py-2 pr-2 pl-4">
+        <ProviderIcon provider={verifierProvider} size={16} decorative />
         <b className="min-w-0 flex-1 truncate font-[550]" style={{ color: 'var(--ink)' }}>
           {issue.title}
         </b>
@@ -181,11 +181,11 @@ function InlineFindingCard({
           <X size={14} strokeWidth={1.7} />
         </IconButton>
       </div>
-      <p className="m-0 px-3.5 pb-2.5" style={{ color: 'var(--mu)' }}>
+      <p className="m-0 px-4 pb-2.5" style={{ color: 'var(--mu)' }}>
         {issue.detail}
       </p>
       {issue.suggestedFix && (
-        <p className="m-0 px-3.5 pb-2.5 text-[13px]" style={{ color: 'var(--ink)' }}>
+        <p className="m-0 px-4 pb-2.5 text-[13px]" style={{ color: 'var(--ink)' }}>
           {issue.suggestedFix}
         </p>
       )}
@@ -485,18 +485,18 @@ export function DiffView({
     >
       {/* Panel header (Review tab only) */}
       <div
-        className="flex h-[44px] shrink-0 items-center gap-1 border-b px-2"
+        className="flex h-10 shrink-0 items-center gap-1 border-b pr-2.5 pl-4"
         style={{ borderColor: 'var(--ln)' }}
       >
         <div
-          className="relative flex h-[44px] items-center gap-[7px] px-2.5 text-[13.5px] font-medium"
+          className="relative flex h-10 items-center gap-2 text-[13px] font-medium"
           style={{ color: 'var(--ink)' }}
         >
           <FileDiff size={14} strokeWidth={1.7} />
           <span>Review</span>
           <span
             aria-hidden="true"
-            className="absolute right-2.5 -bottom-[1px] left-2.5 h-[2px]"
+            className="absolute inset-x-0 -bottom-px h-0.5"
             style={{ backgroundColor: 'var(--ink)' }}
           />
         </div>
@@ -506,7 +506,7 @@ export function DiffView({
             href={task.prUrl}
             target="_blank"
             rel="noreferrer"
-            className="ml-1 inline-flex h-[26px] items-center gap-1.5 rounded-[7px] px-2 text-[12.5px] transition-colors hover:bg-[var(--hv)]"
+            className="ml-1 inline-flex h-[26px] items-center gap-1.5 rounded-[8px] px-2 text-[12px] transition-colors hover:bg-[var(--hv)]"
             style={{ color: 'var(--mu)' }}
           >
             <span>Pull request #{task.prUrl.split('/').pop()}</span>
@@ -518,7 +518,7 @@ export function DiffView({
 
         {hasChanges && (
           <div
-            className="mr-1 inline-flex h-[26px] items-center rounded-[6px] p-[2px]"
+            className="mr-1 inline-flex h-7 items-center rounded-[6px] p-[2px]"
             style={{ backgroundColor: 'var(--sl)' }}
           >
             {(['unified', 'split'] as const).map((m) => {
@@ -559,7 +559,7 @@ export function DiffView({
           title="Close panel"
           aria-label="Close panel"
         >
-          <X size={15} strokeWidth={1.7} />
+          <X size={16} strokeWidth={1.7} />
         </IconButton>
       </div>
 
@@ -573,11 +573,11 @@ export function DiffView({
         </div>
       ) : error ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
-          <div className="text-[13.5px]" style={{ color: 'var(--rd)' }}>
+          <div className="text-[13px]" style={{ color: 'var(--rd)' }}>
             {error}
           </div>
           <Button variant="secondary" onClick={onRefresh}>
-            <RefreshCw size={13} strokeWidth={1.6} />
+            <RefreshCw size={14} strokeWidth={1.7} />
             <span>Retry</span>
           </Button>
         </div>
@@ -690,12 +690,12 @@ export function DiffView({
                         No textual hunks available for this file.
                       </div>
                     ) : (
-                      <div className="overflow-x-auto pt-1 pb-3.5 font-mono text-[12.5px] leading-[20px] no-ligatures tabular-nums">
+                      <div className="overflow-x-auto pt-1 pb-4 font-mono text-[12px] leading-[20px] no-ligatures tabular-nums">
                         {parsed.hunks.map((hunk, hunkIdx) => (
                           <div key={`${stat.path}_h_${hunkIdx}`}>
                             {parsed.hunks.length > 1 && (
                               <div
-                                className="px-3.5 py-0.5 text-[11.5px]"
+                                className="px-4 py-0.5 text-[12px]"
                                 style={{
                                   backgroundColor: 'var(--pn)',
                                   color: 'var(--fa)',
@@ -740,7 +740,7 @@ export function DiffView({
                                             className="diff-add-comment-btn absolute top-[1px] left-[2px] z-10 inline-flex h-[18px] w-[18px] items-center justify-center rounded-[4px] text-white"
                                             style={{ backgroundColor: 'var(--ac)' }}
                                           >
-                                            <Plus size={11} strokeWidth={2.5} />
+                                            <Plus size={12} strokeWidth={2.5} />
                                           </button>
                                         )}
                                         <span
@@ -860,7 +860,7 @@ export function DiffView({
                                                 className="diff-add-comment-btn absolute top-[1px] left-[2px] z-10 inline-flex h-[18px] w-[18px] items-center justify-center rounded-[4px] text-white"
                                                 style={{ backgroundColor: 'var(--ac)' }}
                                               >
-                                                <Plus size={11} strokeWidth={2.5} />
+                                                <Plus size={12} strokeWidth={2.5} />
                                               </button>
                                             )}
                                           <span
@@ -917,7 +917,7 @@ export function DiffView({
       {/* Action error strip */}
       {actionError && (
         <div
-          className="flex shrink-0 items-start justify-between gap-2 border-t px-3 py-2 text-[12.5px]"
+          className="flex shrink-0 items-start justify-between gap-2 border-t px-3 py-2 text-[12px]"
           style={{
             backgroundColor: 'var(--ra)',
             borderColor: 'color-mix(in srgb, var(--rd), transparent 70%)',
@@ -934,7 +934,7 @@ export function DiffView({
       {/* Bottom dock */}
       <div
         data-diff-footer=""
-        className="flex shrink-0 flex-nowrap items-center gap-2 border-t px-3 py-[9px]"
+        className="flex shrink-0 flex-nowrap items-center gap-2 border-t px-3 py-2"
         style={{
           backgroundColor: 'var(--bg)',
           borderColor: 'var(--ln)',
@@ -962,7 +962,7 @@ export function DiffView({
             onChange={(e) => setCommitMsg(e.target.value)}
             placeholder="Commit message…"
             aria-label="Commit message"
-            className="h-[30px] min-w-[120px] flex-1 rounded-[7px] border px-2.5 text-[13px] outline-none placeholder:text-[var(--fa)] focus:border-[var(--ac)] disabled:opacity-50"
+            className="h-8 min-w-[120px] flex-1 rounded-[8px] border px-2.5 text-[13px] outline-none placeholder:text-[var(--fa)] focus:border-[var(--ac)] disabled:opacity-50"
             style={{
               backgroundColor: 'var(--in)',
               borderColor: 'var(--l2)',
@@ -1010,7 +1010,7 @@ export function DiffView({
             style={{ padding: 0 }}
             className="w-[26px] rounded-l-none border-l border-white/25"
           >
-            <ChevronDown size={13} strokeWidth={1.8} />
+            <ChevronDown size={14} strokeWidth={1.7} />
           </Button>
 
           {mergeMenuOpen &&
@@ -1020,7 +1020,7 @@ export function DiffView({
                 <div className="fixed inset-0 z-[70]" onClick={() => setMergeMenuOpen(false)} />
                 <div
                   role="menu"
-                  className="kumpanya-popover-up fixed z-[80] rounded-[11px] border p-1"
+                  className="kumpanya-popover-up fixed z-[80] rounded-[12px] border p-1"
                   style={
                     {
                       right: `${mergePos.right}px`,
@@ -1040,10 +1040,10 @@ export function DiffView({
                         setMergeMenuOpen(false);
                         onPushBranch(commitMsg.trim() || task.title);
                       }}
-                      className="flex w-full items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[var(--hv)]"
+                      className="flex w-full items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[var(--hv)]"
                       style={{ color: 'var(--ink)' }}
                     >
-                      <GitPullRequest size={14} strokeWidth={1.6} style={{ color: 'var(--mu)' }} />
+                      <GitPullRequest size={14} strokeWidth={1.7} style={{ color: 'var(--mu)' }} />
                       <span>
                         {branchInfo.isGithub && !task.prUrl ? 'Open pull request…' : 'Push branch…'}
                       </span>
@@ -1057,10 +1057,10 @@ export function DiffView({
                       setMergeMenuOpen(false);
                       void runCommitOnly();
                     }}
-                    className="flex w-full items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[var(--hv)] disabled:opacity-45"
+                    className="flex w-full items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[var(--hv)] disabled:opacity-45"
                     style={{ color: 'var(--ink)' }}
                   >
-                    <GitCommitHorizontal size={14} strokeWidth={1.6} style={{ color: 'var(--mu)' }} />
+                    <GitCommitHorizontal size={14} strokeWidth={1.7} style={{ color: 'var(--mu)' }} />
                     <span>Commit to branch only</span>
                   </button>
                   <button
@@ -1070,10 +1070,10 @@ export function DiffView({
                       setMergeMenuOpen(false);
                       void runMerge('rebase');
                     }}
-                    className="flex w-full items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[var(--hv)]"
+                    className="flex w-full items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[var(--hv)]"
                     style={{ color: 'var(--ink)' }}
                   >
-                    <GitMerge size={14} strokeWidth={1.6} style={{ color: 'var(--mu)' }} />
+                    <GitMerge size={14} strokeWidth={1.7} style={{ color: 'var(--mu)' }} />
                     <span>Rebase onto {task.baseBranch}</span>
                   </button>
                   <button
@@ -1083,10 +1083,10 @@ export function DiffView({
                       setMergeMenuOpen(false);
                       void runMerge('merge');
                     }}
-                    className="flex w-full items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[var(--hv)]"
+                    className="flex w-full items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[var(--hv)]"
                     style={{ color: 'var(--ink)' }}
                   >
-                    <GitMerge size={14} strokeWidth={1.6} style={{ color: 'var(--mu)' }} />
+                    <GitMerge size={14} strokeWidth={1.7} style={{ color: 'var(--mu)' }} />
                     <span>Merge commit</span>
                   </button>
                   <div className="my-1 border-t" style={{ borderColor: 'var(--ln)' }} />

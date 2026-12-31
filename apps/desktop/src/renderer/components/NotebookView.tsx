@@ -105,7 +105,7 @@ function OutputView({ output }: { output: Output }) {
   if (!text.trim()) return null;
   return (
     <pre
-      className="no-ligatures my-2 max-h-[420px] overflow-auto border-l-2 py-1 pl-3.5 font-mono text-[12.5px] leading-[1.5]"
+      className="no-ligatures my-2 max-h-[420px] overflow-auto border-l-2 py-1 pl-4 font-mono text-[12px] leading-[1.5]"
       style={{
         borderColor: isError ? 'var(--rd)' : 'var(--l2)',
         color: isError ? 'var(--rd)' : 'var(--ink)',

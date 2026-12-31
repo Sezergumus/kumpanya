@@ -52,7 +52,7 @@ export function ScheduleEditor({
         <h2 className="text-[14px] font-[550]" style={{ color: 'var(--ink)' }}>
           Schedule
         </h2>
-        <span className="flex-1 text-[12.5px]" style={{ color: 'var(--fa)' }}>
+        <span className="flex-1 text-[12px]" style={{ color: 'var(--fa)' }}>
           {nextRun ? `Next start: ${nextRun}` : 'Start this bot on its own at set times'}
         </span>
         <Switch
@@ -64,7 +64,7 @@ export function ScheduleEditor({
 
       {value.enabled && (
         <div
-          className="mt-2 space-y-3 rounded-[9px] border p-3.5"
+          className="mt-2 space-y-3 rounded-[8px] border p-4"
           style={{ backgroundColor: 'var(--in)', borderColor: 'var(--ln)' }}
         >
           <div className="flex flex-wrap items-center gap-1.5">
@@ -82,7 +82,7 @@ export function ScheduleEditor({
                     // A schedule without days would never start.
                     if (days.length > 0) onChange({ ...value, days });
                   }}
-                  className={`h-[28px] rounded-[7px] px-2.5 text-[12.5px] font-medium transition-colors ${
+                  className={`h-[28px] rounded-[8px] px-2.5 text-[12px] font-medium transition-colors ${
                     selected ? 'bg-[var(--sl)]' : 'hover:bg-[var(--hv)]'
                   }`}
                   style={{ color: selected ? 'var(--ink)' : 'var(--fa)' }}
@@ -99,7 +99,7 @@ export function ScheduleEditor({
               onChange={(e) => {
                 if (e.target.value) onChange({ ...value, time: e.target.value });
               }}
-              className="h-[30px] rounded-[7px] border px-2 text-[13px] tabular-nums outline-none focus:border-[var(--ac)]"
+              className="h-8 rounded-[8px] border px-2 text-[13px] tabular-nums outline-none focus:border-[var(--ac)]"
               style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--l2)', color: 'var(--ink)' }}
             />
           </div>
@@ -110,11 +110,11 @@ export function ScheduleEditor({
             aria-label="Scheduled message"
             onChange={(e) => onChange({ ...value, prompt: e.target.value })}
             placeholder="Message to send at that time. Leave empty to just follow the instructions."
-            className="block w-full resize-y rounded-[7px] border px-2.5 py-2 text-[13px] leading-[1.5] outline-none placeholder:text-[var(--fa)] focus:border-[var(--ac)]"
+            className="block w-full resize-y rounded-[8px] border px-2.5 py-2 text-[13px] leading-[1.5] outline-none placeholder:text-[var(--fa)] focus:border-[var(--ac)]"
             style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--l2)', color: 'var(--ink)' }}
           />
 
-          <div className="flex items-center gap-3 text-[12.5px]" style={{ color: 'var(--mu)' }}>
+          <div className="flex items-center gap-3 text-[12px]" style={{ color: 'var(--mu)' }}>
             <span className="flex-1">
               Kumpanya has to be open. Run a missed start when it opens again
             </span>

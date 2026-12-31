@@ -50,7 +50,7 @@ export function QuotaHintRow({
   return (
     <div
       role="note"
-      className={`kumpanya-glass flex items-center gap-2.5 rounded-[9px] py-1 pr-1 pl-3 text-[13px] ${className}`}
+      className={`kumpanya-glass flex items-center gap-2.5 rounded-[8px] py-1 pr-1 pl-3 text-[13px] ${className}`}
       style={{ color: 'var(--mu)' }}
     >
       <Gauge size={14} strokeWidth={1.7} className="shrink-0" style={{ color: 'var(--am)' }} />
@@ -71,7 +71,7 @@ export function QuotaHintRow({
           setClosedCount((count) => count + 1);
         }}
       >
-        <X size={13} strokeWidth={1.7} />
+        <X size={14} strokeWidth={1.7} />
       </IconButton>
     </div>
   );

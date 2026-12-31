@@ -70,20 +70,20 @@ export function AttachmentChips({
           <span
             key={path}
             title={path}
-            className="inline-flex h-[26px] max-w-[240px] items-center gap-1.5 rounded-[7px] border px-2 text-[12.5px]"
+            className="inline-flex h-[26px] max-w-[240px] items-center gap-1.5 rounded-[8px] border px-2 text-[12px]"
             style={{ backgroundColor: 'var(--pn)', borderColor: 'var(--ln)', color: 'var(--ink)' }}
           >
-            <Icon size={13} strokeWidth={1.6} className="shrink-0" style={{ color: 'var(--mu)' }} />
+            <Icon size={14} strokeWidth={1.7} className="shrink-0" style={{ color: 'var(--mu)' }} />
             <span className="truncate">{name}</span>
             {onRemove && (
               <button
                 type="button"
                 aria-label={`Remove ${name}`}
                 onClick={() => onRemove(path)}
-                className="-mr-1 inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px] transition-colors hover:bg-[var(--hv)]"
+                className="-mr-1 inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[6px] transition-colors hover:bg-[var(--hv)]"
                 style={{ color: 'var(--mu)' }}
               >
-                <X size={12} strokeWidth={1.8} />
+                <X size={12} strokeWidth={1.7} />
               </button>
             )}
           </span>

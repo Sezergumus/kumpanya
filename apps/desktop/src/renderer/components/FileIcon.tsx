@@ -14,5 +14,5 @@ const ICONS = [
 
 export function FileIcon({ path, size }: { path: string; size: number }) {
   const Icon = ICONS.find(([pattern]) => pattern.test(path))?.[1] ?? File;
-  return <Icon size={size} strokeWidth={1.6} className="shrink-0" />;
+  return <Icon size={size} strokeWidth={1.7} className="shrink-0" />;
 }

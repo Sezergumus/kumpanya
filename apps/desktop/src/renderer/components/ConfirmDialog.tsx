@@ -85,7 +85,7 @@ export function ConfirmDialog({
         </h2>
         <p
           id={descId}
-          className="mt-2 text-[13.5px] leading-[1.5]"
+          className="mt-2 text-[13px] leading-[1.5]"
           style={{ color: 'var(--mu)' }}
         >
           {description}

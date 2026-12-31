@@ -48,7 +48,7 @@ function Message({
           </div>
         )}
         <p
-          className="max-w-[82%] rounded-[10px] px-3.5 py-[9px] text-[14.5px] leading-[1.55] break-words whitespace-pre-wrap"
+          className="max-w-[82%] rounded-[12px] px-4 py-2 text-[15px] leading-[1.55] break-words whitespace-pre-wrap"
           style={{ backgroundColor: 'var(--me)', color: 'var(--ink)' }}
         >
           {item.text}
@@ -67,7 +67,7 @@ function Message({
           className="grid h-[28px] w-[28px] shrink-0 place-items-center rounded-full text-[11px] font-semibold"
           style={{ backgroundColor: 'var(--me)', color: 'var(--mu)' }}
         >
-          {from === 'user' ? 'You' : from === 'app' ? <ShieldCheck size={15} strokeWidth={1.7} /> : '?'}
+          {from === 'user' ? 'You' : from === 'app' ? <ShieldCheck size={16} strokeWidth={1.7} /> : '?'}
         </span>
       )}
       <div className="min-w-0 flex-1">
@@ -87,7 +87,7 @@ function Message({
           </div>
         )}
         <div
-          className="text-[13.5px] leading-[1.5] break-words"
+          className="text-[13px] leading-[1.5] break-words"
           style={{ color: item.failed ? 'var(--rd)' : 'var(--ink)' }}
         >
           {from !== 'user' ? (
@@ -187,7 +187,7 @@ export function TalkList({
           {empty}
         </p>
       ) : (
-        <ul aria-label={label} className={wide ? 'mx-auto w-full max-w-[808px]' : undefined}>
+        <ul aria-label={label} className={wide ? 'mx-auto w-full max-w-[792px]' : undefined}>
           {items.map((item, idx) =>
             item.type === 'message' ? (
               <React.Fragment key={item.id}>

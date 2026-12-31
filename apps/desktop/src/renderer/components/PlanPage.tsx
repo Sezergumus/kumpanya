@@ -96,10 +96,10 @@ function ApprovalNote({ plan }: { plan: Orchestration }) {
   if (risks.length === 0 && assumptions.length === 0) return null;
   const list = new Intl.ListFormat('en');
   return (
-    <div className="mt-4 space-y-2.5 text-[13.5px] leading-[1.5]" style={{ color: 'var(--ink)' }}>
+    <div className="mt-4 space-y-2.5 text-[13px] leading-[1.5]" style={{ color: 'var(--ink)' }}>
       {risks.map((area) => (
         <p key={area} className="flex gap-2">
-          <TriangleAlert size={15} strokeWidth={1.7} className="mt-[3px] shrink-0" style={{ color: 'var(--am)' }} />
+          <TriangleAlert size={16} strokeWidth={1.7} className="mt-[3px] shrink-0" style={{ color: 'var(--am)' }} />
           <span>
             Touches {RISK_LABELS[area]}{' '}
             <span style={{ color: 'var(--mu)' }}>
@@ -110,7 +110,7 @@ function ApprovalNote({ plan }: { plan: Orchestration }) {
       ))}
       {assumptions.length > 0 && (
         <div className="flex gap-2">
-          <CircleHelp size={15} strokeWidth={1.7} className="mt-[3px] shrink-0" style={{ color: 'var(--mu)' }} />
+          <CircleHelp size={16} strokeWidth={1.7} className="mt-[3px] shrink-0" style={{ color: 'var(--mu)' }} />
           <div>
             The planner had to guess. Write below what is wrong.
             <ul className="list-disc pl-[18px]" style={{ color: 'var(--mu)' }}>
@@ -218,7 +218,7 @@ export function PlanPage({
 
   const statusBadge = (
     <span
-      className="tabular-nums shrink-0 rounded-[5px] px-2 py-0.5 text-[11.5px] font-medium capitalize"
+      className="tabular-nums shrink-0 rounded-[6px] px-2 py-0.5 text-[12px] font-medium capitalize"
       style={{
         backgroundColor:
           orchestration.status === 'completed'
@@ -254,7 +254,7 @@ export function PlanPage({
     <>
       {isWorking && (
         <Button variant="danger" onClick={() => onCancel(orchestration.id)}>
-          <Square size={11} fill="currentColor" />
+          <Square size={12} fill="currentColor" />
           <span>Stop all</span>
         </Button>
       )}
@@ -265,13 +265,13 @@ export function PlanPage({
           title="Run the jobs that failed or were stopped, and the ones behind them"
           onClick={() => onExecute(orchestration.id)}
         >
-          <RotateCcw size={13} strokeWidth={1.6} />
+          <RotateCcw size={14} strokeWidth={1.7} />
           <span>Continue</span>
         </Button>
       )}
       {!isWorking && result && !isMerged && result.changedFilesCount > 0 && (
         <Button variant="primary" onClick={() => onOpenTaskDiff(result.id)}>
-          <FileDiff size={13} strokeWidth={1.6} />
+          <FileDiff size={14} strokeWidth={1.7} />
           <span>Review changes</span>
         </Button>
       )}
@@ -281,7 +281,7 @@ export function PlanPage({
     <div
       role="group"
       aria-label="View"
-      className="flex h-[30px] items-center rounded-[8px] p-[3px]"
+      className="flex h-8 items-center rounded-[8px] p-[3px]"
       style={{ backgroundColor: 'var(--me)' }}
     >
       {VIEWS.map(({ id, label, Icon }) => (
@@ -290,11 +290,11 @@ export function PlanPage({
           type="button"
           aria-pressed={view === id}
           onClick={() => onViewChange(id)}
-          className={`flex h-[24px] items-center gap-1.5 rounded-[6px] px-2.5 text-[12.5px] font-medium transition-colors ${
+          className={`flex h-[24px] items-center gap-1.5 rounded-[6px] px-2.5 text-[12px] font-medium transition-colors ${
             view === id ? 'bg-[var(--in)] text-[var(--ink)]' : 'text-[var(--mu)] hover:text-[var(--ink)]'
           }`}
         >
-          <Icon size={13} strokeWidth={1.6} />
+          <Icon size={14} strokeWidth={1.7} />
           <span>{label}</span>
         </button>
       ))}
@@ -337,7 +337,7 @@ export function PlanPage({
                 aria-label="Chat next to the Atelier"
                 onClick={() => showChat(!chatOpen)}
               >
-                <PanelRight size={15} strokeWidth={1.7} />
+                <PanelRight size={16} strokeWidth={1.7} />
               </IconButton>
             </>,
             roomSlot,
@@ -373,12 +373,12 @@ export function PlanPage({
   /** What the planner answered, which goes on to show how the jobs are doing. */
   const planBlock = isPlanning ? (
     <div className="flex items-center gap-2.5 text-[14px]" style={{ color: 'var(--mu)' }}>
-      <LoaderCircle size={15} strokeWidth={1.8} className="kumpanya-spin" style={{ color: 'var(--ac-fg)' }} />
+      <LoaderCircle size={16} strokeWidth={1.7} className="kumpanya-spin" style={{ color: 'var(--ac-fg)' }} />
       <span className="min-w-0 flex-1">
         {PROVIDER_LABELS[orchestration.plannerProvider]} reads {project.name} and splits the work
       </span>
       <Button variant="danger" size="sm" onClick={() => onCancel(orchestration.id)}>
-        <Square size={10.5} fill="currentColor" />
+        <Square size={12} fill="currentColor" />
         <span>Stop</span>
       </Button>
     </div>
@@ -387,7 +387,7 @@ export function PlanPage({
       <p style={{ color: 'var(--ink)' }}>{orchestration.planSummary ?? 'There is no plan.'}</p>
       <div className="mt-3 flex gap-2">
         <Button onClick={() => void onRevise(orchestration.id)}>
-          <RotateCcw size={13} strokeWidth={1.6} />
+          <RotateCcw size={14} strokeWidth={1.7} />
           <span>Try again</span>
         </Button>
         <Button variant="ghost" onClick={() => onDelete(orchestration.id)}>

@@ -91,7 +91,7 @@ export function ComposerSuggestPopover({
         role="listbox"
         data-suggest-popover={kind}
         aria-label={kind === 'bot' ? 'Mention a bot or file' : 'Run an action'}
-        className="kumpanya-popover-up fixed z-[80] overflow-y-auto rounded-[11px] border p-1.5"
+        className="kumpanya-popover-up fixed z-[80] overflow-y-auto rounded-[12px] border p-1.5"
         style={
           {
             left: `${pos.left}px`,
@@ -109,7 +109,7 @@ export function ComposerSuggestPopover({
         )}
 
         {isEmpty ? (
-          <div className="px-2.5 py-2.5 text-[12.5px]" style={{ color: 'var(--mu)' }}>
+          <div className="px-2.5 py-2.5 text-[12px]" style={{ color: 'var(--mu)' }}>
             {kind === 'bot' ? 'No matching bots or files' : 'No matching actions'}
           </div>
         ) : kind === 'bot' ? (
@@ -128,7 +128,7 @@ export function ComposerSuggestPopover({
                     e.preventDefault();
                     onSelectBot(bot);
                   }}
-                  className={`flex w-full cursor-pointer items-center gap-2.5 rounded-[7px] px-2.5 py-1.5 text-left transition-colors ${
+                  className={`flex w-full cursor-pointer items-center gap-2.5 rounded-[8px] px-2.5 py-1.5 text-left transition-colors ${
                     active ? 'bg-[var(--hv)]' : 'hover:bg-[var(--hv)]'
                   }`}
                 >
@@ -151,7 +151,7 @@ export function ComposerSuggestPopover({
                       )}
                     </span>
                   </span>
-                  <ProviderIcon provider={bot.provider} size={13.5} decorative />
+                  <ProviderIcon provider={bot.provider} size={14} decorative />
                 </button>
               );
             })}
@@ -172,12 +172,12 @@ export function ComposerSuggestPopover({
                     e.preventDefault();
                     onSelectFile(file);
                   }}
-                  className={`flex w-full cursor-pointer items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[13px] transition-colors ${
+                  className={`flex w-full cursor-pointer items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] transition-colors ${
                     active ? 'bg-[var(--hv)]' : 'hover:bg-[var(--hv)]'
                   }`}
                 >
                   <span className="grid w-[18px] shrink-0 place-items-center" style={{ color: 'var(--mu)' }}>
-                    <FileIcon path={file} size={15} />
+                    <FileIcon path={file} size={16} />
                   </span>
                   <span className="shrink-0 font-medium" style={{ color: 'var(--ink)' }}>
                     {nameOf(file)}
@@ -206,19 +206,19 @@ export function ComposerSuggestPopover({
                     e.preventDefault();
                     onSelectSkill(skill);
                   }}
-                  className={`flex w-full cursor-pointer flex-col gap-0.5 rounded-[7px] px-2.5 py-1.5 text-left transition-colors ${
+                  className={`flex w-full cursor-pointer flex-col gap-0.5 rounded-[8px] px-2.5 py-1.5 text-left transition-colors ${
                     active ? 'bg-[var(--hv)]' : 'hover:bg-[var(--hv)]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span
-                      className="no-ligatures truncate font-mono text-[12.5px] font-medium"
+                      className="no-ligatures truncate font-mono text-[12px] font-medium"
                       style={{ color: 'var(--ink)' }}
                     >
                       /{skill.name}
                     </span>
                     {skill.filePath && <span
-                      className="shrink-0 rounded-[4px] px-1.5 py-[1px] text-[10.5px]"
+                      className="shrink-0 rounded-[4px] px-1.5 py-[1px] text-[11px]"
                       style={{
                         backgroundColor: skill.source === 'project' ? 'var(--accent-soft)' : 'var(--sl)',
                         color: skill.source === 'project' ? 'var(--ac-fg)' : 'var(--fa)',
@@ -229,7 +229,7 @@ export function ComposerSuggestPopover({
                   </div>
                   {skill.description && (
                     <div
-                      className="truncate text-[11.5px]"
+                      className="truncate text-[12px]"
                       style={{ color: 'var(--mu)' }}
                     >
                       {skill.description}
@@ -248,7 +248,7 @@ export function ComposerSuggestPopover({
 
 function Heading({ children }: { children: React.ReactNode }) {
   return (
-    <div className="px-2.5 pt-1 pb-1 text-[11.5px] font-medium" style={{ color: 'var(--fa)' }}>
+    <div className="px-2.5 pt-1 pb-1 text-[12px] font-medium" style={{ color: 'var(--fa)' }}>
       {children}
     </div>
   );
@@ -272,26 +272,26 @@ export function ActiveContextChips({
       {bots.map((bot, idx) => (
         <span
           key={bot.id}
-          className="inline-flex h-[22px] items-center gap-1.5 rounded-full pr-2 pl-1 text-[11.5px] font-medium"
+          className="inline-flex h-[22px] items-center gap-1.5 rounded-full pr-2 pl-1 text-[12px] font-medium"
           style={{
             backgroundColor: 'var(--accent-soft)',
             color: 'var(--ac-fg)',
           }}
         >
-          <BotAvatar avatar={bot.avatar} size={15} mood="open" />
+          <BotAvatar avatar={bot.avatar} size={16} mood="open" />
           <span>{idx === 0 ? `Routing to ${bot.name}` : `@${bot.name}`}</span>
         </span>
       ))}
       {skills.map((skill) => (
         <span
           key={`${skill.source}:${skill.name}`}
-          className="no-ligatures inline-flex h-[22px] items-center gap-1 rounded-[5px] px-1.5 font-mono text-[11.5px] font-medium"
+          className="no-ligatures inline-flex h-[22px] items-center gap-1 rounded-[6px] px-1.5 font-mono text-[12px] font-medium"
           style={{
             backgroundColor: 'var(--cd)',
             color: 'var(--cc)',
           }}
         >
-          <Sparkles size={11} strokeWidth={1.8} />
+          <Sparkles size={12} strokeWidth={1.7} />
           <span>/{skill.name}</span>
         </span>
       ))}

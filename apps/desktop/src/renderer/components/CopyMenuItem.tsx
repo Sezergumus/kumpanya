@@ -33,13 +33,13 @@ export function CopyMenuItem({
       type="button"
       role="menuitem"
       onClick={() => void copy()}
-      className={`flex w-full items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[var(--hv)] ${className}`}
+      className={`flex w-full items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[var(--hv)] ${className}`}
       style={{ color: 'var(--ink)' }}
     >
       {copied ? (
-        <Check size={13.5} strokeWidth={2} style={{ color: 'var(--gr)' }} />
+        <Check size={14} strokeWidth={2} style={{ color: 'var(--gr)' }} />
       ) : (
-        <Copy size={13.5} strokeWidth={1.6} style={{ color: 'var(--mu)' }} />
+        <Copy size={14} strokeWidth={1.7} style={{ color: 'var(--mu)' }} />
       )}
       <span aria-live="polite">{copied ? 'Copied' : label}</span>
     </button>

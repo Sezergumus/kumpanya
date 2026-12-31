@@ -418,7 +418,7 @@ function Board({ layout, desks }: { layout: RoomLayout; desks: readonly Desk[] }
               <span className="w-[92px] shrink-0 truncate" style={{ color: 'var(--mu)' }}>
                 {desk.bot?.name ?? 'No bot'}
               </span>
-              <span className="w-[74px] shrink-0 text-right text-[12.5px] tabular-nums">
+              <span className="w-[74px] shrink-0 text-right text-[12px] tabular-nums">
                 {desk.added + desk.removed > 0 && (
                   <>
                     <span style={{ color: 'var(--gr)' }}>+{desk.added}</span>{' '}
@@ -479,7 +479,7 @@ function DeskView({
             )}
           </span>
           <span
-            className="max-w-full truncate text-[12.5px]"
+            className="max-w-full truncate text-[12px]"
             style={{
               color:
                 desk.tone === 'you'

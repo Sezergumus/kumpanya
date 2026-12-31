@@ -35,7 +35,7 @@ export function ArtifactsButton({
     <FooterPopover
       icon={<Shapes size={16} strokeWidth={1.7} />}
       label="Artifacts"
-      width={344}
+      width={360}
       onOpen={() => setQuery('')}
     >
       {(close) => (
@@ -49,7 +49,7 @@ export function ArtifactsButton({
             )}
           </div>
           {all.length === 0 ? (
-            <p className="mt-1.5 text-[12.5px]" style={{ color: 'var(--fa)' }}>
+            <p className="mt-1.5 text-[12px]" style={{ color: 'var(--fa)' }}>
               Nothing here yet. Pages, documents and pictures your bots make are collected here.
             </p>
           ) : (
@@ -60,16 +60,16 @@ export function ArtifactsButton({
               onChange={(e) => setQuery(e.target.value)}
               aria-label="Search artifacts"
               placeholder="Search by file or task"
-              className="mt-1.5 h-[30px] w-full rounded-[7px] border px-2.5 text-[13px] outline-none placeholder:text-[var(--fa)] focus:border-[var(--ac)]"
+              className="mt-1.5 h-8 w-full rounded-[8px] border px-2.5 text-[13px] outline-none placeholder:text-[var(--fa)] focus:border-[var(--ac)]"
               style={{ backgroundColor: 'var(--in)', borderColor: 'var(--l2)', color: 'var(--ink)' }}
             />
           )}
           {all.length > 0 && shown.length === 0 && (
-            <p className="mt-2 text-[12.5px]" style={{ color: 'var(--mu)' }}>
+            <p className="mt-2 text-[12px]" style={{ color: 'var(--mu)' }}>
               No artifact matches.
             </p>
           )}
-          <div className="-mx-1.5 mt-1.5 max-h-[min(420px,calc(100vh-170px))] overflow-y-auto">
+          <div className="-mx-2 mt-1.5 max-h-[min(420px,calc(100vh-170px))] overflow-y-auto">
             {shown.map(({ task, artifact }) => (
               <ArtifactRow
                 key={`${task.id}:${artifact.path}`}
@@ -100,9 +100,9 @@ export function ArtifactSection({
 }) {
   if (artifacts.length === 0) return null;
   return (
-    <section aria-label="Artifacts" className="mt-3.5 shrink-0 px-2">
+    <section aria-label="Artifacts" className="mt-4 shrink-0 px-2">
       <h3
-        className="mb-0.5 flex h-[28px] items-center px-1.5 text-[13.5px] font-[550]"
+        className="mb-0.5 flex h-7 items-center px-2 text-[13px] font-[550]"
         style={{ color: 'var(--ink)' }}
       >
         Artifacts
@@ -130,10 +130,10 @@ function ArtifactRow({
       type="button"
       title={artifact.path}
       onClick={onOpen}
-      className="grid w-full grid-cols-[18px_1fr_auto] items-center gap-x-2 gap-y-[1px] rounded-[7px] px-1.5 py-[6px] text-left text-[13px] transition-colors hover:bg-[var(--hv)]"
+      className="grid min-h-8 w-full grid-cols-[16px_1fr_auto] items-center gap-x-2.5 gap-y-0.5 rounded-[8px] px-2 py-1.5 text-left text-[13px] transition-colors hover:bg-[var(--hv)]"
     >
       <span className="grid place-items-center" style={{ color: 'var(--mu)' }}>
-        <FileIcon path={artifact.path} size={15} />
+        <FileIcon path={artifact.path} size={16} />
       </span>
       <span className="truncate font-medium" style={{ color: 'var(--ink)' }}>
         {nameOf(artifact.path)}

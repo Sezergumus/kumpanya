@@ -56,6 +56,8 @@ interface PopoverPosition {
 }
 
 const POPOVER_MARGIN = 12;
+/** Left out when the message box is narrow, so that the name of the CLI stays readable. */
+const NARROW = '@max-[520px]:hidden';
 const POPOVER_GAP = 6;
 const POPOVER_EST_HEIGHT = 368;
 
@@ -227,12 +229,12 @@ export function ModelSelector({
         type="button"
         onClick={() => setOpen((v) => !v)}
         title="Select CLI provider and model"
-        className={`kumpanya-press inline-flex items-center gap-1.5 rounded-[7px] px-2.5 transition-colors ${
-          compact ? 'h-7 min-w-0 max-w-[200px] text-[12px] hover:bg-[var(--hv)]' : 'h-9 border bg-[var(--in)] text-[13px] hover:bg-[var(--hv)]'
+        className={`kumpanya-press inline-flex items-center gap-1.5 rounded-[8px] px-2.5 transition-colors ${
+          compact ? 'h-7 min-w-0 max-w-[200px] text-[12px] hover:bg-[var(--hv)]' : 'h-8 border bg-[var(--in)] text-[13px] hover:bg-[var(--hv)]'
         } ${fullWidth ? 'w-full justify-between' : ''}`}
         style={{
           color: 'var(--text-primary)',
-          borderColor: compact ? 'transparent' : 'var(--border)',
+          borderColor: compact ? 'transparent' : 'var(--l2)',
         }}
       >
         <span className="flex min-w-0 items-center gap-1.5">
@@ -241,23 +243,23 @@ export function ModelSelector({
             <>
               <span className="shrink-0 font-medium">{PROVIDER_SHORT_LABELS[provider]}</span>
               <span style={{ color: 'var(--text-muted)' }}>·</span>
-              <span className="no-ligatures max-w-[120px] truncate font-mono text-[11.5px]">
+              <span className="no-ligatures max-w-[120px] truncate font-mono text-[12px]">
                 {activeModelLabel}
               </span>
             </>
           ) : (
             <>
               <span className="truncate font-medium">{PROVIDER_LABELS[provider]}</span>
-              <span style={{ color: 'var(--text-muted)' }}>·</span>
-              <span className="truncate" style={{ color: 'var(--text-muted)' }}>
+              <span className={compact ? NARROW : ''} style={{ color: 'var(--text-muted)' }}>·</span>
+              <span className={`truncate ${compact ? NARROW : ''}`} style={{ color: 'var(--text-muted)' }}>
                 Default
               </span>
             </>
           )}
         </span>
         <ChevronDown
-          size={11.5}
-          strokeWidth={1.6}
+          size={12}
+          strokeWidth={1.7}
           className="shrink-0"
           style={{ color: 'var(--text-muted)' }}
         />
@@ -271,7 +273,7 @@ export function ModelSelector({
             <div
               className={`${
                 pos.actualPlacement === 'up' ? 'kumpanya-popover-up' : 'kumpanya-popover'
-              } fixed z-[80] overflow-hidden rounded-[10px] border`}
+              } fixed z-[80] overflow-hidden rounded-[12px] border`}
               style={
                 {
                   left: `${pos.left}px`,
@@ -289,14 +291,14 @@ export function ModelSelector({
               className="flex items-center gap-2 border-b px-2.5 py-2"
               style={{ borderColor: 'var(--border-subtle)' }}
             >
-              <Search size={13} strokeWidth={1.6} style={{ color: 'var(--text-muted)' }} />
+              <Search size={14} strokeWidth={1.7} style={{ color: 'var(--text-muted)' }} />
               <input
                 type="text"
                 autoFocus
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
                 placeholder="Search CLIs & models…"
-                className="h-6 min-w-0 flex-1 bg-transparent text-[12.5px] outline-none placeholder:text-[var(--text-muted)]"
+                className="h-6 min-w-0 flex-1 bg-transparent text-[12px] outline-none placeholder:text-[var(--text-muted)]"
                 style={{ color: 'var(--text-primary)' }}
               />
               {onRefreshModels && (
@@ -305,10 +307,10 @@ export function ModelSelector({
                   onClick={onRefreshModels}
                   title="Rescan installed CLIs and models"
                   aria-label="Rescan installed CLIs and models"
-                  className="kumpanya-press inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] hover:bg-[var(--bg-hover)]"
+                  className="kumpanya-press inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] hover:bg-[var(--bg-hover)]"
                   style={{ color: 'var(--text-muted)' }}
                 >
-                  <RefreshCw size={12} strokeWidth={1.6} />
+                  <RefreshCw size={12} strokeWidth={1.7} />
                 </button>
               )}
             </div>
@@ -317,7 +319,7 @@ export function ModelSelector({
               <div className="h-[320px] overflow-y-auto p-1.5 [scrollbar-gutter:stable]">
                 {searchResults.length === 0 ? (
                   <div
-                    className="flex h-full items-center justify-center text-[12.5px]"
+                    className="flex h-full items-center justify-center text-[12px]"
                     style={{ color: 'var(--text-muted)' }}
                   >
                     No matching CLIs or models
@@ -329,7 +331,7 @@ export function ModelSelector({
                       return (
                         <div key={group.id} className="space-y-0.5">
                           <div
-                            className="flex items-center justify-between px-2.5 pt-1 text-[10.5px] font-medium uppercase tracking-[0.05em]"
+                            className="flex items-center justify-between px-2.5 pt-1 text-[12px] font-medium"
                             style={{ color: 'var(--text-muted)' }}
                           >
                             <span>{PROVIDER_LABELS[group.id]}</span>
@@ -356,7 +358,7 @@ export function ModelSelector({
                               </span>
                               {provider === group.id && !value && (
                                 <Check
-                                  size={12.5}
+                                  size={12}
                                   strokeWidth={2}
                                   className="shrink-0"
                                   style={{ color: 'var(--accent)' }}
@@ -388,7 +390,7 @@ export function ModelSelector({
                                   </div>
                                   {showId && (
                                     <div
-                                      className="no-ligatures truncate font-mono text-[10.5px]"
+                                      className="no-ligatures truncate font-mono text-[11px]"
                                       style={{ color: 'var(--text-muted)' }}
                                     >
                                       {preset.id}
@@ -397,7 +399,7 @@ export function ModelSelector({
                                 </div>
                                 {selected && (
                                   <Check
-                                    size={12.5}
+                                    size={12}
                                     strokeWidth={2}
                                     className="shrink-0"
                                     style={{ color: 'var(--accent)' }}
@@ -416,7 +418,7 @@ export function ModelSelector({
               <div className="flex h-[320px]">
                 {/* Left rail: CLIs */}
                 <div
-                  className="w-[164px] shrink-0 overflow-y-auto border-r p-1.5"
+                  className="w-[184px] shrink-0 overflow-y-auto border-r p-1.5"
                   style={{ borderColor: 'var(--border-subtle)' }}
                 >
                   <div className="space-y-0.5">
@@ -449,9 +451,9 @@ export function ModelSelector({
                           }}
                         >
                           <div className="flex min-w-0 items-center gap-1.5">
-                            <ProviderIcon provider={id} size={13} decorative />
+                            <ProviderIcon provider={id} size={14} decorative />
                             <span
-                              className={`truncate text-[12.5px] ${
+                              className={`truncate text-[12px] ${
                                 isActive ? 'font-medium' : ''
                               }`}
                             >
@@ -460,13 +462,13 @@ export function ModelSelector({
                           </div>
                           <div className="flex shrink-0 items-center gap-1">
                             <span
-                              className="tabular-nums text-[10.5px]"
+                              className="tabular-nums text-[11px]"
                               style={{ color: 'var(--text-muted)' }}
                             >
                               {countText}
                             </span>
                             <ChevronRight
-                              size={11.5}
+                              size={12}
                               strokeWidth={1.7}
                               className={isPreview ? '' : 'invisible'}
                               style={{ color: 'var(--text-muted)' }}
@@ -497,7 +499,7 @@ export function ModelSelector({
                         Default ({PROVIDER_SHORT_LABELS[previewProvider]})
                       </span>
                       {provider === previewProvider && !value && (
-                        <Check size={12.5} strokeWidth={2} />
+                        <Check size={12} strokeWidth={2} />
                       )}
                     </button>
 
@@ -510,7 +512,7 @@ export function ModelSelector({
                           className="flex items-center gap-2 px-2.5 py-2 text-[12px]"
                           style={{ color: 'var(--text-muted)' }}
                         >
-                          <RefreshCw size={12} strokeWidth={1.6} className="animate-spin" />
+                          <RefreshCw size={12} strokeWidth={1.7} className="animate-spin" />
                           <span>Loading models from CLI…</span>
                         </div>
                       ) : previewModels.length === 0 ? (
@@ -522,13 +524,13 @@ export function ModelSelector({
                             <button
                               type="button"
                               onClick={onRefreshModels}
-                              className="kumpanya-press inline-flex items-center gap-1 rounded-[5px] border px-2 py-0.5 text-[11px] hover:bg-[var(--bg-hover)]"
+                              className="kumpanya-press inline-flex items-center gap-1 rounded-[6px] border px-2 py-0.5 text-[11px] hover:bg-[var(--bg-hover)]"
                               style={{
                                 borderColor: 'var(--border)',
                                 color: 'var(--text-secondary)',
                               }}
                             >
-                              <RefreshCw size={10.5} strokeWidth={1.6} />
+                              <RefreshCw size={12} strokeWidth={1.7} />
                               <span>Rescan</span>
                             </button>
                           )}
@@ -542,7 +544,7 @@ export function ModelSelector({
                             >
                               {hasNamedGroups && section.name && (
                                 <div
-                                  className="px-2.5 pt-1 text-[10.5px] font-medium uppercase tracking-[0.05em]"
+                                  className="px-2.5 pt-1 text-[12px] font-medium"
                                   style={{ color: 'var(--text-muted)' }}
                                 >
                                   {section.name}
@@ -574,7 +576,7 @@ export function ModelSelector({
                                       </div>
                                       {showId && (
                                         <div
-                                          className="no-ligatures truncate font-mono text-[10.5px]"
+                                          className="no-ligatures truncate font-mono text-[11px]"
                                           style={{ color: 'var(--text-muted)' }}
                                         >
                                           {preset.id}
@@ -583,7 +585,7 @@ export function ModelSelector({
                                     </div>
                                     {selected && (
                                       <Check
-                                        size={12.5}
+                                        size={12}
                                         strokeWidth={2}
                                         className="shrink-0"
                                         style={{ color: 'var(--accent)' }}
@@ -611,7 +613,7 @@ export function ModelSelector({
                       value={customDraft}
                       onChange={(e) => setCustomDraft(e.target.value)}
                       placeholder={`Custom ${PROVIDER_SHORT_LABELS[previewProvider]} model ID…`}
-                      className="no-ligatures h-7 min-w-0 flex-1 rounded-[5px] border px-2 font-mono text-[11px] outline-none focus:border-[var(--accent)] disabled:opacity-45"
+                      className="no-ligatures h-7 min-w-0 flex-1 rounded-[6px] border px-2 font-mono text-[11px] outline-none focus:border-[var(--accent)] disabled:opacity-45"
                       style={{
                         backgroundColor: 'var(--bg-canvas)',
                         borderColor: 'var(--border)',

@@ -109,14 +109,14 @@ export function CommandPalette({
         id: 'act_new_chat',
         group: 'Actions',
         label: 'New chat (no project)',
-        icon: <MessageSquare size={14} strokeWidth={1.6} />,
+        icon: <MessageSquare size={14} strokeWidth={1.7} />,
         onSelect: onNewChat,
       },
       {
         id: 'act_new_bot',
         group: 'Actions',
         label: 'New local bot',
-        icon: <BotIcon size={14} strokeWidth={1.6} />,
+        icon: <BotIcon size={14} strokeWidth={1.7} />,
         onSelect: onNewBot,
       },
     ];
@@ -128,21 +128,21 @@ export function CommandPalette({
           group: 'Actions',
           label: 'New worktree task',
           shortcut: formatShortcut(platform, 'Mod+N'),
-          icon: <Plus size={14} strokeWidth={1.6} />,
+          icon: <Plus size={14} strokeWidth={1.7} />,
           onSelect: onNewTask,
         },
         {
           id: 'act_commits',
           group: 'Actions',
           label: 'Review a commit…',
-          icon: <GitCommitHorizontal size={14} strokeWidth={1.6} />,
+          icon: <GitCommitHorizontal size={14} strokeWidth={1.7} />,
           onSelect: onOpenCommits,
         },
         {
           id: 'act_orchestrate',
           group: 'Actions',
           label: 'Plan with several bots…',
-          icon: <Layers size={14} strokeWidth={1.6} />,
+          icon: <Layers size={14} strokeWidth={1.7} />,
           onSelect: onOpenOrchestrate,
         },
       );
@@ -155,7 +155,7 @@ export function CommandPalette({
           group: 'Actions',
           label: 'Switch to Stream',
           shortcut: formatShortcut(platform, 'Mod+1'),
-          icon: <MessageSquare size={14} strokeWidth={1.6} />,
+          icon: <MessageSquare size={14} strokeWidth={1.7} />,
           onSelect: () => onSwitchView('stream'),
         },
         {
@@ -163,7 +163,7 @@ export function CommandPalette({
           group: 'Actions',
           label: 'Switch to Diff',
           shortcut: formatShortcut(platform, 'Mod+2'),
-          icon: <FileDiff size={14} strokeWidth={1.6} />,
+          icon: <FileDiff size={14} strokeWidth={1.7} />,
           onSelect: () => onSwitchView('diff'),
         },
         {
@@ -171,7 +171,7 @@ export function CommandPalette({
           group: 'Actions',
           label: 'AI review with another CLI',
           shortcut: formatShortcut(platform, 'Mod+Shift+V'),
-          icon: <ShieldCheck size={14} strokeWidth={1.6} style={{ color: 'var(--verify-accent)' }} />,
+          icon: <ShieldCheck size={14} strokeWidth={1.7} style={{ color: 'var(--verify-accent)' }} />,
           onSelect: onVerify,
         }
       );
@@ -182,21 +182,21 @@ export function CommandPalette({
         id: 'act_theme',
         group: 'Actions',
         label: theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme',
-        icon: theme === 'light' ? <Moon size={14} strokeWidth={1.6} /> : <Sun size={14} strokeWidth={1.6} />,
+        icon: theme === 'light' ? <Moon size={14} strokeWidth={1.7} /> : <Sun size={14} strokeWidth={1.7} />,
         onSelect: onToggleTheme,
       },
       {
         id: 'act_rescan',
         group: 'Actions',
         label: 'Rescan local CLIs',
-        icon: <RefreshCw size={14} strokeWidth={1.6} />,
+        icon: <RefreshCw size={14} strokeWidth={1.7} />,
         onSelect: onRescanClis,
       },
       {
         id: 'act_settings',
         group: 'Actions',
         label: 'Open settings',
-        icon: <Settings size={14} strokeWidth={1.6} />,
+        icon: <Settings size={14} strokeWidth={1.7} />,
         onSelect: onOpenSettings,
       }
     );
@@ -215,7 +215,7 @@ export function CommandPalette({
       group: 'Projects',
       label: project.name,
       meta: project.baseBranch,
-      icon: <FolderGit2 size={14} strokeWidth={1.6} />,
+      icon: <FolderGit2 size={14} strokeWidth={1.7} />,
       onSelect: () => onSelectProject(project.id),
     }));
 
@@ -233,7 +233,7 @@ export function CommandPalette({
       group: 'Orchestrations',
       label: orc.title,
       meta: orc.status,
-      icon: <Layers size={14} strokeWidth={1.6} />,
+      icon: <Layers size={14} strokeWidth={1.7} />,
       onSelect: () => onSelectOrchestration(orc.id),
     }));
 
@@ -352,7 +352,7 @@ export function CommandPalette({
       }}
     >
       <div
-        className="w-full max-w-[540px] overflow-hidden rounded-[11px] border"
+        className="w-full max-w-[540px] overflow-hidden rounded-[12px] border"
         style={{
           backgroundColor: 'var(--in)',
           borderColor: 'var(--l2)',
@@ -364,7 +364,7 @@ export function CommandPalette({
           className="flex h-[48px] items-center gap-2.5 border-b px-4"
           style={{ borderColor: 'var(--border-subtle)' }}
         >
-          <Search size={15} strokeWidth={1.6} style={{ color: 'var(--text-muted)' }} />
+          <Search size={16} strokeWidth={1.7} style={{ color: 'var(--text-muted)' }} />
           <input
             ref={inputRef}
             type="text"
@@ -396,7 +396,7 @@ export function CommandPalette({
                 <React.Fragment key={item.id}>
                   {showHeader && (
                     <div
-                      className="px-2.5 pt-2 pb-1 text-[11px] font-medium tracking-[0.04em] uppercase"
+                      className="px-2.5 pt-2 pb-1 text-[12px] font-medium"
                       style={{ color: 'var(--text-muted)' }}
                     >
                       {item.group}
@@ -409,7 +409,7 @@ export function CommandPalette({
                       onClose();
                       item.onSelect();
                     }}
-                    className={`flex w-full items-center justify-between gap-3 rounded-[7px] px-2.5 py-2 text-left text-[13px] transition-colors ${
+                    className={`flex w-full items-center justify-between gap-3 rounded-[8px] px-2.5 py-2 text-left text-[13px] transition-colors ${
                       active ? 'bg-[var(--sl)]' : 'hover:bg-[var(--hv)]'
                     }`}
                     style={{
@@ -434,7 +434,7 @@ export function CommandPalette({
                     </span>
                     {item.shortcut ? (
                       <span
-                        className="shrink-0 font-mono text-[11px]"
+                        className="shrink-0 text-[12px]"
                         style={{ color: 'var(--text-muted)' }}
                       >
                         {item.shortcut}

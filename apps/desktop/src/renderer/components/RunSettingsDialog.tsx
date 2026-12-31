@@ -36,10 +36,10 @@ function Field({
         placeholder={placeholder}
         disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
-        className="no-ligatures mt-1.5 h-9 w-full rounded-[7px] border px-3 font-mono text-[12.5px] outline-none placeholder:text-[var(--fa)] focus:border-[var(--ac)]"
+        className="no-ligatures mt-1.5 h-8 w-full rounded-[8px] border px-3 font-mono text-[12px] outline-none placeholder:text-[var(--fa)] focus:border-[var(--ac)]"
         style={{ backgroundColor: 'var(--in)', borderColor: 'var(--l2)', color: 'var(--ink)' }}
       />
-      <p id={`${id}-hint`} className="mt-1 text-[12.5px]" style={{ color: 'var(--mu)' }}>
+      <p id={`${id}-hint`} className="mt-1 text-[12px]" style={{ color: 'var(--mu)' }}>
         {hint}
       </p>
     </div>

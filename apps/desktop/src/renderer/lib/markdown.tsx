@@ -53,7 +53,7 @@ function renderInline(text: string, key: string, context: Context): React.ReactN
         ) : (
           <code
             key={id}
-            className="no-ligatures rounded-[5px] px-[5px] py-[2px] font-mono text-[0.88em] font-medium"
+            className="no-ligatures rounded-[6px] px-[5px] py-[2px] font-mono text-[0.88em] font-medium"
             style={{ backgroundColor: 'var(--me)' }}
           >
             {code}
@@ -325,7 +325,7 @@ function renderBlocks(lines: readonly string[], key: string, context: Context, i
           key={id}
           // Numbers go on after a code block between two items.
           start={isOrdered ? parseInt(first[2]!, 10) : undefined}
-          className={`space-y-1 pl-[22px] text-[14.5px] leading-[1.6] marker:text-[var(--fa)] ${isOrdered ? 'list-decimal' : 'list-disc'} ${
+          className={`space-y-1 pl-[22px] text-[15px] leading-[1.6] marker:text-[var(--fa)] ${isOrdered ? 'list-decimal' : 'list-disc'} ${
             inItem ? 'mt-1' : 'my-3'
           }`}
         >
@@ -333,7 +333,7 @@ function renderBlocks(lines: readonly string[], key: string, context: Context, i
             const box = /^\[([ xX])\]\s+/.exec(item[0]!);
             const body = box ? [item[0]!.slice(box[0].length), ...item.slice(1)] : item;
             return (
-              <li key={n} className={box ? '-ml-[22px] flex list-none gap-[9px]' : undefined}>
+              <li key={n} className={box ? '-ml-[22px] flex list-none gap-2.5' : undefined}>
                 {box && <TaskBox done={box[1] !== ' '} />}
                 <div className="min-w-0 flex-1" style={box && box[1] !== ' ' ? { color: 'var(--mu)' } : undefined}>{renderBlocks(body, `${id}_${n}`, context, true)}</div>
               </li>
@@ -357,12 +357,12 @@ function renderBlocks(lines: readonly string[], key: string, context: Context, i
             key={id}
             role="note"
             aria-label={note.label}
-            className="my-4 flex gap-2.5 rounded-[9px] px-3.5 py-2.5"
+            className="my-4 flex gap-2.5 rounded-[8px] px-4 py-2.5"
             style={{ backgroundColor: `color-mix(in srgb, ${note.color}, transparent 90%)` }}
           >
             <note.Icon
               size={16}
-              strokeWidth={1.8}
+              strokeWidth={1.7}
               aria-hidden="true"
               className="mt-[4px] shrink-0"
               style={{ color: note.color }}
@@ -372,7 +372,7 @@ function renderBlocks(lines: readonly string[], key: string, context: Context, i
         ) : (
           <blockquote
             key={id}
-            className="my-3 border-l-2 pl-3.5"
+            className="my-3 border-l-2 pl-4"
             style={{ borderColor: 'var(--l2)', color: 'var(--mu)' }}
           >
             {renderBlocks(quoted, id, context)}
@@ -391,7 +391,7 @@ function renderBlocks(lines: readonly string[], key: string, context: Context, i
     blocks.push(
       <p
         key={id}
-        className={`text-[14.5px] leading-[1.62] whitespace-pre-line first:mt-0 last:mb-0 ${inItem ? 'my-1' : 'my-3'}`}
+        className={`text-[15px] leading-[1.62] whitespace-pre-line first:mt-0 last:mb-0 ${inItem ? 'my-1' : 'my-3'}`}
       >
         {renderInline(paragraph.map((part) => part.trim()).join('\n'), id, context)}
       </p>,
@@ -405,7 +405,7 @@ function TaskBox({ done }: { done: boolean }) {
     <span
       role="img"
       aria-label={done ? 'Done' : 'Open'}
-      className="mt-[4px] grid h-[16px] w-[16px] shrink-0 place-items-center rounded-[5px] border-[1.5px]"
+      className="mt-[4px] grid h-[16px] w-[16px] shrink-0 place-items-center rounded-[6px] border-[1.5px]"
       style={{
         borderColor: done ? 'var(--gr)' : 'var(--border-strong)',
         backgroundColor: done ? 'var(--gr)' : undefined,

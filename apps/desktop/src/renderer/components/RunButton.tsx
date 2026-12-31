@@ -38,7 +38,7 @@ export function RunButton({
     items.push({
       id: 'page',
       label: 'Show the page',
-      icon: <Globe size={14} strokeWidth={1.6} />,
+      icon: <Globe size={14} strokeWidth={1.7} />,
       onSelect: () => onShowPage(url),
     });
   }
@@ -46,7 +46,7 @@ export function RunButton({
     items.push({
       id: 'output',
       label: 'Show the output',
-      icon: <SquareTerminal size={14} strokeWidth={1.6} />,
+      icon: <SquareTerminal size={14} strokeWidth={1.7} />,
       onSelect: onShowOutput,
     });
   }
@@ -54,14 +54,14 @@ export function RunButton({
     items.push({
       id: 'restart',
       label: 'Restart',
-      icon: <RotateCw size={14} strokeWidth={1.6} />,
+      icon: <RotateCw size={14} strokeWidth={1.7} />,
       onSelect: onStart,
     });
   }
   items.push({
     id: 'settings',
     label: 'Run settings…',
-    icon: <Settings2 size={14} strokeWidth={1.6} />,
+    icon: <Settings2 size={14} strokeWidth={1.7} />,
     onSelect: onOpenSettings,
   });
 
@@ -78,9 +78,9 @@ export function RunButton({
         }
       >
         {running ? (
-          <Square size={11} strokeWidth={2} fill="currentColor" />
+          <Square size={12} strokeWidth={2} fill="currentColor" />
         ) : (
-          <Play size={13} strokeWidth={1.8} />
+          <Play size={14} strokeWidth={1.7} />
         )}
         <span>{running ? 'Stop' : busy ? 'Starting…' : 'Run'}</span>
         {url && (

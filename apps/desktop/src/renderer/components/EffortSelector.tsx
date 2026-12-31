@@ -162,21 +162,21 @@ export function EffortSelector({
             ? 'Select a model first to set OpenCode variant'
             : 'Select reasoning effort level'
         }
-        className={`kumpanya-press inline-flex items-center gap-1 rounded-[7px] px-2 transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
-          compact ? 'h-7 text-[12px] hover:bg-[var(--hv)]' : 'h-9 border bg-[var(--in)] text-[13px] hover:bg-[var(--hv)]'
+        className={`kumpanya-press inline-flex items-center gap-1 rounded-[8px] transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+          compact ? 'h-7 px-2 text-[12px] hover:bg-[var(--hv)]' : 'h-8 border bg-[var(--in)] px-2.5 text-[13px] hover:bg-[var(--hv)]'
         } ${fullWidth ? 'w-full justify-between' : ''}`}
         style={{
           color: value ? 'var(--text-primary)' : 'var(--text-muted)',
-          borderColor: compact ? 'transparent' : 'var(--border)',
+          borderColor: compact ? 'transparent' : 'var(--l2)',
         }}
       >
         <span className="inline-flex items-center gap-1.5">
-          <SlidersHorizontal size={11.5} strokeWidth={1.6} />
-          <span className="font-medium">
-            {value ? EFFORT_LABELS[value] : 'Effort'}
+          <SlidersHorizontal size={12} strokeWidth={1.7} />
+          <span className={`font-medium ${compact && !value ? '@max-[520px]:hidden' : ''}`}>
+            {value ? EFFORT_LABELS[value] : compact ? 'Effort' : 'Default'}
           </span>
         </span>
-        <ChevronDown size={11} strokeWidth={1.6} style={{ color: 'var(--text-muted)' }} />
+        <ChevronDown size={12} strokeWidth={1.7} style={{ color: 'var(--text-muted)' }} />
       </button>
 
       {open &&
@@ -187,7 +187,7 @@ export function EffortSelector({
             <div
               className={`${
                 pos.actualPlacement === 'up' ? 'kumpanya-popover-up' : 'kumpanya-popover'
-              } fixed z-[80] overflow-hidden rounded-[9px] border p-1`}
+              } fixed z-[80] overflow-hidden rounded-[8px] border p-1`}
               style={
                 {
                   left: `${pos.left}px`,
@@ -210,7 +210,7 @@ export function EffortSelector({
                 style={{ color: !value ? 'var(--accent)' : 'var(--text-primary)' }}
               >
                 <span>{defaultLabel}</span>
-                {!value && <Check size={12.5} strokeWidth={2} />}
+                {!value && <Check size={12} strokeWidth={2} />}
               </button>
 
               <div
@@ -233,7 +233,7 @@ export function EffortSelector({
                       <span className={selected ? 'font-medium' : ''}>
                         {EFFORT_LABELS[level]}
                       </span>
-                      {selected && <Check size={12.5} strokeWidth={2} />}
+                      {selected && <Check size={12} strokeWidth={2} />}
                     </button>
                   );
                 })}

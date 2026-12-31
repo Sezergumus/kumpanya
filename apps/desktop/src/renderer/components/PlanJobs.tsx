@@ -141,7 +141,7 @@ export function PlanJobs({
                 {sub.title}
               </span>
               <span
-                className="max-w-[40%] truncate text-[12.5px]"
+                className="max-w-[40%] truncate text-[12px]"
                 style={{
                   color:
                     sub.status === 'error'
@@ -190,7 +190,7 @@ export function PlanJobs({
                           className="kumpanya-press inline-flex h-7 items-center gap-1 rounded-[6px] border px-2 text-[12px] hover:bg-[var(--bg-hover)]"
                           style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
                         >
-                          <MessageSquare size={11.5} strokeWidth={1.6} />
+                          <MessageSquare size={12} strokeWidth={1.7} />
                           <span>Stream</span>
                         </button>
                         {/* A merged job has no folder to look into any more. */}
@@ -202,7 +202,7 @@ export function PlanJobs({
                               className="kumpanya-press inline-flex h-7 items-center gap-1 rounded-[6px] border px-2 text-[12px] hover:bg-[var(--bg-hover)]"
                               style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
                             >
-                              <FileDiff size={11.5} strokeWidth={1.6} />
+                              <FileDiff size={12} strokeWidth={1.7} />
                               <span>Diff</span>
                             </button>
                             <button
@@ -214,7 +214,7 @@ export function PlanJobs({
                                 color: 'var(--verify-accent)',
                               }}
                             >
-                              <ShieldCheck size={11.5} strokeWidth={1.6} />
+                              <ShieldCheck size={12} strokeWidth={1.7} />
                               <span>AI review</span>
                             </button>
                           </>
@@ -272,7 +272,7 @@ export function PlanJobs({
                           );
                         }}
                       >
-                        <UserPlus size={12.5} strokeWidth={1.6} />
+                        <UserPlus size={12} strokeWidth={1.7} />
                         <span>Add to crew</span>
                       </Button>
                     )}
@@ -283,7 +283,7 @@ export function PlanJobs({
                       {sub.ownedPaths.map((p) => (
                         <span
                           key={p}
-                          className="no-ligatures rounded-[5px] px-1.5 py-0.5 font-mono text-[11px]"
+                          className="no-ligatures rounded-[6px] px-1.5 py-0.5 font-mono text-[11px]"
                           style={{
                             backgroundColor: 'var(--bg-subtle)',
                             color: 'var(--text-secondary)',
@@ -303,7 +303,7 @@ export function PlanJobs({
                         onChange={(e) =>
                           onUpdateSubtask(orchestration.id, sub.id, { prompt: e.target.value })
                         }
-                        className="mt-3 w-full resize-y rounded-[7px] border px-3 py-2 text-[12.5px] leading-[1.5] outline-none focus:border-[var(--accent)]"
+                        className="mt-3 w-full resize-y rounded-[8px] border px-3 py-2 text-[12px] leading-[1.5] outline-none focus:border-[var(--accent)]"
                         style={{
                           backgroundColor: 'var(--bg-canvas)',
                           borderColor: 'var(--border)',
@@ -365,10 +365,10 @@ export function PlanJobs({
                         />
 
                         <span
-                          className="ml-auto inline-flex items-center gap-1 text-[11.5px]"
+                          className="ml-auto inline-flex items-center gap-1 text-[12px]"
                           style={{ color: 'var(--text-muted)' }}
                         >
-                          <GitBranch size={11.5} strokeWidth={1.6} />
+                          <GitBranch size={12} strokeWidth={1.7} />
                           <span>Isolated worktree</span>
                         </span>
                       </div>
@@ -383,12 +383,12 @@ export function PlanJobs({
                       className="mt-2 flex flex-wrap items-center gap-x-2 text-[12px]"
                       style={{ color: 'var(--text-muted)' }}
                     >
-                      <ProviderIcon provider={sub.provider} size={13} decorative />
+                      <ProviderIcon provider={sub.provider} size={14} decorative />
                       <span>{PROVIDER_SHORT_LABELS[sub.provider]}</span>
                       {sub.model && (
                         <>
                           <span>·</span>
-                          <span className="no-ligatures font-mono text-[11.5px]">{sub.model}</span>
+                          <span className="no-ligatures font-mono text-[12px]">{sub.model}</span>
                         </>
                       )}
                       <span>·</span>
@@ -396,7 +396,7 @@ export function PlanJobs({
                       {linkedTask?.branchName && (
                         <>
                           <span>·</span>
-                          <span className="no-ligatures font-mono text-[11.5px]">
+                          <span className="no-ligatures font-mono text-[12px]">
                             {linkedTask.branchName}
                           </span>
                         </>

@@ -36,15 +36,15 @@ export function QueueActions({
           title={isRunning ? SEND_NOW_HINT : 'Send this message'}
           onClick={() => onSendNow(id)}
         >
-          <Zap size={12.5} strokeWidth={1.7} />
+          <Zap size={12} strokeWidth={1.7} />
           <span>{isRunning ? 'Send now' : 'Send'}</span>
         </Button>
       )}
       <IconButton size="sm" title="Edit" aria-label="Edit message" onClick={() => onEdit(id)}>
-        <Pencil size={12.5} strokeWidth={1.7} />
+        <Pencil size={12} strokeWidth={1.7} />
       </IconButton>
       <IconButton size="sm" title="Remove" aria-label="Remove message" onClick={() => onRemove(id)}>
-        <X size={13} strokeWidth={1.7} />
+        <X size={14} strokeWidth={1.7} />
       </IconButton>
     </span>
   );
@@ -60,7 +60,7 @@ export function QueuedMessages({
   return (
     <section
       aria-label="Waiting messages"
-      className="border-b px-3.5 pt-2 pb-1.5"
+      className="border-b px-4 pt-2 pb-1.5"
       style={{ borderColor: 'var(--ln)' }}
     >
       <p className="text-[12px]" style={{ color: isRunning ? 'var(--mu)' : 'var(--am)' }}>
@@ -72,7 +72,7 @@ export function QueuedMessages({
         {rows.map((row) => (
           <li key={row.id} className="flex items-center gap-2">
             <span
-              className="min-w-0 flex-1 truncate text-[13.5px]"
+              className="min-w-0 flex-1 truncate text-[13px]"
               style={{ color: 'var(--ink)' }}
               title={row.text}
             >

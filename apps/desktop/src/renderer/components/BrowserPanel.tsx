@@ -110,7 +110,7 @@ export function BrowserPanel({
           disabled={!state?.canGoBack}
           onClick={() => void api.command(taskId, 'back')}
         >
-          <ArrowLeft size={15} strokeWidth={1.7} />
+          <ArrowLeft size={16} strokeWidth={1.7} />
         </IconButton>
         <IconButton
           title="Forward"
@@ -118,7 +118,7 @@ export function BrowserPanel({
           disabled={!state?.canGoForward}
           onClick={() => void api.command(taskId, 'forward')}
         >
-          <ArrowRight size={15} strokeWidth={1.7} />
+          <ArrowRight size={16} strokeWidth={1.7} />
         </IconButton>
         <IconButton
           title={state?.loading ? 'Stop' : 'Reload'}
@@ -127,7 +127,7 @@ export function BrowserPanel({
           onClick={() => void api.command(taskId, state?.loading ? 'stop' : 'reload')}
         >
           {state?.loading ? (
-            <LoaderCircle size={14} strokeWidth={1.8} className="kumpanya-spin" />
+            <LoaderCircle size={14} strokeWidth={1.7} className="kumpanya-spin" />
           ) : (
             <RotateCw size={14} strokeWidth={1.7} />
           )}
@@ -154,7 +154,7 @@ export function BrowserPanel({
               setAddress(null);
               e.currentTarget.blur();
             }}
-            className="no-ligatures h-[28px] w-full rounded-[7px] border px-2.5 font-mono text-[12px] outline-none placeholder:text-[var(--fa)] focus:border-[var(--ac)]"
+            className="no-ligatures h-[28px] w-full rounded-[8px] border px-2.5 font-mono text-[12px] outline-none placeholder:text-[var(--fa)] focus:border-[var(--ac)]"
             style={{ backgroundColor: 'var(--in)', borderColor: 'var(--l2)', color: 'var(--ink)' }}
           />
         </form>
@@ -171,7 +171,7 @@ export function BrowserPanel({
       <div ref={areaRef} className="flex min-h-0 flex-1 items-center justify-center px-8 text-center">
         {!hasPage && (
           <div className="max-w-[300px] text-[13px] leading-[1.5]" style={{ color: 'var(--mu)' }}>
-            <Globe size={20} strokeWidth={1.5} className="mx-auto mb-2.5" style={{ color: 'var(--fa)' }} />
+            <Globe size={20} strokeWidth={1.7} className="mx-auto mb-2.5" style={{ color: 'var(--fa)' }} />
             {state?.error
               ? `The page did not load: ${state.error}`
               : 'Open your app or any page here. The agent in this task can use it too.'}

@@ -46,7 +46,7 @@ export function HeaderLine({ message, onDone }: { message: HeaderMessage; onDone
       className="kumpanya-message-in flex min-w-0 max-w-[60%] shrink-0 items-center gap-[5px] text-[13px]"
       style={{ color: tone === 'success' ? 'var(--gr)' : 'var(--mu)' }}
     >
-      <Icon size={15} strokeWidth={1.8} className="shrink-0" />
+      <Icon size={16} strokeWidth={1.7} className="shrink-0" />
       <span className="truncate">{message.message}</span>
     </span>
   );
@@ -70,14 +70,14 @@ export function ErrorStrip({
   return (
     <div
       role="alert"
-      className={`kumpanya-message-in flex shrink-0 items-start gap-2 text-[12.5px] leading-[1.45] ${
-        standalone ? 'border-t px-4 py-2' : '-mb-2.5 rounded-t-[11px] border border-b-0 px-3 pt-[7px] pb-[17px]'
+      className={`kumpanya-message-in flex shrink-0 items-start gap-2 text-[12px] leading-[1.45] ${
+        standalone ? 'border-t px-4 py-2' : '-mb-2.5 rounded-t-[12px] border border-b-0 px-3 pt-[7px] pb-[17px]'
       } ${className}`}
       style={{ backgroundColor: 'var(--sd)', borderColor: 'var(--ln)', color: 'var(--ink)' }}
     >
       <CircleAlert
-        size={15}
-        strokeWidth={1.8}
+        size={16}
+        strokeWidth={1.7}
         className="mt-[3.5px] shrink-0"
         style={{ color: 'var(--rd)' }}
       />
@@ -85,7 +85,7 @@ export function ErrorStrip({
         {message}
       </span>
       <IconButton size="sm" className="-my-px" title="Close" aria-label="Close error" onClick={onClose}>
-        <X size={13} strokeWidth={1.8} />
+        <X size={14} strokeWidth={1.7} />
       </IconButton>
     </div>
   );
@@ -128,7 +128,7 @@ function News({
       data-leaving={leaving || undefined}
       onMouseEnter={() => setHeld(true)}
       onMouseLeave={() => setHeld(false)}
-      className="kumpanya-news pointer-events-auto relative w-[270px] rounded-[11px] border"
+      className="kumpanya-news pointer-events-auto relative w-[270px] rounded-[12px] border"
       style={{
         backgroundColor: 'var(--in)',
         borderColor: 'var(--l2)',
@@ -138,16 +138,16 @@ function News({
       <button
         type="button"
         onClick={() => onOpen(card)}
-        className="block w-full rounded-[10px] px-[13px] py-[11px] text-left text-[13px] transition-colors hover:bg-[var(--hv)]"
+        className="block w-full rounded-[12px] px-[13px] py-[11px] text-left text-[13px] transition-colors hover:bg-[var(--hv)]"
       >
         <span className="flex items-center gap-2 pr-6">
-          <Icon size={15} strokeWidth={1.8} className="shrink-0" style={{ color }} />
+          <Icon size={16} strokeWidth={1.7} className="shrink-0" style={{ color }} />
           <span className="truncate font-[550]" style={{ color: 'var(--ink)' }}>
             {card.title}
           </span>
         </span>
         <span
-          className="mt-0.5 line-clamp-3 pl-[23px] text-[12.5px] [overflow-wrap:anywhere]"
+          className="mt-0.5 line-clamp-3 pl-[23px] text-[12px] [overflow-wrap:anywhere]"
           style={{ color: 'var(--mu)' }}
         >
           {card.body}
@@ -160,7 +160,7 @@ function News({
         aria-label="Close message"
         onClick={() => setLeaving(true)}
       >
-        <X size={13} strokeWidth={1.8} />
+        <X size={14} strokeWidth={1.7} />
       </IconButton>
     </div>
   );

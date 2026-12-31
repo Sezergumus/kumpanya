@@ -141,7 +141,7 @@ export function UsageButton({ usage, loading, onRefresh }: UsageButtonProps) {
       label="Usage limits"
       buttonLabel={`Usage limits left: ${summaryText}`}
       title={`Limit left: ${summaryText}`}
-      width={392}
+      width={360}
     >
       {() => (
         <>
@@ -155,7 +155,7 @@ export function UsageButton({ usage, loading, onRefresh }: UsageButtonProps) {
               aria-label="Refresh usage limits"
             >
               <RefreshCw
-                size={13}
+                size={14}
                 strokeWidth={1.7}
                 className={loading ? 'kumpanya-spin' : ''}
               />
@@ -167,13 +167,13 @@ export function UsageButton({ usage, loading, onRefresh }: UsageButtonProps) {
               const updated = formatRelativeAge(summary.updatedAt);
               return (
                 <div key={id}>
-                  <h3 className="mt-3 mb-1.5 flex items-center gap-2 text-[13.5px] font-[550]">
-                    <ProviderIcon provider={id} size={15} decorative />
+                  <h3 className="mt-3 mb-1.5 flex items-center gap-2 text-[13px] font-[550]">
+                    <ProviderIcon provider={id} size={16} decorative />
                     <span className="truncate">{PROVIDER_LABELS[id]}</span>
                     <span className="flex-1" />
                     {updated && (
                       <span
-                        className="tabular-nums text-[11.5px] font-normal"
+                        className="tabular-nums text-[12px] font-normal"
                         style={{ color: 'var(--fa)' }}
                       >
                         {updated}
@@ -223,7 +223,7 @@ export function UsageButton({ usage, loading, onRefresh }: UsageButtonProps) {
           </div>
 
           {providersWithWindows.withoutWindows.length > 0 && (
-            <div className="mt-2.5 text-[12.5px]" style={{ color: 'var(--fa)' }}>
+            <div className="mt-2.5 text-[12px]" style={{ color: 'var(--fa)' }}>
               {formatProviderList(providersWithWindows.withoutWindows)}
             </div>
           )}

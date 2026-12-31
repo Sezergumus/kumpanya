@@ -171,7 +171,7 @@ const BOT_TONE_ORDER: Record<BotStatusTone, number> = {
   muted: 3,
 };
 
-function BucketIcon({ bucket, size = 15 }: { bucket: TaskBucket; size?: number }) {
+function BucketIcon({ bucket, size = 16 }: { bucket: TaskBucket; size?: number }) {
   switch (bucket) {
     case 'needs_you':
       return <CircleDot size={size} strokeWidth={1.7} style={{ color: 'var(--am)' }} className="shrink-0" />;
@@ -196,7 +196,7 @@ function BucketIcon({ bucket, size = 15 }: { bucket: TaskBucket; size?: number }
 /** Tint that lifts a waiting or failed task out of the list. */
 const NEEDS_YOU_ROW = {
   waiting:
-    'bg-[color-mix(in_srgb,var(--am)_10%,transparent)] hover:bg-[color-mix(in_srgb,var(--am)_16%,transparent)]',
+    'bg-[var(--am-tint)] hover:bg-[var(--am-tint-hv)]',
   error:
     'bg-[color-mix(in_srgb,var(--rd)_9%,transparent)] hover:bg-[color-mix(in_srgb,var(--rd)_15%,transparent)]',
 } as const;
@@ -204,7 +204,7 @@ const NEEDS_YOU_ROW = {
 function DiffCounts({ added, removed }: { added: number; removed: number }) {
   if (added === 0 && removed === 0) return null;
   return (
-    <span className="mo tabular-nums shrink-0 whitespace-nowrap font-mono text-[11.5px]">
+    <span className="mo tabular-nums shrink-0 whitespace-nowrap font-mono text-[12px]">
       <span style={{ color: 'var(--gr)' }}>+{added}</span>
       {removed > 0 && (
         <span className="ml-1" style={{ color: 'var(--rd)' }}>
@@ -222,7 +222,7 @@ function CollapsibleHeader({
   collapsed,
   onToggle,
   action,
-  className = 'mt-2.5',
+  className = 'mt-3',
 }: {
   label: string;
   count: number;
@@ -233,15 +233,15 @@ function CollapsibleHeader({
 }) {
   const Chevron = collapsed ? ChevronRight : ChevronDown;
   return (
-    <div className={`flex h-[30px] shrink-0 items-center pr-1 ${className}`}>
+    <div className={`flex h-8 shrink-0 items-center pr-1 ${className}`}>
       <button
         type="button"
         aria-expanded={!collapsed}
         onClick={onToggle}
-        className="flex h-[26px] min-w-0 flex-1 items-center gap-[7px] rounded-[6px] pl-2 text-left text-[13px] font-[550] transition-colors hover:bg-[var(--hv)]"
+        className="flex h-7 min-w-0 flex-1 items-center gap-2.5 rounded-[6px] pl-2 text-left text-[13px] font-[550] transition-colors hover:bg-[var(--hv)]"
         style={{ color: 'var(--ink)' }}
       >
-        <Chevron size={15} strokeWidth={1.7} style={{ color: 'var(--mu)' }} />
+        <Chevron size={16} strokeWidth={1.7} style={{ color: 'var(--mu)' }} />
         <span>{label}</span>
         {count > 0 && (
           <span className="tabular-nums font-normal" style={{ color: 'var(--fa)' }}>
@@ -486,7 +486,7 @@ export function Sidebar({
           {
             id: 'new-task',
             label: `Task in ${activeProject.name}`,
-            icon: <GitBranch size={14} strokeWidth={1.6} />,
+            icon: <GitBranch size={14} strokeWidth={1.7} />,
             shortcut: formatShortcut(platform, 'Mod+N'),
             onSelect: onNewTask,
           },
@@ -495,7 +495,7 @@ export function Sidebar({
     {
       id: 'new-chat',
       label: 'Chat without a project',
-      icon: <MessageSquare size={14} strokeWidth={1.6} />,
+      icon: <MessageSquare size={14} strokeWidth={1.7} />,
       ...(activeProject ? {} : { shortcut: formatShortcut(platform, 'Mod+N') }),
       onSelect: onNewChat,
     },
@@ -504,7 +504,7 @@ export function Sidebar({
           {
             id: 'new-plan',
             label: 'Plan with several bots',
-            icon: <Layers size={14} strokeWidth={1.6} />,
+            icon: <Layers size={14} strokeWidth={1.7} />,
             onSelect: () => onOpenOrchestrateForProject(activeProject.id),
           },
         ]
@@ -512,14 +512,14 @@ export function Sidebar({
     {
       id: 'new-bot',
       label: 'Bot',
-      icon: <BotIcon size={14} strokeWidth={1.6} />,
+      icon: <BotIcon size={14} strokeWidth={1.7} />,
       onSelect: onNewBot,
     },
     { type: 'separator', id: 'sep-repo' },
     {
       id: 'open-repo',
       label: 'Open repository…',
-      icon: <FolderOpen size={14} strokeWidth={1.6} />,
+      icon: <FolderOpen size={14} strokeWidth={1.7} />,
       onSelect: () => {
         if (canPickDirectory) onPickDirectory();
         else setShowManualAdd(true);
@@ -546,7 +546,7 @@ export function Sidebar({
           {
             id: 'archive-done',
             label: `Archive done (${groupedByStatus.done.length})`,
-            icon: <Archive size={14} strokeWidth={1.6} />,
+            icon: <Archive size={14} strokeWidth={1.7} />,
             onSelect: () => onArchiveTasks(groupedByStatus.done.map((t) => t.id), true),
           },
         ]
@@ -566,13 +566,13 @@ export function Sidebar({
       {
         id: 'open',
         label: task.kind === 'chat' ? 'Open chat' : 'Open task',
-        icon: <MessageSquare size={14} strokeWidth={1.6} />,
+        icon: <MessageSquare size={14} strokeWidth={1.7} />,
         onSelect: () => onSelectTask(task.id),
       },
       {
         id: 'rename',
         label: 'Rename',
-        icon: <Pencil size={14} strokeWidth={1.6} />,
+        icon: <Pencil size={14} strokeWidth={1.7} />,
         onSelect: () => {
           setRenameDraft(task.title);
           setRenamingTaskId(task.id);
@@ -585,7 +585,7 @@ export function Sidebar({
         items.push({
           id: 'terminal',
           label: 'Open in Terminal',
-          icon: <Terminal size={14} strokeWidth={1.6} />,
+          icon: <Terminal size={14} strokeWidth={1.7} />,
           onSelect: () => onOpenInTerminal(task.worktreePath),
         });
       }
@@ -593,7 +593,7 @@ export function Sidebar({
         items.push({
           id: 'reveal',
           label: 'Reveal folder',
-          icon: <FolderOpen size={14} strokeWidth={1.6} />,
+          icon: <FolderOpen size={14} strokeWidth={1.7} />,
           onSelect: () => onRevealFolder(task.worktreePath),
         });
       }
@@ -604,9 +604,9 @@ export function Sidebar({
         id: 'archive',
         label: task.archived ? 'Unarchive' : 'Archive',
         icon: task.archived ? (
-          <ArchiveRestore size={14} strokeWidth={1.6} />
+          <ArchiveRestore size={14} strokeWidth={1.7} />
         ) : (
-          <Archive size={14} strokeWidth={1.6} />
+          <Archive size={14} strokeWidth={1.7} />
         ),
         onSelect: () => onArchiveTasks([task.id], !task.archived),
       });
@@ -621,7 +621,7 @@ export function Sidebar({
           task.kind === 'workspace' && task.useWorktree && task.status !== 'settled'
             ? 'Removes worktree & branch'
             : undefined,
-        icon: <Trash2 size={14} strokeWidth={1.6} />,
+        icon: <Trash2 size={14} strokeWidth={1.7} />,
         danger: true,
         onSelect: () => {
           const isChat = task.kind === 'chat';
@@ -646,20 +646,20 @@ export function Sidebar({
     {
       id: 'open-bot-chat',
       label: 'Open chat',
-      icon: <MessageSquare size={14} strokeWidth={1.6} />,
+      icon: <MessageSquare size={14} strokeWidth={1.7} />,
       onSelect: () => onSelectTask(bot.taskId),
     },
     {
       id: 'edit-bot',
       label: 'Edit bot',
-      icon: <Settings size={14} strokeWidth={1.6} />,
+      icon: <Settings size={14} strokeWidth={1.7} />,
       onSelect: () => onEditBot(bot),
     },
     { type: 'separator', id: 'sep-bot-del' },
     {
       id: 'delete-bot',
       label: 'Delete bot',
-      icon: <Trash2 size={14} strokeWidth={1.6} />,
+      icon: <Trash2 size={14} strokeWidth={1.7} />,
       danger: true,
       onSelect: () => {
         setPendingDelete({
@@ -695,12 +695,12 @@ export function Sidebar({
           if (!isRenaming) onSelectTask(task.id);
         }}
         onContextMenu={(e) => openContextMenu(e, buildTaskMenuItems(task))}
-        className={`grid w-full grid-cols-[18px_1fr_auto] items-center gap-x-[9px] gap-y-[1px] rounded-[7px] p-2 text-left transition-colors ${
+        className={`grid w-full grid-cols-[20px_1fr_auto] items-center gap-x-2 gap-y-0.5 rounded-[8px] py-1.5 pr-2 pl-1.5 text-left transition-colors ${
           selected ? 'bg-[var(--sl)]' : reason ? NEEDS_YOU_ROW[reason.tone] : 'hover:bg-[var(--hv)]'
         }`}
       >
         <span className="grid place-items-center">
-          <ProviderIcon provider={task.provider} size={15} />
+          <ProviderIcon provider={task.provider} size={16} />
         </span>
         {isRenaming ? (
           <input
@@ -729,7 +729,7 @@ export function Sidebar({
           />
         ) : (
           <span
-            className="truncate text-[13.5px] font-medium leading-[1.3]"
+            className="truncate text-[13px] font-medium leading-[1.3]"
             style={{ color: task.status === 'settled' ? 'var(--mu)' : 'var(--ink)' }}
           >
             {task.title}
@@ -737,8 +737,8 @@ export function Sidebar({
         )}
         {isRunning ? (
           <LoaderCircle
-            size={13}
-            strokeWidth={1.8}
+            size={14}
+            strokeWidth={1.7}
             className="kumpanya-spin"
             style={{ color: 'var(--ac-fg)' }}
           />
@@ -787,7 +787,7 @@ export function Sidebar({
             {
               id: 'open-plan',
               label: 'Open plan',
-              icon: <Layers size={14} strokeWidth={1.6} />,
+              icon: <Layers size={14} strokeWidth={1.7} />,
               onSelect: () => onSelectOrchestration(orc.id),
             },
           ];
@@ -797,7 +797,7 @@ export function Sidebar({
               {
                 id: 'delete-plan',
                 label: 'Delete plan',
-                icon: <Trash2 size={14} strokeWidth={1.6} />,
+                icon: <Trash2 size={14} strokeWidth={1.7} />,
                 danger: true,
                 onSelect: () => {
                   setPendingDelete({
@@ -812,13 +812,13 @@ export function Sidebar({
           }
           openContextMenu(e, menuItems);
         }}
-        className={`flex h-[34px] w-full items-center gap-2 rounded-[7px] px-2 text-left transition-colors ${
+        className={`flex h-8 w-full items-center gap-2.5 rounded-[8px] px-2 text-left transition-colors ${
           selected ? 'bg-[var(--sl)]' : 'hover:bg-[var(--hv)]'
         }`}
       >
         <Layers
-          size={14}
-          strokeWidth={1.6}
+          size={16}
+          strokeWidth={1.7}
           className="shrink-0"
           style={{
             color:
@@ -869,12 +869,12 @@ export function Sidebar({
           if (!isRenaming) onSelectTask(task.id);
         }}
         onContextMenu={(e) => openContextMenu(e, buildTaskMenuItems(task))}
-        className={`grid w-full grid-cols-[18px_1fr_auto] items-center gap-x-[9px] gap-y-[1px] rounded-[7px] p-2 text-left transition-colors ${
+        className={`grid w-full grid-cols-[20px_1fr_auto] items-center gap-x-2 gap-y-0.5 rounded-[8px] py-1.5 pr-2 pl-1.5 text-left transition-colors ${
           selected ? 'bg-[var(--sl)]' : reason ? NEEDS_YOU_ROW[reason.tone] : 'hover:bg-[var(--hv)]'
         }`}
       >
         <span className="grid place-items-center">
-          <BucketIcon bucket={bucket} size={15} />
+          <BucketIcon bucket={bucket} size={16} />
         </span>
         {isRenaming ? (
           <input
@@ -903,7 +903,7 @@ export function Sidebar({
           />
         ) : (
           <span
-            className="truncate text-[13.5px] font-medium leading-[1.3]"
+            className="truncate text-[13px] font-medium leading-[1.3]"
             style={{ color: task.status === 'settled' ? 'var(--mu)' : 'var(--ink)' }}
           >
             {task.title}
@@ -913,7 +913,7 @@ export function Sidebar({
           {age}
         </span>
         <span className="col-start-2 col-end-4 flex items-center gap-1.5 text-[12px]" style={{ color: 'var(--mu)' }}>
-          <ProviderIcon provider={task.provider} size={13} decorative />
+          <ProviderIcon provider={task.provider} size={14} decorative />
           {reason ? (
             <span
               className="truncate"
@@ -943,7 +943,7 @@ export function Sidebar({
     >
       {/* Top header */}
       <div
-        className={`app-drag flex h-[48px] shrink-0 items-center gap-1 pr-2.5 ${
+        className={`app-drag flex h-12 shrink-0 items-center gap-1 pr-2.5 ${
           platform === 'darwin' ? 'pl-[76px]' : 'pl-4'
         }`}
       >
@@ -955,26 +955,26 @@ export function Sidebar({
           aria-label="Hide sidebar"
           className="app-no-drag"
         >
-          <PanelLeft size={15} strokeWidth={1.7} />
+          <PanelLeft size={16} strokeWidth={1.7} />
         </IconButton>
       </div>
 
       {/* New menu + list options */}
-      <div className="flex shrink-0 items-center gap-1.5 px-3 pb-1">
+      <div className="flex shrink-0 items-center gap-1 pr-2.5 pb-1 pl-2">
         <Button
           variant="secondary"
           fullWidth
-          className="min-w-0 !shrink !justify-start"
+          className="mr-1 min-w-0 !shrink !justify-start !gap-2.5 !px-2"
           aria-haspopup="menu"
           onClick={(e) => openMenuBelow(e, newMenuItems)}
         >
-          <Plus size={15} strokeWidth={1.7} />
+          <Plus size={16} strokeWidth={1.7} />
           <span>New</span>
           <span className="flex-1" />
-          <ChevronDown size={13} strokeWidth={1.7} style={{ color: 'var(--fa)' }} />
+          <ChevronDown size={14} strokeWidth={1.7} style={{ color: 'var(--fa)' }} />
         </Button>
         <IconButton onClick={onOpenPalette} title="Search commands and tasks" aria-label="Search">
-          <Search size={15} strokeWidth={1.7} />
+          <Search size={16} strokeWidth={1.7} />
         </IconButton>
         <IconButton
           title="List options"
@@ -982,7 +982,7 @@ export function Sidebar({
           aria-haspopup="menu"
           onClick={(e) => openMenuBelow(e, listMenuItems)}
         >
-          <ListFilter size={15} strokeWidth={1.7} />
+          <ListFilter size={16} strokeWidth={1.7} />
         </IconButton>
       </div>
 
@@ -1004,7 +1004,7 @@ export function Sidebar({
             value={manualPath}
             onChange={(e) => setManualPath(e.target.value)}
             placeholder="C:\path\to\repo"
-            className="no-ligatures h-7 min-w-0 flex-1 rounded-[6px] border px-2 font-mono text-[11.5px] outline-none focus:border-[var(--ac)]"
+            className="no-ligatures h-7 min-w-0 flex-1 rounded-[6px] border px-2 font-mono text-[12px] outline-none focus:border-[var(--ac)]"
             style={{
               backgroundColor: 'var(--in)',
               borderColor: 'var(--l2)',
@@ -1018,7 +1018,7 @@ export function Sidebar({
       )}
 
       {/* Grouped tasks list */}
-      <nav className="flex-1 overflow-y-auto px-2 pt-1 pb-3">
+      <nav className="flex-1 overflow-y-auto pt-1 pb-3 pl-2 [scrollbar-gutter:stable]">
         {groupBy === 'status' ? (
           <>
             {STATUS_GROUP_META.map(({ id, label }) => {
@@ -1042,10 +1042,10 @@ export function Sidebar({
               return (
                 <div key={id}>
                   <div
-                    className="mt-2.5 flex h-[30px] items-center gap-[7px] pr-1 pl-2 text-[13px] font-[550]"
+                    className="mt-3 flex h-8 items-center gap-2.5 pr-1 pl-2 text-[13px] font-[550]"
                     style={{ color: 'var(--ink)' }}
                   >
-                    <BucketIcon bucket={id} size={15} />
+                    <BucketIcon bucket={id} size={16} />
                     <span>{label}</span>
                     <span className="tabular-nums font-normal" style={{ color: 'var(--fa)' }}>
                       {items.length}
@@ -1059,10 +1059,10 @@ export function Sidebar({
             {orchestrations.length > 0 && (
               <div>
                 <div
-                  className="mt-2.5 flex h-[30px] items-center gap-[7px] pr-1 pl-2 text-[13px] font-[550]"
+                  className="mt-3 flex h-8 items-center gap-2.5 pr-1 pl-2 text-[13px] font-[550]"
                   style={{ color: 'var(--ink)' }}
                 >
-                  <Layers size={15} strokeWidth={1.6} style={{ color: 'var(--fa)' }} />
+                  <Layers size={16} strokeWidth={1.7} style={{ color: 'var(--fa)' }} />
                   <span>Plans</span>
                   <span className="tabular-nums font-normal" style={{ color: 'var(--fa)' }}>
                     {orchestrations.length}
@@ -1073,7 +1073,7 @@ export function Sidebar({
             )}
 
             {nonBotTasks.length === 0 && orchestrations.length === 0 && (
-              <div className="px-2 py-4 text-[12.5px]" style={{ color: 'var(--fa)' }}>
+              <div className="px-2 py-4 text-[12px]" style={{ color: 'var(--fa)' }}>
                 No tasks yet. Start a task or open a repository.
               </div>
             )}
@@ -1089,7 +1089,7 @@ export function Sidebar({
 
               return (
                 <div key={project.id} className="group/proj">
-                  <div className="mt-2.5 flex h-[30px] items-center gap-1 pr-1 pl-2">
+                  <div className="mt-3 flex h-8 items-center gap-1 pr-1 pl-2">
                     <button
                       type="button"
                       onClick={() => onSelectProject(project.id)}
@@ -1113,7 +1113,7 @@ export function Sidebar({
                           aria-label={`Review commits in ${project.name}`}
                           active={activeView === 'commits' && isCurrentProject}
                         >
-                          <GitCommitHorizontal size={13} strokeWidth={1.6} />
+                          <GitCommitHorizontal size={14} strokeWidth={1.7} />
                         </IconButton>
                       )}
                     </div>
@@ -1134,7 +1134,7 @@ export function Sidebar({
 
             {/* No-project chats */}
             <div>
-              <div className="mt-2.5 flex h-[30px] items-center gap-1 pr-1 pl-2">
+              <div className="mt-3 flex h-8 items-center gap-1 pr-1 pl-2">
                 <span className="text-[13px] font-[550]" style={{ color: 'var(--ink)' }}>
                   Chats
                 </span>
@@ -1152,7 +1152,7 @@ export function Sidebar({
                 <button
                   type="button"
                   onClick={onNewChat}
-                  className="flex h-[32px] w-full items-center gap-2 rounded-[7px] px-2 text-left text-[12.5px] transition-colors hover:bg-[var(--hv)]"
+                  className="flex h-[32px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[12px] transition-colors hover:bg-[var(--hv)]"
                   style={{ color: 'var(--fa)' }}
                 >
                   <span>Start a chat</span>
@@ -1180,7 +1180,7 @@ export function Sidebar({
             className="mt-1"
             action={
               <IconButton size="sm" onClick={onNewBot} title="New bot" aria-label="New bot">
-                <Plus size={15} strokeWidth={1.7} />
+                <Plus size={16} strokeWidth={1.7} />
               </IconButton>
             }
           />
@@ -1189,10 +1189,10 @@ export function Sidebar({
               <button
                 type="button"
                 onClick={onNewBot}
-                className="flex h-[32px] w-full items-center gap-2 rounded-[7px] px-2 text-left text-[12.5px] transition-colors hover:bg-[var(--hv)]"
+                className="flex h-[32px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[12px] transition-colors hover:bg-[var(--hv)]"
                 style={{ color: 'var(--mu)' }}
               >
-                <Plus size={13.5} strokeWidth={1.6} />
+                <Plus size={14} strokeWidth={1.7} />
                 <span>Create a bot</span>
               </button>
             )}
@@ -1215,11 +1215,11 @@ export function Sidebar({
                   title={nextRun ? `${status.label}. Next start: ${nextRun}` : status.label}
                   onClick={() => onSelectTask(bot.taskId)}
                   onContextMenu={(e) => openContextMenu(e, buildBotMenuItems(bot))}
-                  className={`flex h-[34px] w-full min-w-0 items-center gap-2 rounded-[7px] px-2 text-left text-[13px] transition-colors ${
+                  className={`flex h-9 w-full min-w-0 items-center gap-1.5 rounded-[8px] pr-2 pl-1 text-left text-[13px] transition-colors ${
                     selected ? 'bg-[var(--sl)]' : 'hover:bg-[var(--hv)]'
                   }`}
                 >
-                  <BotAvatar avatar={bot.avatar} size={26} mood={mood} />
+                  <BotAvatar avatar={bot.avatar} size={24} mood={mood} />
                   <span className="max-w-[60%] shrink-0 truncate font-medium" style={{ color: 'var(--ink)' }}>
                     {bot.name}
                   </span>
@@ -1231,7 +1231,7 @@ export function Sidebar({
                     style={{ color: BOT_TONE_COLOR[status.tone] }}
                   >
                     {status.isRunning ? (
-                      <LoaderCircle size={13} strokeWidth={1.8} className="kumpanya-spin" />
+                      <LoaderCircle size={14} strokeWidth={1.7} className="kumpanya-spin" />
                     ) : showLabel ? (
                       status.label
                     ) : (
@@ -1245,7 +1245,7 @@ export function Sidebar({
               <button
                 type="button"
                 onClick={() => setShowAllBots((v) => !v)}
-                className="w-full rounded-[7px] py-[5px] pr-2 pl-[42px] text-left text-[12.5px] transition-colors hover:bg-[var(--hv)]"
+                className="w-full rounded-[8px] py-[5px] pr-2 pl-[34px] text-left text-[12px] transition-colors hover:bg-[var(--hv)]"
                 style={{ color: 'var(--mu)' }}
               >
                 {showAllBots ? 'Show less' : `Show ${hiddenBotsCount} more`}
@@ -1257,7 +1257,7 @@ export function Sidebar({
 
       {/* Sidebar footer */}
       <div
-        className="relative flex h-[46px] shrink-0 items-center gap-0.5 border-t px-2"
+        className="relative flex h-12 shrink-0 items-center gap-0.5 border-t px-2.5"
         style={{ borderColor: 'var(--ln)' }}
       >
         <IconButton onClick={() => onOpenSettings('general')} title="Settings" aria-label="Settings">
@@ -1296,7 +1296,7 @@ export function Sidebar({
             onClick={() => setCliPopoverOpen((v) => !v)}
             title={`${readyCount} ${readyCount === 1 ? 'CLI' : 'CLIs'} ready`}
             aria-label={`${readyCount} ${readyCount === 1 ? 'CLI' : 'CLIs'} ready`}
-            className={`inline-flex h-[28px] items-center gap-1.5 rounded-[7px] px-1.5 text-[12px] transition-colors ${
+            className={`inline-flex h-[28px] items-center gap-1.5 rounded-[8px] px-1.5 text-[12px] transition-colors ${
               cliPopoverOpen ? 'bg-[var(--hv)]' : 'hover:bg-[var(--hv)]'
             }`}
             style={{ color: cliPopoverOpen ? 'var(--ink)' : 'var(--mu)' }}
@@ -1319,7 +1319,7 @@ export function Sidebar({
                   data-cli-popover=""
                   role="dialog"
                   aria-label="Local coding CLIs"
-                  className="kumpanya-popover-up fixed z-[80] overflow-y-auto rounded-[11px] border p-2"
+                  className="kumpanya-popover-up fixed z-[80] overflow-y-auto rounded-[12px] border p-2"
                   style={
                     {
                       left: `${cliPos.left}px`,
@@ -1333,7 +1333,7 @@ export function Sidebar({
                   }
                 >
                   <div className="mb-1.5 flex items-center justify-between gap-2 px-1.5">
-                    <span className="shrink-0 text-[12.5px] font-[550]" style={{ color: 'var(--ink)' }}>
+                    <span className="shrink-0 text-[12px] font-[550]" style={{ color: 'var(--ink)' }}>
                       Local coding CLIs
                     </span>
                     <RescanButton
@@ -1349,12 +1349,12 @@ export function Sidebar({
                       return (
                         <div
                           key={id}
-                          className="rounded-[7px] px-2 py-1.5"
+                          className="rounded-[8px] px-2 py-1.5"
                           style={{ backgroundColor: 'var(--pn)' }}
                         >
                           <div className="flex items-center justify-between text-[12px]">
                             <span className="flex items-center gap-1.5 font-medium">
-                              <ProviderIcon provider={id} size={13} decorative />
+                              <ProviderIcon provider={id} size={14} decorative />
                               <span style={{ color: installed ? 'var(--ink)' : 'var(--fa)' }}>
                                 {PROVIDER_LABELS[id]}
                               </span>
@@ -1365,7 +1365,7 @@ export function Sidebar({
                           </div>
                           {cli?.resolvedPath && (
                             <div
-                              className="no-ligatures mt-0.5 truncate font-mono text-[10.5px]"
+                              className="no-ligatures mt-0.5 truncate font-mono text-[11px]"
                               style={{ color: 'var(--fa)' }}
                             >
                               {cli.resolvedPath}

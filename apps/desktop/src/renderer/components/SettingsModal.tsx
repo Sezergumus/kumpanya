@@ -164,11 +164,11 @@ export function SettingsModal({
     icon: React.ReactNode;
     badge?: number;
   }> = [
-    { id: 'general', label: 'General', icon: <SlidersHorizontal size={13.5} strokeWidth={1.7} /> },
-    { id: 'appearance', label: 'Appearance', icon: <Palette size={13.5} strokeWidth={1.7} /> },
-    { id: 'layout', label: 'Layout', icon: <LayoutPanelLeft size={13.5} strokeWidth={1.7} /> },
-    { id: 'workspace', label: 'Workspace', icon: <FolderGit2 size={13.5} strokeWidth={1.7} /> },
-    { id: 'clis', label: 'CLIs', icon: <Terminal size={13.5} strokeWidth={1.7} />, badge: readyCount },
+    { id: 'general', label: 'General', icon: <SlidersHorizontal size={14} strokeWidth={1.7} /> },
+    { id: 'appearance', label: 'Appearance', icon: <Palette size={14} strokeWidth={1.7} /> },
+    { id: 'layout', label: 'Layout', icon: <LayoutPanelLeft size={14} strokeWidth={1.7} /> },
+    { id: 'workspace', label: 'Workspace', icon: <FolderGit2 size={14} strokeWidth={1.7} /> },
+    { id: 'clis', label: 'CLIs', icon: <Terminal size={14} strokeWidth={1.7} />, badge: readyCount },
   ];
 
   return (
@@ -202,7 +202,7 @@ export function SettingsModal({
           style={{ backgroundColor: 'var(--pn)', borderColor: 'var(--ln)' }}
         >
           <h2
-            className="flex h-[50px] shrink-0 items-center px-2.5 text-[14.5px] font-semibold"
+            className="flex h-[50px] shrink-0 items-center px-2.5 text-[15px] font-semibold"
             style={{ color: 'var(--ink)' }}
           >
             Settings
@@ -224,7 +224,7 @@ export function SettingsModal({
                   aria-selected={selected}
                   aria-controls={`settings-panel-${tab.id}`}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`flex h-[32px] shrink-0 items-center gap-2.5 rounded-[7px] px-2.5 text-left text-[13px] font-medium transition-colors hover:text-[var(--ink)] ${
+                  className={`flex h-[32px] shrink-0 items-center gap-2.5 rounded-[8px] px-2.5 text-left text-[13px] font-medium transition-colors hover:text-[var(--ink)] ${
                     selected ? 'bg-[var(--sl)]' : 'hover:bg-[var(--hv)]'
                   }`}
                   style={{ color: selected ? 'var(--ink)' : 'var(--mu)' }}
@@ -244,11 +244,11 @@ export function SettingsModal({
 
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex h-[50px] shrink-0 items-center justify-between pr-3 pl-5">
-            <h3 className="text-[13.5px] font-[550]" style={{ color: 'var(--ink)' }}>
+            <h3 className="text-[13px] font-[550]" style={{ color: 'var(--ink)' }}>
               {tabs.find((tab) => tab.id === activeTab)?.label}
             </h3>
             <IconButton onClick={onClose} aria-label="Close settings">
-              <X size={15} strokeWidth={1.6} />
+              <X size={16} strokeWidth={1.7} />
             </IconButton>
           </div>
 
@@ -492,7 +492,7 @@ export function SettingsModal({
                       <button
                         type="button"
                         onClick={() => setWorktreeRoot('')}
-                        className="rounded-[5px] px-1.5 py-0.5 text-[12px] font-medium transition-colors hover:bg-[var(--hv)] hover:underline"
+                        className="rounded-[6px] px-1.5 py-0.5 text-[12px] font-medium transition-colors hover:bg-[var(--hv)] hover:underline"
                         style={{ color: 'var(--ac-fg)' }}
                       >
                         Reset
@@ -508,7 +508,7 @@ export function SettingsModal({
                     value={worktreeRoot}
                     onChange={(e) => setWorktreeRoot(e.target.value)}
                     placeholder="~/.kumpanya/worktrees"
-                    className="no-ligatures mt-2.5 h-9 w-full rounded-[7px] border px-3 font-mono text-[12px] outline-none placeholder:text-[var(--fa)] focus:border-[var(--ac)]"
+                    className="no-ligatures mt-2.5 h-8 w-full rounded-[8px] border px-3 font-mono text-[12px] outline-none placeholder:text-[var(--fa)] focus:border-[var(--ac)]"
                     style={{
                       backgroundColor: 'var(--bg)',
                       borderColor: 'var(--l2)',
@@ -518,7 +518,7 @@ export function SettingsModal({
                 </div>
 
                 <div
-                  className="rounded-[9px] border p-3.5 text-[12.5px] leading-[1.55]"
+                  className="rounded-[8px] border p-4 text-[12px] leading-[1.55]"
                   style={{
                     backgroundColor: 'var(--pn)',
                     borderColor: 'var(--ln)',
@@ -531,14 +531,14 @@ export function SettingsModal({
                   <p className="mt-1">
                     Tasks create isolated Git worktrees under{' '}
                     <code
-                      className="no-ligatures rounded-[4px] px-1 py-0.5 font-mono text-[11.5px]"
+                      className="no-ligatures rounded-[4px] px-1 py-0.5 font-mono text-[12px]"
                       style={{ backgroundColor: 'var(--sl)', color: 'var(--ink)' }}
                     >
                       ~/.kumpanya/worktrees
                     </code>{' '}
                     using branch prefix{' '}
                     <code
-                      className="no-ligatures rounded-[4px] px-1 py-0.5 font-mono text-[11.5px]"
+                      className="no-ligatures rounded-[4px] px-1 py-0.5 font-mono text-[12px]"
                       style={{ backgroundColor: 'var(--sl)', color: 'var(--ink)' }}
                     >
                       kumpanya/&lt;slug&gt;
@@ -555,7 +555,7 @@ export function SettingsModal({
                 id="settings-panel-clis"
                 aria-labelledby="settings-tab-clis"
               >
-                <div className="mb-3.5 flex items-center justify-between gap-3">
+                <div className="mb-4 flex items-center justify-between gap-3">
                   <div>
                     <div className="text-[13px] font-medium" style={{ color: 'var(--ink)' }}>
                       CLI binary paths
@@ -578,19 +578,19 @@ export function SettingsModal({
                     return (
                       <div
                         key={id}
-                        className="rounded-[9px] border p-3"
+                        className="rounded-[8px] border p-3"
                         style={{
                           backgroundColor: 'var(--pn)',
                           borderColor: 'var(--ln)',
                         }}
                       >
-                        <div className="flex items-center justify-between gap-2 text-[12.5px]">
+                        <div className="flex items-center justify-between gap-2 text-[12px]">
                           <span className="flex min-w-0 items-center gap-2 font-medium" style={{ color: 'var(--ink)' }}>
                             <ProviderIcon provider={id} size={14} decorative />
                             <span className="truncate">{PROVIDER_LABELS[id]}</span>
                           </span>
                           <span
-                            className="tabular-nums shrink-0 rounded-[5px] px-1.5 py-[1px] text-[11px]"
+                            className="tabular-nums shrink-0 rounded-[6px] px-1.5 py-[1px] text-[11px]"
                             style={{
                               backgroundColor: installed ? 'var(--ga)' : 'var(--sl)',
                               color: installed ? 'var(--gr)' : 'var(--fa)',
@@ -613,7 +613,7 @@ export function SettingsModal({
                             setCliOverrides((prev) => ({ ...prev, [id]: e.target.value }))
                           }
                           placeholder={cli?.resolvedPath ?? `Auto-detect ${id}`}
-                          className="no-ligatures mt-2 h-8 w-full rounded-[7px] border px-2.5 font-mono text-[11.5px] outline-none placeholder:text-[var(--fa)] focus:border-[var(--ac)]"
+                          className="no-ligatures mt-2 h-8 w-full rounded-[8px] border px-2.5 font-mono text-[12px] outline-none placeholder:text-[var(--fa)] focus:border-[var(--ac)]"
                           style={{
                             backgroundColor: 'var(--in)',
                             borderColor: 'var(--l2)',
@@ -637,7 +637,7 @@ export function SettingsModal({
               <span
                 role="alert"
                 title={saveError}
-                className="mr-auto min-w-0 truncate text-[12.5px]"
+                className="mr-auto min-w-0 truncate text-[12px]"
                 style={{ color: 'var(--rd)' }}
               >
                 {saveError}
@@ -647,7 +647,7 @@ export function SettingsModal({
               Cancel
             </Button>
             <Button variant="primary" disabled={saving || saved} onClick={() => void handleSave()}>
-              {saved && <Check size={13.5} strokeWidth={2} />}
+              {saved && <Check size={14} strokeWidth={2} />}
               {saving ? 'Saving…' : saved ? 'Saved' : 'Save'}
             </Button>
           </div>

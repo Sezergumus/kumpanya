@@ -131,7 +131,7 @@ export function ContextMenu({ x, y, above = false, items, onClose }: ContextMenu
         ref={menuRef}
         role="menu"
         data-context-menu=""
-        className="kumpanya-popover fixed z-[80] max-w-[260px] min-w-[196px] rounded-[10px] border p-1"
+        className="kumpanya-popover fixed z-[80] max-w-[260px] min-w-[196px] rounded-[12px] border p-1"
         style={
           {
             left: `${pos.left}px`,
@@ -169,7 +169,7 @@ export function ContextMenu({ x, y, above = false, items, onClose }: ContextMenu
                 if (!item.disabled) setHighlightedId(item.id);
               }}
               onClick={() => activateItem(item)}
-              className={`flex w-full cursor-pointer items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[13px] transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+              className={`flex w-full cursor-pointer items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
                 item.danger
                   ? isHighlighted
                     ? 'bg-[var(--ra)]'
@@ -207,7 +207,7 @@ export function ContextMenu({ x, y, above = false, items, onClose }: ContextMenu
                 </span>
               )}
               {item.checked && (
-                <Check size={13.5} strokeWidth={1.8} className="shrink-0" style={{ color: 'var(--mu)' }} />
+                <Check size={14} strokeWidth={1.7} className="shrink-0" style={{ color: 'var(--mu)' }} />
               )}
             </button>
           );

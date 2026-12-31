@@ -95,13 +95,13 @@ export function Versions({
   if (shown.length < 2) return null;
 
   return (
-    <section aria-label="Versions" className="my-3.5">
+    <section aria-label="Versions" className="my-4">
       <div className="mb-2 flex h-[28px] items-center gap-2">
         <span className="flex-1 text-[13px]" style={{ color: 'var(--mu)' }}>
           {shown.length} {PAGE_RE.test(shown[0]!) ? 'pages' : 'pictures'}
         </span>
         <Button size="sm" onClick={() => setComparing(true)}>
-          <Columns2 size={14} strokeWidth={1.6} />
+          <Columns2 size={14} strokeWidth={1.7} />
           <span>Compare</span>
         </Button>
       </div>
@@ -120,7 +120,7 @@ export function Versions({
             >
               <Preview path={path} address={addresses[path]} />
             </span>
-            <span className="mt-1.5 block truncate text-[12.5px]" style={{ color: 'var(--ink)' }}>
+            <span className="mt-1.5 block truncate text-[12px]" style={{ color: 'var(--ink)' }}>
               {nameOf(path)}
             </span>
           </button>
@@ -194,9 +194,9 @@ function CompareDialog({
       >
         {paths.map((path) => (
           <section key={path} aria-label={path} className="flex min-h-0 min-w-0 flex-col">
-            <div className="mb-2 flex h-[30px] shrink-0 items-center gap-1.5">
+            <div className="mb-2 flex h-8 shrink-0 items-center gap-1.5">
               <span className="shrink-0" style={{ color: 'var(--mu)' }}>
-                <FileIcon path={path} size={15} />
+                <FileIcon path={path} size={16} />
               </span>
               <span className="min-w-0 flex-1 truncate text-[13px] font-medium" title={path}>
                 {nameOf(path)}

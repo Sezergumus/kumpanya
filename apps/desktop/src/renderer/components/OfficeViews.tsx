@@ -113,7 +113,7 @@ export function SheetsView({ sheets }: { sheets: readonly Sheet[] }) {
         )}
       </div>
       {sheet?.isCut && (
-        <p className="shrink-0 border-t px-4 py-2 text-[12.5px]" style={{ ...line, color: 'var(--mu)' }}>
+        <p className="shrink-0 border-t px-4 py-2 text-[12px]" style={{ ...line, color: 'var(--mu)' }}>
           Only the start of this table is shown.
         </p>
       )}
@@ -125,7 +125,7 @@ export function SheetsView({ sheets }: { sheets: readonly Sheet[] }) {
               type="button"
               aria-pressed={i === at}
               onClick={() => setSelected(i)}
-              className={`h-[28px] shrink-0 rounded-[7px] px-2.5 text-[13px] transition-colors ${
+              className={`h-[28px] shrink-0 rounded-[8px] px-2.5 text-[13px] transition-colors ${
                 i === at ? 'bg-[var(--sl)] text-[var(--ink)]' : 'text-[var(--mu)] hover:bg-[var(--hv)]'
               }`}
             >

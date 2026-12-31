@@ -113,7 +113,7 @@ export function CommitReviewView({
           style={{ borderColor: 'var(--border-subtle)' }}
         >
           <span
-            className="text-[11.5px] font-medium uppercase tracking-[0.04em]"
+            className="text-[12px] font-medium"
             style={{ color: 'var(--text-muted)' }}
           >
             Commits · {project.baseBranch}
@@ -125,17 +125,17 @@ export function CommitReviewView({
             title="Refresh commits"
             aria-label="Refresh commits"
           >
-            <RefreshCw size={12.5} strokeWidth={1.6} className={commitsLoading ? 'kumpanya-spin' : ''} />
+            <RefreshCw size={12} strokeWidth={1.7} className={commitsLoading ? 'kumpanya-spin' : ''} />
           </IconButton>
         </div>
 
         <div className="flex-1 overflow-y-auto p-1.5">
           {commitsLoading && commits.length === 0 ? (
-            <div className="px-2.5 py-4 text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
+            <div className="px-2.5 py-4 text-[12px]" style={{ color: 'var(--text-muted)' }}>
               Loading commits…
             </div>
           ) : commits.length === 0 ? (
-            <div className="px-2.5 py-4 text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
+            <div className="px-2.5 py-4 text-[12px]" style={{ color: 'var(--text-muted)' }}>
               No commits found in this repository.
             </div>
           ) : (
@@ -147,18 +147,18 @@ export function CommitReviewView({
                     key={commit.hash}
                     type="button"
                     onClick={() => onSelectCommit(commit.hash)}
-                    className={`kumpanya-press flex w-full flex-col gap-0.5 rounded-[7px] px-2.5 py-2 text-left transition-colors ${
+                    className={`kumpanya-press flex w-full flex-col gap-0.5 rounded-[8px] px-2.5 py-2 text-left transition-colors ${
                       selected ? 'bg-[var(--sl)]' : 'hover:bg-[var(--hv)]'
                     }`}
                   >
                     <div
-                      className="truncate text-[12.5px] font-medium leading-[1.3]"
+                      className="truncate text-[12px] font-medium leading-[1.3]"
                       style={{ color: 'var(--text-primary)' }}
                     >
                       {commit.subject || '(no subject)'}
                     </div>
                     <div
-                      className="tabular-nums flex items-center gap-1.5 text-[11.5px]"
+                      className="tabular-nums flex items-center gap-1.5 text-[12px]"
                       style={{ color: 'var(--text-muted)' }}
                     >
                       <span className="no-ligatures font-mono">{commit.shortHash}</span>
@@ -185,7 +185,7 @@ export function CommitReviewView({
           }}
         >
           <div className="flex min-w-0 flex-1 items-center gap-2">
-            <GitCommitHorizontal size={15} strokeWidth={1.6} style={{ color: 'var(--text-muted)' }} />
+            <GitCommitHorizontal size={16} strokeWidth={1.7} style={{ color: 'var(--text-muted)' }} />
             {selectedCommit ? (
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
@@ -203,7 +203,7 @@ export function CommitReviewView({
                   </span>
                 </div>
                 {diff && (
-                  <div className="tabular-nums text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                  <div className="tabular-nums text-[12px]" style={{ color: 'var(--text-muted)' }}>
                     {diff.files.length} {diff.files.length === 1 ? 'file' : 'files'} ·{' '}
                     <span style={{ color: 'var(--diff-add-fg)' }}>+{diff.totalAdded}</span>{' '}
                     <span style={{ color: 'var(--diff-del-fg)' }}>-{diff.totalRemoved}</span>
@@ -231,7 +231,7 @@ export function CommitReviewView({
                     value: id,
                     label: PROVIDER_LABELS[id],
                     badge: installed ? 'Read-only' : 'Missing',
-                    icon: <ProviderIcon provider={id} size={13.5} decorative />,
+                    icon: <ProviderIcon provider={id} size={14} decorative />,
                     disabled: !installed,
                   };
                 })}
@@ -270,7 +270,7 @@ export function CommitReviewView({
                   onReviewCommit();
                 }}
               >
-                <ShieldCheck size={13} strokeWidth={1.7} />
+                <ShieldCheck size={14} strokeWidth={1.7} />
                 <span>{reviewRunning ? 'Reviewing…' : 'Review commit'}</span>
               </Button>
             </div>
@@ -279,14 +279,14 @@ export function CommitReviewView({
 
         {error && (
           <div
-            className="flex items-center gap-2 border-b px-4 py-2 text-[12.5px]"
+            className="flex items-center gap-2 border-b px-4 py-2 text-[12px]"
             style={{
               backgroundColor: 'var(--diff-del-bg)',
               borderColor: 'rgba(174, 54, 46, 0.25)',
               color: 'var(--status-error)',
             }}
           >
-            <AlertTriangle size={13.5} strokeWidth={1.7} />
+            <AlertTriangle size={14} strokeWidth={1.7} />
             <span>{error}</span>
           </div>
         )}
@@ -310,14 +310,14 @@ export function CommitReviewView({
               {parsedFiles.map((file) => (
                 <div
                   key={file.path}
-                  className="overflow-hidden rounded-[10px] border"
+                  className="overflow-hidden rounded-[12px] border"
                   style={{
                     backgroundColor: 'var(--bg-surface)',
                     borderColor: 'var(--border)',
                   }}
                 >
                   <div
-                    className="no-ligatures sticky top-0 z-10 flex h-[36px] items-center justify-between border-b px-3.5 font-mono text-[12px]"
+                    className="no-ligatures sticky top-0 z-10 flex h-[36px] items-center justify-between border-b px-4 font-mono text-[12px]"
                     style={{
                       backgroundColor: 'var(--bg-surface)',
                       borderColor: 'var(--border-subtle)',
@@ -330,7 +330,7 @@ export function CommitReviewView({
                     {file.hunks.map((hunk) => (
                       <div key={hunk.header}>
                         <div
-                          className="no-ligatures px-3 py-1 font-mono text-[11.5px]"
+                          className="no-ligatures px-3 py-1 font-mono text-[12px]"
                           style={{
                             backgroundColor: 'var(--bg-rail)',
                             color: 'var(--text-muted)',
@@ -341,7 +341,7 @@ export function CommitReviewView({
                         {hunk.lines.map((line) => (
                           <div
                             key={line.id}
-                            className="no-ligatures tabular-nums grid grid-cols-[44px_44px_1fr] font-mono text-[12.5px] leading-[20px]"
+                            className="no-ligatures tabular-nums grid grid-cols-[44px_44px_1fr] font-mono text-[12px] leading-[20px]"
                             style={{
                               backgroundColor:
                                 line.kind === 'add'
@@ -413,7 +413,7 @@ export function CommitReviewView({
               className="kumpanya-press inline-flex h-7 w-7 items-center justify-center rounded-[6px] hover:bg-[var(--bg-hover)]"
               style={{ color: 'var(--text-secondary)' }}
             >
-              <X size={14} strokeWidth={1.6} />
+              <X size={14} strokeWidth={1.7} />
             </button>
           </div>
           <div className="flex-1 overflow-y-auto px-4 py-4">
@@ -424,15 +424,15 @@ export function CommitReviewView({
               {activeVerification.issues.length === 0 ? (
                 isCleanVerificationPass(activeVerification) ? (
                   <div
-                    className="flex items-center gap-2 rounded-[8px] px-3 py-3 text-[12.5px]"
+                    className="flex items-center gap-2 rounded-[8px] px-3 py-3 text-[12px]"
                     style={{ backgroundColor: 'var(--verify-surface)', color: 'var(--gr)' }}
                   >
-                    <CheckCircle2 size={15} strokeWidth={1.7} />
+                    <CheckCircle2 size={16} strokeWidth={1.7} />
                     <span>Passed with no issues found in this commit.</span>
                   </div>
                 ) : (
                   <div
-                    className="flex items-center gap-2 rounded-[8px] px-3 py-3 text-[12.5px]"
+                    className="flex items-center gap-2 rounded-[8px] px-3 py-3 text-[12px]"
                     style={{
                       backgroundColor:
                         activeVerification.verdict === 'fail' ? 'var(--ra)' : 'var(--pn)',
@@ -440,7 +440,7 @@ export function CommitReviewView({
                         activeVerification.verdict === 'fail' ? 'var(--rd)' : 'var(--am)',
                     }}
                   >
-                    <AlertTriangle size={15} strokeWidth={1.7} />
+                    <AlertTriangle size={16} strokeWidth={1.7} />
                     <span>
                       {formatVerdictLabel(activeVerification.verdict)} (no line-level issues reported).
                     </span>
@@ -475,13 +475,13 @@ export function CommitReviewView({
                       <div className="mt-2 text-[13px] font-medium" style={{ color: 'var(--text-primary)' }}>
                         {issue.title}
                       </div>
-                      <p className="mt-1 text-[12.5px] leading-[1.45]" style={{ color: 'var(--text-secondary)' }}>
+                      <p className="mt-1 text-[12px] leading-[1.45]" style={{ color: 'var(--text-secondary)' }}>
                         {issue.detail}
                       </p>
                       <button
                         type="button"
                         onClick={() => onCreateFixTask(selectedCommit, issue)}
-                        className="kumpanya-press mt-2.5 inline-flex h-6 items-center rounded-[5px] border px-2 text-[11.5px] font-medium hover:bg-[var(--bg-surface)]"
+                        className="kumpanya-press mt-2.5 inline-flex h-6 items-center rounded-[6px] border px-2 text-[12px] font-medium hover:bg-[var(--bg-surface)]"
                         style={{ borderColor: 'var(--border)', color: 'var(--accent)' }}
                       >
                         Create fix task

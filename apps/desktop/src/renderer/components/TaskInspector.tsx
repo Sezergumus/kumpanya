@@ -63,12 +63,12 @@ export interface TaskInspectorProps {
 
 function FileStatusIcon({ status }: { status: DiffFileStat['status'] }) {
   if (status === 'A') {
-    return <FilePlus size={15} strokeWidth={1.6} style={{ color: 'var(--gr)' }} className="shrink-0" />;
+    return <FilePlus size={16} strokeWidth={1.7} style={{ color: 'var(--gr)' }} className="shrink-0" />;
   }
   if (status === 'D') {
-    return <FileMinus size={15} strokeWidth={1.6} style={{ color: 'var(--rd)' }} className="shrink-0" />;
+    return <FileMinus size={16} strokeWidth={1.7} style={{ color: 'var(--rd)' }} className="shrink-0" />;
   }
-  return <FilePen size={15} strokeWidth={1.6} style={{ color: 'var(--am)' }} className="shrink-0" />;
+  return <FilePen size={16} strokeWidth={1.7} style={{ color: 'var(--am)' }} className="shrink-0" />;
 }
 
 export function TaskInspector({
@@ -165,7 +165,7 @@ export function TaskInspector({
       {artifacts}
 
       {/* Files */}
-      <div className="mt-3.5 mb-0.5 flex h-[28px] shrink-0 items-center justify-between px-3.5 text-[13.5px] font-[550]" style={{ color: 'var(--ink)' }}>
+      <div className="mt-4 mb-0.5 flex h-[28px] shrink-0 items-center justify-between px-4 text-[13px] font-[550]" style={{ color: 'var(--ink)' }}>
         <span>Files</span>
         {(totalAdded > 0 || totalRemoved > 0) && (
           <span className="tabular-nums font-mono text-[12px] font-normal">
@@ -181,7 +181,7 @@ export function TaskInspector({
       </div>
 
       {files.length === 0 ? (
-        <div className="flex h-[30px] shrink-0 items-center px-3.5 text-[13px]" style={{ color: 'var(--fa)' }}>
+        <div className="flex h-8 shrink-0 items-center px-4 text-[13px]" style={{ color: 'var(--fa)' }}>
           No uncommitted changes
         </div>
       ) : (
@@ -191,13 +191,13 @@ export function TaskInspector({
               key={file.path}
               type="button"
               onClick={() => onOpenReview(file.path)}
-              className="flex h-[30px] w-full items-center gap-[9px] px-3.5 text-left transition-colors hover:bg-[var(--hv)]"
+              className="flex h-8 w-full items-center gap-2.5 px-4 text-left transition-colors hover:bg-[var(--hv)]"
             >
               <FileStatusIcon status={file.status} />
-              <span className="no-ligatures min-w-0 flex-1 truncate font-mono text-[12.5px]" style={{ color: 'var(--ink)' }}>
+              <span className="no-ligatures min-w-0 flex-1 truncate font-mono text-[12px]" style={{ color: 'var(--ink)' }}>
                 {file.path}
               </span>
-              <span className="tabular-nums shrink-0 font-mono text-[11.5px]">
+              <span className="tabular-nums shrink-0 font-mono text-[12px]">
                 {file.added > 0 && (
                   <span style={{ color: 'var(--gr)' }}>+{file.added}</span>
                 )}
@@ -214,7 +214,7 @@ export function TaskInspector({
       )}
 
       {/* Checks */}
-      <div className="mt-4 mb-0.5 flex h-[28px] shrink-0 items-center justify-between px-3.5 text-[13.5px] font-[550]" style={{ color: 'var(--ink)' }}>
+      <div className="mt-4 mb-0.5 flex h-[28px] shrink-0 items-center justify-between px-4 text-[13px] font-[550]" style={{ color: 'var(--ink)' }}>
         <span>Checks</span>
         <ReviewMenu compact task={task} clis={clis} running={verifyRunning} onRun={onRunVerify} />
       </div>
@@ -228,16 +228,16 @@ export function TaskInspector({
             onQuickVerify();
           }
         }}
-        className="flex h-[30px] w-full shrink-0 items-center gap-[9px] px-3.5 text-left transition-colors hover:bg-[var(--hv)]"
+        className="flex h-8 w-full shrink-0 items-center gap-2.5 px-4 text-left transition-colors hover:bg-[var(--hv)]"
       >
         {verifyRunning ? (
-          <LoaderCircle size={15} strokeWidth={1.7} className="kumpanya-spin shrink-0" style={{ color: 'var(--ac-fg)' }} />
+          <LoaderCircle size={16} strokeWidth={1.7} className="kumpanya-spin shrink-0" style={{ color: 'var(--ac-fg)' }} />
         ) : latestVerification ? (
           isCleanVerificationPass(latestVerification) ? (
-            <CircleCheck size={15} strokeWidth={1.7} style={{ color: 'var(--gr)' }} className="shrink-0" />
+            <CircleCheck size={16} strokeWidth={1.7} style={{ color: 'var(--gr)' }} className="shrink-0" />
           ) : (
             <AlertTriangle
-              size={15}
+              size={16}
               strokeWidth={1.7}
               style={{
                 color: latestVerification.verdict === 'fail' ? 'var(--rd)' : 'var(--am)',
@@ -246,7 +246,7 @@ export function TaskInspector({
             />
           )
         ) : (
-          <CircleDashed size={15} strokeWidth={1.7} style={{ color: 'var(--fa)' }} className="shrink-0" />
+          <CircleDashed size={16} strokeWidth={1.7} style={{ color: 'var(--fa)' }} className="shrink-0" />
         )}
         <span className="truncate text-[13px]" style={{ color: 'var(--ink)' }}>
           {latestVerification
@@ -255,7 +255,7 @@ export function TaskInspector({
         </span>
         <span className="flex-1" />
         <span
-          className="shrink-0 whitespace-nowrap text-[12.5px]"
+          className="shrink-0 whitespace-nowrap text-[12px]"
           style={{
             color:
               !verifyRunning && latestVerification?.verdict === 'fail'
@@ -273,14 +273,14 @@ export function TaskInspector({
 
       {latestVerification?.mutatedWorktree && (
         <div
-          className="mx-3.5 mt-1.5 flex items-start gap-2 rounded-[7px] border px-2.5 py-2 text-[12px]"
+          className="mx-4 mt-1.5 flex items-start gap-2 rounded-[8px] border px-2.5 py-2 text-[12px]"
           style={{
             backgroundColor: 'var(--ra)',
             borderColor: 'color-mix(in srgb, var(--rd), transparent 70%)',
             color: 'var(--rd)',
           }}
         >
-          <AlertTriangle size={13} strokeWidth={1.7} className="mt-0.5 shrink-0" />
+          <AlertTriangle size={14} strokeWidth={1.7} className="mt-0.5 shrink-0" />
           <span>Reviewer modified files in the worktree.</span>
         </div>
       )}
@@ -292,15 +292,15 @@ export function TaskInspector({
             if (task.prUrl) window.open(task.prUrl, '_blank');
             else onPushBranch(task.title);
           }}
-          className="flex h-[30px] w-full shrink-0 items-center gap-[9px] px-3.5 text-left transition-colors hover:bg-[var(--hv)]"
+          className="flex h-8 w-full shrink-0 items-center gap-2.5 px-4 text-left transition-colors hover:bg-[var(--hv)]"
         >
-          <GitPullRequest size={15} strokeWidth={1.6} style={{ color: 'var(--mu)' }} className="shrink-0" />
+          <GitPullRequest size={16} strokeWidth={1.7} style={{ color: 'var(--mu)' }} className="shrink-0" />
           <span className="truncate text-[13px]" style={{ color: 'var(--ink)' }}>
             {task.prUrl ? 'Pull request' : 'Open pull request…'}
           </span>
           <span className="flex-1" />
           {task.prUrl && (
-            <span className="tabular-nums shrink-0 text-[12.5px]" style={{ color: 'var(--mu)' }}>
+            <span className="tabular-nums shrink-0 text-[12px]" style={{ color: 'var(--mu)' }}>
               {prState && <span style={{ color: prState.color }}>{prState.label} </span>}#
               {task.prUrl.split('/').pop()}
             </span>
@@ -311,9 +311,9 @@ export function TaskInspector({
         <button
           type="button"
           onClick={onFixChecks}
-          className="flex h-[30px] w-full shrink-0 items-center gap-[9px] px-3.5 text-left transition-colors hover:bg-[var(--hv)]"
+          className="flex h-8 w-full shrink-0 items-center gap-2.5 px-4 text-left transition-colors hover:bg-[var(--hv)]"
         >
-          <Wrench size={15} strokeWidth={1.6} style={{ color: 'var(--mu)' }} className="shrink-0" />
+          <Wrench size={16} strokeWidth={1.7} style={{ color: 'var(--mu)' }} className="shrink-0" />
           <span className="truncate text-[13px]">Give the failed checks to the bot</span>
         </button>
       )}
@@ -321,9 +321,9 @@ export function TaskInspector({
         <button
           type="button"
           onClick={() => onPushBranch(task.title)}
-          className="flex h-[30px] w-full shrink-0 items-center gap-[9px] px-3.5 text-left transition-colors hover:bg-[var(--hv)]"
+          className="flex h-8 w-full shrink-0 items-center gap-2.5 px-4 text-left transition-colors hover:bg-[var(--hv)]"
         >
-          <GitPullRequestArrow size={15} strokeWidth={1.6} style={{ color: 'var(--mu)' }} className="shrink-0" />
+          <GitPullRequestArrow size={16} strokeWidth={1.7} style={{ color: 'var(--mu)' }} className="shrink-0" />
           <span className="truncate text-[13px]">Push the new changes…</span>
         </button>
       )}
@@ -341,12 +341,12 @@ export function TaskInspector({
               aria-haspopup="menu"
               onClick={() => setBranchMenuOpen((v) => !v)}
               title={task.worktreePath}
-              className="no-ligatures mb-1 flex h-[30px] w-full items-center gap-1.5 px-3.5 text-left font-mono text-[12px] transition-colors hover:bg-[var(--hv)]"
+              className="no-ligatures mb-1 flex h-8 w-full items-center gap-1.5 px-4 text-left font-mono text-[12px] transition-colors hover:bg-[var(--hv)]"
               style={{ color: branchMenuOpen ? 'var(--ink)' : 'var(--mu)' }}
             >
-              <GitBranch size={12.5} strokeWidth={1.6} className="shrink-0" />
+              <GitBranch size={12} strokeWidth={1.7} className="shrink-0" />
               <span className="min-w-0 flex-1 truncate">{task.branchName}</span>
-              <ChevronDown size={12} strokeWidth={1.6} className="shrink-0" style={{ color: 'var(--fa)' }} />
+              <ChevronDown size={12} strokeWidth={1.7} className="shrink-0" style={{ color: 'var(--fa)' }} />
             </button>
 
             {branchMenuOpen &&
@@ -356,7 +356,7 @@ export function TaskInspector({
                   <div className="fixed inset-0 z-[70]" onClick={() => setBranchMenuOpen(false)} />
                   <div
                     role="menu"
-                    className="kumpanya-popover-up fixed z-[80] rounded-[10px] border p-1"
+                    className="kumpanya-popover-up fixed z-[80] rounded-[12px] border p-1"
                     style={
                       {
                         left: `${menuPos.left}px`,
@@ -389,10 +389,10 @@ export function TaskInspector({
                           setBranchMenuOpen(false);
                           onOpenInTerminal(task.worktreePath);
                         }}
-                        className="flex w-full items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[var(--hv)]"
+                        className="flex w-full items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[var(--hv)]"
                         style={{ color: 'var(--ink)' }}
                       >
-                        <Terminal size={13.5} strokeWidth={1.6} style={{ color: 'var(--mu)' }} />
+                        <Terminal size={14} strokeWidth={1.7} style={{ color: 'var(--mu)' }} />
                         <span>Open in Terminal</span>
                       </button>
                     )}
@@ -404,10 +404,10 @@ export function TaskInspector({
                           setBranchMenuOpen(false);
                           onRevealFolder(task.worktreePath);
                         }}
-                        className="flex w-full items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[var(--hv)]"
+                        className="flex w-full items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[var(--hv)]"
                         style={{ color: 'var(--ink)' }}
                       >
-                        <FolderOpen size={13.5} strokeWidth={1.6} style={{ color: 'var(--mu)' }} />
+                        <FolderOpen size={14} strokeWidth={1.7} style={{ color: 'var(--mu)' }} />
                         <span>Reveal folder</span>
                       </button>
                     )}
@@ -419,7 +419,7 @@ export function TaskInspector({
         )}
 
         <div
-          className="flex h-[46px] items-center gap-2 border-t px-3.5"
+          className="flex h-12 items-center gap-2 border-t px-4"
           style={{ borderColor: 'var(--ln)' }}
         >
           {task.status !== 'settled' && task.useWorktree && (

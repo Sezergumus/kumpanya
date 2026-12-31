@@ -108,7 +108,7 @@ export function IssuePicker({
               void pick(found[selected]);
             }
           }}
-          className="h-[46px] w-full shrink-0 border-b bg-transparent px-4 text-[14px] outline-none placeholder:text-[var(--fa)]"
+          className="h-12 w-full shrink-0 border-b bg-transparent px-4 text-[14px] outline-none placeholder:text-[var(--fa)]"
           style={{ borderColor: 'var(--ln)' }}
         />
         <div className="min-h-0 overflow-y-auto p-1.5">
@@ -132,12 +132,12 @@ export function IssuePicker({
               disabled={picking !== null}
               onMouseMove={() => setSelected(index)}
               onClick={() => void pick(issue)}
-              className={`flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-[7px] text-left text-[13.5px] ${
+              className={`flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-[7px] text-left text-[13px] ${
                 index === selected ? 'bg-[var(--hv)]' : ''
               }`}
             >
               {picking === issue.number ? (
-                <LoaderCircle size={14} strokeWidth={1.8} className="kumpanya-spin shrink-0" />
+                <LoaderCircle size={14} strokeWidth={1.7} className="kumpanya-spin shrink-0" />
               ) : (
                 <CircleDot size={14} strokeWidth={1.7} className="shrink-0" style={{ color: 'var(--gr)' }} />
               )}

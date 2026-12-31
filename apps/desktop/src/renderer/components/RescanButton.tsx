@@ -35,7 +35,7 @@ export function RescanButton({
         {done && !scanning ? (
           <Check size={12} strokeWidth={2} style={{ color: 'var(--gr)' }} />
         ) : (
-          <RefreshCw size={12} strokeWidth={1.6} className={scanning ? 'kumpanya-spin' : ''} />
+          <RefreshCw size={12} strokeWidth={1.7} className={scanning ? 'kumpanya-spin' : ''} />
         )}
         <span>{scanning ? 'Scanning…' : 'Rescan'}</span>
       </Button>

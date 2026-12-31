@@ -108,8 +108,8 @@ export function MermaidBlock({ code }: { code: string }) {
 
   if (failed && !showCode) {
     return (
-      <p className="my-3 flex items-center gap-2 text-[13.5px]" style={{ color: 'var(--mu)' }}>
-        <Workflow size={14} strokeWidth={1.6} className="shrink-0" />
+      <p className="my-3 flex items-center gap-2 text-[13px]" style={{ color: 'var(--mu)' }}>
+        <Workflow size={14} strokeWidth={1.7} className="shrink-0" />
         <span>This diagram could not be drawn.</span>
         <button
           type="button"
@@ -129,7 +129,7 @@ export function MermaidBlock({ code }: { code: string }) {
         actions={
           !failed && (
             <IconButton size="sm" title="Show diagram" aria-label="Show diagram" onClick={() => setShowCode(false)}>
-              <Workflow size={13} strokeWidth={1.6} />
+              <Workflow size={14} strokeWidth={1.7} />
             </IconButton>
           )
         }
@@ -146,10 +146,10 @@ export function MermaidBlock({ code }: { code: string }) {
         style={{ backgroundColor: 'var(--me)', color: 'var(--mu)' }}
       >
         <IconButton size="sm" title="Show source" aria-label="Show source" onClick={() => setShowCode(true)}>
-          <Code size={13} strokeWidth={1.6} />
+          <Code size={14} strokeWidth={1.7} />
         </IconButton>
         <IconButton size="sm" title="Enlarge" aria-label="Enlarge diagram" onClick={() => setEnlarged(true)}>
-          <Maximize2 size={12.5} strokeWidth={1.6} />
+          <Maximize2 size={12} strokeWidth={1.7} />
         </IconButton>
         <CopyButton text={code} />
       </div>

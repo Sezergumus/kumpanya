@@ -160,29 +160,29 @@ export interface StreamViewProps {
 function getStepVerbAndIcon(tool: ToolCallItem): { verb: string; icon: React.ReactNode } {
   const name = tool.toolName;
   if (tool.kind === 'shell' || name === 'Bash' || name === 'shell' || name === 'run_shell_command') {
-    return { verb: 'Ran', icon: <Terminal size={14} strokeWidth={1.6} /> };
+    return { verb: 'Ran', icon: <Terminal size={14} strokeWidth={1.7} /> };
   }
   if (tool.kind === 'search' || name === 'Grep' || name === 'Glob' || name === 'search') {
-    return { verb: 'Searched', icon: <Search size={14} strokeWidth={1.6} /> };
+    return { verb: 'Searched', icon: <Search size={14} strokeWidth={1.7} /> };
   }
   if (tool.kind === 'file_read' || name === 'Read' || name === 'read_file') {
-    return { verb: 'Read', icon: <Eye size={14} strokeWidth={1.6} /> };
+    return { verb: 'Read', icon: <Eye size={14} strokeWidth={1.7} /> };
   }
   const crew = crewToolOf(tool);
   if (crew) {
     return {
       verb: crew === 'ask' ? `Asked ${askedName(tool)}` : 'Waited for the answer',
-      icon: <MessagesSquare size={14} strokeWidth={1.6} />,
+      icon: <MessagesSquare size={14} strokeWidth={1.7} />,
     };
   }
   if (tool.kind === 'mcp') {
-    return { verb: 'Used', icon: <Wrench size={14} strokeWidth={1.6} /> };
+    return { verb: 'Used', icon: <Wrench size={14} strokeWidth={1.7} /> };
   }
   const added = tool.changedFiles?.some((f) => f.kind === 'add');
   if (added || name === 'Write' || name === 'write_file') {
-    return { verb: 'Created', icon: <FilePlus size={14} strokeWidth={1.6} /> };
+    return { verb: 'Created', icon: <FilePlus size={14} strokeWidth={1.7} /> };
   }
-  return { verb: 'Edited', icon: <FilePen size={14} strokeWidth={1.6} /> };
+  return { verb: 'Edited', icon: <FilePen size={14} strokeWidth={1.7} /> };
 }
 
 /** A step without an end in a run that is over was cut off. */
@@ -217,7 +217,7 @@ function ToolStepRow({ tool, isRunLive }: { tool: ToolCallItem; isRunLive: boole
       <button
         type="button"
         onClick={() => hasDetails && setExpanded((v) => !v)}
-        className={`-mx-1.5 flex h-[28px] w-full items-center gap-[9px] rounded-[6px] px-1.5 text-left text-[13px] transition-colors ${
+        className={`-mx-1.5 flex h-[28px] w-full items-center gap-2.5 rounded-[6px] px-1.5 text-left text-[13px] transition-colors ${
           hasDetails ? 'cursor-pointer hover:bg-[var(--hv)] hover:text-[var(--ink)]' : 'cursor-default'
         }`}
         style={{ color: 'var(--mu)' }}
@@ -226,7 +226,7 @@ function ToolStepRow({ tool, isRunLive }: { tool: ToolCallItem; isRunLive: boole
         <span className="shrink-0">{verb}</span>
         {summary && (
           <span
-            className={`min-w-0 flex-1 truncate ${useMono ? 'no-ligatures font-mono text-[12.5px]' : ''}`}
+            className={`min-w-0 flex-1 truncate ${useMono ? 'no-ligatures font-mono text-[12px]' : ''}`}
             style={{ color: 'var(--ink)' }}
           >
             {summary}
@@ -235,13 +235,13 @@ function ToolStepRow({ tool, isRunLive }: { tool: ToolCallItem; isRunLive: boole
         <span className="flex-1" />
         {tool.status === 'running' && isRunLive ? (
           <LoaderCircle
-            size={13}
-            strokeWidth={1.8}
+            size={14}
+            strokeWidth={1.7}
             className="kumpanya-spin shrink-0"
             style={{ color: 'var(--ac-fg)' }}
           />
         ) : (
-          <span className="tabular-nums shrink-0 text-[12.5px]">{statusText}</span>
+          <span className="tabular-nums shrink-0 text-[12px]">{statusText}</span>
         )}
       </button>
 
@@ -286,15 +286,15 @@ function ThinkingRow({ text, completed }: { text: string; completed: boolean }) 
       <button
         type="button"
         onClick={() => setExpanded((v) => !v)}
-        className="-ml-1.5 flex h-[26px] items-center gap-1.5 rounded-[6px] px-1.5 text-[12.5px] transition-colors hover:bg-[var(--hv)] hover:text-[var(--ink)]"
+        className="-ml-1.5 flex h-[26px] items-center gap-1.5 rounded-[6px] px-1.5 text-[12px] transition-colors hover:bg-[var(--hv)] hover:text-[var(--ink)]"
         style={{ color: 'var(--fa)' }}
       >
-        {expanded ? <ChevronDown size={12} strokeWidth={1.8} /> : <ChevronRight size={12} strokeWidth={1.8} />}
+        {expanded ? <ChevronDown size={12} strokeWidth={1.7} /> : <ChevronRight size={12} strokeWidth={1.7} />}
         <span>{completed ? 'Reasoning' : 'Thinking…'}</span>
       </button>
       <Collapse open={expanded}>
         <div
-          className="mt-1 mb-2 rounded-[8px] border px-3 py-2 text-[12.5px] leading-[1.55] whitespace-pre-wrap"
+          className="mt-1 mb-2 rounded-[8px] border px-3 py-2 text-[12px] leading-[1.55] whitespace-pre-wrap"
           style={{
             backgroundColor: 'var(--pn)',
             borderColor: 'var(--ln)',
@@ -320,14 +320,14 @@ function DeniedApprovalCard({
   const commandSummary = summarizeToolInput(tool) || tool.toolName;
   return (
     <div
-      className="my-3 rounded-[9px] border p-3.5"
+      className="my-3 rounded-[8px] border p-4"
       style={{
         backgroundColor: 'var(--in)',
         borderColor: 'var(--l2)',
       }}
     >
       <div className="flex items-center gap-2 text-[13px] font-[550]" style={{ color: 'var(--ink)' }}>
-        <AlertTriangle size={14} strokeWidth={1.8} style={{ color: 'var(--am)' }} />
+        <AlertTriangle size={14} strokeWidth={1.7} style={{ color: 'var(--am)' }} />
         <span>Action required permission</span>
       </div>
       <div
@@ -337,7 +337,7 @@ function DeniedApprovalCard({
         {commandSummary}
       </div>
       {tool.error && (
-        <p className="mt-2 text-[12.5px]" style={{ color: 'var(--mu)' }}>
+        <p className="mt-2 text-[12px]" style={{ color: 'var(--mu)' }}>
           {tool.error}
         </p>
       )}
@@ -371,11 +371,11 @@ function VerificationCard({
 
   return (
     <div
-      className="mt-3.5 overflow-hidden rounded-[9px] border text-[13.5px]"
+      className="mt-4 overflow-hidden rounded-[8px] border text-[13px]"
       style={{ borderColor: 'var(--ln)', backgroundColor: 'var(--bg)' }}
     >
-      <div className="flex min-h-[44px] items-center gap-2 px-3.5 py-2">
-        <ProviderIcon provider={verification.verifierProvider} size={15} decorative />
+      <div className="flex min-h-[44px] items-center gap-2 px-4 py-2">
+        <ProviderIcon provider={verification.verifierProvider} size={16} decorative />
         <span
           style={{
             color: verification.verdict === 'fail' ? 'var(--rd)' : 'var(--ink)',
@@ -394,7 +394,7 @@ function VerificationCard({
 
       {verification.summary && (
         <div
-          className="border-t px-3.5 py-2.5 text-[13px]"
+          className="border-t px-4 py-2.5 text-[13px]"
           style={{ borderColor: 'var(--ln)', color: 'var(--mu)' }}
         >
           {verification.summary}
@@ -421,7 +421,7 @@ function VerificationCard({
                   setExpandedIdx(expanded ? null : idx);
                 }
               }}
-              className="grid w-full grid-cols-[16px_1fr_auto] items-center gap-x-[9px] px-3.5 py-[9px] text-left transition-colors hover:bg-[var(--hv)]"
+              className="grid w-full grid-cols-[16px_1fr_auto] items-center gap-x-2.5 px-4 py-2 text-left transition-colors hover:bg-[var(--hv)]"
             >
               {isMajor ? (
                 <AlertTriangle size={14} strokeWidth={1.7} style={{ color: 'var(--am)' }} />
@@ -438,7 +438,7 @@ function VerificationCard({
               )}
             </button>
             <Collapse open={expanded}>
-              <div className="px-3.5 pt-0 pb-3 pl-[39px] text-[13px]" style={{ color: 'var(--mu)' }}>
+              <div className="px-4 pt-0 pb-3 pl-[39px] text-[13px]" style={{ color: 'var(--mu)' }}>
                 <p className="m-0">{issue.detail}</p>
                 {issue.suggestedFix && (
                   <p className="mt-1.5 mb-0" style={{ color: 'var(--ink)' }}>
@@ -509,12 +509,12 @@ function RunBlockView({
     if (run.status === 'running') {
       return (
         <div
-          className="my-3 flex h-[30px] items-center gap-2 text-[13px]"
+          className="my-3 flex h-8 items-center gap-2 text-[13px]"
           style={{ color: 'var(--mu)' }}
         >
           <LoaderCircle
             size={14}
-            strokeWidth={1.8}
+            strokeWidth={1.7}
             className="kumpanya-spin"
             style={{ color: 'var(--ac-fg)' }}
           />
@@ -591,13 +591,13 @@ function RunBlockView({
             type="button"
             aria-expanded={stepsOpen}
             onClick={() => setStepsOpen((v) => !v)}
-            className="-ml-1.5 flex h-[30px] items-center gap-1.5 rounded-[6px] px-1.5 text-[13.5px] transition-colors hover:bg-[var(--hv)] hover:text-[var(--ink)]"
+            className="-ml-1.5 flex h-8 items-center gap-1.5 rounded-[6px] px-1.5 text-[13px] transition-colors hover:bg-[var(--hv)] hover:text-[var(--ink)]"
             style={{ color: 'var(--mu)' }}
           >
             {run.status === 'running' && (
               <LoaderCircle
                 size={14}
-                strokeWidth={1.8}
+                strokeWidth={1.7}
                 className="kumpanya-spin"
                 style={{ color: 'var(--ac-fg)' }}
               />
@@ -645,7 +645,7 @@ function RunBlockView({
       {textAndErrorItems.map((item) => {
         if (item.type === 'assistant_text') {
           return (
-            <div key={item.id} className="my-2.5 text-[14.5px] leading-[1.6]" style={{ color: 'var(--ink)' }}>
+            <div key={item.id} className="my-2.5 text-[15px] leading-[1.6]" style={{ color: 'var(--ink)' }}>
               <MarkdownProse content={item.text} folds />
             </div>
           );
@@ -654,7 +654,7 @@ function RunBlockView({
           return (
             <div
               key={item.id}
-              className="my-3 rounded-[9px] border px-3.5 py-2.5 text-[13px] leading-[1.5]"
+              className="my-3 rounded-[8px] border px-4 py-2.5 text-[13px] leading-[1.5]"
               style={{
                 backgroundColor: item.severity === 'fatal' ? 'var(--ra)' : 'var(--pn)',
                 borderColor: item.severity === 'fatal' ? 'color-mix(in srgb, var(--rd), transparent 70%)' : 'var(--ln)',
@@ -679,7 +679,7 @@ function RunBlockView({
       {/* Compact changed files card when Review split is open */}
       {isLastAuthorRun && inReviewSplit && task.kind === 'workspace' && hasChangedFiles && (
         <div
-          className="mt-3.5 flex min-h-[44px] items-center gap-2 rounded-[9px] border px-3.5 py-2 text-[13.5px]"
+          className="mt-4 flex min-h-[44px] items-center gap-2 rounded-[8px] border px-4 py-2 text-[13px]"
           style={{ borderColor: 'var(--ln)', backgroundColor: 'var(--bg)' }}
         >
           <span style={{ color: 'var(--ink)' }}>
@@ -696,7 +696,7 @@ function RunBlockView({
           </span>
           <span className="flex-1" />
           <Button variant="secondary" size="sm" onClick={() => onOpenDiff()}>
-            <FileDiff size={14} strokeWidth={1.6} />
+            <FileDiff size={14} strokeWidth={1.7} />
             <span>Review</span>
           </Button>
         </div>
@@ -729,9 +729,9 @@ function RunBlockView({
               aria-label={copied ? 'Copied' : 'Copy message'}
             >
               {copied ? (
-                <Check size={13.5} strokeWidth={2} style={{ color: 'var(--gr)' }} />
+                <Check size={14} strokeWidth={2} style={{ color: 'var(--gr)' }} />
               ) : (
-                <Copy size={13.5} strokeWidth={1.65} />
+                <Copy size={14} strokeWidth={1.7} />
               )}
             </IconButton>
           )}
@@ -765,7 +765,7 @@ function RunBlockView({
       {/* Right-aligned user message bubble */}
       <div className="group/sent mb-1 ml-auto w-fit max-w-[82%]">
         <div
-          className="ml-auto w-fit rounded-[10px] px-3.5 py-[9px] text-[14.5px] leading-[1.55] whitespace-pre-wrap"
+          className="ml-auto w-fit rounded-[12px] px-4 py-2 text-[15px] leading-[1.55] whitespace-pre-wrap"
           style={{ backgroundColor: 'var(--me)', color: 'var(--ink)' }}
         >
           {promptSegments.map((seg, idx) => {
@@ -773,13 +773,13 @@ function RunBlockView({
               return (
                 <span
                   key={`b_${idx}`}
-                  className="mx-0.5 inline-flex items-center gap-1 rounded-[5px] px-1.5 py-[1px] align-baseline text-[13.5px] font-medium"
+                  className="mx-0.5 inline-flex items-center gap-1 rounded-[6px] px-1.5 py-px align-bottom text-[13px] font-medium"
                   style={{
                     backgroundColor: 'var(--accent-soft)',
                     color: 'var(--ac-fg)',
                   }}
                 >
-                  <BotAvatar avatar={seg.bot.avatar} size={15} mood="open" />
+                  <BotAvatar avatar={seg.bot.avatar} size={16} mood="open" />
                   <span>{seg.raw}</span>
                 </span>
               );
@@ -788,7 +788,7 @@ function RunBlockView({
               return (
                 <span
                   key={`s_${idx}`}
-                  className="no-ligatures mx-0.5 inline-flex items-center rounded-[5px] px-1.5 py-[1px] align-baseline font-mono text-[13px] font-medium"
+                  className="no-ligatures mx-0.5 inline-flex items-center rounded-[6px] px-1.5 py-px align-bottom font-mono text-[13px] font-medium"
                   style={{
                     backgroundColor: 'var(--cd)',
                     color: 'var(--cc)',
@@ -821,9 +821,9 @@ function RunBlockView({
             aria-label={sentCopied ? 'Copied' : 'Copy your message'}
           >
             {sentCopied ? (
-              <Check size={13.5} strokeWidth={2} style={{ color: 'var(--gr)' }} />
+              <Check size={14} strokeWidth={2} style={{ color: 'var(--gr)' }} />
             ) : (
-              <Copy size={13.5} strokeWidth={1.65} />
+              <Copy size={14} strokeWidth={1.7} />
             )}
           </IconButton>
           {onUndo && (
@@ -833,7 +833,7 @@ function RunBlockView({
               title="Take back this message and its changes"
               aria-label="Take back this message"
             >
-              <Undo2 size={13.5} strokeWidth={1.65} />
+              <Undo2 size={14} strokeWidth={1.7} />
             </IconButton>
           )}
         </div>
@@ -855,9 +855,9 @@ function RunBlockView({
                   {runBot.role}
                 </span>
               )}
-              <ProviderIcon provider={run.provider} size={13} decorative />
+              <ProviderIcon provider={run.provider} size={14} decorative />
               {age && (
-                <span className="text-[12.5px]" style={{ color: 'var(--fa)' }}>
+                <span className="text-[12px]" style={{ color: 'var(--fa)' }}>
                   {age === 'now' ? 'now' : `${age} ago`}
                 </span>
               )}
@@ -1193,9 +1193,9 @@ export function StreamView({
       style={{ backgroundColor: 'var(--main-bg)' }}
     >
       {/* Scrollable conversation */}
-      <div ref={scrollRef} onScroll={handleScroll} className="relative flex-1 overflow-y-auto [scrollbar-gutter:stable]">
+      <div ref={scrollRef} onScroll={handleScroll} className="relative flex-1 overflow-y-auto [scrollbar-gutter:stable_both-edges]">
         <div
-          className={`mx-auto w-full max-w-[760px] px-6 pt-6 pb-5 ${
+          className={`mx-auto w-[calc(100%-32px)] max-w-[760px] pt-6 pb-5 ${
             blocks.length === 0 ? 'flex min-h-full flex-col items-center justify-center' : ''
           }`}
         >
@@ -1211,7 +1211,7 @@ export function StreamView({
                       color: 'var(--mu)',
                     }}
                   >
-                    <GitBranch size={12.5} strokeWidth={1.7} />
+                    <GitBranch size={12} strokeWidth={1.7} />
                     <span>{task.branchName}</span>
                   </div>
                   <p className="mt-3 text-[15px] font-medium" style={{ color: 'var(--ink)' }}>
@@ -1232,7 +1232,7 @@ export function StreamView({
                           setCursorPos(label.length + 2);
                           textareaRef.current?.focus();
                         }}
-                        className="kumpanya-press rounded-full border px-3 py-1 text-[12.5px] transition-colors hover:bg-[var(--hv)] hover:text-[var(--ink)]"
+                        className="kumpanya-press rounded-full border px-3 py-1 text-[12px] transition-colors hover:bg-[var(--hv)] hover:text-[var(--ink)]"
                         style={{
                           backgroundColor: 'var(--pn)',
                           borderColor: 'var(--ln)',
@@ -1264,7 +1264,7 @@ export function StreamView({
               ) : (
                 <>
                   <div
-                    className="grid h-10 w-10 place-items-center rounded-[10px] border"
+                    className="grid h-10 w-10 place-items-center rounded-[12px] border"
                     style={{
                       backgroundColor: 'var(--pn)',
                       borderColor: 'var(--ln)',
@@ -1288,7 +1288,7 @@ export function StreamView({
                           setCursorPos(label.length + 2);
                           textareaRef.current?.focus();
                         }}
-                        className="kumpanya-press rounded-full border px-3 py-1 text-[12.5px] transition-colors hover:bg-[var(--hv)] hover:text-[var(--ink)]"
+                        className="kumpanya-press rounded-full border px-3 py-1 text-[12px] transition-colors hover:bg-[var(--hv)] hover:text-[var(--ink)]"
                         style={{
                           backgroundColor: 'var(--pn)',
                           borderColor: 'var(--ln)',
@@ -1326,7 +1326,7 @@ export function StreamView({
           )}
           {task.undo && !isRunning && (
             <div
-              className="mt-4 flex items-center gap-2 rounded-[9px] border py-1.5 pr-1.5 pl-3.5 text-[13px]"
+              className="mt-4 flex items-center gap-2 rounded-[8px] border py-1.5 pr-1.5 pl-4 text-[13px]"
               style={{ borderColor: 'var(--ln)', backgroundColor: 'var(--bg)', color: 'var(--mu)' }}
             >
               <span className="min-w-0 flex-1 truncate" title={task.undo.files.join('\n')}>
@@ -1335,7 +1335,7 @@ export function StreamView({
                   : `Taken back with the changes in ${task.undo.files.length} ${task.undo.files.length === 1 ? 'file' : 'files'}`}
               </span>
               <Button size="sm" onClick={onRedo}>
-                <Redo2 size={13} strokeWidth={1.6} />
+                <Redo2 size={14} strokeWidth={1.7} />
                 <span>Put back</span>
               </Button>
             </div>
@@ -1352,7 +1352,7 @@ export function StreamView({
             onClick={() => scrollToBottom('smooth')}
             className="pointer-events-auto rounded-full"
           >
-            <ArrowDown size={12.5} strokeWidth={1.8} />
+            <ArrowDown size={12} strokeWidth={1.7} />
             <span>Latest</span>
           </Button>
         </div>
@@ -1365,21 +1365,21 @@ export function StreamView({
         clis={clis}
         hasHistory={runs.length > 0}
         onSwitch={(next) => onProviderModelChange(next, null)}
-        className="mx-auto mb-2 w-[calc(100%-40px)] max-w-[776px] shrink-0"
+        className="mx-auto mb-2 w-[calc(100%-48px)] max-w-[760px] shrink-0"
       />
 
       {error && (
         <ErrorStrip
           message={error}
           onClose={onCloseError}
-          className="mx-auto w-[calc(100%-64px)] max-w-[752px] [anchor-name:--composer]"
+          className="mx-auto w-[calc(100%-72px)] max-w-[736px] [anchor-name:--composer]"
         />
       )}
 
       {/* Docked summary strip when right inspector is collapsed */}
       {showDockedSummary && (
         <div
-          className={`mx-auto flex w-[calc(100%-40px)] max-w-[776px] shrink-0 items-center gap-2 rounded-t-[11px] border border-b-0 px-3.5 py-1.5 text-[13px] ${
+          className={`mx-auto flex w-[calc(100%-48px)] max-w-[760px] shrink-0 items-center gap-2 rounded-t-[12px] border border-b-0 px-4 py-1.5 text-[13px] ${
             error ? '' : '[anchor-name:--composer]'
           }`}
           style={{
@@ -1403,7 +1403,7 @@ export function StreamView({
           )}
           {issueCount > 0 && (
             <span className="ml-1.5 inline-flex items-center gap-1" style={{ color: 'var(--am)' }}>
-              <AlertTriangle size={13} strokeWidth={1.7} />
+              <AlertTriangle size={14} strokeWidth={1.7} />
               <span>
                 {issueCount} {issueCount === 1 ? 'issue' : 'issues'}
               </span>
@@ -1427,7 +1427,7 @@ export function StreamView({
       )}
 
       {/* Composer */}
-      <div className={`shrink-0 pb-3.5 ${error || showDockedSummary ? '' : '[anchor-name:--composer]'}`}>
+      <div className={`shrink-0 pb-4 ${error || showDockedSummary ? '' : '[anchor-name:--composer]'}`}>
         <div
           ref={composerCardRef}
           onDragOver={(e) => {
@@ -1440,8 +1440,8 @@ export function StreamView({
             }
           }}
           onDrop={handleDrop}
-          className={`kumpanya-composer mx-auto w-[calc(100%-40px)] max-w-[776px] border ${
-            showDockedSummary ? 'rounded-b-[11px]' : 'rounded-[11px]'
+          className={`kumpanya-composer mx-auto w-[calc(100%-48px)] max-w-[760px] border ${
+            showDockedSummary ? 'rounded-b-[12px]' : 'rounded-[12px]'
           }`}
           style={{
             backgroundColor: 'var(--in)',
@@ -1450,7 +1450,7 @@ export function StreamView({
           }}
         >
           {crew && task.changedFilesCount > 0 && (
-            <p className="border-b px-4 py-2 text-[12.5px]" style={{ borderColor: 'var(--ln)', color: 'var(--mu)' }}>
+            <p className="border-b px-4 py-2 text-[12px]" style={{ borderColor: 'var(--ln)', color: 'var(--mu)' }}>
               The crew starts from {task.baseBranch ?? 'the main branch'}. Commit the open changes of this task first if it should build on them.
             </p>
           )}
@@ -1461,7 +1461,7 @@ export function StreamView({
 
           {queuedNote && (
             <div
-              className="flex items-start gap-2.5 border-b px-3.5 py-2"
+              className="flex items-start gap-2.5 border-b px-4 py-2"
               style={{
                 borderColor: 'var(--ln)',
                 backgroundColor: 'var(--pn)',
@@ -1470,7 +1470,7 @@ export function StreamView({
               }}
             >
               <div
-                className="min-w-0 flex-1 border-l-2 pl-2.5 text-[12.5px] leading-[1.45]"
+                className="min-w-0 flex-1 border-l-2 pl-2.5 text-[12px] leading-[1.45]"
                 style={{ borderColor: 'var(--ac)', color: 'var(--mu)' }}
               >
                 <div className="mb-0.5 text-[11px] font-[550]" style={{ color: 'var(--ac-fg)' }}>
@@ -1484,7 +1484,7 @@ export function StreamView({
                 title="Remove note"
                 aria-label="Remove note"
               >
-                <X size={13} strokeWidth={1.7} />
+                <X size={14} strokeWidth={1.7} />
               </IconButton>
             </div>
           )}
@@ -1492,7 +1492,7 @@ export function StreamView({
           <AttachmentChips
             files={attachments.files}
             onRemove={attachments.remove}
-            className="px-3.5 pt-3"
+            className="px-4 pt-3"
           />
 
           <textarea
@@ -1557,7 +1557,7 @@ export function StreamView({
                 : 'Write a message… (@ for bots and files, / for actions)'
             }
             aria-label="Message"
-            className="block w-full resize-none bg-transparent px-4 pt-3 pb-1.5 text-[14.5px] leading-[1.5] outline-none placeholder:text-[var(--fa)]"
+            className="block w-full resize-none bg-transparent px-4 pt-3 pb-1.5 text-[15px] leading-[1.5] outline-none placeholder:text-[var(--fa)]"
             style={{ color: 'var(--ink)', minHeight: '46px', maxHeight: '180px' }}
           />
 
@@ -1577,7 +1577,7 @@ export function StreamView({
             />
           )}
 
-          <div className="flex flex-nowrap items-center gap-1 px-2.5 pb-2" data-composer-toolbar="">
+          <div className="@container flex flex-nowrap items-center gap-1 px-2.5 pb-2" data-composer-toolbar="">
             <ComposerAddMenu
               onFiles={(files) => void attachments.addFiles(files)}
               onInsertTrigger={handleInsertTrigger}
@@ -1637,7 +1637,7 @@ export function StreamView({
                 }}
               >
                 <span>{PERMISSION_MODE_LABELS[selectedPermission]}</span>
-                <ChevronDown size={13} strokeWidth={1.6} />
+                <ChevronDown size={14} strokeWidth={1.7} />
               </button>
             )}
 
@@ -1649,7 +1649,7 @@ export function StreamView({
                   <div
                     role="listbox"
                     aria-label="Permission mode"
-                    className="kumpanya-popover-up fixed z-[80] rounded-[11px] border p-1"
+                    className="kumpanya-popover-up fixed z-[80] rounded-[12px] border p-1"
                     style={
                       {
                         right: `${permPos.right}px`,
@@ -1672,7 +1672,7 @@ export function StreamView({
                           setPermOpen(false);
                           permBtnRef.current?.focus();
                         }}
-                        className="w-full rounded-[7px] px-2.5 py-1.5 text-left hover:bg-[var(--hv)]"
+                        className="w-full rounded-[8px] px-2.5 py-1.5 text-left hover:bg-[var(--hv)]"
                       >
                         <div
                           className="text-[13px] font-medium"
@@ -1682,7 +1682,7 @@ export function StreamView({
                         >
                           {PERMISSION_MODE_LABELS[mode]}
                         </div>
-                        <div className="text-[11.5px]" style={{ color: 'var(--mu)' }}>
+                        <div className="text-[12px]" style={{ color: 'var(--mu)' }}>
                           {PERMISSION_MODE_DESCRIPTIONS[mode]}
                         </div>
                       </button>
@@ -1699,7 +1699,7 @@ export function StreamView({
                 title={`${SEND_NOW_HINT} (Ctrl+Shift+Enter)`}
                 className="ml-1 shrink-0"
               >
-                <Zap size={12.5} strokeWidth={1.7} />
+                <Zap size={12} strokeWidth={1.7} />
                 <span>Send now</span>
               </Button>
             )}
@@ -1710,9 +1710,9 @@ export function StreamView({
                 aria-label="Stop"
                 title="Stop run"
                 style={{ padding: 0 }}
-                className="ml-1 h-[28px] w-[28px] rounded-[7px]"
+                className="ml-1 h-[28px] w-[28px] rounded-[8px]"
               >
-                <Square size={11.5} fill="currentColor" strokeWidth={0} />
+                <Square size={12} fill="currentColor" strokeWidth={0} />
               </Button>
             )}
             {(!isRunning || canSend) && (
@@ -1725,9 +1725,9 @@ export function StreamView({
                   isRunning ? 'Send when the current work is done (Ctrl+Enter)' : 'Send (Ctrl+Enter)'
                 }
                 style={{ padding: 0 }}
-                className="ml-1 h-[28px] w-[28px] rounded-[7px]"
+                className="ml-1 h-[28px] w-[28px] rounded-[8px]"
               >
-                <ArrowUp size={15} strokeWidth={2} />
+                <ArrowUp size={16} strokeWidth={2} />
               </Button>
             )}
           </div>

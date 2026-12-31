@@ -221,7 +221,7 @@ function renderMouth(mouth: BotAvatarData['mouth']): React.ReactNode {
         <path
           d="M20.5 33.5Q24 36.8 27.5 33.5"
           fill="none"
-          strokeWidth={1.8}
+          strokeWidth={1.7}
           strokeLinecap="round"
           strokeLinejoin="round"
           style={{ stroke: INK }}
@@ -234,7 +234,7 @@ function renderMouth(mouth: BotAvatarData['mouth']): React.ReactNode {
           <path
             d="M18.5 33Q24 36.4 29.5 33"
             fill="none"
-            strokeWidth={1.8}
+            strokeWidth={1.7}
             strokeLinecap="round"
             strokeLinejoin="round"
             style={{ stroke: INK }}
@@ -253,7 +253,7 @@ function renderMouth(mouth: BotAvatarData['mouth']): React.ReactNode {
         <path
           d="M19.5 34.5H28.5"
           fill="none"
-          strokeWidth={1.8}
+          strokeWidth={1.7}
           strokeLinecap="round"
           strokeLinejoin="round"
           style={{ stroke: INK }}

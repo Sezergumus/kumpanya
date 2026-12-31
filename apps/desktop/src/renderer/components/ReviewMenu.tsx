@@ -79,12 +79,12 @@ export function ReviewMenu({ task, clis, running, onRun, compact = false }: Revi
   return (
     <>
       {compact ? (
-        <IconButton size="sm" aria-label="Choose a reviewer" {...trigger}>
-          <ChevronDown size={13} strokeWidth={1.7} />
+        <IconButton size="sm" className="-mr-[5px]" aria-label="Choose a reviewer" {...trigger}>
+          <ChevronDown size={14} strokeWidth={1.7} />
         </IconButton>
       ) : (
         <Button variant="secondary" size="sm" {...trigger}>
-          <ShieldCheck size={13} strokeWidth={1.7} />
+          <ShieldCheck size={14} strokeWidth={1.7} />
           <span>{running ? 'Reviewing…' : 'AI review'}</span>
         </Button>
       )}
@@ -95,7 +95,7 @@ export function ReviewMenu({ task, clis, running, onRun, compact = false }: Revi
           <>
             <div className="fixed inset-0 z-[70]" onClick={() => setOpen(false)} />
             <div
-              className="kumpanya-popover fixed z-[80] rounded-[11px] border p-1.5"
+              className="kumpanya-popover fixed z-[80] rounded-[12px] border p-1.5"
               style={
                 {
                   top: `${pos.top}px`,
@@ -128,7 +128,7 @@ export function ReviewMenu({ task, clis, running, onRun, compact = false }: Revi
                         setOpen(false);
                         onRun(id, includeTests);
                       }}
-                      className="flex w-full items-center justify-between rounded-[7px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[var(--hv)] disabled:cursor-not-allowed disabled:opacity-45"
+                      className="flex w-full items-center justify-between rounded-[8px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[var(--hv)] disabled:cursor-not-allowed disabled:opacity-45"
                       style={{ color: isAuthor ? 'var(--mu)' : 'var(--ink)' }}
                     >
                       <span className="flex items-center gap-2">
@@ -137,7 +137,7 @@ export function ReviewMenu({ task, clis, running, onRun, compact = false }: Revi
                           {PROVIDER_LABELS[id]}
                         </span>
                       </span>
-                      <span className="text-[11.5px]" style={{ color: 'var(--fa)' }}>
+                      <span className="text-[12px]" style={{ color: 'var(--fa)' }}>
                         {!installed ? 'Missing' : isAuthor ? 'Author' : 'Independent'}
                       </span>
                     </button>
@@ -152,7 +152,7 @@ export function ReviewMenu({ task, clis, running, onRun, compact = false }: Revi
                 <button
                   type="button"
                   onClick={() => setIncludeTests((v) => !v)}
-                  className="flex w-full items-center justify-between rounded-[7px] px-2.5 py-1.5 text-[12.5px] hover:bg-[var(--hv)]"
+                  className="flex w-full items-center justify-between rounded-[8px] px-2.5 py-1.5 text-[12px] hover:bg-[var(--hv)]"
                   style={{ color: 'var(--mu)' }}
                 >
                   <span>{includeTests ? 'Diff + run tests' : 'Uncommitted diff only'}</span>
@@ -164,7 +164,7 @@ export function ReviewMenu({ task, clis, running, onRun, compact = false }: Revi
                       color: 'var(--ac-on)',
                     }}
                   >
-                    {includeTests && <Check size={11} strokeWidth={2.5} />}
+                    {includeTests && <Check size={12} strokeWidth={2.5} />}
                   </span>
                 </button>
               </div>

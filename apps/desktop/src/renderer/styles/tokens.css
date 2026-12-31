@@ -11,8 +11,8 @@
   --cd: #f0f2f6;
   --cc: #3b5b96;
   --ink: #1b1c1f;
-  --mu: #62656c;
-  --fa: #8b8e96;
+  --mu: #55585f;
+  --fa: #6c6f77;
   --ln: #e8e8ea;
   --l2: #d9dadd;
   --hv: #0000000a;
@@ -22,9 +22,11 @@
   --ac: #2a62e4;
   --ac-fg: #2a62e4;
   --ac-on: #ffffff;
-  --gr: #1a7f45;
+  --gr: #187740;
   --rd: #c4314b;
-  --am: #a86108;
+  --am: #8f5206;
+  --am-tint: #e08a1e1c;
+  --am-tint-hv: #e08a1e2b;
   --ga: #e9f7ee;
   --ra: #fdecef;
 
@@ -75,12 +77,12 @@
   --diff-hunk-bg: var(--pn);
   --diff-highlight: color-mix(in srgb, var(--ac), transparent 84%);
 
-  --shadow-btn: 0 0 0 1px var(--l2), 0 1px 2px #0000000f;
-  --shadow-btn-primary: inset 0 1px 0 #ffffff47, 0 0 0 1px #2255ca, 0 1px 2px #0003;
+  /* Rings lie inside the button, so that its edge is where the layout puts it. */
+  --shadow-btn: inset 0 0 0 1px var(--l2), 0 1px 2px #0000000f;
   --shadow-seg: 0 1px 2px rgba(0, 0, 0, 0.06), 0 0 0 1px rgba(0, 0, 0, 0.05);
   --shadow-composer: none;
-  --shadow-popover: 0 18px 44px -14px rgba(0, 0, 0, 0.24), 0 0 0 1px var(--l2);
-  --shadow-modal: 0 22px 54px -16px rgba(0, 0, 0, 0.28), 0 0 0 1px var(--l2);
+  --shadow-popover: 0 18px 44px -14px rgba(0, 0, 0, 0.24);
+  --shadow-modal: 0 22px 54px -16px rgba(0, 0, 0, 0.28);
   --shadow-drawer: -1px 0 0 var(--ln);
   --surface-highlight: transparent;
   --composer-focus-ring: 0 0 0 3px color-mix(in srgb, var(--ac), transparent 86%);
@@ -111,7 +113,7 @@
   --cc: #9ab2dd;
   --ink: #e9eaec;
   --mu: #a2a5ac;
-  --fa: #71747c;
+  --fa: #8a8d94;
   --ln: #242529;
   --l2: #34353a;
   --hv: #ffffff0b;
@@ -123,6 +125,8 @@
   --gr: #4cc07c;
   --rd: #f0728a;
   --am: #e2a24a;
+  --am-tint: #e2a24a1a;
+  --am-tint-hv: #e2a24a29;
   --ga: #4cc07c1a;
   --ra: #f0728a1c;
 
@@ -133,10 +137,10 @@
   --syn-fn: #e8c37d;
   --syn-nu: #e2a24a;
 
-  --shadow-btn: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 0 0 1px var(--l2), 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-btn: inset 0 0 0 1px var(--l2), 0 1px 2px rgba(0, 0, 0, 0.35);
   --shadow-seg: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 1px 2px rgba(0, 0, 0, 0.38);
-  --shadow-popover: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 18px 44px -14px rgba(0, 0, 0, 0.65), 0 0 0 1px var(--l2);
-  --shadow-modal: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 24px 60px -16px rgba(0, 0, 0, 0.75), 0 0 0 1px var(--l2);
+  --shadow-popover: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 18px 44px -14px rgba(0, 0, 0, 0.65);
+  --shadow-modal: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 24px 60px -16px rgba(0, 0, 0, 0.75);
   --shadow-drawer: -1px 0 0 var(--ln);
   --surface-highlight: rgba(255, 255, 255, 0.04);
   --composer-focus-ring: 0 0 0 3px color-mix(in srgb, var(--ac), transparent 76%);
@@ -174,7 +178,7 @@
   --cc: var(--ac-fg);
   --ink: #efebf0;
   --mu: #b6aebf;
-  --fa: #887f93;
+  --fa: #91889c;
   --ln: #ffffff14;
   --l2: #ffffff22;
   --bb: #211c2c;
@@ -205,8 +209,8 @@
   --cd: #eee8da;
   --cc: var(--ac-fg);
   --ink: #22241f;
-  --mu: #5f6157;
-  --fa: #7f8175;
+  --mu: #54564d;
+  --fa: #66685d;
   --ln: #22241f1a;
   --l2: #22241f2b;
   --bb: #fffdf8;

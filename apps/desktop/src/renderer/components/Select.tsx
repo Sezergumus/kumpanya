@@ -182,7 +182,7 @@ export function Select<T extends string>({
   }, [open, highlightedIndex]);
 
   const sizeClass =
-    size === 'sm' ? 'h-7 px-2 text-[12px]' : 'h-9 px-2.5 text-[13px]';
+    size === 'sm' ? 'h-7 px-2 text-[12px]' : 'h-8 px-2.5 text-[13px]';
 
   return (
     <div className={`relative ${fullWidth ? 'w-full' : 'inline-block'} ${className}`}>
@@ -199,7 +199,7 @@ export function Select<T extends string>({
         onClick={() => {
           if (!disabled) setOpen((v) => !v);
         }}
-        className={`kumpanya-press inline-flex items-center justify-between gap-2 rounded-[7px] border bg-[var(--in)] transition-colors hover:bg-[var(--hv)] focus-visible:outline-2 focus-visible:outline-[var(--ac)] focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45 ${sizeClass} ${
+        className={`kumpanya-press inline-flex items-center justify-between gap-2 rounded-[8px] border bg-[var(--in)] transition-colors hover:bg-[var(--hv)] focus-visible:outline-2 focus-visible:outline-[var(--ac)] focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45 ${sizeClass} ${
           fullWidth ? 'w-full' : ''
         }`}
         style={{
@@ -216,8 +216,8 @@ export function Select<T extends string>({
           </span>
         </span>
         <ChevronDown
-          size={size === 'sm' ? 11.5 : 13}
-          strokeWidth={1.6}
+          size={size === 'sm' ? 12 : 14}
+          strokeWidth={1.7}
           className={`shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
           style={{ color: 'var(--mu)' }}
         />
@@ -234,7 +234,7 @@ export function Select<T extends string>({
               aria-label={ariaLabel}
               className={`${
                 pos.actualPlacement === 'up' ? 'kumpanya-popover-up' : 'kumpanya-popover'
-              } fixed z-[80] overflow-y-auto rounded-[10px] border p-1`}
+              } fixed z-[80] overflow-y-auto rounded-[12px] border p-1`}
               style={
                 {
                   left: `${pos.left}px`,
@@ -268,7 +268,7 @@ export function Select<T extends string>({
                       setOpen(false);
                       triggerRef.current?.focus();
                     }}
-                    className={`flex w-full items-center justify-between gap-2 rounded-[7px] px-2.5 py-1.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+                    className={`flex w-full items-center justify-between gap-2 rounded-[8px] px-2.5 py-1.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
                       highlighted ? 'bg-[var(--hv)]' : 'hover:bg-[var(--hv)]'
                     }`}
                     style={{
@@ -287,7 +287,7 @@ export function Select<T extends string>({
                         </div>
                         {option.description && (
                           <div
-                            className="mt-0.5 text-[11.5px] leading-[1.35]"
+                            className="mt-0.5 text-[12px] leading-[1.35]"
                             style={{ color: 'var(--mu)' }}
                           >
                             {option.description}
@@ -306,7 +306,7 @@ export function Select<T extends string>({
                       )}
                       {selected && (
                         <Check
-                          size={13}
+                          size={14}
                           strokeWidth={2}
                           className="shrink-0"
                           style={{ color: 'var(--ac-fg)' }}

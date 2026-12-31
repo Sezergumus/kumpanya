@@ -58,7 +58,7 @@ export function PlanProgress({ plan, bots }: { plan: Orchestration; bots: readon
     plan.status === 'completed' && checked.length > 1 && checked.every((job) => job.checks?.together);
   return (
     <div className="shrink-0 border-b" style={{ borderColor: 'var(--ln)' }}>
-      <div className="mx-auto w-full max-w-[816px] px-5">
+      <div className="mx-auto w-full max-w-[808px] px-6">
         <button
           type="button"
           aria-expanded={open}

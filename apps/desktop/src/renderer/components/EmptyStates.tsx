@@ -120,12 +120,12 @@ export function NoProjectEmptyState({
               }
             }}
           >
-            <FolderOpen size={15} strokeWidth={1.6} />
+            <FolderOpen size={16} strokeWidth={1.7} />
             <span>Open repository…</span>
           </Button>
 
           <Button variant="secondary" onClick={onStartChat}>
-            <MessageSquare size={14} strokeWidth={1.6} />
+            <MessageSquare size={14} strokeWidth={1.7} />
             <span>Start a chat</span>
           </Button>
         </div>
@@ -137,7 +137,7 @@ export function NoProjectEmptyState({
               value={manualPath}
               onChange={(e) => setManualPath(e.target.value)}
               placeholder="C:\path\to\repository"
-              className="no-ligatures h-9 flex-1 rounded-[8px] border px-3 font-mono text-[12.5px] outline-none"
+              className="no-ligatures h-8 flex-1 rounded-[8px] border px-3 font-mono text-[12px] outline-none"
               style={{
                 backgroundColor: 'var(--bg-surface)',
                 borderColor: 'var(--border-strong)',
@@ -150,13 +150,13 @@ export function NoProjectEmptyState({
               disabled={!manualPath.trim() || loading}
             >
               <span>Open</span>
-              <ArrowRight size={14} strokeWidth={1.6} />
+              <ArrowRight size={14} strokeWidth={1.7} />
             </Button>
           </form>
         )}
 
         {error && (
-          <p className="mt-3 text-[12.5px]" style={{ color: 'var(--status-error)' }}>
+          <p className="mt-3 text-[12px]" style={{ color: 'var(--status-error)' }}>
             {error}
           </p>
         )}
@@ -168,7 +168,7 @@ export function NoProjectEmptyState({
           <div className="mb-2 text-[12px]" style={{ color: 'var(--text-muted)' }}>
             Detected local CLIs
           </div>
-          <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-[12.5px]">
+          <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-[12px]">
             {PROVIDER_ORDER.map((id) => {
               const cli = clis.find((c) => c.id === id);
               const installed = Boolean(cli?.installed);
@@ -253,7 +253,7 @@ function RecentRow({
     <button
       type="button"
       onClick={onClick}
-      className="flex h-[32px] w-full items-center gap-2.5 rounded-[7px] px-2.5 text-left text-[13px] transition-colors hover:bg-[var(--hv)]"
+      className="flex h-[32px] w-full items-center gap-2.5 rounded-[8px] px-2.5 text-left text-[13px] transition-colors hover:bg-[var(--hv)]"
     >
       <span className="shrink-0" style={{ color: 'var(--fa)' }}>
         {icon}
@@ -462,7 +462,7 @@ export function NewTaskEmptyState({
 
   return (
     <div className="flex h-full w-full flex-col items-center justify-center px-6 pb-10">
-      <div className="w-full max-w-[780px]">
+      <div className="w-full max-w-[760px]">
         {error && <ErrorStrip message={error} onClose={onCloseError} className="mx-3" />}
         <div
           ref={composerCardRef}
@@ -484,7 +484,7 @@ export function NewTaskEmptyState({
           <AttachmentChips
             files={attachments.files}
             onRemove={attachments.remove}
-            className="px-3.5 pt-3"
+            className="px-4 pt-3"
           />
 
           <textarea
@@ -631,7 +631,7 @@ export function NewTaskEmptyState({
                 }}
               >
                 <span>{PERMISSION_MODE_LABELS[permissionMode]}</span>
-                <ChevronDown size={11.5} strokeWidth={1.6} style={{ color: 'var(--fa)' }} />
+                <ChevronDown size={12} strokeWidth={1.7} style={{ color: 'var(--fa)' }} />
               </button>
 
               {permOpen &&
@@ -642,7 +642,7 @@ export function NewTaskEmptyState({
                     <div
                       role="listbox"
                       aria-label="Permission mode"
-                      className="kumpanya-popover-up fixed z-[80] rounded-[10px] border p-1"
+                      className="kumpanya-popover-up fixed z-[80] rounded-[12px] border p-1"
                       style={
                         {
                           left: `${permPos.left}px`,
@@ -665,10 +665,10 @@ export function NewTaskEmptyState({
                             setPermOpen(false);
                             permBtnRef.current?.focus();
                           }}
-                          className="w-full rounded-[7px] px-2.5 py-1.5 text-left hover:bg-[var(--hv)]"
+                          className="w-full rounded-[8px] px-2.5 py-1.5 text-left hover:bg-[var(--hv)]"
                         >
                           <div
-                            className="text-[12.5px] font-medium"
+                            className="text-[12px] font-medium"
                             style={{
                               color: mode === permissionMode ? 'var(--ac-fg)' : 'var(--ink)',
                             }}
@@ -705,13 +705,13 @@ export function NewTaskEmptyState({
                     color: useWorktree ? 'var(--ac-fg)' : 'var(--mu)',
                   }}
                 >
-                  <GitBranch size={12} strokeWidth={1.6} />
+                  <GitBranch size={12} strokeWidth={1.7} />
                   <span>{useWorktree ? 'Worktree' : 'Current repo'}</span>
                 </button>
 
                 <span
                   title={baseBranch}
-                  className="no-ligatures min-w-0 truncate font-mono text-[11.5px]"
+                  className="no-ligatures min-w-0 truncate font-mono text-[12px]"
                   style={{ color: 'var(--fa)' }}
                 >
                   {useWorktree ? 'from' : 'on'} {baseBranch}
@@ -729,7 +729,7 @@ export function NewTaskEmptyState({
               className="shrink-0"
             >
               <span>{crew ? 'Make a plan' : 'Start'}</span>
-              <CornerDownLeft size={12} strokeWidth={1.8} />
+              <CornerDownLeft size={12} strokeWidth={1.7} />
             </Button>
           </div>
         </div>
@@ -762,12 +762,12 @@ export function NewTaskEmptyState({
         {worktreeHint && (
           <div
             role="note"
-            className="kumpanya-glass mt-2 flex items-center gap-3 rounded-[9px] py-1 pr-1 pl-3.5 text-[13px]"
+            className="kumpanya-glass mt-2 flex items-center gap-3 rounded-[8px] py-1 pr-1 pl-4 text-[13px]"
             style={{ color: 'var(--mu)' }}
           >
             <span className="min-w-0 flex-1">{worktreeHint}</span>
             <Button size="sm" className="shrink-0" onClick={() => onWorktreeChange(true)}>
-              <GitBranch size={12.5} strokeWidth={1.6} />
+              <GitBranch size={12} strokeWidth={1.7} />
               <span>Use a worktree</span>
             </Button>
           </div>
@@ -800,7 +800,7 @@ export function NewTaskEmptyState({
                 {commits.slice(0, RECENT_ROWS).map((commit) => (
                   <RecentRow
                     key={commit.hash}
-                    icon={<GitCommitHorizontal size={14} strokeWidth={1.6} />}
+                    icon={<GitCommitHorizontal size={14} strokeWidth={1.7} />}
                     label={commit.subject}
                     detail={formatCompactAge(commit.date)}
                     onClick={() => onSelectCommit(commit.hash)}
