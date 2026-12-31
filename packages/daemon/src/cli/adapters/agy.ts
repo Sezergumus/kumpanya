@@ -39,6 +39,8 @@ function createAgyParser(ctx: AdapterParserContext): AdapterParser {
   let thinkingBuffer = '';
   let lastFinalText: string | undefined;
   let completed = false;
+  // The command that failed last, as long as the model said nothing after it.
+  let failedCommand: string | undefined;
 
   const flushText = (events: AgentEvent[]) => {
     if (assistantHasDeltas && assistantBuffer.length > 0) {
@@ -118,8 +120,13 @@ function createAgyParser(ctx: AdapterParserContext): AdapterParser {
 
     emitUsage(events, asRecord(res['usage']));
 
-    const errorText = asString(res['error']);
     const rawStatus = asString(res['status'])?.toLowerCase();
+    // A command that nobody can allow ends the run, and the CLI still calls it a success.
+    const errorText =
+      asString(res['error']) ??
+      (failedCommand !== undefined && !responseText?.trim()
+        ? `Antigravity stopped at a command and gave no answer. It cannot ask for permission here, so commands only run in Turbo mode.${failedCommand ? `\n\n${failedCommand}` : ''}`
+        : undefined);
     const isError =
       (rawStatus !== undefined && rawStatus !== 'success' && rawStatus !== 'ok') ||
       Boolean(errorText);
@@ -206,6 +213,7 @@ function createAgyParser(ctx: AdapterParserContext): AdapterParser {
           asString(step['text_delta']) ?? asString(step['response_delta']);
         if (textDelta && textDelta.length > 0) {
           flushThinking(events);
+          failedCommand = undefined;
           if (!assistantHasDeltas) {
             messageCounter++;
             currentMessageId = `agy-msg-${messageCounter}`;
@@ -258,6 +266,11 @@ function createAgyParser(ctx: AdapterParserContext): AdapterParser {
             });
           }
           toolNameById.set(callId, resolvedName);
+          const input = asRecord(toolCallObj?.['parameters']) ?? asRecord(toolCallObj?.['input']);
+          failedCommand =
+            stepState === 'ERROR' && classifyToolKind(resolvedName) === 'shell'
+              ? (asString(input?.['CommandLine']) ?? '')
+              : undefined;
           if (stepId !== undefined && (stepState === 'DONE' || stepState === 'ERROR')) {
             const output = toolCallObj?.['output'] ?? toolCallObj?.['result'];
             events.push({
@@ -367,6 +380,10 @@ function createAgyParser(ctx: AdapterParserContext): AdapterParser {
   };
 }
 
+// Without this the model lists the folder with a command first, and that ends the run.
+const NO_COMMANDS_NOTE =
+  'Do not run commands, nobody can allow them here and a denied one ends your turn. List, read and edit files with your file tools. If a command is needed, name it in your answer.';
+
 export const agyAdapter: CliAdapter = {
   id: 'agy',
   label: 'Antigravity',
@@ -395,7 +412,8 @@ export const agyAdapter: CliAdapter = {
     return {
       binName: 'agy',
       args,
-      stdinPrompt: opts.prompt,
+      stdinPrompt:
+        opts.permissionMode === 'turbo' ? opts.prompt : `${opts.prompt}\n\n${NO_COMMANDS_NOTE}`,
     };
   },
 

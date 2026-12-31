@@ -548,7 +548,7 @@ describe('agy adapter', () => {
     expect(autoSpec.args).not.toContain('-p');
     // The dash would be the prompt.
     expect(autoSpec.args).not.toContain('--print');
-    expect(autoSpec.stdinPrompt).toBe('hi');
+    expect(autoSpec.stdinPrompt).toMatch(/^hi\n/);
     expect(autoSpec.args).toEqual(
       expect.arrayContaining([
         '--output-format',
@@ -608,6 +608,36 @@ describe('agy adapter', () => {
       { type: 'tool.started', callId: 'agy-step-4', input: { Path: 'a.txt' } },
       { type: 'tool.completed', callId: 'agy-step-4', status: 'ok' },
     ]);
+  });
+
+  it('fails a run that a denied command ended without an answer', () => {
+    const step = JSON.stringify({
+      event: 'step_update',
+      step_update: {
+        step_index: 3,
+        state: 'ERROR',
+        tool_info: { name: 'run_command', parameters: { CommandLine: 'Get-ChildItem' } },
+      },
+    });
+    const result = (response: string) =>
+      JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response } });
+
+    const denied = collectLines('agy', [step, result('')]);
+    expect(denied.find((e) => e.type === 'error')).toMatchObject({
+      severity: 'fatal',
+      message: expect.stringContaining('Get-ChildItem'),
+    });
+    expect(denied.at(-1)).toMatchObject({ type: 'run.completed', status: 'error' });
+
+    const answered = collectLines('agy', [step, result('Here it is.')]);
+    expect(answered.at(-1)).toMatchObject({ type: 'run.completed', status: 'success' });
+  });
+
+  it('tells the model not to run commands unless it has full access', () => {
+    const prompt = (permissionMode: 'auto' | 'turbo') =>
+      adapter.buildRunSpec({ cwd: '.', prompt: 'hi', permissionMode }).stdinPrompt;
+    expect(prompt('auto')).toContain('Do not run commands');
+    expect(prompt('turbo')).toBe('hi');
   });
 
   it('parses init, step_update deltas/tools, and result envelope with usage', () => {
