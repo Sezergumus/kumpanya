@@ -29,7 +29,7 @@ export const THEMES: Record<ThemeId, ThemeInfo> = {
     accent: '#d39084',
     bg: '#0f1219',
     side: '#11141d',
-    scene: { picture: alps, subjectMiddle: 0.5, motion: 'mist' },
+    scene: { picture: alps, subjectMiddle: 0.31, motion: 'mist' },
   },
   rain: {
     label: 'Rain',
@@ -61,7 +61,7 @@ export const THEMES: Record<ThemeId, ThemeInfo> = {
     accent: '#e8a64c',
     bg: '#0b0a24',
     side: '#0e0c2b',
-    scene: { picture: lagoon, pixel: 4, subjectMiddle: 0.41, motion: 'canal' },
+    scene: { picture: lagoon, pixel: 4.15, subjectMiddle: 0.34, motion: 'canal' },
   },
   meadow: {
     label: 'Meadow',
@@ -77,7 +77,7 @@ export const THEMES: Record<ThemeId, ThemeInfo> = {
     accent: '#c8414b',
     bg: '#0a1230',
     side: '#0c1538',
-    scene: { picture: winter, pixel: 6.64, subjectMiddle: 0.44, motion: 'snow' },
+    scene: { picture: winter, pixel: 4, subjectMiddle: 0.36, motion: 'snow' },
   },
   terminal: { label: 'Terminal', mode: 'dark', accent: '#3fd35f', bg: '#030603', side: '#040904' },
 };

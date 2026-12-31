@@ -65,9 +65,9 @@ type Draw = MotionLayer['draw'];
 /** Thin banks of mist that drift through the valleys. */
 function mist(width: number, height: number): Draw {
   const banks = [
-    { y: 0.58, size: 0.5, speed: 0.0042, start: 0.1, alpha: 0.2 },
-    { y: 0.66, size: 0.7, speed: -0.003, start: 0.6, alpha: 0.18 },
-    { y: 0.74, size: 0.6, speed: 0.0055, start: 0.4, alpha: 0.14 },
+    { y: 0.44, size: 0.5, speed: 0.0042, start: 0.1, alpha: 0.2 },
+    { y: 0.53, size: 0.7, speed: -0.003, start: 0.6, alpha: 0.18 },
+    { y: 0.63, size: 0.6, speed: 0.0055, start: 0.4, alpha: 0.14 },
   ];
   return (context, seconds) => {
     for (const { y, size, speed, start, alpha } of banks) {
@@ -234,7 +234,7 @@ const GONDOLA = [
 /** The water moves in rows, and a gondola crosses the canal. */
 function canal(width: number, height: number, image: HTMLImageElement): Draw {
   const zoom = image.naturalWidth / width;
-  const shore = 170;
+  const shore = 115;
   const random = randomFrom(5);
   const glints = Array.from({ length: 60 }, () => ({
     x: random() * width,
@@ -258,7 +258,7 @@ function canal(width: number, height: number, image: HTMLImageElement): Draw {
       context.fillRect(Math.round(glint.x), Math.round(glint.y), Math.round(glint.size * light), 1);
     }
     const x = ((seconds * 2.2 + 210) % (width + 60)) - 40;
-    const y = 197 + Math.round(Math.sin(seconds * 0.9) * 0.6);
+    const y = shore + 11 + Math.round(Math.sin(seconds * 0.9) * 0.6);
     const lamp = Math.sin(seconds * 5) > -0.6 ? '#ffd27a' : '#f0a94e';
     sprite(context, GONDOLA, { k: '#0a0818', r: '#7a2438', p: '#c9a27a', h: '#2a2348', b: '#e8e0d0', l: lamp }, x, y);
     context.fillStyle = '#05202f';
@@ -335,8 +335,8 @@ function snow(width: number, height: number): Draw {
       const age = (seconds / 9 + i / 9) % 1;
       const size = 1 + Math.floor(age * 4);
       context.fillStyle = `rgba(150, 165, 205, ${(0.5 * (1 - age)).toFixed(3)})`;
-      const x = 88 + age * 9 + Math.sin(age * 9 + i) * 1.5;
-      context.fillRect(Math.round(x), Math.round(59 - age * 30), size, size);
+      const x = 136 + age * 9 + Math.sin(age * 9 + i) * 1.5;
+      context.fillRect(Math.round(x), Math.round(72 - age * 30), size, size);
     }
     for (const flake of flakes) {
       const y = (flake.y + seconds * flake.speed) % height;
