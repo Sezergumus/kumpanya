@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { Check, RefreshCw, Search, Star } from 'lucide-react';
 import {
   EFFORT_LABELS,
+  findModelPreset,
+  isSameModel,
   PROVIDER_LABELS,
   PROVIDER_ORDER,
   type DetectedCli,
@@ -66,7 +68,7 @@ export function ModelMenu({
   const [pos, setPos] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
 
   const cliOf = (id: ProviderId) => clis.find((c) => c.id === id);
-  const presetOf = (id: ProviderId, name: string) => cliOf(id)?.models.find((m) => m.id === name);
+  const presetOf = (id: ProviderId, name: string) => findModelPreset(id, cliOf(id)?.models, name);
   const efforts = getSupportedEfforts(provider, model, clis);
   const shownEffort = effort ?? efforts.defaultEffort;
   const modelLabel = model ? (presetOf(provider, model)?.label ?? model) : PROVIDER_LABELS[provider];
@@ -159,8 +161,13 @@ export function ModelMenu({
       group = m.group;
     }
   }
-  const isChosen = (row: Row) => row.provider === provider && row.model === (model ?? null);
-  const isFavorite = (row: Row) => favorites.some((f) => f.provider === row.provider && f.model === row.model);
+  const isChosen = (row: Row) =>
+    row.provider === provider &&
+    (row.model && model ? isSameModel(provider, row.model, model) : row.model === (model ?? null));
+  const isFavorite = (row: Row) =>
+    favorites.some(
+      (f) => f.provider === row.provider && row.model !== null && isSameModel(f.provider, f.model, row.model),
+    );
 
   const pick = (row: Row) => {
     // The menu stays, so that the reasoning can be set for the new model.

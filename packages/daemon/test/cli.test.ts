@@ -1120,26 +1120,33 @@ describe('CLI model discovery parsers', () => {
     ]);
   });
 
-  it('parses agy models tab-separated output and groups families', () => {
+  it('makes one model of the levels that agy lists', () => {
     const raw = [
       'Fetching available models...',
       'gemini-4-neon-high\tGemini Neon (High)',
-      'gemini-4-carbon-medium\tGemini Carbon (Medium)',
-      'gemini-helium-high\tGemini Helium (High)',
-      'gemini-4-hydrogen-low\tGemini Hydrogen (Low)',
+      'gemini-4-neon-xhigh\tGemini Neon (XHigh)',
+      'gemini-4-neon-low\tGemini Neon (Low)',
       'gemini-pro-orchestrator-neon\tOrchestrator (Neon)',
-      'claude-opus-5-5-high\tClaude Opus 5.5 (High)',
+      'claude-opus-5-5-low\tClaude Opus 5.5 (Low)',
+      'claude-opus-5-5-medium\tClaude Opus 5.5 (Medium)',
       '',
     ].join('\n');
 
     expect(parseAgyModelsOutput(raw)).toEqual([
-      { id: 'gemini-4-neon-high', label: 'Gemini Neon (High)', group: 'Gemini Neon' },
-      { id: 'gemini-4-carbon-medium', label: 'Gemini Carbon (Medium)', group: 'Gemini Carbon' },
-      { id: 'gemini-helium-high', label: 'Gemini Helium (High)', group: 'Gemini Helium' },
-      { id: 'gemini-4-hydrogen-low', label: 'Gemini Hydrogen (Low)', group: 'Gemini Hydrogen' },
-      { id: 'gemini-pro-orchestrator-neon', label: 'Orchestrator (Neon)', group: 'Orchestrator' },
-      { id: 'claude-opus-5-5-high', label: 'Claude Opus 5.5 (High)', group: 'Claude' },
+      { id: 'gemini-4-neon-high', label: 'Gemini Neon', group: 'Gemini', effortLevels: ['low', 'high', 'xhigh'], defaultEffort: 'high' },
+      { id: 'gemini-pro-orchestrator-neon', label: 'Orchestrator (Neon)', group: 'Orchestrator', effortLevels: [] },
+      { id: 'claude-opus-5-5-medium', label: 'Claude Opus 5.5', group: 'Claude', effortLevels: ['low', 'medium'], defaultEffort: 'medium' },
     ]);
+  });
+
+  it('puts the chosen level into the name of an agy model', () => {
+    const argsFor = (model: string | undefined, effort?: 'low') =>
+      getAdapter('agy').buildRunSpec({ cwd: '.', prompt: 'hi', model, effort }).args.join(' ');
+    expect(argsFor('gemini-4-neon-high', 'low')).toContain('--model gemini-4-neon-low');
+    expect(argsFor('gemini-4-neon-high', 'low')).not.toContain('--effort');
+    expect(argsFor('gemini-4-neon-high')).toContain('--model gemini-4-neon-high');
+    expect(argsFor('my-model', 'low')).toContain('--model my-model --effort low');
+    expect(argsFor(undefined, 'low')).toContain('--effort low');
   });
 
   it('parses OpenCode models output stripping ANSI codes and grouping by provider', () => {

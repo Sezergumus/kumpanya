@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { PROVIDER_ORDER, type ProviderId } from '@kumpanya/protocol';
+import { isSameModel, PROVIDER_ORDER, type ProviderId } from '@kumpanya/protocol';
 
 const KEY = 'kumpanya.favoriteModels';
 
@@ -12,7 +12,13 @@ function read(): readonly FavoriteModel[] {
   try {
     const saved: unknown = JSON.parse(window.localStorage.getItem(KEY) ?? '[]');
     if (!Array.isArray(saved)) return [];
-    return saved.filter((f) => PROVIDER_ORDER.includes(f?.provider) && typeof f.model === 'string');
+    const valid: FavoriteModel[] = saved.filter(
+      (f) => PROVIDER_ORDER.includes(f?.provider) && typeof f.model === 'string',
+    );
+    // Two levels of one model used to be two favorites.
+    return valid.filter(
+      (f, i) => valid.findIndex((o) => o.provider === f.provider && isSameModel(f.provider, o.model, f.model)) === i,
+    );
   } catch {
     return [];
   }
@@ -22,7 +28,7 @@ let favorites = read();
 const listeners = new Set<() => void>();
 
 export function toggleFavorite(provider: ProviderId, model: string): void {
-  const rest = favorites.filter((f) => f.provider !== provider || f.model !== model);
+  const rest = favorites.filter((f) => f.provider !== provider || !isSameModel(provider, f.model, model));
   favorites = rest.length < favorites.length ? rest : [...favorites, { provider, model }];
   window.localStorage.setItem(KEY, JSON.stringify(favorites));
   for (const listener of listeners) listener();

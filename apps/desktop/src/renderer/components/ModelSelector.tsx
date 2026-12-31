@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, ChevronRight, RefreshCw, Search } from 'lucide-react';
 import {
+  findModelPreset,
   PROVIDER_LABELS,
   PROVIDER_ORDER,
   PROVIDER_SHORT_LABELS,
@@ -82,7 +83,7 @@ export function ModelSelector({
 
   const activeCli = useMemo(() => clis.find((c) => c.id === provider), [clis, provider]);
   const activeModels = activeCli?.models ?? [];
-  const activePreset = value ? activeModels.find((m) => m.id === value) : undefined;
+  const activePreset = value ? findModelPreset(provider, activeModels, value) : undefined;
   const activeModelLabel = activePreset ? activePreset.label : value;
 
   const previewCli = useMemo(
@@ -369,7 +370,7 @@ export function ModelSelector({
                           )}
 
                           {group.models.map((preset) => {
-                            const selected = provider === group.id && value === preset.id;
+                            const selected = provider === group.id && preset === activePreset;
                             const showId = preset.label !== preset.id;
                             return (
                               <button
@@ -553,7 +554,7 @@ export function ModelSelector({
                               )}
                               {section.items.map((preset) => {
                                 const selected =
-                                  provider === previewProvider && value === preset.id;
+                                  provider === previewProvider && preset === activePreset;
                                 const showId = preset.label !== preset.id;
                                 return (
                                   <button

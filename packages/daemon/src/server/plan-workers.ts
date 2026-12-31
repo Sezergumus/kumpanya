@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import {
+  findModelPreset,
   findRisks,
   getAvatarLikeness,
   pickDistinctAvatar,
@@ -61,10 +62,11 @@ function chooseTool(wish: Partial<Tool>, own: Tool, clis: readonly DetectedCli[]
     own.provider;
   const usual: Partial<Tool> = provider === own.provider ? own : {};
   const wished = wish.model
-    ? installed(provider)?.models.find((m) => m.id === wish.model)
+    ? findModelPreset(provider, installed(provider)?.models, wish.model)
     : undefined;
   const model = wished?.id ?? usual.model;
-  const preset = wished ?? installed(provider)?.models.find((m) => m.id === model);
+  const preset =
+    wished ?? (model ? findModelPreset(provider, installed(provider)?.models, model) : undefined);
   const levels = preset?.effortLevels ?? PROVIDER_DEFAULT_EFFORTS[provider];
   const effort = [wish.effort, model === usual.model ? usual.effort : undefined].find(
     (level) => level && levels.includes(level),

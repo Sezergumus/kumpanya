@@ -1,4 +1,4 @@
-import type { AgentEvent, PermissionMode } from '@kumpanya/protocol';
+import { withModelLevel, type AgentEvent, type PermissionMode } from '@kumpanya/protocol';
 import {
   asNumber,
   asRecord,
@@ -366,11 +366,13 @@ export const agyAdapter: CliAdapter = {
   buildRunSpec(opts: AdapterRunOptions): AdapterInvocationSpec {
     const args = ['--output-format', 'stream-json', ...permissionArgs(opts.permissionMode)];
     const model = opts.model?.trim();
-    if (model) {
-      args.push('--model', model);
-    }
-    if (opts.effort) {
-      args.push('--effort', opts.effort);
+    // Most models have the level in their name. `--effort` next to it could contradict it.
+    const leveled = model && opts.effort ? withModelLevel('agy', model, opts.effort) : undefined;
+    if (leveled) {
+      args.push('--model', leveled);
+    } else {
+      if (model) args.push('--model', model);
+      if (opts.effort) args.push('--effort', opts.effort);
     }
     for (const dir of opts.extraDirs ?? []) {
       args.push('--add-dir', dir);

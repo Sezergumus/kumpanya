@@ -3,7 +3,9 @@ import { createPortal } from 'react-dom';
 import { Check, ChevronDown, SlidersHorizontal } from 'lucide-react';
 import {
   EFFORT_LABELS,
+  findModelPreset,
   PROVIDER_DEFAULT_EFFORTS,
+  splitModelLevel,
   type DetectedCli,
   type EffortLevel,
   type ProviderId,
@@ -22,11 +24,12 @@ export function getSupportedEfforts(
   clis: DetectedCli[],
 ): SupportedEffortsInfo {
   const cli = clis.find((c) => c.id === provider);
-  const preset = model ? cli?.models.find((m) => m.id === model) : undefined;
+  const preset = model ? findModelPreset(provider, cli?.models, model) : undefined;
   if (preset && preset.effortLevels !== undefined) {
     return {
       levels: preset.effortLevels,
-      defaultEffort: preset.defaultEffort,
+      // An ID that names another level than the usual one runs with that.
+      defaultEffort: splitModelLevel(provider, model!).level ?? preset.defaultEffort,
     };
   }
   return {

@@ -71,6 +71,34 @@ export interface ModelPreset {
   defaultEffort?: EffortLevel;
 }
 
+const LEVEL_IN_ID = /-(low|medium|high|xhigh)$/;
+
+/** Antigravity lists each reasoning level as a model of its own, such as `gemini-4-neon-high`. */
+export function splitModelLevel(provider: ProviderId, model: string): { name: string; level?: EffortLevel } {
+  const match = provider === 'agy' ? LEVEL_IN_ID.exec(model) : null;
+  return match ? { name: model.slice(0, match.index), level: match[1] as EffortLevel } : { name: model };
+}
+
+/** The same model with another level, or nothing when its name has no place for that level. */
+export function withModelLevel(provider: ProviderId, model: string, effort: EffortLevel): string | undefined {
+  const { name, level } = splitModelLevel(provider, model);
+  const next = `${name}-${effort}`;
+  return level && LEVEL_IN_ID.test(next) ? next : undefined;
+}
+
+/** Whether both are the same model, maybe with another level in the ID. */
+export function isSameModel(provider: ProviderId, a: string, b: string): boolean {
+  return splitModelLevel(provider, a).name === splitModelLevel(provider, b).name;
+}
+
+export function findModelPreset(
+  provider: ProviderId,
+  presets: readonly ModelPreset[] | undefined,
+  model: string,
+): ModelPreset | undefined {
+  return presets?.find((p) => p.id === model) ?? presets?.find((p) => isSameModel(provider, p.id, model));
+}
+
 export interface DetectedCli {
   id: ProviderId;
   label: string;

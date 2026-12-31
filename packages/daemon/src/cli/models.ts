@@ -2,11 +2,12 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type {
-  EffortLevel,
-  ModelPreset,
-  ModelsDiscoverySource,
-  ProviderId,
+import {
+  splitModelLevel,
+  type EffortLevel,
+  type ModelPreset,
+  type ModelsDiscoverySource,
+  type ProviderId,
 } from '@kumpanya/protocol';
 import type { ResolvedCommand } from './resolve.js';
 
@@ -206,36 +207,47 @@ export function parseCodexModelsCacheJson(raw: string): ModelPreset[] {
   return dedupePresets(ranked.map((r) => r.preset));
 }
 
+const AGY_LEVELS: readonly EffortLevel[] = ['low', 'medium', 'high', 'xhigh'];
+
 function agyModelGroup(id: string): string {
   const lower = id.toLowerCase();
   if (lower.includes('orchestrator')) return 'Orchestrator';
-  if (lower.startsWith('gemini-4-neon')) return 'Gemini Neon';
-  if (lower.startsWith('gemini-4-carbon')) return 'Gemini Carbon';
-  if (lower.startsWith('gemini-helium')) return 'Gemini Helium';
-  if (lower.startsWith('gemini-4-hydrogen')) return 'Gemini Hydrogen';
   if (lower.startsWith('gemini-')) return 'Gemini';
   if (lower.startsWith('claude-')) return 'Claude';
   return 'Other';
 }
 
+/** The levels of a model become one entry, whose ID is the one with the usual level. */
 export function parseAgyModelsOutput(raw: string): ModelPreset[] {
-  const clean = stripAnsi(raw);
-  const presets: ModelPreset[] = [];
-  for (const line of clean.split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
+  const byName = new Map<string, { label: string; ids: Map<EffortLevel | undefined, string> }>();
+  for (const line of stripAnsi(raw).split(/\r?\n/)) {
     const tabIdx = line.indexOf('\t');
     if (tabIdx <= 0) continue;
     const id = line.slice(0, tabIdx).trim();
-    const label = line.slice(tabIdx + 1).trim() || id;
     if (!id || /\s/.test(id)) continue;
-    presets.push({
+    const { name, level } = splitModelLevel('agy', id);
+    const label = line.slice(tabIdx + 1).trim() || id;
+    const known = byName.get(name) ?? {
+      label: level ? label.replace(/\s*\((?:low|medium|x?high)\)$/i, '') : label,
+      ids: new Map(),
+    };
+    if (!known.ids.has(level)) known.ids.set(level, id);
+    byName.set(name, known);
+  }
+  return [...byName.values()].map(({ label, ids }) => {
+    const levels = AGY_LEVELS.filter((level) => ids.has(level));
+    // The CLI names the usual level first, or lists them from low to high.
+    const [first, firstId] = [...ids][0]!;
+    const usual = first === 'low' && ids.has('medium') ? 'medium' : first;
+    const id = ids.get(usual) ?? firstId;
+    return {
       id,
       label,
       group: agyModelGroup(id),
-    });
-  }
-  return dedupePresets(presets);
+      effortLevels: levels,
+      ...(usual ? { defaultEffort: usual } : {}),
+    };
+  });
 }
 
 export function parseOpencodeModelsOutput(raw: string): ModelPreset[] {
