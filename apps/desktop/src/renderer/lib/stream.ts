@@ -46,6 +46,8 @@ export interface ErrorItem {
   severity: 'warning' | 'fatal';
   message: string;
   code?: string;
+  /** The command the user has to allow. */
+  command?: string;
 }
 
 export type RunBodyItem =
@@ -240,6 +242,7 @@ export function buildRunStream(
           severity: ev.severity,
           message: ev.message,
           code: ev.code,
+          command: ev.command,
         });
         break;
       }
@@ -335,6 +338,7 @@ export function summarizeToolInput(tool: ToolCallItem): string {
     if (tool.kind === 'mcp') return (tool.toolName.split(/__|[.:]/).pop() ?? '').replaceAll('_', ' ');
     const candidate =
       rec.command ??
+      rec.CommandLine ??
       rec.cmd ??
       rec.file_path ??
       rec.path ??
@@ -350,7 +354,7 @@ export function summarizeToolInput(tool: ToolCallItem): string {
 
 export function formatToolLabel(tool: ToolCallItem): string {
   const name = tool.toolName;
-  if (name === 'Bash' || name === 'shell' || name === 'run_shell_command') return 'Ran command';
+  if (name === 'Bash' || name === 'shell' || name === 'run_shell_command' || name === 'run_command') return 'Ran command';
   if (name === 'Read' || name === 'read_file') return 'Read file';
   if (name === 'Edit' || name === 'Write' || name === 'replace' || name === 'write_file') {
     return 'Edited file';

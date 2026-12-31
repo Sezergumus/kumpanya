@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { withModelLevel, type AgentEvent, type PermissionMode } from '@kumpanya/protocol';
 import {
   asNumber,
@@ -39,8 +42,8 @@ function createAgyParser(ctx: AdapterParserContext): AdapterParser {
   let thinkingBuffer = '';
   let lastFinalText: string | undefined;
   let completed = false;
-  // The command that failed last, as long as the model said nothing after it.
-  let failedCommand: string | undefined;
+  // The command that was denied last, as long as the model said nothing after it.
+  let deniedCommand: string | undefined;
 
   const flushText = (events: AgentEvent[]) => {
     if (assistantHasDeltas && assistantBuffer.length > 0) {
@@ -121,11 +124,12 @@ function createAgyParser(ctx: AdapterParserContext): AdapterParser {
     emitUsage(events, asRecord(res['usage']));
 
     const rawStatus = asString(res['status'])?.toLowerCase();
-    // A command that nobody can allow ends the run, and the CLI still calls it a success.
+    // A denied command ends the run, and the CLI still calls it a success.
+    const stoppedAt = responseText?.trim() ? undefined : deniedCommand;
     const errorText =
       asString(res['error']) ??
-      (failedCommand !== undefined && !responseText?.trim()
-        ? `Antigravity stopped at a command and gave no answer. It cannot ask for permission here, so commands only run in Turbo mode.${failedCommand ? `\n\n${failedCommand}` : ''}`
+      (stoppedAt !== undefined
+        ? `Antigravity stopped at a command that needs permission.${stoppedAt ? `\n\n${stoppedAt}` : ''}`
         : undefined);
     const isError =
       (rawStatus !== undefined && rawStatus !== 'success' && rawStatus !== 'ok') ||
@@ -137,6 +141,7 @@ function createAgyParser(ctx: AdapterParserContext): AdapterParser {
         type: 'error',
         severity: 'fatal',
         message: errorText,
+        ...(stoppedAt ? { code: 'COMMAND_NOT_ALLOWED', command: stoppedAt } : {}),
       });
     }
 
@@ -213,7 +218,7 @@ function createAgyParser(ctx: AdapterParserContext): AdapterParser {
           asString(step['text_delta']) ?? asString(step['response_delta']);
         if (textDelta && textDelta.length > 0) {
           flushThinking(events);
-          failedCommand = undefined;
+          deniedCommand = undefined;
           if (!assistantHasDeltas) {
             messageCounter++;
             currentMessageId = `agy-msg-${messageCounter}`;
@@ -267,10 +272,13 @@ function createAgyParser(ctx: AdapterParserContext): AdapterParser {
           }
           toolNameById.set(callId, resolvedName);
           const input = asRecord(toolCallObj?.['parameters']) ?? asRecord(toolCallObj?.['input']);
-          failedCommand =
-            stepState === 'ERROR' && classifyToolKind(resolvedName) === 'shell'
-              ? (asString(input?.['CommandLine']) ?? '')
-              : undefined;
+          const errorObj = asRecord(toolCallObj?.['error']);
+          const errorMessage = asString(errorObj?.['message']) ?? asString(toolCallObj?.['error']);
+          const denied =
+            stepState === 'ERROR' &&
+            classifyToolKind(resolvedName) === 'shell' &&
+            /permission check failed|denied permission/i.test(errorMessage ?? '');
+          deniedCommand = denied ? (asString(input?.['CommandLine']) ?? '') : undefined;
           if (stepId !== undefined && (stepState === 'DONE' || stepState === 'ERROR')) {
             const output = toolCallObj?.['output'] ?? toolCallObj?.['result'];
             events.push({
@@ -278,7 +286,7 @@ function createAgyParser(ctx: AdapterParserContext): AdapterParser {
               type: 'tool.completed',
               callId,
               toolName: resolvedName,
-              status: stepState === 'DONE' ? 'ok' : 'error',
+              status: denied ? 'denied' : stepState === 'DONE' ? 'ok' : 'error',
               output: output === undefined ? undefined : extractTextFromUnknown(output),
             });
           }
@@ -380,9 +388,32 @@ function createAgyParser(ctx: AdapterParserContext): AdapterParser {
   };
 }
 
-// Without this the model lists the folder with a command first, and that ends the run.
-const NO_COMMANDS_NOTE =
-  'Do not run commands, nobody can allow them here and a denied one ends your turn. List, read and edit files with your file tools. If a command is needed, name it in your answer.';
+/** Without this the model lists the folder with a command first, and that ends the run. */
+function commandsNote(opts: AdapterRunOptions): string {
+  if (opts.allowCommand) {
+    return `The user allows this one command in this run, exactly as written. Any other command, also a changed form of it, is denied:\n${opts.allowCommand}`;
+  }
+  if (opts.canAllowCommands) {
+    return 'List, read and edit files with your file tools, not with commands. A command needs the permission of the user and ends your turn until they answer, so run one only when the task cannot be done without it.';
+  }
+  return 'Do not run commands, nobody can allow them here and a denied one ends your turn. List, read and edit files with your file tools. If a command is needed, name it in your answer.';
+}
+
+/**
+ * Settings for one run that allow one command line. The CLI compares the whole line, so nothing
+ * can be added to it. The user's own rules stay, above all what they deny.
+ */
+export function allowOneCommand(command: string, home = os.homedir()): string {
+  let own: Record<string, unknown> | null = null;
+  try {
+    const file = path.join(home, '.gemini', 'antigravity-cli', 'settings.json');
+    own = asRecord(asRecord(JSON.parse(fs.readFileSync(file, 'utf8')))?.['permissions']);
+  } catch {
+    // No settings of their own.
+  }
+  const allow = Array.isArray(own?.['allow']) ? own['allow'] : [];
+  return JSON.stringify({ permissions: { ...own, allow: [...allow, `command(${command})`] } });
+}
 
 export const agyAdapter: CliAdapter = {
   id: 'agy',
@@ -406,6 +437,9 @@ export const agyAdapter: CliAdapter = {
     for (const dir of opts.extraDirs ?? []) {
       args.push('--add-dir', dir);
     }
+    if (opts.allowCommand && opts.permissionMode !== 'turbo') {
+      args.push('--settings', allowOneCommand(opts.allowCommand));
+    }
     if (opts.sessionId) {
       args.push('--resume', opts.sessionId);
     }
@@ -413,7 +447,7 @@ export const agyAdapter: CliAdapter = {
       binName: 'agy',
       args,
       stdinPrompt:
-        opts.permissionMode === 'turbo' ? opts.prompt : `${opts.prompt}\n\n${NO_COMMANDS_NOTE}`,
+        opts.permissionMode === 'turbo' ? opts.prompt : `${opts.prompt}\n\n${commandsNote(opts)}`,
     };
   },
 

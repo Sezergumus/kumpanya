@@ -1312,6 +1312,8 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       // Files from earlier messages stay readable for the whole conversation.
       extraDirs: fs.existsSync(attachmentsDir) ? [attachmentsDir] : [],
       mcpServers,
+      canAllowCommands: !fromPlan && permissionMode !== 'plan',
+      allowCommand: params.allowCommand,
     });
 
     const resolved = resolveExecutable(spec.binName, settings.cliOverrides[provider]);
@@ -1368,6 +1370,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     let capturedSessionId: string | undefined = resumeSessionId;
     let costUsd: number | undefined;
     let sawFatalError = false;
+    let needsPermission = false;
     let emittedCompleted = false;
     let finalized = false;
 
@@ -1398,6 +1401,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         if (event.costUsd !== undefined) costUsd = event.costUsd;
       } else if (event.type === 'error' && event.severity === 'fatal') {
         sawFatalError = true;
+        if (event.code === 'COMMAND_NOT_ALLOWED') needsPermission = true;
       } else if (event.type === 'run.completed') {
         emittedCompleted = true;
         if (event.sessionId) {
@@ -1490,7 +1494,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
           }
         }
 
-        const nextTaskStatus: TaskStatus = finalStatus === 'error' ? 'error' : 'waiting';
+        const nextTaskStatus: TaskStatus = finalStatus === 'error' && !needsPermission ? 'error' : 'waiting';
         const finalTask = store.updateTask(task.id, {
           status: nextTaskStatus,
           ...(capturedSessionId && !isDelegatedBot ? { sessionId: capturedSessionId } : {}),

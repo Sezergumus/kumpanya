@@ -183,7 +183,7 @@ export interface StreamViewProps {
   onQuickVerify?: () => void;
   onSendIssueToAuthor?: (issue: VerificationIssue) => void;
   onSendAllIssuesToAuthor?: () => void;
-  onRetryAutoMode?: (prompt: string) => void;
+  onAnswerCommand?: AnswerCommand;
   onUndoRun: (runId: string) => void;
   onRedo: () => void;
   composerRef?: React.RefObject<HTMLTextAreaElement | null>;
@@ -343,46 +343,48 @@ function ThinkingRow({ text, completed }: { text: string; completed: boolean }) 
   );
 }
 
-function DeniedApprovalCard({
-  tool,
-  prompt,
-  onRetryAutoMode,
+export type AnswerCommand = (run: RunRecord, command: string, allowed: boolean) => void;
+
+/** The CLI cannot ask during a run, so the question comes after it. */
+function PermissionCard({
+  run,
+  command,
+  canGoOn,
+  onAnswer,
 }: {
-  tool: ToolCallItem;
-  prompt: string;
-  onRetryAutoMode?: (prompt: string) => void;
+  run: RunRecord;
+  command: string;
+  /** Without a session to go on with, only the whole message can be sent again. */
+  canGoOn: boolean;
+  onAnswer: AnswerCommand;
 }) {
-  const commandSummary = summarizeToolInput(tool) || tool.toolName;
   return (
     <div
-      className="my-3 rounded-[8px] border p-4"
-      style={{
-        backgroundColor: 'var(--in)',
-        borderColor: 'var(--l2)',
-      }}
+      className="my-3 rounded-[8px] border p-4 text-[13px]"
+      style={{ backgroundColor: 'var(--in)', borderColor: 'var(--l2)' }}
     >
-      <div className="flex items-center gap-2 text-[13px] font-[550]" style={{ color: 'var(--ink)' }}>
-        <AlertTriangle size={14} strokeWidth={1.7} style={{ color: 'var(--am)' }} />
-        <span>Action required permission</span>
+      <div className="font-[550]" style={{ color: 'var(--ink)' }}>
+        {PROVIDER_SHORT_LABELS[run.provider]} wants to run a command
       </div>
       <div
-        className="no-ligatures mt-2 overflow-x-auto rounded-[6px] px-2.5 py-1.5 font-mono text-[12px]"
-        style={{ backgroundColor: 'var(--cd)', color: 'var(--cc)' }}
+        className="no-ligatures mt-2 max-h-[200px] overflow-auto rounded-[6px] px-2.5 py-1.5 font-mono text-[12px] whitespace-pre-wrap"
+        style={{ backgroundColor: 'var(--cd)', color: 'var(--cc)', overflowWrap: 'anywhere' }}
       >
-        {commandSummary}
+        {command}
       </div>
-      {tool.error && (
-        <p className="mt-2 text-[12px]" style={{ color: 'var(--mu)' }}>
-          {tool.error}
-        </p>
-      )}
-      {onRetryAutoMode && (
-        <div className="mt-3">
-          <Button variant="primary" size="sm" onClick={() => onRetryAutoMode(prompt)}>
-            Re-run in turbo mode
+      <p className="mt-2 text-[12px]" style={{ color: 'var(--mu)' }}>
+        This allows only this command, and only this time.
+      </p>
+      <div className="mt-3 flex gap-2">
+        <Button variant="primary" size="sm" onClick={() => onAnswer(run, command, true)}>
+          Allow and continue
+        </Button>
+        {canGoOn && (
+          <Button variant="secondary" size="sm" onClick={() => onAnswer(run, command, false)}>
+            Go on without it
           </Button>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }
@@ -509,7 +511,7 @@ function RunBlockView({
   onOpenDiff,
   onSendIssueToAuthor,
   onSendAllIssuesToAuthor,
-  onRetryAutoMode,
+  onAnswerCommand,
   onUseVersion,
   onUndo,
 }: {
@@ -525,7 +527,7 @@ function RunBlockView({
   onOpenDiff: (file?: string, line?: number) => void;
   onSendIssueToAuthor?: (issue: VerificationIssue) => void;
   onSendAllIssuesToAuthor?: () => void;
-  onRetryAutoMode?: (prompt: string) => void;
+  onAnswerCommand?: AnswerCommand;
   onUseVersion: (path: string) => void;
   onUndo?: () => void;
 }) {
@@ -657,16 +659,7 @@ function RunBlockView({
           <Collapse open={stepsOpen && toolCalls.length > 0}>
             <div className="mb-3 pl-5">
               {toolCalls.map((call) => (
-                <React.Fragment key={call.id}>
-                  <ToolStepRow tool={call} isRunLive={run.status === 'running'} />
-                  {call.status === 'denied' && (
-                    <DeniedApprovalCard
-                      tool={call}
-                      prompt={run.prompt}
-                      onRetryAutoMode={onRetryAutoMode}
-                    />
-                  )}
-                </React.Fragment>
+                <ToolStepRow key={call.id} tool={call} isRunLive={run.status === 'running'} />
               ))}
             </div>
           </Collapse>
@@ -688,6 +681,18 @@ function RunBlockView({
               </div>
             </div>
           );
+        }
+        if (item.type === 'error' && item.command && onAnswerCommand) {
+          // Once the user wrote something else, the question is over. The step still says "blocked".
+          return isLastAuthorRun && run.status !== 'running' ? (
+            <PermissionCard
+              key={item.id}
+              run={run}
+              command={item.command}
+              canGoOn={Boolean(run.sessionId) && run.sessionId === task.sessionId}
+              onAnswer={onAnswerCommand}
+            />
+          ) : null;
         }
         if (item.type === 'error') {
           return (
@@ -784,7 +789,7 @@ function RunBlockView({
               Cancelled
             </span>
           )}
-          {run.status === 'error' && (
+          {run.status === 'error' && !textAndErrorItems.some((i) => i.type === 'error' && i.command) && (
             <span className="inline-flex h-[24px] items-center leading-none" style={{ color: 'var(--rd)' }}>
               Exited{run.exitCode !== undefined && run.exitCode !== null ? ` (${run.exitCode})` : ''}
             </span>
@@ -969,7 +974,7 @@ export function StreamView({
   onQuickVerify,
   onSendIssueToAuthor,
   onSendAllIssuesToAuthor,
-  onRetryAutoMode,
+  onAnswerCommand,
   onUndoRun,
   onRedo,
   composerRef,
@@ -1388,7 +1393,7 @@ export function StreamView({
                 onOpenDiff={onOpenDiff}
                 onSendIssueToAuthor={onSendIssueToAuthor}
                 onSendAllIssuesToAuthor={onSendAllIssuesToAuthor}
-                onRetryAutoMode={onRetryAutoMode}
+                onAnswerCommand={onAnswerCommand}
                 onUseVersion={onUseVersion}
                 onUndo={undoable.has(block.run.id) ? () => onUndoRun(block.run.id) : undefined}
               />

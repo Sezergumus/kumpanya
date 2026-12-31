@@ -73,6 +73,8 @@ export type AgentEventPayload =
       severity: 'warning' | 'fatal';
       code?: string;
       message: string;
+      /** The command the user has to allow, when `code` is `COMMAND_NOT_ALLOWED`. */
+      command?: string;
     }
   | {
       type: 'run.completed';

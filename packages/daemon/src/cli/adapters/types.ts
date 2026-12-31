@@ -33,6 +33,10 @@ export interface AdapterRunOptions {
   /** Folders outside cwd the agent may read, for attached files. */
   extraDirs?: string[];
   mcpServers?: readonly McpServerRef[];
+  /** The user reads this run and can allow a command afterwards. */
+  canAllowCommands?: boolean;
+  /** The one command line the user allowed for this run. */
+  allowCommand?: string;
 }
 
 export interface AdapterVerifyOptions {

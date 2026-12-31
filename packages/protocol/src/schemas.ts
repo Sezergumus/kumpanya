@@ -155,6 +155,7 @@ export const ThemeOptionsSchema = z.object({
 const TaskRunSchema = z.object({
   taskId: z.string().min(1),
   prompt: z.string().min(1),
+  allowCommand: z.string().min(1).max(8000).optional(),
   provider: ProviderIdSchema.optional(),
   model: z.string().max(120).optional(),
   effort: EffortLevelSchema.optional(),

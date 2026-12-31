@@ -1858,7 +1858,6 @@ export function App() {
       prompt: string,
       provider: ProviderId,
       files: readonly string[] = [],
-      permissionMode?: PermissionMode,
       command?: RunCommand,
     ) => {
       if (!client || !activeTask) return;
@@ -1871,7 +1870,7 @@ export function App() {
           provider,
           model: taskComposerModel ?? undefined,
           effort: taskComposerEffort ?? undefined,
-          permissionMode: permissionMode ?? taskComposerPermission,
+          permissionMode: taskComposerPermission,
           attachments: [...files],
           command,
         });
@@ -2008,13 +2007,32 @@ export function App() {
     }
   };
 
-  const handleRetryAutoMode = useCallback(
-    (prompt: string) => {
-      const { text, files } = splitPromptAttachments(prompt);
-      void handleSendMessage(text, taskComposerProvider, files, 'turbo');
-    },
-    [handleSendMessage, taskComposerProvider],
-  );
+  const handleAnswerCommand = async (run: RunRecord, command: string, allowed: boolean) => {
+    if (!client || !activeTask) return;
+    const { id: taskId, sessionId, permissionMode } = activeTask;
+    clearError(taskId);
+    // A bot that was called with @ has no session to go on with, so it gets the message again.
+    const goesOn = Boolean(run.sessionId) && run.sessionId === sessionId;
+    const again = splitPromptAttachments(run.prompt);
+    const answer = allowed
+      ? `Yes, run this command, then go on:\n${command}`
+      : 'Do not run this command. Go on without it.';
+    try {
+      const next = await client.rpc('task.run', {
+        taskId,
+        prompt: goesOn ? answer : again.text,
+        attachments: goesOn ? [] : [...again.files],
+        provider: run.provider,
+        model: run.model,
+        effort: run.effort,
+        permissionMode,
+        allowCommand: allowed ? command : undefined,
+      });
+      setRunsByTask((prev) => ({ ...prev, [taskId]: upsertById(prev[taskId] ?? [], next) }));
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Could not send the answer', 'error', taskId);
+    }
+  };
 
   const handleSavePastedFile = useCallback(
     async (name: string, dataBase64: string) => {
@@ -3316,7 +3334,7 @@ export function App() {
                     })
                   }
                   onSendMessage={(prompt, provider, files, command) =>
-                    void handleSendMessage(prompt, provider, files, undefined, command)
+                    void handleSendMessage(prompt, provider, files, command)
                   }
                   queue={activeQueue}
                   queueHandlers={queueHandlers}
@@ -3343,7 +3361,7 @@ export function App() {
                     const combined = latestVerification.issues.map(formatIssueNote).join('\n\n---\n\n');
                     handleQueueNote(combined, true);
                   }}
-                  onRetryAutoMode={handleRetryAutoMode}
+                  onAnswerCommand={(run, command, allowed) => void handleAnswerCommand(run, command, allowed)}
                   onUndoRun={(runId) => void handleAskUndo(runId)}
                   onRedo={() => void handleRedo()}
                   composerRef={composerRef}
@@ -3499,7 +3517,7 @@ export function App() {
                       })
                     }
                     onSendMessage={(prompt, provider, files, command) =>
-                    void handleSendMessage(prompt, provider, files, undefined, command)
+                    void handleSendMessage(prompt, provider, files, command)
                   }
                     queue={activeQueue}
                     queueHandlers={queueHandlers}
@@ -3526,7 +3544,7 @@ export function App() {
                       const combined = latestVerification.issues.map(formatIssueNote).join('\n\n---\n\n');
                       handleQueueNote(combined, true);
                     }}
-                    onRetryAutoMode={handleRetryAutoMode}
+                    onAnswerCommand={(run, command, allowed) => void handleAnswerCommand(run, command, allowed)}
                     onUndoRun={(runId) => void handleAskUndo(runId)}
                     onRedo={() => void handleRedo()}
                     composerRef={composerRef}

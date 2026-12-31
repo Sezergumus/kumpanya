@@ -1014,6 +1014,8 @@ export interface RpcMethodMap {
       /** Absolute paths of files the agent should look at. */
       attachments?: string[];
       command?: RunCommand;
+      /** A command line the user allows for this run only, exactly as written. */
+      allowCommand?: string;
     };
     result: RunRecord;
   };

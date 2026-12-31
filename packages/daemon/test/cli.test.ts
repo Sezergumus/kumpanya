@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import type { AgentEvent, DiffResult } from '@kumpanya/protocol';
 import { describe, expect, it } from 'vitest';
 import {
@@ -9,6 +12,7 @@ import {
   parseVerifyOutput,
   VERIFICATION_JSON_SCHEMA,
 } from '../src/cli/adapters/index.js';
+import { allowOneCommand } from '../src/cli/adapters/agy.js';
 import type { AdapterParserContext } from '../src/cli/adapters/types.js';
 import { RunProcessManager } from '../src/cli/process.js';
 import {
@@ -616,7 +620,11 @@ describe('agy adapter', () => {
       step_update: {
         step_index: 3,
         state: 'ERROR',
-        tool_info: { name: 'run_command', parameters: { CommandLine: 'Get-ChildItem' } },
+        tool_info: {
+          name: 'run_command',
+          parameters: { CommandLine: 'Get-ChildItem' },
+          error: { type: 'TOOL_ERROR', message: 'permission check failed: user denied permission' },
+        },
       },
     });
     const result = (response: string) =>
@@ -625,8 +633,10 @@ describe('agy adapter', () => {
     const denied = collectLines('agy', [step, result('')]);
     expect(denied.find((e) => e.type === 'error')).toMatchObject({
       severity: 'fatal',
-      message: expect.stringContaining('Get-ChildItem'),
+      code: 'COMMAND_NOT_ALLOWED',
+      command: 'Get-ChildItem',
     });
+    expect(denied.find((e) => e.type === 'tool.completed')).toMatchObject({ status: 'denied' });
     expect(denied.at(-1)).toMatchObject({ type: 'run.completed', status: 'error' });
 
     const answered = collectLines('agy', [step, result('Here it is.')]);
@@ -638,6 +648,25 @@ describe('agy adapter', () => {
       adapter.buildRunSpec({ cwd: '.', prompt: 'hi', permissionMode }).stdinPrompt;
     expect(prompt('auto')).toContain('Do not run commands');
     expect(prompt('turbo')).toBe('hi');
+  });
+
+  it('allows one command for one run and keeps the rules of the user', () => {
+    const { args } = adapter.buildRunSpec({ cwd: '.', prompt: 'hi', allowCommand: 'npm test' });
+    expect(args[args.indexOf('--settings') + 1]).toContain('command(npm test)');
+    expect(args).not.toContain('--dangerously-skip-permissions');
+    expect(adapter.buildRunSpec({ cwd: '.', prompt: 'hi' }).args).not.toContain('--settings');
+
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'kumpanya-agy-'));
+    const folder = path.join(home, '.gemini', 'antigravity-cli');
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(
+      path.join(folder, 'settings.json'),
+      JSON.stringify({ permissions: { allow: ['command(git)'], deny: ['command(rm)'] } }),
+    );
+    expect(JSON.parse(allowOneCommand('npm test', home))).toEqual({
+      permissions: { allow: ['command(git)', 'command(npm test)'], deny: ['command(rm)'] },
+    });
+    fs.rmSync(home, { recursive: true });
   });
 
   it('parses init, step_update deltas/tools, and result envelope with usage', () => {
