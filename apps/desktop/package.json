@@ -1,33 +1,37 @@
 {
   "name": "@kumpanya/desktop",
   "version": "0.1.0",
+  "description": "Runs your local AI coding CLIs side by side.",
+  "author": "Kumpanya",
   "type": "module",
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "preview": "electron-vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "dist": "electron-builder --win --publish never"
   },
   "dependencies": {
+    "node-pty": "1.1.0"
+  },
+  "devDependencies": {
     "@fontsource-variable/inter": "^5.2.8",
     "@fontsource-variable/jetbrains-mono": "^6.0.1",
     "@kumpanya/protocol": "workspace:*",
-    "@xterm/addon-fit": "^0.11.0",
-    "@xterm/xterm": "6.0.0",
-    "lucide-react": "^1.96.0",
-    "mermaid": "^13.0.0",
-    "node-pty": "1.1.0",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
-  },
-  "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "6.0.0",
     "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
+    "lucide-react": "^1.96.0",
+    "mermaid": "^13.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "tailwindcss": "^4.3.5",
     "vite": "^8.4.6"
   }

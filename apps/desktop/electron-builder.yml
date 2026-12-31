@@ -1,0 +1,34 @@
+appId: dev.kumpanya.desktop
+productName: Kumpanya
+copyright: Kumpanya, MIT License
+directories:
+  output: release
+files:
+  - out/**
+  - package.json
+  - "!node_modules/node-pty/{src,deps,scripts,third_party,build,typings}"
+  - "!node_modules/node-pty/prebuilds/darwin-*"
+  - "!node_modules/node-pty/prebuilds/win32-arm64"
+  - "!**/*.pdb"
+asarUnpack:
+  - node_modules/node-pty/**
+extraResources:
+  - from: ../../packages/daemon/dist
+    to: daemon
+  # Marks the daemon as an ES module.
+  - from: ../../packages/daemon/package.json
+    to: daemon/package.json
+  - from: assets/kumpanya-app-icon.ico
+    to: kumpanya-app-icon.ico
+# node-pty ships prebuilt binaries, nothing has to be compiled.
+npmRebuild: false
+win:
+  icon: assets/kumpanya-app-icon.ico
+  target:
+    - target: nsis
+      arch: x64
+nsis:
+  oneClick: true
+  perMachine: false
+  deleteAppDataOnUninstall: false
+  artifactName: Kumpanya-Setup-${version}.${ext}

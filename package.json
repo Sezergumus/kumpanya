@@ -12,6 +12,7 @@
     "build": "pnpm build:protocol && pnpm build:daemon && pnpm build:desktop",
     "dev:daemon": "pnpm --filter @kumpanya/daemon dev",
     "dev": "pnpm build:protocol && pnpm build:daemon && pnpm --filter @kumpanya/desktop dev",
+    "dist": "pnpm build && pnpm --filter @kumpanya/desktop dist",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm --filter @kumpanya/daemon test"
   },

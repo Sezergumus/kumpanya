@@ -7,7 +7,8 @@ export default defineConfig({
   clean: true,
   fixedExtension: false,
   deps: {
-    neverBundle: ['node:sqlite', 'ws', 'zod'],
-    alwaysBundle: ['@kumpanya/protocol'],
+    neverBundle: ['node:sqlite'],
+    // The installed app has no node_modules beside the daemon.
+    alwaysBundle: ['@kumpanya/protocol', 'ws', 'zod'],
   },
 });
