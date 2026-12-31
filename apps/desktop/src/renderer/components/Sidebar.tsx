@@ -60,6 +60,7 @@ import { LIBRARY_TABS, type LibraryTab } from '../lib/library';
 import type { MainView } from './TitleBar';
 import { formatNextRun } from './ScheduleEditor';
 import type { SettingsTab } from './SettingsModal';
+import { StorageRow } from './StorageRow';
 import { UpdateRow } from './UpdateRow';
 import { UsageButton } from './UsageButton';
 import { Collapse } from './Collapse';
@@ -125,6 +126,8 @@ interface SidebarProps {
   usageLoading: boolean;
   onRefreshUsage: () => void;
   onOpenLibrary: (tab: LibraryTab) => void;
+  /** Set once Kumpanya takes more space than the user wants. */
+  storageHint: { size: number | null; dismiss: () => void };
   rescanning?: boolean;
 }
 
@@ -346,6 +349,7 @@ export function Sidebar({
   usageLoading,
   onRefreshUsage,
   onOpenLibrary,
+  storageHint,
   rescanning,
 }: SidebarProps) {
   const slide = usePresence<HTMLElement>(open, 'marginLeft', { instant });
@@ -1398,6 +1402,9 @@ export function Sidebar({
         </div>
       )}
 
+      {storageHint.size !== null && (
+        <StorageRow size={storageHint.size} onOpen={() => onOpenSettings('storage')} onClose={storageHint.dismiss} />
+      )}
       <UpdateRow onOpenAbout={() => onOpenSettings('about')} />
 
       {/* Sidebar footer */}

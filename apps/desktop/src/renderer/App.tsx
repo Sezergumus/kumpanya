@@ -92,7 +92,8 @@ import { FilePanel } from './components/FilePanel';
 import { TerminalPanel } from './components/TerminalPanel';
 import { PanelActions, SidePanel, type PanelAction } from './components/SidePanel';
 import { usePullRequest } from './lib/pullRequests';
-import { useDevServers } from './lib/devServers';
+import { isRunning, useDevServers } from './lib/devServers';
+import { useStorageHint } from './lib/storage';
 import { LibraryPage } from './components/LibraryPage';
 import { ThemesPage } from './components/ThemesPage';
 import { Tooltips } from './components/Tooltips';
@@ -311,6 +312,7 @@ export function App() {
   }, []);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
+  const storageHint = useStorageHint(client);
   const openSettings = useCallback((tab: SettingsTab) => {
     setSettingsTab(tab);
     setSettingsOpen(true);
@@ -3057,6 +3059,7 @@ export function App() {
         }
         onRescanClis={scanClis}
         onOpenSettings={openSettings}
+        storageHint={storageHint}
         usage={cliUsage}
         usageLoading={usageLoading}
         onRefreshUsage={() => {
@@ -3706,6 +3709,17 @@ export function App() {
           setThemesSide(forSide);
           setSettingsOpen(false);
           setActiveView('themes');
+        }}
+        storage={{
+          client,
+          runningTaskIds: new Set(Object.values(devServers).filter(isRunning).map((s) => s.taskId)),
+          onReleaseTask: async (taskId) => {
+            await Promise.all([closeTerminals(taskId), window.kumpanyaHost?.devServer.stop(taskId)]);
+          },
+          onOpenTask: (taskId) => {
+            setSettingsOpen(false);
+            handleSelectTask(taskId);
+          },
         }}
         onWriteTests={(projectId) => {
           setSettingsOpen(false);

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, FolderGit2, Info, LayoutPanelLeft, Keyboard, ListChecks, Palette, SlidersHorizontal, Terminal, X } from 'lucide-react';
+import { Check, HardDrive, Info, Layers, LayoutPanelLeft, Keyboard, ListChecks, Palette, Search, SlidersHorizontal, Terminal, X } from 'lucide-react';
 import {
   PROVIDER_LABELS,
   MAX_PARALLEL_JOBS,
@@ -22,9 +22,12 @@ import { ProviderIcon } from './ProviderIcon';
 import { ProjectTests, type TestsDraft } from './ProjectTests';
 import { RescanButton } from './RescanButton';
 import { Select } from './Select';
+import { searchSettings } from '../lib/settingsSearch';
+import { StorageSettings, type StorageSettingsProps } from './StorageSettings';
 import { Switch } from './Switch';
+import { WindowControls } from './TitleBar';
 
-export type SettingsTab = 'general' | 'appearance' | 'layout' | 'workspace' | 'tests' | 'clis' | 'shortcuts' | 'about';
+export type SettingsTab = 'general' | 'appearance' | 'layout' | 'shortcuts' | 'clis' | 'plans' | 'tests' | 'storage' | 'about';
 
 const LAYOUT_PARTS: ReadonlyArray<{ id: UiPart; label: string; hint: string }> = [
   { id: 'usageBar', label: 'Usage', hint: 'Remaining CLI limits, next to the settings icon' },
@@ -57,6 +60,7 @@ interface SettingsModalProps {
   onBrowseThemes: (side: Side) => void;
   /** Closes the settings and gets a task for it ready. */
   onWriteTests: (projectId: string) => void;
+  storage: Omit<StorageSettingsProps, 'footer' | 'onPicking'>;
 }
 
 function SettingsGroup({ title, children }: { title: string; children: React.ReactNode }) {
@@ -87,7 +91,11 @@ export function SettingsModal({
   onSaveProject,
   onBrowseThemes,
   onWriteTests,
+  storage,
 }: SettingsModalProps) {
+  const [query, setQuery] = useState('');
+  const [footer, setFooter] = useState<HTMLElement | null>(null);
+  const [picking, setPicking] = useState(false);
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
   const [look, setLook] = useState<Look>(() => readLook(settings));
   const [ownPicture, setOwnPicture] = useState(readOwnPicture);
@@ -113,6 +121,7 @@ export function SettingsModal({
   useEffect(() => {
     if (!open) return;
     setActiveTab(initialTab);
+    setQuery('');
     setSaved(false);
     setSaveError(null);
   }, [open, initialTab]);
@@ -212,25 +221,44 @@ export function SettingsModal({
     }
   };
 
-  const tabs: ReadonlyArray<{
-    id: SettingsTab;
-    label: string;
-    icon: React.ReactNode;
-    badge?: number;
+  const groups: ReadonlyArray<{
+    label?: string;
+    tabs: ReadonlyArray<{ id: SettingsTab; label: string; icon: React.ReactNode; badge?: number }>;
   }> = [
-    { id: 'general', label: 'General', icon: <SlidersHorizontal size={14} strokeWidth={1.7} /> },
-    { id: 'appearance', label: 'Appearance', icon: <Palette size={14} strokeWidth={1.7} /> },
-    { id: 'layout', label: 'Layout', icon: <LayoutPanelLeft size={14} strokeWidth={1.7} /> },
-    { id: 'workspace', label: 'Workspace', icon: <FolderGit2 size={14} strokeWidth={1.7} /> },
-    { id: 'tests', label: 'Tests', icon: <ListChecks size={14} strokeWidth={1.7} /> },
-    { id: 'clis', label: 'CLIs', icon: <Terminal size={14} strokeWidth={1.7} />, badge: readyCount },
-    { id: 'shortcuts', label: 'Shortcuts', icon: <Keyboard size={14} strokeWidth={1.7} /> },
-    { id: 'about', label: 'About', icon: <Info size={14} strokeWidth={1.7} /> },
+    {
+      tabs: [
+        { id: 'general', label: 'General', icon: <SlidersHorizontal size={16} strokeWidth={1.7} /> },
+        { id: 'appearance', label: 'Appearance', icon: <Palette size={16} strokeWidth={1.7} /> },
+        { id: 'layout', label: 'Layout', icon: <LayoutPanelLeft size={16} strokeWidth={1.7} /> },
+        { id: 'shortcuts', label: 'Shortcuts', icon: <Keyboard size={16} strokeWidth={1.7} /> },
+      ],
+    },
+    {
+      label: 'Bots',
+      tabs: [
+        { id: 'clis', label: 'CLIs', icon: <Terminal size={16} strokeWidth={1.7} />, badge: readyCount },
+        { id: 'plans', label: 'Bots and plans', icon: <Layers size={16} strokeWidth={1.7} /> },
+      ],
+    },
+    {
+      label: 'Code',
+      tabs: [
+        { id: 'tests', label: 'Tests', icon: <ListChecks size={16} strokeWidth={1.7} /> },
+        { id: 'storage', label: 'Storage', icon: <HardDrive size={16} strokeWidth={1.7} /> },
+      ],
+    },
+    { label: 'Kumpanya', tabs: [{ id: 'about', label: 'About', icon: <Info size={16} strokeWidth={1.7} /> }] },
   ];
+  const tabs = groups.flatMap((group) => group.tabs);
+  const results = query.trim() ? searchSettings(query) : null;
+  const openTab = (tab: SettingsTab) => {
+    setActiveTab(tab);
+    setQuery('');
+  };
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center px-10 pt-12 pb-10"
       style={{
         // Theme choices show on the window behind the dialog, so it stays visible.
         backgroundColor:
@@ -242,11 +270,15 @@ export function SettingsModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
+      {/* The window can still be moved, minimized and closed. */}
+      <div className="app-drag absolute inset-x-0 top-0 flex h-12 justify-end">
+        {window.kumpanyaHost?.closeWindow && window.kumpanyaHost.platform !== 'darwin' && <WindowControls />}
+      </div>
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Settings"
-        className="kumpanya-modal flex h-[640px] max-h-[88vh] w-full max-w-[740px] overflow-hidden rounded-[12px] border"
+        className="kumpanya-modal flex h-full max-h-[960px] w-full max-w-[1240px] overflow-hidden rounded-[12px] border"
         style={{
           backgroundColor: 'var(--in)',
           borderColor: 'var(--l2)',
@@ -255,61 +287,117 @@ export function SettingsModal({
       >
         {/* Sections */}
         <div
-          className="flex w-[172px] shrink-0 flex-col border-r px-2.5"
+          className="flex w-[240px] shrink-0 flex-col border-r px-2"
           style={{ backgroundColor: 'var(--pn)', borderColor: 'var(--ln)' }}
         >
-          <h2
-            className="flex h-[50px] shrink-0 items-center px-2.5 text-[15px] font-semibold"
-            style={{ color: 'var(--ink)' }}
+          <label
+            className="mt-2 mb-2 flex h-8 shrink-0 items-center gap-2 rounded-[8px] px-3"
+            style={{ backgroundColor: 'var(--in)', boxShadow: 'inset 0 0 0 1px var(--l2)', color: 'var(--fa)' }}
           >
-            Settings
-          </h2>
-          <div
-            role="tablist"
-            aria-label="Settings sections"
-            aria-orientation="vertical"
-            className="flex min-h-0 flex-col gap-0.5 overflow-y-auto"
-          >
-            {tabs.map((tab) => {
-              const selected = activeTab === tab.id;
-              return (
+            <Search size={16} strokeWidth={1.7} className="shrink-0" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && results?.[0]) openTab(results[0].tab);
+                if (e.key === 'Escape' && query) {
+                  // Only clears the search. The window listens for the key as well.
+                  e.preventDefault();
+                  e.nativeEvent.stopImmediatePropagation();
+                  setQuery('');
+                }
+              }}
+              placeholder="Search settings"
+              aria-label="Search settings"
+              className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-[var(--fa)]"
+              style={{ color: 'var(--ink)' }}
+            />
+          </label>
+          {results ? (
+            <div className="flex min-h-0 flex-col gap-0.5 overflow-y-auto pb-2">
+              {results.map((entry) => (
                 <button
-                  key={tab.id}
+                  key={`${entry.tab} ${entry.label}`}
                   type="button"
-                  role="tab"
-                  id={`settings-tab-${tab.id}`}
-                  aria-selected={selected}
-                  aria-controls={`settings-panel-${tab.id}`}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`flex h-[32px] shrink-0 items-center gap-2.5 rounded-[8px] px-2.5 text-left text-[13px] font-medium transition-colors hover:text-[var(--ink)] ${
-                    selected ? 'bg-[var(--sl)]' : 'hover:bg-[var(--hv)]'
-                  }`}
-                  style={{ color: selected ? 'var(--ink)' : 'var(--mu)' }}
+                  onClick={() => openTab(entry.tab)}
+                  className="shrink-0 rounded-[8px] px-3 py-1.5 text-left hover:bg-[var(--hv)]"
                 >
-                  {tab.icon}
-                  <span className="flex-1">{tab.label}</span>
-                  {tab.badge !== undefined && (
-                    <span className="tabular-nums text-[12px] font-normal" style={{ color: 'var(--fa)' }}>
-                      {tab.badge}
-                    </span>
-                  )}
+                  <span className="block text-[13px] font-medium" style={{ color: 'var(--ink)' }}>
+                    {entry.label}
+                  </span>
+                  <span className="block text-[12px]" style={{ color: 'var(--mu)' }}>
+                    {tabs.find((tab) => tab.id === entry.tab)?.label}
+                  </span>
                 </button>
-              );
-            })}
-          </div>
+              ))}
+              {results.length === 0 && (
+                <p className="px-3 py-1.5 text-[13px]" style={{ color: 'var(--mu)' }}>
+                  Nothing found
+                </p>
+              )}
+            </div>
+          ) : (
+            <div
+              role="tablist"
+              aria-label="Settings sections"
+              aria-orientation="vertical"
+              className="flex min-h-0 flex-col gap-0.5 overflow-y-auto pb-2"
+            >
+              {groups.map((group) => (
+                <React.Fragment key={group.label ?? ''}>
+                  {group.label && (
+                    <div className="px-3 pt-4 pb-1 text-[12px] font-medium" style={{ color: 'var(--fa)' }}>
+                      {group.label}
+                    </div>
+                  )}
+                  {group.tabs.map((tab) => {
+                    const selected = activeTab === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        role="tab"
+                        id={`settings-tab-${tab.id}`}
+                        aria-selected={selected}
+                        aria-controls={`settings-panel-${tab.id}`}
+                        onClick={() => setActiveTab(tab.id)}
+                        className={`flex h-8 shrink-0 items-center gap-3 rounded-[8px] px-3 text-left text-[13px] font-medium transition-colors hover:text-[var(--ink)] ${
+                          selected ? 'bg-[var(--sl)]' : 'hover:bg-[var(--hv)]'
+                        }`}
+                        style={{ color: selected ? 'var(--ink)' : 'var(--mu)' }}
+                      >
+                        {tab.icon}
+                        <span className="flex-1">{tab.label}</span>
+                        {tab.badge !== undefined && (
+                          <span className="tabular-nums text-[12px] font-normal" style={{ color: 'var(--fa)' }}>
+                            {tab.badge}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </React.Fragment>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex h-[50px] shrink-0 items-center justify-between pr-3 pl-5">
-            <h3 className="text-[13px] font-[550]" style={{ color: 'var(--ink)' }}>
+          <div className="flex h-12 shrink-0 items-center justify-between border-b pr-3 pl-6" style={{ borderColor: 'var(--ln)' }}>
+            <h2 className="flex gap-2 text-[13px] font-[550]" style={{ color: 'var(--ink)' }}>
+              <span className="font-normal" style={{ color: 'var(--mu)' }}>
+                Settings /
+              </span>
               {tabs.find((tab) => tab.id === activeTab)?.label}
-            </h3>
+            </h2>
             <IconButton onClick={onClose} aria-label="Close settings">
               <X size={16} strokeWidth={1.7} />
             </IconButton>
           </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-2 pb-4 [scrollbar-gutter:stable]">
+          <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-6 pb-8 [scrollbar-gutter:stable]">
+            <div className="mx-auto max-w-[720px]">
             {activeTab === 'appearance' && (
               <div role="tabpanel" id="settings-panel-appearance" aria-labelledby="settings-tab-appearance">
                 <AppearanceSettings
@@ -419,7 +507,11 @@ export function SettingsModal({
                     />
                   </div>
                 </SettingsGroup>
+              </div>
+            )}
 
+            {activeTab === 'plans' && (
+              <div role="tabpanel" id="settings-panel-plans" aria-labelledby="settings-tab-plans">
                 <SettingsGroup title="Bots">
                   {/* Browser */}
                   <div className="flex items-center justify-between gap-4">
@@ -550,18 +642,18 @@ export function SettingsModal({
               </div>
             )}
 
-            {activeTab === 'workspace' && (
+            {activeTab === 'storage' && (
               <div
                 role="tabpanel"
-                id="settings-panel-workspace"
-                aria-labelledby="settings-tab-workspace"
-                className="space-y-4"
+                id="settings-panel-storage"
+                aria-labelledby="settings-tab-storage"
               >
-                <div>
+                <StorageSettings {...storage} footer={footer} onPicking={setPicking} />
+                <div className="mt-9">
                   <div className="flex items-center justify-between gap-2">
                     <label
                       htmlFor="settings-worktree-root"
-                      className="block text-[13px] font-medium"
+                      className="block text-[15px] font-semibold"
                       style={{ color: 'var(--ink)' }}
                     >
                       Folder for worktrees
@@ -687,30 +779,36 @@ export function SettingsModal({
                 </div>
               </div>
             )}
+            </div>
           </div>
 
           {/* Footer */}
           <div
-            className="flex h-[54px] shrink-0 items-center justify-end gap-2 border-t px-5"
+            className="flex h-14 shrink-0 items-center justify-end gap-2 border-t px-6"
             style={{ borderColor: 'var(--ln)' }}
           >
-            {saveError && (
-              <span
-                role="alert"
-                title={saveError}
-                className="mr-auto min-w-0 truncate text-[12px]"
-                style={{ color: 'var(--rd)' }}
-              >
-                {saveError}
-              </span>
+            <div ref={setFooter} className={picking ? 'flex flex-1 items-center gap-2' : 'hidden'} />
+            {!picking && (
+              <>
+                {saveError && (
+                  <span
+                    role="alert"
+                    title={saveError}
+                    className="mr-auto min-w-0 truncate text-[12px]"
+                    style={{ color: 'var(--rd)' }}
+                  >
+                    {saveError}
+                  </span>
+                )}
+                <Button variant="secondary" onClick={onClose}>
+                  Cancel
+                </Button>
+                <Button variant="primary" disabled={saving || saved} onClick={() => void handleSave()}>
+                  {saved && <Check size={14} strokeWidth={2} />}
+                  {saving ? 'Saving…' : saved ? 'Saved' : 'Save'}
+                </Button>
+              </>
             )}
-            <Button variant="secondary" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button variant="primary" disabled={saving || saved} onClick={() => void handleSave()}>
-              {saved && <Check size={14} strokeWidth={2} />}
-              {saving ? 'Saving…' : saved ? 'Saved' : 'Save'}
-            </Button>
           </div>
         </div>
       </div>

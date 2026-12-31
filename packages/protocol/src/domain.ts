@@ -248,6 +248,38 @@ export interface Task {
   updatedAt: string;
 }
 
+/** A folder of a task on the disk, or one whose project was removed. Sizes are in bytes. */
+export interface StoredWorktree {
+  path: string;
+  /** The title of the task, or the name of the folder. */
+  name: string;
+  /** Null when the project is no longer in the app. */
+  projectName: string | null;
+  taskId: string | null;
+  archived: boolean;
+  usedAt: string;
+  /** Why it cannot be deleted: a bot works in it, or a plan still needs it. */
+  held: 'busy' | 'plan' | null;
+  /** Files with changes that are not committed. */
+  files: number;
+  /** Commits that exist on no other branch. */
+  commits: number;
+  /** Git could not tell what is inside. */
+  unknown: boolean;
+  /** Installed packages, which can be installed again. */
+  packages: number;
+  code: number;
+}
+
+export interface StorageUsage {
+  worktrees: StoredWorktree[];
+  chats: number;
+  attachments: number;
+}
+
+/** A worktree with the work the user knows is lost with it. */
+export type WorktreeRef = Pick<StoredWorktree, 'path' | 'files' | 'commits' | 'unknown'>;
+
 export type OrchestrationStatus =
   | 'planning'
   | 'awaiting_approval'
@@ -744,6 +776,19 @@ export interface RpcMethodMap {
   'project.add': {
     params: { path: string };
     result: Project;
+  };
+  'storage.read': {
+    params: Record<string, never>;
+    result: StorageUsage;
+  };
+  /** Both give back the folders that were left alone, because they are in use or hold new work. */
+  'storage.removePackages': {
+    params: { paths: string[] };
+    result: { failed: string[] };
+  };
+  'storage.removeWorktrees': {
+    params: { worktrees: WorktreeRef[] };
+    result: { failed: string[] };
   };
   'project.remove': {
     params: { projectId: string };

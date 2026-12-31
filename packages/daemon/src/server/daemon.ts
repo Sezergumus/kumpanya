@@ -68,6 +68,7 @@ import { buildThemePrompt, parseThemeReply } from './theme-maker.js';
 import { growTestsNote } from './tests-note.js';
 import { interruptionNote, undoNote } from './interruption.js';
 import { PlanRunner } from './plan-runner.js';
+import { Storage } from './storage.js';
 import { assignWorkers, keepGuestDistinct } from './plan-workers.js';
 import { handoverNote } from './handover.js';
 import {
@@ -2472,6 +2473,25 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     }
   }
 
+  const storage = new Storage({
+    store,
+    isTaskBusy: (taskId) =>
+      getTaskActiveRunIds(taskId).length > 0 ||
+      Boolean(planOfResult(taskId)?.subtasks.some((s) => plans.isChecking(s.id))),
+    isHeldByPlan: (taskId) =>
+      Boolean(store.getOrchestrationByTaskId(taskId)?.resultTaskId ?? planOfResult(taskId)),
+    isAnyPlanRunning: () => store.listOrchestrations().some((o) => o.status === 'running'),
+    onRemoved: (taskId) => {
+      const task = store.updateTask(taskId, {
+        status: 'settled',
+        diffAdded: 0,
+        diffRemoved: 0,
+        changedFilesCount: 0,
+      });
+      if (task) broadcast({ type: 'task.updated', task });
+    },
+  });
+
   async function stopPlan(orch: Orchestration): Promise<void> {
     if (orch.status === 'planning' && orch.plannerRunId) {
       cancelledRunIds.add(orch.plannerRunId);
@@ -2595,6 +2615,19 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         const p = params as RpcMethodMap['project.add']['params'];
         const inspected = await inspectRepo(p.path);
         return store.addProject(inspected) as RpcMethodMap[M]['result'];
+      }
+
+      case 'storage.read':
+        return (await storage.read()) as RpcMethodMap[M]['result'];
+
+      case 'storage.removePackages': {
+        const p = params as RpcMethodMap['storage.removePackages']['params'];
+        return { failed: await storage.removePackages(p.paths) } as RpcMethodMap[M]['result'];
+      }
+
+      case 'storage.removeWorktrees': {
+        const p = params as RpcMethodMap['storage.removeWorktrees']['params'];
+        return { failed: await storage.removeWorktrees(p.worktrees) } as RpcMethodMap[M]['result'];
       }
 
       case 'project.remove': {

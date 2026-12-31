@@ -13,6 +13,10 @@ export interface ConfirmDialogProps {
   busy?: boolean;
   onConfirm: () => void | Promise<void>;
   onCancel: () => void;
+  /** Below the description. */
+  children?: React.ReactNode;
+  /** One more button, between the two. */
+  extra?: React.ReactNode;
 }
 
 export function ConfirmDialog({
@@ -26,6 +30,8 @@ export function ConfirmDialog({
   busy = false,
   onConfirm,
   onCancel,
+  children,
+  extra,
 }: ConfirmDialogProps) {
   const titleId = useId();
   const descId = useId();
@@ -90,6 +96,7 @@ export function ConfirmDialog({
         >
           {description}
         </p>
+        {children}
         <div className="mt-5 flex items-center justify-end gap-2">
           <Button
             ref={cancelBtnRef}
@@ -99,6 +106,7 @@ export function ConfirmDialog({
           >
             {cancelLabel}
           </Button>
+          {extra}
           <Button
             variant={danger ? 'danger' : 'primary'}
             disabled={busy}

@@ -176,6 +176,21 @@ export const RpcParamSchemas = {
   'cli.usage': z.object({ refresh: z.boolean().optional() }),
   'project.list': z.object({}).strict(),
   'project.add': z.object({ path: z.string().min(1) }),
+  'storage.read': z.object({}),
+  'storage.removePackages': z.object({ paths: z.array(z.string().min(1)).min(1).max(1000) }),
+  'storage.removeWorktrees': z.object({
+    worktrees: z
+      .array(
+        z.object({
+          path: z.string().min(1),
+          files: z.number().int().min(0),
+          commits: z.number().int().min(0),
+          unknown: z.boolean(),
+        }),
+      )
+      .min(1)
+      .max(1000),
+  }),
   'project.remove': z.object({ projectId: z.string().min(1) }),
   'project.suggestRun': z.object({ projectId: z.string().min(1) }),
   'project.askCommands': z.object({
