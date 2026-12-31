@@ -537,7 +537,8 @@ export async function discoverSlowCliModels(
     }
 
     case 'opencode': {
-      const probe = await runModelProbe(resolved, ['models']);
+      // Without --standalone OpenCode starts a shared server that stays after the app is closed.
+      const probe = await runModelProbe(resolved, ['models', '--standalone']);
       if (probe.ok) {
         const models = parseOpencodeModelsOutput(probe.stdout);
         if (models.length > 0) {

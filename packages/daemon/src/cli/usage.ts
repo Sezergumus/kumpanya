@@ -600,7 +600,8 @@ async function collectOpencodeUsage(overridePath?: string): Promise<CliUsageSumm
       note: 'OpenCode stats unavailable',
     };
   }
-  const probe = await runStatsProbe(resolved, ['stats', '--all', '--json']);
+  // Without --standalone OpenCode starts a shared server that stays after the app is closed.
+  const probe = await runStatsProbe(resolved, ['stats', '--all', '--json', '--standalone']);
   if (!probe.ok) {
     return {
       provider: 'opencode',
