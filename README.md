@@ -1,83 +1,132 @@
-<img src="apps/desktop/assets/kumpanya-app-icon.svg" alt="Kumpanya" width="96" />
+<p align="center">
+  <img src="docs/images/cover.webp" alt="Five small monsters in ruffs on top of a finished Tower of Babel at sunset" />
+</p>
 
-# Kumpanya
+<h1 align="center">Kumpanya</h1>
 
-A calm, open-source, cross-platform desktop orchestrator for local AI coding agents (BYOS: Bring Your Own Subscription).
+<p align="center">
+  <b>Many tongues, one tower.</b><br />
+  A desktop app that turns Claude Code, Codex and your other coding agents into one crew.
+</p>
 
-`Kumpanya` sits one layer above your existing CLI coding agents (`claude`, `codex`, `gemini`, `opencode`, `copilot`). It never sells API tokens or replaces agent loops: every task runs inside an isolated Git worktree using your already-authenticated local CLIs, with a quiet light or dark workbench for streaming runs, reviewing diffs, and running **independent cross-agent verification**.
+<p align="center">
+  <a href="../../releases/latest"><b>Download for Windows</b></a> ·
+  <a href="#get-started">Get started</a> ·
+  <a href="CHANGELOG.md">What's new</a> ·
+  <a href="#build-it-yourself">Build it yourself</a>
+</p>
 
-## Architecture
+You already have good coding agents. They just do not know about each other, so you are the one who copies answers between terminals, remembers who was doing what and checks every result.
 
-```text
-kumpanya/
-├── packages/
-│   ├── protocol/    # Pure TypeScript types, Zod RPC schemas, AgentEvent contracts
-│   └── daemon/      # Pure Node 24 engine (zero Electron imports)
-│                    # - node:sqlite (DatabaseSync) + append-only JSONL run logs
-│                    # - External short-root Git worktrees + non-invasive temp-index diffs
-│                    # - Safe Windows .exe/.cmd unwrapping (no shell:true, no .ps1)
-│                    # - Loopback HTTP JSON-RPC + WebSocket with bearer-token auth
-└── apps/
-    └── desktop/     # Thin Electron + React + Tailwind v4 shell (electron-vite)
-                     # Launches @kumpanya/daemon via utilityProcess.fork()
-```
+Kumpanya gives them a shared workshop. Say what you want built, and the crew splits the work, builds at the same time, asks when something is unclear and checks each other before anything reaches your project.
 
-### Core Design Principles
-- **Daemon decoupled from Electron:** `packages/daemon` never imports `electron`, runs cleanly under Node 24, and communicates exclusively over authenticated loopback RPC + WebSocket.
-- **Zero `node-gyp` on Windows:** The terminal uses the prebuilt `node-pty` binaries (Linux compiles them on install). Persistence uses Node 24's built-in `node:sqlite` (`DatabaseSync`) alongside append-only JSONL event logs (`~/.kumpanya/runs/<runId>.jsonl`).
-- **Safe Windows spawning:** Resolves `.exe` binaries and statically unwraps npm/nvm4w `.cmd` shims (`claude.cmd`, `gemini.cmd`, `opencode.cmd`, `copilot.cmd`) directly to native `.exe` or system `node.exe` + `.js` entrypoints, never `shell: true`, never `.ps1`, never `ELECTRON_RUN_AS_NODE`.
-- **Non-invasive Git worktree diffs:** Worktrees live under `~/.kumpanya/wt/<repoHash>/<slug>` with `-c core.longpaths=true`. Diffs stage tracked + untracked changes into a temporary `GIT_INDEX_FILE` so the worktree's real `.git/index` is never mutated.
-- **Cross-Agent Verification:** Run a second CLI in strict read-only mode (`plan` / `read-only` sandbox) against the worktree's diff, validate post-run integrity via status/diff fingerprinting, inspect findings in a slide-in drawer, jump directly to `file:line`, and send findings back to the author agent.
-- **No-Project Chat:** Start standalone conversations with any detected local CLI without opening a Git repository (clean single-column view with no worktree/diff chrome).
-- **Local Bots (`~/.kumpanya/bots/<slug>/BOT.md`):** Persistent, persona-driven assistants with custom instructions, default CLI, permission mode, and optional repository binding.
-- **Commit Reviewer:** Browse recent commits (`git log`), inspect their diffs, run read-only reviews with any installed CLI, and spawn an isolated fix task straight from any finding.
-- **3-Level Permission Modes:** Switch cleanly between `Plan` (read-only), `Auto` (file edits), and `Turbo` (full access including shell commands and tests) directly in the composer and bot editor.
-- **Model Selection:** Choose per-task, per-bot, and per-worker models (`Default (CLI)`, provider presets, or any custom model ID) across all 5 CLIs (`--model` / `-m`).
-- **Tasks-first sidebar:** Tasks and chats are grouped by status or by project, with the reason shown for anything that needs you. Bots sit in a foldable section above Settings. Finished work can be archived.
-- **Attachments:** Attach, drop or paste files and images. Files from outside the worktree are copied, so an agent sees only that file.
-- **Built-in browser:** The side panel of each task can open browser tabs. Claude Code, Codex, OpenCode and Copilot can use it over a loopback MCP server, except in `Plan` mode. Its cookies are separate from your own browser, and it can be turned off in Settings.
-- **Scheduled bots:** Start a bot on chosen days at a set time while Kumpanya is open, with an option to run missed starts.
-- **Built-in terminal:** The side panel also has a shell in the task's folder. It keeps running while the panel is closed and stops when the task is merged, discarded or archived.
-- **Adjustable layout:** Hide the usage bar, bots, AI review button, commit reviewer or orchestrator in Settings.
-- **GitHub:** Push a task branch and open a pull request through the `gh` CLI. Without `gh`, the pull request page opens in your browser.
-- **Search and notifications:** The command palette also searches message text. A desktop notification appears when an agent finishes in the background.
-- **Orchestrator Mode:** A 3-phase multi-agent workflow: a read-only Lead Planner splits a goal into disjoint file-ownership subtasks, you review/edit prompts and assign a Provider, Model, and Permission mode to each worker, then launch all workers concurrently in isolated Git worktrees.
+It uses the agents **already installed on your computer**, with the accounts you already have. No extra sign-up and no tokens to buy from us.
 
-## Supported Local CLIs (BYOS)
+![The Atelier: four bots at their desks, one of them has come forward with a question](docs/images/atelier.webp)
 
-| CLI | Headless Streaming | Session Resume | Read-Only Verify |
-| --- | --- | --- | --- |
-| **Claude Code** (`claude`) | `stream-json` (partial deltas) | `--resume <id>` | `--permission-mode plan --restricted` |
-| **Codex** (`codex`) | `exec --json` | `exec resume <id>` | `-s read-only --ephemeral` |
-| **Gemini CLI** (`gemini`) | `-o stream-json` | `--resume <id>` | `--approval-mode plan` |
-| **OpenCode** (`opencode`) | `run --format json` | `--session <id>` | Omits `--auto` |
-| **Copilot CLI** (`copilot`) | `--output-format json` | `--resume=<id>` | `--plan` |
+<p align="center"><i>The Atelier. Glorp is done, Blimbo is working, and Mumph has walked over to ask you something.</i></p>
 
-## Development
+## How a plan works
 
-Requirements: **Node 24+**, **pnpm 10+**, **Git 2.38+** (for `git merge-tree --write-tree`), and at least one authenticated local CLI above.
+1. **You write one message.** A planner reads the project, splits the goal into jobs and picks who does each one. You can change the plan by talking to it.
+2. **Everyone gets their own floor.** Each job runs in its own copy of the project, a Git worktree, so nobody steps on anybody's files.
+3. **They ask.** Bots can ask each other for help. When only you can decide, the question comes to you.
+4. **Nothing goes up unchecked.** After each job your tests run, then a different agent reviews the work. If something fails, the bot fixes it first.
+5. **You get one delivery.** The finished jobs are combined and tested once more. Read a single set of changes, then merge it or open a pull request.
+
+![A plan with four jobs: one done, one working, one waiting for an answer, one waiting for its turn](docs/images/plan.webp)
+
+## Not everything needs a crew
+
+For a small fix, open a task and talk to one agent. You see what it did, line by line, and decide what happens with it. A second agent can review it with one click.
+
+![A finished task with its changes beside the chat](docs/images/review.webp)
+
+Also in the workshop:
+
+- **Your own bots.** A name, a face, a job and instructions they remember. Type `@` to bring one into a conversation, or let it start on a schedule.
+- **Run it.** One button starts the project on its own port and opens it when the page answers.
+- **Terminal and browser** beside the chat. Agents can use the browser too, to look at what they built.
+- **Several versions.** Ask for three designs of a page and compare them side by side.
+- **Take it back.** Undo a message together with the file changes it caused.
+- **Limits in sight.** See what is left of your subscriptions. A plan asks before it uses up the last of one.
+- **GitHub.** Start a task from an issue, open a pull request, and hand failed checks back to the bot.
+
+## Hang what you like on the wall
+
+30 themes, and Bruegel is one of them. They change the whole window: colors, type, message bubbles, even the snow on the edges. Press `F8` to walk through them, or make your own.
+
+![Six themes: Babel, Wave, Event Horizon, Karagöz, Lagoon and Terminal](docs/images/themes.webp)
+
+## Get started
+
+You need:
+
+- Windows 10 or 11, 64-bit. macOS and Linux are not ready yet.
+- [Git](https://git-scm.com/downloads) 2.38 or newer
+- At least one of these agents, installed and signed in: **Claude Code**, **Codex**, **Antigravity CLI**, **OpenCode** or **Copilot CLI**
+- For pull requests and issues, the [GitHub CLI](https://cli.github.com)
+
+Then:
+
+1. Download the installer from the [latest release](../../releases/latest) and open it.
+2. The installer is not signed yet, so Windows may show a blue warning. Choose **More info**, then **Run anyway**.
+3. Choose **Open repository…** and pick a folder that uses Git.
+4. Write what you want. For bigger work, type `/orchestrate` first.
+
+New versions download by themselves and are installed when you restart or close the app.
+
+> [!NOTE]
+> Kumpanya is free, but a plan with several agents uses the limits of your subscriptions faster than a single chat.
+
+## What stays on your computer
+
+Kumpanya has no accounts, no analytics and no server of its own. Conversations, settings and logs are in the folder `.kumpanya` in your user folder.
+
+Your messages and the files an agent reads go to the company behind that agent, just as they do in a terminal. In a plan, the reviewer may be an agent of a second company. You can turn the review off in the settings.
+
+You also decide how much an agent may do: **Plan** only reads, **Auto** edits files, and **Turbo** has full access.
+
+<details>
+<summary><b>Keyboard shortcuts</b></summary>
+
+| Keys | What they do |
+| --- | --- |
+| `Ctrl` `K` | Search commands, tasks and messages |
+| `Ctrl` `N` | New task |
+| `Ctrl` `Enter` | Send, or queue while the bot works |
+| `Ctrl` `Shift` `Enter` | Interrupt the bot and send now |
+| `Ctrl` `1` / `Ctrl` `2` | Show the chat / the changes |
+| `Ctrl` `Shift` `R` | AI review with another agent |
+| `Ctrl` `J` | Terminal, and back to the message |
+| `Ctrl` `B` | Show or hide the sidebar |
+| `F8` | Next theme |
+| `Ctrl` `/` | All shortcuts |
+
+</details>
+
+## Build it yourself
+
+You need Node 24, pnpm 10 or newer, and Git 2.38 or newer.
 
 ```bash
 pnpm install
-pnpm build       # Builds @kumpanya/protocol, @kumpanya/daemon, and @kumpanya/desktop
-pnpm dev         # Starts Electron desktop app with built daemon
-pnpm typecheck   # Typechecks all workspace packages
-pnpm test        # Runs Vitest suite (SQLite store, Git worktrees, CLI adapters)
+pnpm build
+pnpm dev         # starts the app
+pnpm test
+pnpm typecheck
+pnpm dist        # writes the Windows installer to apps/desktop/release
 ```
 
-## Keyboard Shortcuts
-
-| Shortcut | Action |
+| Folder | What it holds |
 | --- | --- |
-| `Ctrl/Cmd + K` | Command palette |
-| `Ctrl/Cmd + N` | New worktree task |
-| `Ctrl/Cmd + 1` / `2` | Switch `Stream` / `Diff` |
-| `Ctrl/Cmd + Shift + V` | Quick cross-agent verify |
-| `Ctrl/Cmd + B` | Toggle left rail |
-| `Ctrl/Cmd + Enter` | Send prompt / follow-up |
-| `Alt + Up / Down` | Cycle tasks |
-| `Esc` | Close active popover, drawer, or modal |
+| `packages/protocol` | Types and message schemas that both sides share |
+| `packages/daemon` | The engine: agents, Git, plans and storage. It knows nothing about Electron. |
+| `apps/desktop` | The window: Electron, React and Tailwind |
+| `site` | The website |
+
+The window talks to the engine only over a local connection with a token. Conversations are kept in SQLite, the log of each run in a plain text file.
 
 ## License
 
-MIT
+[MIT](LICENSE). The tower is based on Pieter Bruegel the Elder's *The Tower of Babel* (1563), which is in the public domain. The monsters are ours.
