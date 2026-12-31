@@ -47,7 +47,7 @@ export function TerminalPanel({
   onRestart?: () => void;
   /** Set after a start that failed. */
   onFix?: () => void;
-  /** A command to write behind the prompt. The user runs it. */
+  /** A command to write behind the prompt. The user runs it, unless it ends with a carriage return. */
   insert?: string;
   onInserted?: () => void;
 }) {
@@ -64,7 +64,8 @@ export function TerminalPanel({
   useEffect(() => {
     if (!api || !ready || !insert) return;
     const old = written.get(taskId) ?? '';
-    written.set(taskId, insert);
+    if (insert.endsWith('\r')) written.delete(taskId);
+    else written.set(taskId, insert);
     void api.write(taskId, '\x7f'.repeat(old.length) + insert);
     terminalRef.current?.focus();
     latest.current?.();

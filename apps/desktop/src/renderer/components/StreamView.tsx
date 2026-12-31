@@ -20,6 +20,7 @@ import {
   Undo2,
   Search,
   Square,
+  Target,
   Terminal,
   Wrench,
   X,
@@ -35,6 +36,7 @@ import {
   type EffortLevel,
   type PermissionMode,
   type ProviderId,
+  type RunCommand,
   type RunRecord,
   type SkillInfo,
   type Task,
@@ -78,7 +80,16 @@ import {
 } from '../lib/mentions';
 import { clearDraft, useDraft } from '../lib/drafts';
 import { formatCompactAge } from '../lib/time';
-import { ORCHESTRATE, takeOrchestrate } from '../lib/crewMode';
+import {
+  filterCommands,
+  modeOf,
+  takeCommand,
+  getModeLabel,
+  toRunCommand,
+  type ActionName,
+  type AppCommand,
+  type ComposerMode,
+} from '../lib/commands';
 import { formatVerificationCardTitle } from '../lib/verification';
 import type { KumpanyaPlatform } from '../env';
 import { AttachmentChips, useAttachments, type SavePastedFile } from './Attachments';
@@ -91,9 +102,19 @@ import { ModelMenu } from './ModelMenu';
 import { PermissionMenu } from './PermissionMenu';
 import { ProviderIcon } from './ProviderIcon';
 import { Collapse } from './Collapse';
-import { CrewChip } from './CrewChip';
+import { ModeChip, ModeIcon } from './ModeChip';
+import { GoalRow } from './GoalRow';
+import { CompactRow, SideQuestion } from './SideRuns';
 import { findVersions, Versions } from './Versions';
 import { ErrorStrip, type Notify } from './Messages';
+
+const MODE_PLACEHOLDERS: Record<ComposerMode['name'], string> = {
+  orchestrate: 'What should the crew get done? The planner reads this conversation too.',
+  plan: 'What should the plan be about? Nothing is changed yet.',
+  goal: 'What should be true at the end? For example: all tests pass.',
+  versions: 'Which page or picture should there be several versions of?',
+  btw: 'What do you want to know? The bot that works here does not see it.',
+};
 
 export interface StreamViewProps {
   platform: KumpanyaPlatform;
@@ -125,7 +146,18 @@ export interface StreamViewProps {
   onPermissionChange: (mode: PermissionMode) => void;
   queuedNote: string | null;
   onClearQueuedNote: () => void;
-  onSendMessage: (prompt: string, provider: ProviderId, files: readonly string[]) => void;
+  onSendMessage: (
+    prompt: string,
+    provider: ProviderId,
+    files: readonly string[],
+    command?: RunCommand,
+  ) => void;
+  commands: readonly AppCommand[];
+  onAction: (name: ActionName, text: string) => void;
+  /** Asks something the conversation never hears of. Resolves to false when it did not start. */
+  onAskAside: (question: string) => Promise<boolean>;
+  onStopAside: (runId: string) => void;
+  onGoal: (action: 'resume' | 'remove') => void;
   /** Messages that wait until the current run has ended. */
   queue: readonly QueueRow[];
   queueHandlers: QueueHandlers;
@@ -135,6 +167,7 @@ export interface StreamViewProps {
     provider: ProviderId,
     files: readonly string[],
     now: boolean,
+    command?: RunCommand,
   ) => void;
   onSavePastedFile: SavePastedFile;
   onStopRun: () => void;
@@ -570,6 +603,8 @@ function RunBlockView({
         : 'open';
 
   const versions = findVersions(task.artifacts, run.id);
+  // The app wrote these messages, not the user.
+  const goalRound = run.command?.name === 'goal' && run.command.round > 1 ? run.command : null;
 
   const [copied, flashCopied] = useFlash();
   const handleCopyAssistant = async () => {
@@ -765,13 +800,28 @@ function RunBlockView({
 
   return (
     <article className={`mb-7 last:mb-2 ${run.undone ? 'opacity-50' : ''}`}>
-      {/* Right-aligned user message bubble */}
+      {goalRound ? (
+        <p className="mb-2 flex items-start gap-2 text-[13px]" style={{ color: 'var(--mu)' }}>
+          <Target size={14} strokeWidth={1.7} className="mt-[3px] shrink-0" style={{ color: 'var(--ac-fg)' }} />
+          <span>
+            Round {goalRound.round}
+            {goalRound.reason ? `. ${goalRound.reason}` : ''}
+          </span>
+        </p>
+      ) : (
+      /* Right-aligned user message bubble */
       <div className="group/sent mb-1 ml-auto w-fit max-w-[82%]">
         <div
           data-part="message"
           className="ml-auto w-fit rounded-[12px] px-4 py-2 text-[15px] leading-[1.55] whitespace-pre-wrap"
           style={{ backgroundColor: 'var(--me)', color: 'var(--ink)' }}
         >
+          {run.command && (
+            <span className="flex items-center gap-1.5 text-[12px] font-medium" style={{ color: 'var(--ac-fg)' }}>
+              <ModeIcon mode={run.command} size={12} />
+              {getModeLabel(run.command)}
+            </span>
+          )}
           {promptSegments.map((seg, idx) => {
             if (seg.type === 'bot') {
               return (
@@ -842,6 +892,7 @@ function RunBlockView({
           )}
         </div>
       </div>
+      )}
 
       {/* Assistant message, with bot avatar/name/role header for bot threads or @bot replies */}
       {runBot ? (
@@ -899,6 +950,11 @@ export function StreamView({
   queuedNote,
   onClearQueuedNote,
   onSendMessage,
+  commands,
+  onAction,
+  onAskAside,
+  onStopAside,
+  onGoal,
   queue,
   queueHandlers,
   onQueueMessage,
@@ -921,9 +977,11 @@ export function StreamView({
   onCloseError,
 }: StreamViewProps) {
   const [draft, setDraft] = useDraft(task.id);
-  const [crewFor, setCrewFor] = useState<string | null>(null);
-  const crew = Boolean(onStartPlan) && crewFor === task.id;
-  const setCrew = (on: boolean) => setCrewFor(on ? task.id : null);
+  const [modeFor, setModeFor] = useState<{ taskId: string; mode: ComposerMode } | null>(null);
+  const mode = modeFor?.taskId === task.id ? modeFor.mode : null;
+  const setMode = (next: ComposerMode | null) => setModeFor(next && { taskId: task.id, mode: next });
+  const crew = Boolean(onStartPlan) && mode?.name === 'orchestrate';
+  const setCrew = (on: boolean) => setMode(on ? { name: 'orchestrate' } : null);
   const attachments = useAttachments(task.id, onSavePastedFile, onNotify);
   const [cursorPos, setCursorPos] = useState(0);
   const [suggestDismissed, setSuggestDismissed] = useState(false);
@@ -954,11 +1012,18 @@ export function StreamView({
     [activeTrigger, links],
   );
 
-  const actions = useMemo(() => (onStartPlan ? [ORCHESTRATE, ...skills] : skills), [onStartPlan, skills]);
   const filteredSkills = useMemo(
-    () => (activeTrigger?.kind === 'skill' ? filterSkillsForQuery(actions, activeTrigger.query) : []),
-    [activeTrigger, actions],
+    () => (activeTrigger?.kind === 'skill' ? filterSkillsForQuery(skills, activeTrigger.query) : []),
+    [activeTrigger, skills],
   );
+  const filteredCommands =
+    activeTrigger?.kind === 'skill' ? filterCommands(commands, activeTrigger.query) : [];
+  /** A skill with the name of a command stays a skill when it was picked from the list. */
+  const pickedSkill = useRef<string | null>(null);
+  const readTyped = (text: string) => {
+    const typed = takeCommand(text, commands);
+    return typed?.command.name === pickedSkill.current ? null : typed;
+  };
 
   const speakers = useMemo(() => [...bots, ...guests], [bots, guests]);
   const activeMentions = useMemo(
@@ -986,14 +1051,21 @@ export function StreamView({
     });
   };
 
+  const handleSelectCommand = (command: AppCommand) => {
+    if (!activeTrigger) return;
+    setSuggestIdx(0);
+    const rest = draft.slice(0, activeTrigger.start) + draft.slice(activeTrigger.end);
+    setDraft(rest);
+    setCursorPos(activeTrigger.start);
+    const next = modeOf(command.name);
+    if (next) setMode(next);
+    else onAction(command.name as ActionName, '');
+  };
+
   const handleSelectSkillSuggestion = (skill: SkillInfo) => {
     if (!activeTrigger) return;
-    if (skill === ORCHESTRATE) {
-      setCrew(true);
-      setDraft(draft.slice(0, activeTrigger.start) + draft.slice(activeTrigger.end));
-      setCursorPos(activeTrigger.start);
-      return;
-    }
+    setSuggestIdx(0);
+    pickedSkill.current = skill.name.toLowerCase();
     const { nextText, nextCursor } = applyComposerTrigger(draft, activeTrigger, `/${skill.name}`);
     setDraft(nextText);
     setCursorPos(nextCursor);
@@ -1041,7 +1113,7 @@ export function StreamView({
     () => (isPlanJob ? new Set<string>() : runsToUndo(task, runs)),
     [isPlanJob, task, runs],
   );
-  const isRunning = task.status === 'running' || runs.some((r) => r.status === 'running');
+  const isRunning = task.status === 'running' || runs.some((r) => r.status === 'running' && r.kind !== 'btw');
 
   const scrollSignature = useMemo(() => {
     let totalEvents = 0;
@@ -1103,25 +1175,56 @@ export function StreamView({
     const note = queuedNote?.trim() ?? '';
     if (!canSend) return;
 
-    const typed = takeOrchestrate(body);
-    if (onStartPlan && (crew || typed.isCrew)) {
-      const goal = [note, typed.text].filter(Boolean).join('\n\n');
+    const typed = readTyped(body);
+    if (typed?.command.blocked) return onNotify(typed.command.blocked, 'info');
+    const next = typed ? modeOf(typed.command.name, typed.count) : mode;
+    const text = typed ? typed.text.trim() : body;
+    if (typed && !next) {
+      setDraft(typed.command.name === 'new' ? '' : text);
+      onAction(typed.command.name as ActionName, text);
+      return;
+    }
+    if (typed && !text && !note) {
+      // Only the command so far. The next message goes with it.
+      setDraft('');
+      setMode(next);
+      return;
+    }
+
+    if (next?.name === 'btw') {
+      if (!text) return;
+      nearBottomRef.current = true;
+      void onAskAside(text).then((started) => {
+        if (!started) return;
+        clearDraft(task.id);
+        setModeFor(null);
+      });
+      return;
+    }
+    if (next?.name === 'orchestrate' && onStartPlan) {
+      const goal = [note, text].filter(Boolean).join('\n\n');
       if (!goal) return;
       void onStartPlan(goal, attachments.files).then((started) => {
         if (!started) return;
         clearDraft(task.id);
         if (note) onClearQueuedNote();
-        setCrewFor(null);
+        setModeFor(null);
       });
       return;
     }
 
-    const combined = [note, body].filter(Boolean).join('\n\n') || 'Look at the attached files.';
+    const command = toRunCommand(next);
+    if (command && command.name !== 'plan' && selectedPermission === 'plan') {
+      return onNotify('With the permission Plan the bot cannot write files. Choose Auto first.', 'info');
+    }
+    const combined = [note, text].filter(Boolean).join('\n\n') || 'Look at the attached files.';
     clearDraft(task.id);
     if (note) onClearQueuedNote();
+    setModeFor(null);
+    pickedSkill.current = null;
     nearBottomRef.current = true;
-    if (isRunning) onQueueMessage(combined, selectedProvider, attachments.files, now);
-    else onSendMessage(combined, selectedProvider, attachments.files);
+    if (isRunning) onQueueMessage(combined, selectedProvider, attachments.files, now, command);
+    else onSendMessage(combined, selectedProvider, attachments.files, command);
   };
 
   const handleDrop = (e: React.DragEvent) => {
@@ -1259,7 +1362,16 @@ export function StreamView({
               )}
             </div>
           ) : (
-            blocks.map((block) => (
+            blocks.map((block) => block.run.kind === 'btw' ? (
+              <SideQuestion
+                key={block.run.id}
+                run={block.run}
+                events={eventsByRun[block.run.id] ?? []}
+                onStop={() => onStopAside(block.run.id)}
+              />
+            ) : block.run.kind === 'compact' ? (
+              <CompactRow key={block.run.id} run={block.run} events={eventsByRun[block.run.id] ?? []} />
+            ) : (
               <RunBlockView
                 key={block.run.id}
                 block={block}
@@ -1435,6 +1547,15 @@ export function StreamView({
             </p>
           )}
 
+          {task.goal && (
+            <GoalRow
+              goal={task.goal}
+              isRunning={isRunning}
+              onResume={() => onGoal('resume')}
+              onRemove={() => onGoal('remove')}
+            />
+          )}
+
           <QueuedMessages rows={queue} isRunning={isRunning} {...queueHandlers} />
 
           <ActiveContextChips bots={activeMentions.bots} skills={activeMentions.skills} />
@@ -1492,7 +1613,7 @@ export function StreamView({
                 const count =
                   activeTrigger.kind === 'bot'
                     ? filteredBots.length + filteredFiles.length
-                    : filteredSkills.length;
+                    : filteredCommands.length + filteredSkills.length;
                 if (e.key === 'Escape') {
                   e.preventDefault();
                   e.stopPropagation();
@@ -1518,8 +1639,11 @@ export function StreamView({
                     if (bot) handleSelectMention(`@${getBotMentionToken(bot)}`);
                     else if (file) handleSelectMention(getFileMentionToken(file));
                   } else {
-                    const target = filteredSkills[Math.min(suggestIdx, count - 1)];
-                    if (target) handleSelectSkillSuggestion(target);
+                    const at = Math.min(suggestIdx, count - 1);
+                    const command = filteredCommands[at];
+                    const skill = filteredSkills[at - filteredCommands.length];
+                    if (command) handleSelectCommand(command);
+                    else if (skill) handleSelectSkillSuggestion(skill);
                   }
                   return;
                 }
@@ -1530,8 +1654,8 @@ export function StreamView({
               }
             }}
             placeholder={
-              crew
-                ? 'What should the crew get done? The planner reads this conversation too.'
+              mode
+                ? MODE_PLACEHOLDERS[mode.name]
                 : queuedNote
                 ? 'Add instructions, or send the note…'
                 : 'Write a message… (@ for bots and files, / for actions)'
@@ -1546,12 +1670,14 @@ export function StreamView({
               kind={activeTrigger.kind}
               bots={filteredBots}
               files={filteredFiles}
+              commands={filteredCommands}
               skills={filteredSkills}
               activeIndex={suggestIdx}
               anchorRef={composerCardRef}
               onHoverIndex={setSuggestIdx}
               onSelectBot={(bot) => handleSelectMention(`@${getBotMentionToken(bot)}`)}
               onSelectFile={(file) => handleSelectMention(getFileMentionToken(file))}
+              onSelectCommand={handleSelectCommand}
               onSelectSkill={handleSelectSkillSuggestion}
               onClose={() => setSuggestDismissed(true)}
             />
@@ -1565,7 +1691,7 @@ export function StreamView({
               crew={crew}
               onCrewChange={onStartPlan && setCrew}
             />
-            {crew && <CrewChip onRemove={() => setCrew(false)} />}
+            {mode && <ModeChip mode={mode} onChange={setMode} />}
             <div className="ml-auto flex min-w-0 items-center gap-1">
               <ModelMenu
                 provider={selectedProvider}
@@ -1578,9 +1704,9 @@ export function StreamView({
                 onRefresh={onRefreshClis}
               />
               {/* The jobs of a plan have their own. */}
-              {!crew && <PermissionMenu value={selectedPermission} onChange={onPermissionChange} />}
+              {!crew && mode?.name !== 'plan' && mode?.name !== 'btw' && <PermissionMenu value={selectedPermission} onChange={onPermissionChange} />}
 
-            {isRunning && canSend && !crew && (
+            {isRunning && canSend && !crew && mode?.name !== 'btw' && (
               <Button
                 size="sm"
                 onClick={() => submit(true)}
@@ -1608,9 +1734,9 @@ export function StreamView({
                 variant="primary"
                 disabled={!canSend}
                 onClick={() => submit()}
-                aria-label={isRunning ? 'Queue' : 'Send'}
+                aria-label={isRunning && mode?.name !== 'btw' ? 'Queue' : 'Send'}
                 title={
-                  isRunning ? 'Send when the current work is done (Ctrl+Enter)' : 'Send (Ctrl+Enter)'
+                  isRunning && mode?.name !== 'btw' ? 'Send when the current work is done (Ctrl+Enter)' : 'Send (Ctrl+Enter)'
                 }
                 className="kumpanya-btn-square ml-1"
               >

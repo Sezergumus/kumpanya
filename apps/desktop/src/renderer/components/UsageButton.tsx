@@ -19,6 +19,10 @@ export interface UsageButtonProps {
 }
 
 const LOW_PERCENT = 25;
+const OPEN_EVENT = 'kumpanya:usage';
+
+/** Opens the panel. The sidebar has to be there. */
+export const showUsage = () => window.dispatchEvent(new Event(OPEN_EVENT));
 
 function formatRelativeAge(iso: string | undefined): string | null {
   if (!iso) return null;
@@ -142,6 +146,7 @@ export function UsageButton({ usage, loading, onRefresh }: UsageButtonProps) {
       buttonLabel={`Usage limits left: ${summaryText}`}
       title={`Limit left: ${summaryText}`}
       width={360}
+      openEvent={OPEN_EVENT}
     >
       {() => (
         <>

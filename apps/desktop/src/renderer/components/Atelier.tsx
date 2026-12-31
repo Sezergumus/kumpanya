@@ -276,7 +276,7 @@ function useRoomNews(
     for (const { job, runs } of runsOfJobs) {
       for (const run of runs) {
         if (!before.running.has(run.id) || run.status === 'running') continue;
-        if (run.kind === 'verify' || run.status === 'cancelled') continue;
+        if ((run.kind !== 'author' && run.kind !== 'ask') || run.status === 'cancelled') continue;
         const text = lastWords(plan, runsByTask, eventsByRun, run.id);
         if (run.kind === 'author') {
           said.push({ id: run.id, jobId: job.id, text });

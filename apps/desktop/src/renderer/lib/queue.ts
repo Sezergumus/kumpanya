@@ -6,6 +6,7 @@ import {
   type Task,
 } from '@kumpanya/protocol';
 import type { QueueRow } from '../components/QueuedMessages';
+import { getModeLabel } from './commands';
 
 /** A bot can be stopped for a message, but not between two halves of something. */
 export function canInterrupt(job: OrchestrationSubtask): boolean {
@@ -29,9 +30,10 @@ export function planOfJob(
 export function queueOf(task: Task, plans: readonly Orchestration[]): QueueRow[] {
   const planned = planOfJob(plans, task.id);
   if (!planned) {
-    return (task.queue ?? []).map(({ id, text, attachments }) => ({
+    return (task.queue ?? []).map(({ id, text, attachments, command }) => ({
       id,
       text,
+      mode: command && getModeLabel(command),
       fileCount: attachments.length,
       canSendNow: true,
     }));

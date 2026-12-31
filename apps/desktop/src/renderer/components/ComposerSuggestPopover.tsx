@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Sparkles } from 'lucide-react';
 import type { Bot, SkillInfo } from '@kumpanya/protocol';
 import type { ComposerTriggerKind } from '../lib/mentions';
+import type { AppCommand } from '../lib/commands';
 import { BotAvatar } from './BotAvatar';
 import { FileIcon } from './FileIcon';
 import { ProviderIcon } from './ProviderIcon';
@@ -14,12 +15,15 @@ export interface ComposerSuggestPopoverProps {
   bots: readonly Bot[];
   /** Listed after the bots, and counted on from them in `activeIndex`. */
   files: readonly string[];
+  /** Our own, listed before the skills and counted first in `activeIndex`. */
+  commands?: readonly AppCommand[];
   skills: readonly SkillInfo[];
   activeIndex: number;
   anchorRef: React.RefObject<HTMLElement | null>;
   onHoverIndex: (index: number) => void;
   onSelectBot: (bot: Bot) => void;
   onSelectFile: (file: string) => void;
+  onSelectCommand?: (command: AppCommand) => void;
   onSelectSkill: (skill: SkillInfo) => void;
   onClose: () => void;
 }
@@ -33,18 +37,20 @@ interface PopoverPos {
 
 const POPOVER_MARGIN = 10;
 const POPOVER_GAP = 6;
-const MAX_POPOVER_HEIGHT = 264;
+const MAX_POPOVER_HEIGHT = 320;
 
 export function ComposerSuggestPopover({
   kind,
   bots,
   files,
+  commands = [],
   skills,
   activeIndex,
   anchorRef,
   onHoverIndex,
   onSelectBot,
   onSelectFile,
+  onSelectCommand,
   onSelectSkill,
   onClose,
 }: ComposerSuggestPopoverProps) {
@@ -58,7 +64,7 @@ export function ComposerSuggestPopover({
       const rect = anchorRect(el);
       const vw = window.innerWidth;
       const vh = window.innerHeight;
-      const width = Math.min(340, vw - POPOVER_MARGIN * 2);
+      const width = Math.min(kind === 'skill' ? 440 : 340, vw - POPOVER_MARGIN * 2);
       const left = Math.max(POPOVER_MARGIN, Math.min(rect.left + 8, vw - width - POPOVER_MARGIN));
       const bottom = Math.max(POPOVER_MARGIN, vh - rect.top + POPOVER_GAP);
       const maxHeight = Math.max(120, Math.min(MAX_POPOVER_HEIGHT, rect.top - POPOVER_MARGIN - POPOVER_GAP));
@@ -71,17 +77,22 @@ export function ComposerSuggestPopover({
       window.removeEventListener('resize', updatePosition);
       window.removeEventListener('scroll', updatePosition, true);
     };
-  }, [anchorRef]);
+  }, [anchorRef, kind]);
 
   useEffect(() => {
     const activeEl = listRef.current?.querySelector<HTMLElement>(`[data-suggest-idx="${activeIndex}"]`);
     // Only the arrow keys may scroll the list, never the pointer resting on a cut-off row.
     if (activeEl && !activeEl.matches(':hover')) activeEl.scrollIntoView({ block: 'nearest' });
-  }, [activeIndex, kind, bots.length, files.length, skills.length]);
+  }, [activeIndex, kind, bots.length, files.length, commands.length, skills.length]);
+
+  /** The list may open under a pointer that rests. That is not a choice. */
+  const hover = (e: React.MouseEvent, idx: number) => {
+    if ((e.movementX || e.movementY) && idx !== activeIndex) onHoverIndex(idx);
+  };
 
   if (!pos) return null;
 
-  const isEmpty = kind === 'bot' ? bots.length + files.length === 0 : skills.length === 0;
+  const isEmpty = kind === 'bot' ? bots.length + files.length === 0 : commands.length + skills.length === 0;
 
   return createPortal(
     <>
@@ -104,7 +115,7 @@ export function ComposerSuggestPopover({
           } as React.CSSProperties
         }
       >
-        {(kind === 'skill' || bots.length > 0 || isEmpty) && (
+        {(isEmpty || (kind === 'bot' && bots.length > 0)) && (
           <Heading>{kind === 'skill' ? 'Actions' : isEmpty ? 'Mentions' : 'Bots'}</Heading>
         )}
 
@@ -123,7 +134,7 @@ export function ComposerSuggestPopover({
                   role="option"
                   data-suggest-idx={idx}
                   aria-selected={active}
-                  onMouseEnter={() => onHoverIndex(idx)}
+                  onMouseMove={(e) => hover(e, idx)}
                   onMouseDown={(e) => {
                     e.preventDefault();
                     onSelectBot(bot);
@@ -167,7 +178,7 @@ export function ComposerSuggestPopover({
                   title={file}
                   data-suggest-idx={idx}
                   aria-selected={active}
-                  onMouseEnter={() => onHoverIndex(idx)}
+                  onMouseMove={(e) => hover(e, idx)}
                   onMouseDown={(e) => {
                     e.preventDefault();
                     onSelectFile(file);
@@ -192,7 +203,37 @@ export function ComposerSuggestPopover({
           </div>
         ) : (
           <div className="space-y-0.5">
-            {skills.map((skill, idx) => {
+            {commands.length > 0 && <Heading>Kumpanya</Heading>}
+            {commands.map((command, idx) => (
+              <button
+                key={command.name}
+                type="button"
+                role="option"
+                data-suggest-idx={idx}
+                aria-selected={idx === activeIndex}
+                onMouseMove={(e) => hover(e, idx)}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  onSelectCommand?.(command);
+                }}
+                className={`flex w-full cursor-pointer items-baseline gap-2.5 rounded-[8px] px-2.5 py-1.5 text-left transition-colors ${
+                  idx === activeIndex ? 'bg-[var(--hv)]' : 'hover:bg-[var(--hv)]'
+                }`}
+              >
+                <span
+                  className="no-ligatures w-[92px] shrink-0 font-mono text-[12px] font-medium"
+                  style={{ color: 'var(--ink)' }}
+                >
+                  /{command.name}
+                </span>
+                <span className="min-w-0 flex-1 truncate text-[12px]" style={{ color: 'var(--mu)' }}>
+                  {command.description}
+                </span>
+              </button>
+            ))}
+            {skills.length > 0 && <Heading>Skills</Heading>}
+            {skills.map((skill, skillIdx) => {
+              const idx = commands.length + skillIdx;
               const active = idx === activeIndex;
               return (
                 <button
@@ -201,7 +242,7 @@ export function ComposerSuggestPopover({
                   role="option"
                   data-suggest-idx={idx}
                   aria-selected={active}
-                  onMouseEnter={() => onHoverIndex(idx)}
+                  onMouseMove={(e) => hover(e, idx)}
                   onMouseDown={(e) => {
                     e.preventDefault();
                     onSelectSkill(skill);
@@ -217,7 +258,7 @@ export function ComposerSuggestPopover({
                     >
                       /{skill.name}
                     </span>
-                    {skill.filePath && <span
+                    <span
                       className="shrink-0 rounded-[4px] px-1.5 py-[1px] text-[11px]"
                       style={{
                         backgroundColor: skill.source === 'project' ? 'var(--accent-soft)' : 'var(--sl)',
@@ -225,7 +266,7 @@ export function ComposerSuggestPopover({
                       }}
                     >
                       {skill.source === 'project' ? 'Project' : 'Global'}
-                    </span>}
+                    </span>
                   </div>
                   {skill.description && (
                     <div

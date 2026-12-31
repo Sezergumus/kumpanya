@@ -14,6 +14,8 @@ interface FooterPopoverProps {
   title?: string;
   width: number;
   onOpen?: () => void;
+  /** An event on the window that opens it too. */
+  openEvent?: string;
   children: (close: () => void) => React.ReactNode;
 }
 
@@ -25,12 +27,20 @@ export function FooterPopover({
   title = label,
   width,
   onOpen,
+  openEvent,
   children,
 }: FooterPopoverProps) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ bottom: number; width: number } | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const close = () => setOpen(false);
+
+  useEffect(() => {
+    if (!openEvent) return;
+    const show = () => setOpen(true);
+    window.addEventListener(openEvent, show);
+    return () => window.removeEventListener(openEvent, show);
+  }, [openEvent]);
 
   useEffect(() => {
     if (!open) return;

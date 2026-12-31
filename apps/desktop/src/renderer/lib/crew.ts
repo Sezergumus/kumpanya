@@ -174,7 +174,7 @@ export function buildTalk(
   const activity: TalkActivity[] = [];
 
   for (const run of runs) {
-    if (run.kind === 'verify' || (run.kind === 'author' && !asking.has(run.id))) continue;
+    if (run.kind !== 'ask' && !(run.kind === 'author' && asking.has(run.id))) continue;
     const parent = runs.find((r) => r.id === run.parentRunId);
     const bot = botOf(run);
     const other = run.kind === 'author' ? 'user' : botOf(parent);

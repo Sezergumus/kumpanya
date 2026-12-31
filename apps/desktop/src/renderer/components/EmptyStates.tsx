@@ -20,6 +20,7 @@ import {
   type PermissionMode,
   type Project,
   type ProviderId,
+  type RunCommand,
   type SkillInfo,
   type Task,
 } from '@kumpanya/protocol';
@@ -53,8 +54,16 @@ import type { KumpanyaPlatform } from '../env';
 import { ModelMenu } from './ModelMenu';
 import { PermissionMenu } from './PermissionMenu';
 import { ProviderIcon } from './ProviderIcon';
-import { ORCHESTRATE, takeOrchestrate } from '../lib/crewMode';
-import { CrewChip } from './CrewChip';
+import {
+  filterCommands,
+  modeOf,
+  takeCommand,
+  toRunCommand,
+  type ActionName,
+  type AppCommand,
+  type ComposerMode,
+} from '../lib/commands';
+import { ModeChip } from './ModeChip';
 import { getWorktreeHint } from '../lib/worktreeHint';
 import { ErrorStrip, type Notify } from './Messages';
 
@@ -211,11 +220,13 @@ interface NewTaskEmptyStateProps {
   onEffortChange: (effort: EffortLevel | null) => void;
   onPermissionChange: (mode: PermissionMode) => void;
   onWorktreeChange: (v: boolean) => void;
-  onStartTask: (prompt: string, files: readonly string[]) => void;
-  /** A plan for several bots instead of one task. */
-  crew: boolean;
+  onStartTask: (prompt: string, files: readonly string[], command?: RunCommand) => void;
+  commands: readonly AppCommand[];
+  onAction: (name: ActionName, text: string) => void;
+  /** How the first message is sent. With `orchestrate` it is a plan for several bots. */
+  mode: ComposerMode | null;
+  onModeChange: (mode: ComposerMode | null) => void;
   canUseCrew: boolean;
-  onCrewChange: (on: boolean) => void;
   onStartPlan: (goal: string, files: readonly string[]) => void;
   /** Unfinished tasks of this project, the most urgent first. */
   openTasks: readonly Task[];
@@ -235,6 +246,13 @@ interface NewTaskEmptyStateProps {
 }
 
 const RECENT_ROWS = 3;
+
+const MODE_PLACEHOLDERS: Partial<Record<ComposerMode['name'], string>> = {
+  orchestrate: 'What should the crew get done? The planner picks a bot, CLI and model for each part.',
+  plan: 'What should the plan be about? Nothing is changed yet.',
+  goal: 'What should be true at the end? For example: all tests pass.',
+  versions: 'Which page or picture should there be several versions of?',
+};
 
 function RecentRow({
   icon,
@@ -294,9 +312,11 @@ export function NewTaskEmptyState({
   onPermissionChange,
   onWorktreeChange,
   onStartTask,
-  crew: crewWanted,
+  commands,
+  onAction,
+  mode: wantedMode,
+  onModeChange: setMode,
   canUseCrew,
-  onCrewChange: setCrew,
   onStartPlan,
   openTasks,
   tasks,
@@ -313,7 +333,9 @@ export function NewTaskEmptyState({
   busy,
 }: NewTaskEmptyStateProps) {
   const [prompt, setPrompt] = useDraft(`new:${projectId}`);
-  const crew = crewWanted && canUseCrew;
+  const mode = wantedMode?.name === 'orchestrate' && !canUseCrew ? null : wantedMode;
+  const crew = mode?.name === 'orchestrate';
+  const setCrew = (on: boolean) => setMode(on ? { name: 'orchestrate' } : null);
   const attachments = useAttachments(`new:${projectId}`, onSavePastedFile, onNotify);
   const [cursorPos, setCursorPos] = useState(0);
   const [suggestDismissed, setSuggestDismissed] = useState(false);
@@ -339,11 +361,18 @@ export function NewTaskEmptyState({
     [activeTrigger, links],
   );
 
-  const actions = useMemo(() => (canUseCrew ? [ORCHESTRATE, ...skills] : skills), [canUseCrew, skills]);
   const filteredSkills = useMemo(
-    () => (activeTrigger?.kind === 'skill' ? filterSkillsForQuery(actions, activeTrigger.query) : []),
-    [activeTrigger, actions],
+    () => (activeTrigger?.kind === 'skill' ? filterSkillsForQuery(skills, activeTrigger.query) : []),
+    [activeTrigger, skills],
   );
+  const filteredCommands =
+    activeTrigger?.kind === 'skill' ? filterCommands(commands, activeTrigger.query) : [];
+  /** A skill with the name of a command stays a skill when it was picked from the list. */
+  const pickedSkill = useRef<string | null>(null);
+  const readTyped = (text: string) => {
+    const typed = takeCommand(text, commands);
+    return typed?.command.name === pickedSkill.current ? null : typed;
+  };
 
   const activeMentions = useMemo(
     () => findActiveMentions(prompt, bots, skills),
@@ -383,14 +412,21 @@ export function NewTaskEmptyState({
     });
   };
 
+  const handleSelectCommand = (command: AppCommand) => {
+    if (!activeTrigger) return;
+    setSuggestIdx(0);
+    const rest = prompt.slice(0, activeTrigger.start) + prompt.slice(activeTrigger.end);
+    setPrompt(rest);
+    setCursorPos(activeTrigger.start);
+    const next = modeOf(command.name);
+    if (next) setMode(next);
+    else onAction(command.name as ActionName, '');
+  };
+
   const handleSelectSkillSuggestion = (skill: SkillInfo) => {
     if (!activeTrigger) return;
-    if (skill === ORCHESTRATE) {
-      setCrew(true);
-      setPrompt(prompt.slice(0, activeTrigger.start) + prompt.slice(activeTrigger.end));
-      setCursorPos(activeTrigger.start);
-      return;
-    }
+    setSuggestIdx(0);
+    pickedSkill.current = skill.name.toLowerCase();
     const { nextText, nextCursor } = applyComposerTrigger(prompt, activeTrigger, `/${skill.name}`);
     setPrompt(nextText);
     setCursorPos(nextCursor);
@@ -409,12 +445,22 @@ export function NewTaskEmptyState({
   const submit = () => {
     const trimmed = prompt.trim();
     if (!trimmed || busy) return;
-    const typed = takeOrchestrate(trimmed);
-    if (canUseCrew && (crew || typed.isCrew)) {
-      if (typed.text) onStartPlan(typed.text, attachments.files);
+    const typed = readTyped(trimmed);
+    if (typed?.command.blocked) return onNotify(typed.command.blocked, 'info');
+    const next = typed ? modeOf(typed.command.name, typed.count) : mode;
+    const text = typed ? typed.text.trim() : trimmed;
+    if (typed && (!next || !text)) {
+      setPrompt(text);
+      if (next) setMode(next);
+      else onAction(typed.command.name as ActionName, text);
       return;
     }
-    onStartTask(trimmed, attachments.files);
+    if (next?.name === 'orchestrate') return onStartPlan(text, attachments.files);
+    const command = toRunCommand(next);
+    if (command && command.name !== 'plan' && permissionMode === 'plan') {
+      return onNotify('With the permission Plan the bot cannot write files. Choose Auto first.', 'info');
+    }
+    onStartTask(text, attachments.files, command);
   };
 
   return (
@@ -471,7 +517,7 @@ export function NewTaskEmptyState({
                 const count =
                   activeTrigger.kind === 'bot'
                     ? filteredBots.length + filteredFiles.length
-                    : filteredSkills.length;
+                    : filteredCommands.length + filteredSkills.length;
                 if (e.key === 'Escape') {
                   e.preventDefault();
                   e.stopPropagation();
@@ -497,8 +543,11 @@ export function NewTaskEmptyState({
                     if (bot) handleSelectMention(`@${getBotMentionToken(bot)}`);
                     else if (file) handleSelectMention(getFileMentionToken(file));
                   } else {
-                    const target = filteredSkills[Math.min(suggestIdx, count - 1)];
-                    if (target) handleSelectSkillSuggestion(target);
+                    const at = Math.min(suggestIdx, count - 1);
+                    const command = filteredCommands[at];
+                    const skill = filteredSkills[at - filteredCommands.length];
+                    if (command) handleSelectCommand(command);
+                    else if (skill) handleSelectSkillSuggestion(skill);
                   }
                   return;
                 }
@@ -510,7 +559,7 @@ export function NewTaskEmptyState({
             }}
             rows={4}
             autoFocus
-            placeholder={crew ? 'What should the crew get done? The planner picks a bot, CLI and model for each part.' : `Describe a task for ${PROVIDER_LABELS[provider]}… (@ for bots and files, / for actions)`}
+            placeholder={(mode && MODE_PLACEHOLDERS[mode.name]) ?? `Describe a task for ${PROVIDER_LABELS[provider]}… (@ for bots and files, / for actions)`}
             className="w-full resize-none bg-transparent px-4 pt-4 pb-2 text-[14px] leading-[1.55] outline-none placeholder:text-[var(--fa)]"
             style={{ color: 'var(--ink)' }}
           />
@@ -520,12 +569,14 @@ export function NewTaskEmptyState({
               kind={activeTrigger.kind}
               bots={filteredBots}
               files={filteredFiles}
+              commands={filteredCommands}
               skills={filteredSkills}
               activeIndex={suggestIdx}
               anchorRef={composerCardRef}
               onHoverIndex={setSuggestIdx}
               onSelectBot={(bot) => handleSelectMention(`@${getBotMentionToken(bot)}`)}
               onSelectFile={(file) => handleSelectMention(getFileMentionToken(file))}
+              onSelectCommand={handleSelectCommand}
               onSelectSkill={handleSelectSkillSuggestion}
               onClose={() => setSuggestDismissed(true)}
             />
@@ -543,7 +594,7 @@ export function NewTaskEmptyState({
                 crew={crew}
                 onCrewChange={canUseCrew ? setCrew : undefined}
               />
-              {crew && <CrewChip onRemove={() => setCrew(false)} />}
+              {mode && <ModeChip mode={mode} onChange={setMode} />}
               {!crew && (
               <button
                 type="button"
@@ -571,7 +622,7 @@ export function NewTaskEmptyState({
                 onEffortChange={crew ? undefined : onEffortChange}
                 onRefresh={onRefreshClis}
               />
-              {!crew && <PermissionMenu value={permissionMode} onChange={onPermissionChange} />}
+              {!crew && mode?.name !== 'plan' && <PermissionMenu value={permissionMode} onChange={onPermissionChange} />}
             <Button
               variant="primary"
               size="sm"

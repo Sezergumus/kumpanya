@@ -13,6 +13,8 @@ export interface QueueHandlers {
 export interface QueueRow {
   id: string;
   text: string;
+  /** How it is sent, when it is not a normal message. */
+  mode?: string;
   fileCount: number;
   canSendNow: boolean;
 }
@@ -71,6 +73,11 @@ export function QueuedMessages({
       <ul className="max-h-[140px] overflow-y-auto">
         {rows.map((row) => (
           <li key={row.id} className="flex items-center gap-2">
+            {row.mode && (
+              <span className="shrink-0 text-[12px] font-medium" style={{ color: 'var(--ac-fg)' }}>
+                {row.mode}
+              </span>
+            )}
             <span
               className="min-w-0 flex-1 truncate text-[13px]"
               style={{ color: 'var(--ink)' }}

@@ -34,6 +34,7 @@ import {
   type ProjectChecks,
   type ProjectRun,
   type ProviderId,
+  type RunCommand,
   type RunRecord,
   type SkillInfo,
   type Task,
@@ -75,7 +76,7 @@ import { planOfJob, queueOf } from './lib/queue';
 import type { QueueHandlers } from './components/QueuedMessages';
 import { readPlanView, savePlanView, type PlanView } from './lib/planView';
 import { useSideTabs, type ToolKind } from './lib/sideTabs';
-import { TerminalInsertProvider } from './lib/shellCommands';
+import { readCommands, TerminalInsertProvider } from './lib/shellCommands';
 import { getFileMentionToken } from './lib/mentions';
 import {
   FileLinksProvider,
@@ -112,7 +113,9 @@ import {
   pickUnusedBotName,
 } from './components/BotAvatar';
 import { CommandPalette } from './components/CommandPalette';
-import { describeUndo } from './lib/undo';
+import { describeUndo, runsToUndo } from './lib/undo';
+import { listCommands, withCommand, type ActionName, type ComposerMode } from './lib/commands';
+import { showUsage } from './components/UsageButton';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { SettingsModal, type SettingsTab } from './components/SettingsModal';
 import { NewTaskEmptyState, NoProjectEmptyState } from './components/EmptyStates';
@@ -315,7 +318,7 @@ export function App() {
   const [newTaskPermission, setNewTaskPermission] = useState<PermissionMode>('auto');
   const [newTaskUseWorktree, setNewTaskUseWorktree] = useState(false);
   /** The next message goes to a planner for several bots. */
-  const [newTaskCrew, setNewTaskCrew] = useState(false);
+  const [newTaskMode, setNewTaskMode] = useState<ComposerMode | null>(null);
   const [taskComposerProvider, setTaskComposerProvider] = useState<ProviderId>('claude');
   const [taskComposerModel, setTaskComposerModel] = useState<string | null>(null);
   const [taskComposerEffort, setTaskComposerEffort] = useState<EffortLevel | null>(null);
@@ -789,6 +792,20 @@ export function App() {
           break;
         }
         case 'task.updated': {
+          const { goal } = msg.task;
+          const goalBefore = tasksRef.current.find((t) => t.id === msg.task.id)?.goal?.state;
+          if (goalBefore === 'checking' && (goal?.state === 'met' || goal?.state === 'held')) {
+            const body = `${goal.state === 'met' ? 'Goal reached' : 'Goal on hold'}. ${goal.reason ?? ''}`.trim();
+            notifyDesktop(msg.task.id, body);
+            if (placeRef.current !== msg.task.id) {
+              showNews({
+                title: msg.task.title,
+                body,
+                tone: goal.state === 'met' ? 'success' : 'info',
+                target: { taskId: msg.task.id },
+              });
+            }
+          }
           setTasks((prev) => upsertById(prev, msg.task, true));
           break;
         }
@@ -873,10 +890,11 @@ export function App() {
                 (o.status === 'running' || o.id === openPlanIdRef.current) &&
                 o.subtasks.some((s) => s.taskId === runTaskId),
             );
-            // The next waiting message starts at once, so the task is not finished yet.
+            // The next waiting message or round of a goal starts, so the task is not finished yet.
+            const owner = tasksRef.current.find((t) => t.id === runTaskId);
             const goesOn =
               run.status === 'success' &&
-              tasksRef.current.find((t) => t.id === runTaskId)?.queue?.length;
+              (owner?.queue?.length || owner?.goal?.state === 'active' || owner?.goal?.state === 'checking');
             if (!isPlanJob && !goesOn && (run.status === 'success' || run.status === 'error')) {
               const body =
                 run.status === 'success' ? 'Finished and ready for you' : 'The run failed';
@@ -1121,7 +1139,7 @@ export function App() {
   }, []);
 
   const handleStartNewTask = useCallback(
-    async (prompt: string, files: readonly string[]) => {
+    async (prompt: string, files: readonly string[], command?: RunCommand) => {
       if (!client || !activeProject) return;
       setCreatingTask(true);
       clearError(placeRef.current);
@@ -1140,6 +1158,7 @@ export function App() {
         });
         createdTaskId = task.id;
         clearDraft(`new:${activeProject.id}`);
+        setNewTaskMode(null);
         // A worktree is chosen for one task, the next one starts in the project again.
         setNewTaskUseWorktree(false);
         setTasks((prev) => upsertById(prev, task, true));
@@ -1158,13 +1177,14 @@ export function App() {
           effort: newTaskEffort ?? undefined,
           permissionMode: newTaskPermission,
           attachments: [...files],
+          command,
         });
         setRunsByTask((prev) => ({
           ...prev,
           [task.id]: upsertById(prev[task.id] ?? [], run),
         }));
       } catch (err) {
-        if (createdTaskId) restoreDraft(createdTaskId, prompt, files);
+        if (createdTaskId) restoreDraft(createdTaskId, withCommand(prompt, command), files);
         notify(err instanceof Error ? err.message : 'Failed to start task', 'error', createdTaskId ?? undefined);
       } finally {
         setCreatingTask(false);
@@ -1201,10 +1221,10 @@ export function App() {
     }
   }, [client, activeTaskId, isUnusedChat]);
 
-  const handleNewChat = useCallback(async () => {
+  const handleNewChat = useCallback(async (text = '') => {
     if (!client) return;
     const open = tasksRef.current.find((t) => t.id === activeTaskIdRef.current);
-    if (open && isUnusedChat(open)) {
+    if (open && !text && isUnusedChat(open)) {
       setActiveView('stream');
       window.setTimeout(() => composerRef.current?.focus(), 60);
       return;
@@ -1218,6 +1238,7 @@ export function App() {
         provider: newTaskProvider,
         useWorktree: false,
       });
+      if (text) prependDraft(task.id, text, []);
       setTasks((prev) => upsertById(prev, task, true));
       setActiveTaskId(task.id);
       setActiveView('stream');
@@ -1450,7 +1471,7 @@ export function App() {
   const handleOpenOrchestrateForProject = useCallback((projectId: string) => {
     setActiveProjectId(projectId);
     setActiveTaskId(null);
-    setNewTaskCrew(true);
+    setNewTaskMode({ name: 'orchestrate' });
     setActiveView('stream');
   }, []);
 
@@ -1823,6 +1844,7 @@ export function App() {
       provider: ProviderId,
       files: readonly string[] = [],
       permissionMode?: PermissionMode,
+      command?: RunCommand,
     ) => {
       if (!client || !activeTask) return;
       clearError(activeTask.id);
@@ -1836,6 +1858,7 @@ export function App() {
           effort: taskComposerEffort ?? undefined,
           permissionMode: permissionMode ?? taskComposerPermission,
           attachments: [...files],
+          command,
         });
         setRunsByTask((prev) => ({
           ...prev,
@@ -1843,7 +1866,7 @@ export function App() {
         }));
       } catch (err) {
         usedChatsRef.current.delete(activeTask.id);
-        restoreDraft(activeTask.id, prompt, files);
+        restoreDraft(activeTask.id, withCommand(prompt, command), files);
         notify(err instanceof Error ? err.message : 'Failed to send message', 'error', activeTask.id);
       }
     },
@@ -1851,7 +1874,13 @@ export function App() {
   );
 
   const handleQueueMessage = useCallback(
-    async (prompt: string, provider: ProviderId, files: readonly string[], now: boolean) => {
+    async (
+      prompt: string,
+      provider: ProviderId,
+      files: readonly string[],
+      now: boolean,
+      command?: RunCommand,
+    ) => {
       if (!client || !activeTask) return;
       clearError(activeTask.id);
       try {
@@ -1864,10 +1893,11 @@ export function App() {
           permissionMode: taskComposerPermission,
           attachments: [...files],
           now,
+          command,
         });
       } catch (err) {
         usedChatsRef.current.delete(activeTask.id);
-        restoreDraft(activeTask.id, prompt, files);
+        restoreDraft(activeTask.id, withCommand(prompt, command), files);
         notify(err instanceof Error ? err.message : 'Failed to send message', 'error', activeTask.id);
       }
     },
@@ -1899,7 +1929,7 @@ export function App() {
         const own = activeTask.queue?.find((m) => m.id === id);
         const { text, files } = inPlan
           ? splitPromptAttachments(inPlan.text)
-          : { text: own?.text ?? '', files: own?.attachments ?? [] };
+          : { text: withCommand(own?.text ?? '', own?.command), files: own?.attachments ?? [] };
         void act('task.unqueue', id).then((taken) => {
           if (!taken) return;
           prependDraft(activeTask.id, text, files);
@@ -1940,7 +1970,7 @@ export function App() {
       const run = activeRuns.find((r) => r.id === runId);
       if (run) {
         const { text, files } = splitPromptAttachments(run.prompt);
-        prependDraft(taskId, text, files);
+        prependDraft(taskId, withCommand(text, run.command), files);
       }
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Could not take this back', 'error', taskId);
@@ -1957,7 +1987,7 @@ export function App() {
     try {
       await client.rpc('task.redo', { taskId });
       const run = activeRuns.find((r) => r.id === undo?.runIds[0]);
-      if (run) takeFromDraft(taskId, splitPromptAttachments(run.prompt).text);
+      if (run) takeFromDraft(taskId, withCommand(splitPromptAttachments(run.prompt).text, run.command));
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Could not put this back', 'error', taskId);
     }
@@ -1982,7 +2012,9 @@ export function App() {
   const handleStopRun = useCallback(async () => {
     if (!client || !activeTask) return;
     try {
-      const running = (runsByTask[activeTask.id] ?? []).find((r) => r.status === 'running');
+      const running = (runsByTask[activeTask.id] ?? []).find(
+        (r) => r.status === 'running' && r.kind !== 'btw',
+      );
       await client.rpc('task.cancel', { taskId: activeTask.id, runId: running?.id });
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Failed to stop run', 'error', activeTask.id);
@@ -2486,13 +2518,15 @@ export function App() {
   );
   const taskTabs = sideTabs.get(activeTask?.id ?? '');
   /** Writes a command from the chat into the shell that is open, or into a new one. */
-  const insertCommand = (command: string) => {
+  const insertCommand = (command: string, runs = false) => {
     if (!activeTask) return;
     const shells = taskTabs.tools.filter((tool) => tool.kind === 'terminal');
     const shell = shells.find((tool) => tool.id === taskTabs.active) ?? shells[0];
     if (shell) sideTabs.select(activeTask.id, shell.id);
     else sideTabs.add(activeTask.id, 'terminal');
-    setTerminalInsert({ taskId: activeTask.id, command });
+    // The review covers the side panel.
+    setActiveView('stream');
+    setTerminalInsert({ taskId: activeTask.id, command: runs ? `${command}\r` : command });
     showSidePanel(activeTask);
   };
   const artifacts = activeTask && (
@@ -2511,6 +2545,121 @@ export function App() {
     !orchestrations.some((o) => o.resultTaskId === activeTask.id);
   const startPlanHere = (goal: string, files: readonly string[]) =>
     handleStartPlan(goal, files, taskComposerProvider, taskComposerModel, activeTask?.id);
+  const hasUsage = isVisible('usageBar') && cliUsage.some((entry) => entry.windows.length > 0);
+  const newTaskCommands = listCommands({ canOrchestrate: isVisible('orchestrator'), hasUsage });
+  const undoableRuns = activeTask ? runsToUndo(activeTask, mainRuns) : new Set<string>();
+  // The rounds of a goal have no message of the user to go back to.
+  const lastUndoable = mainRuns.findLast(
+    (r) => undoableRuns.has(r.id) && !(r.command?.name === 'goal' && r.command.round > 1),
+  );
+  const lastTalk = mainRuns.findLast(
+    (r) => !r.undone && (r.kind === 'author' || (r.kind === 'compact' && r.status === 'success')),
+  );
+  const inPlan = Boolean(activeTask && planOfJob(orchestrations, activeTask.id));
+  const taskCommands = listCommands({
+    canOrchestrate: Boolean(canPlanHere),
+    hasUsage,
+    task: activeTask ? {
+      kind: activeTask.kind,
+      isPlanJob: inPlan,
+      isSettled: activeTask.status === 'settled',
+      isRunning:
+        activeTask.status === 'running' ||
+        mainRuns.some((r) => r.status === 'running' && r.kind !== 'btw'),
+      hasTalk: mainRuns.some((r) => r.kind === 'author'),
+      canCompact: lastTalk?.kind === 'author',
+      hasChanges: activeTask.changedFilesCount > 0,
+      canReview: isVisible('verify'),
+      canRun: isWorkspaceTask && activeTask.status !== 'settled' && Boolean(window.kumpanyaHost?.devServer),
+      canUndo: Boolean(lastUndoable) && !inPlan,
+      canUseTerminal: Boolean(window.kumpanyaHost?.terminal),
+    } : undefined,
+  });
+
+  const runTests = (task: Task) => {
+    const command = projects.find((p) => p.id === task.projectId)?.checks?.test;
+    if (!command) {
+      notify('This project has no test command yet. You can set it here.', 'info', task.id);
+      return openSettings('tests');
+    }
+    insertCommand(readCommands('bash', command, platform === 'win32')[0] ?? command, true);
+  };
+
+  /** Takes the cursor to the commit message, once the changes are on screen. */
+  const openCommit = () => {
+    handleViewChange('diff');
+    let tries = 20;
+    const timer = window.setInterval(() => {
+      const field = document.querySelector<HTMLInputElement>('[data-diff-footer] input');
+      if (field) field.select();
+      if (field || --tries === 0) window.clearInterval(timer);
+    }, 100);
+  };
+
+  const askTask = async (work: (taskId: string) => Promise<unknown>): Promise<boolean> => {
+    if (!activeTask) return false;
+    clearError(activeTask.id);
+    try {
+      await work(activeTask.id);
+      return true;
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Something went wrong', 'error', activeTask.id);
+      return false;
+    }
+  };
+
+  const runCommand = (name: ActionName, text: string) => {
+    if (name === 'usage') {
+      setSidebarOpen(true);
+      if (client) void loadCliUsage(client, true);
+      // The button is not there while the sidebar is closed.
+      window.setTimeout(showUsage, sidebarOpen ? 0 : 320);
+      return;
+    }
+    if (!activeTask) return;
+    switch (name) {
+      case 'new': {
+        if (activeTask.kind === 'chat' || !activeTask.projectId) return void handleNewChat(text);
+        if (text) prependDraft(`new:${activeTask.projectId}`, text, []);
+        setActiveProjectId(activeTask.projectId);
+        return handleNewTask();
+      }
+      case 'review':
+        return handleQuickVerify();
+      case 'commit':
+        return openCommit();
+      case 'run':
+        if (!devServers[activeTask.id]) return void handleStartProject(activeTask);
+        sideTabs.show(activeTask.id, 'run');
+        setActiveView('stream');
+        return setRightPanelOpen(true);
+      case 'test':
+        return runTests(activeTask);
+      case 'undo':
+        return lastUndoable && void handleAskUndo(lastUndoable.id);
+      case 'compact':
+        return void askTask((taskId) => client!.rpc('task.compact', { taskId }));
+    }
+  };
+
+  const commandProps = {
+    commands: taskCommands,
+    onAction: runCommand,
+    onAskAside: (question: string) =>
+      askTask((taskId) =>
+        client!.rpc('task.btw', {
+          taskId,
+          question,
+          provider: taskComposerProvider,
+          model: taskComposerModel ?? undefined,
+          effort: taskComposerEffort ?? undefined,
+        }),
+      ),
+    onStopAside: (runId: string) =>
+      void askTask((taskId) => client!.rpc('task.cancel', { taskId, runId })),
+    onGoal: (action: 'resume' | 'remove') =>
+      void askTask((taskId) => client!.rpc('task.goal', { taskId, action })),
+  };
   const testOffer = {
     onWriteTests: lacksTests
       ? () => void handleSendMessage(FIRST_TESTS_PROMPT, taskComposerProvider)
@@ -3126,18 +3275,19 @@ export function App() {
                       return next;
                     })
                   }
-                  onSendMessage={(prompt, provider, files) =>
-                    void handleSendMessage(prompt, provider, files)
+                  onSendMessage={(prompt, provider, files, command) =>
+                    void handleSendMessage(prompt, provider, files, undefined, command)
                   }
                   queue={activeQueue}
                   queueHandlers={queueHandlers}
-                  onQueueMessage={(prompt, provider, files, now) =>
-                    void handleQueueMessage(prompt, provider, files, now)
+                  onQueueMessage={(prompt, provider, files, now, command) =>
+                    void handleQueueMessage(prompt, provider, files, now, command)
                   }
                   onSavePastedFile={handleSavePastedFile}
                   onStopRun={() => void handleStopRun()}
                   onStartPlan={canPlanHere ? startPlanHere : undefined}
                   {...testOffer}
+                  {...commandProps}
                   onUseVersion={(path) => handleQueueNote(`Go on with this version: ${getFileMentionToken(path)}`, true)}
                   onOpenDiff={(file, line) => {
                     if (file) {
@@ -3308,18 +3458,19 @@ export function App() {
                         return next;
                       })
                     }
-                    onSendMessage={(prompt, provider, files) =>
-                    void handleSendMessage(prompt, provider, files)
+                    onSendMessage={(prompt, provider, files, command) =>
+                    void handleSendMessage(prompt, provider, files, undefined, command)
                   }
                     queue={activeQueue}
                     queueHandlers={queueHandlers}
-                    onQueueMessage={(prompt, provider, files, now) =>
-                      void handleQueueMessage(prompt, provider, files, now)
+                    onQueueMessage={(prompt, provider, files, now, command) =>
+                      void handleQueueMessage(prompt, provider, files, now, command)
                     }
                     onSavePastedFile={handleSavePastedFile}
                     onStopRun={() => void handleStopRun()}
                     onStartPlan={canPlanHere ? startPlanHere : undefined}
                   {...testOffer}
+                  {...commandProps}
                     onUseVersion={(path) => handleQueueNote(`Go on with this version: ${getFileMentionToken(path)}`, true)}
                     onOpenDiff={(file, line) => {
                       if (file) {
@@ -3414,15 +3565,17 @@ export function App() {
                 onEffortChange={setNewTaskEffort}
                 onPermissionChange={setNewTaskPermission}
                 onWorktreeChange={setNewTaskUseWorktree}
-                onStartTask={(prompt, files) => void handleStartNewTask(prompt, files)}
-                crew={newTaskCrew}
+                onStartTask={(prompt, files, command) => void handleStartNewTask(prompt, files, command)}
+                commands={newTaskCommands}
+                onAction={runCommand}
+                mode={newTaskMode}
+                onModeChange={setNewTaskMode}
                 canUseCrew={isVisible('orchestrator')}
-                onCrewChange={setNewTaskCrew}
                 onStartPlan={(goal, files) =>
                   void handleStartPlan(goal, files, newTaskProvider, newTaskModel).then((started) => {
                     if (!started) return;
                     clearDraft(`new:${activeProject.id}`);
-                    setNewTaskCrew(false);
+                    setNewTaskMode(null);
                   })
                 }
                 openTasks={openTasks}

@@ -112,7 +112,7 @@ export function buildPlanTalk(
     }
     const runs = (job.taskId && runsByTask[job.taskId]) || [];
     for (const run of runs) {
-      if (run.kind === 'verify') continue;
+      if (run.kind !== 'author' && run.kind !== 'ask') continue;
       const events = eventsByRun[run.id] ?? [];
       const bot = botOf(run);
       const isAsk = run.kind === 'ask';
