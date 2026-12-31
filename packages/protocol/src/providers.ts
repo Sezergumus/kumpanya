@@ -24,9 +24,9 @@ export const PERMISSION_MODE_LABELS: Record<PermissionMode, string> = {
 };
 
 export const PERMISSION_MODE_DESCRIPTIONS: Record<PermissionMode, string> = {
-  plan: 'Read-only, no file writes or shell commands',
-  auto: 'Edit files inside the working directory',
-  turbo: 'Full access including shell commands and tests',
+  plan: 'Only reads, changes nothing',
+  auto: 'Edits files in its own folder',
+  turbo: 'Full access, also runs commands',
 };
 
 export type EffortLevel =

@@ -1,18 +1,13 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   FolderOpen,
   GitBranch,
   GitCommitHorizontal,
   CornerDownLeft,
-  ChevronDown,
   MessageSquare,
 } from 'lucide-react';
 import {
-  PERMISSION_MODE_DESCRIPTIONS,
-  PERMISSION_MODE_LABELS,
-  PERMISSION_MODE_ORDER,
   PROVIDER_LABELS,
   PROVIDER_ORDER,
   PROVIDER_SHORT_LABELS,
@@ -55,12 +50,11 @@ import { getNeedsYouReason, getTaskBucket } from '../lib/taskGrouping';
 import { formatCompactAge } from '../lib/time';
 import type { KumpanyaPlatform } from '../env';
 
-import { ModelSelector } from './ModelSelector';
+import { ModelMenu } from './ModelMenu';
+import { PermissionMenu } from './PermissionMenu';
 import { ProviderIcon } from './ProviderIcon';
-import { EffortSelector } from './EffortSelector';
-import { anchorRect } from '../lib/anchorRect';
 import { ORCHESTRATE, takeOrchestrate } from '../lib/crewMode';
-import { CrewToggle } from './CrewToggle';
+import { CrewChip } from './CrewChip';
 import { getWorktreeHint } from '../lib/worktreeHint';
 import { ErrorStrip, type Notify } from './Messages';
 
@@ -325,11 +319,6 @@ export function NewTaskEmptyState({
   const [suggestDismissed, setSuggestDismissed] = useState(false);
   const [suggestIdx, setSuggestIdx] = useState(0);
   const [pickingIssue, setPickingIssue] = useState(false);
-  const [permOpen, setPermOpen] = useState(false);
-  const [permPos, setPermPos] = useState<{ left: number; bottom: number; width: number } | null>(
-    null,
-  );
-  const permBtnRef = useRef<HTMLButtonElement>(null);
   const composerCardRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -414,44 +403,6 @@ export function NewTaskEmptyState({
       }
     });
   };
-
-  useEffect(() => {
-    if (!permOpen) {
-      setPermPos(null);
-      return;
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        setPermOpen(false);
-        permBtnRef.current?.focus();
-      }
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [permOpen]);
-
-  useLayoutEffect(() => {
-    if (!permOpen) return;
-    const updatePosition = () => {
-      const el = permBtnRef.current;
-      if (!el) return;
-      const rect = anchorRect(el);
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      const width = Math.min(248, vw - 20);
-      const left = Math.max(10, Math.min(rect.left, vw - width - 10));
-      const bottom = Math.max(10, vh - rect.top + 6);
-      setPermPos({ left, bottom, width });
-    };
-    updatePosition();
-    window.addEventListener('resize', updatePosition);
-    window.addEventListener('scroll', updatePosition, true);
-    return () => {
-      window.removeEventListener('resize', updatePosition);
-      window.removeEventListener('scroll', updatePosition, true);
-    };
-  }, [permOpen]);
 
   const worktreeHint = useWorktree || crew ? null : getWorktreeHint(prompt, projectId, tasks);
 
@@ -582,132 +533,18 @@ export function NewTaskEmptyState({
 
           <div
             data-new-task-toolbar=""
-            className="@container flex h-[44px] flex-nowrap items-center gap-1.5 border-t px-2.5"
-            style={{ borderColor: 'var(--ln)' }}
+            className="@container px-2.5 pb-2"
           >
-            <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-1 overflow-hidden">
+            <div className="flex items-center gap-1">
               <ComposerAddMenu
                 onFiles={(files) => void attachments.addFiles(files)}
                 onInsertTrigger={handleInsertTrigger}
                 onPickIssue={() => setPickingIssue(true)}
+                crew={crew}
+                onCrewChange={canUseCrew ? setCrew : undefined}
               />
-
-              {canUseCrew && <CrewToggle on={crew} onChange={setCrew} />}
-              {crew && (
-                <span className="shrink-0 pl-1.5 text-[12px]" style={{ color: 'var(--mu)' }}>
-                  Planner
-                </span>
-              )}
-
-              {/* Unified CLI & Model selector */}
-              <div className="shrink-0">
-                <ModelSelector
-                  provider={provider}
-                  value={model}
-                  clis={clis}
-                  onChange={onProviderModelChange}
-                  onRefreshModels={onRefreshClis}
-                  placement="up"
-                />
-              </div>
-
-              {!crew && (<>
-              <div className="shrink-0">
-                <EffortSelector
-                  provider={provider}
-                  model={model}
-                  clis={clis}
-                  value={effort}
-                  onChange={onEffortChange}
-                  placement="up"
-                />
-              </div>
-
-              <span
-                aria-hidden="true"
-                className="mx-0.5 h-3.5 w-px shrink-0"
-                style={{ backgroundColor: 'var(--ln)' }}
-              />
-
-              {/* 3-level Permission selector */}
-              <button
-                ref={permBtnRef}
-                type="button"
-                aria-haspopup="listbox"
-                aria-expanded={permOpen}
-                onClick={() => setPermOpen((v) => !v)}
-                title={PERMISSION_MODE_DESCRIPTIONS[permissionMode]}
-                className="kumpanya-press inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-[6px] px-2 text-[12px] font-medium hover:bg-[var(--hv)]"
-                style={{
-                  color:
-                    permissionMode === 'turbo'
-                      ? 'var(--am)'
-                      : permissionMode === 'plan'
-                        ? 'var(--ac-fg)'
-                        : 'var(--ink)',
-                }}
-              >
-                <span>{PERMISSION_MODE_LABELS[permissionMode]}</span>
-                <ChevronDown size={12} strokeWidth={1.7} style={{ color: 'var(--fa)' }} />
-              </button>
-
-              {permOpen &&
-                permPos &&
-                createPortal(
-                  <>
-                    <div className="fixed inset-0 z-[70]" onClick={() => setPermOpen(false)} />
-                    <div
-                      role="listbox"
-                      aria-label="Permission mode"
-                      className="kumpanya-popover-up fixed z-[80] rounded-[12px] border p-1"
-                      style={
-                        {
-                          left: `${permPos.left}px`,
-                          bottom: `${permPos.bottom}px`,
-                          width: `${permPos.width}px`,
-                          backgroundColor: 'var(--in)',
-                          borderColor: 'var(--l2)',
-                          boxShadow: 'var(--shadow-popover)',
-                        } as React.CSSProperties
-                      }
-                    >
-                      {PERMISSION_MODE_ORDER.map((mode) => (
-                        <button
-                          key={mode}
-                          type="button"
-                          role="option"
-                          aria-selected={mode === permissionMode}
-                          onClick={() => {
-                            onPermissionChange(mode);
-                            setPermOpen(false);
-                            permBtnRef.current?.focus();
-                          }}
-                          className="w-full rounded-[8px] px-2.5 py-1.5 text-left hover:bg-[var(--hv)]"
-                        >
-                          <div
-                            className="text-[12px] font-medium"
-                            style={{
-                              color: mode === permissionMode ? 'var(--ac-fg)' : 'var(--ink)',
-                            }}
-                          >
-                            {PERMISSION_MODE_LABELS[mode]}
-                          </div>
-                          <div className="text-[11px]" style={{ color: 'var(--mu)' }}>
-                            {PERMISSION_MODE_DESCRIPTIONS[mode]}
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  </>,
-                  document.body,
-                )}
-
-              <span
-                aria-hidden="true"
-                className="mx-0.5 h-3.5 w-px shrink-0"
-                style={{ backgroundColor: 'var(--ln)' }}
-              />
-
+              {crew && <CrewChip onRemove={() => setCrew(false)} />}
+              {!crew && (
               <button
                 type="button"
                 onClick={() => onWorktreeChange(!useWorktree)}
@@ -716,26 +553,38 @@ export function NewTaskEmptyState({
                     ? `Works in its own folder and branch, made from ${baseBranch}. Click to work in the project itself.`
                     : `Works in the project itself, on ${baseBranch}. Click for a folder and branch of its own.`
                 }
-                className="kumpanya-press inline-flex h-7 min-w-7 items-center gap-1.5 rounded-[6px] px-2 text-[12px] font-medium whitespace-nowrap hover:bg-[var(--hv)]"
-                style={{ color: useWorktree ? 'var(--ac-fg)' : 'var(--ink)' }}
+                className="kumpanya-press inline-flex h-7 min-w-7 items-center gap-1.5 rounded-[8px] px-2 text-[13px] font-medium whitespace-nowrap hover:bg-[var(--hv)]"
+                style={{ color: useWorktree ? 'var(--ac-fg)' : 'var(--mu)' }}
               >
-                <GitBranch size={12} strokeWidth={1.7} className="shrink-0" />
-                <span className="max-w-[160px] truncate @max-[720px]:hidden">{useWorktree ? 'Own branch' : `On ${baseBranch}`}</span>
+                <GitBranch size={14} strokeWidth={1.7} className="shrink-0" />
+                <span className="max-w-[160px] truncate @max-[600px]:hidden">{useWorktree ? 'Own branch' : `On ${baseBranch}`}</span>
               </button>
-              </>)}
-            </div>
-
+              )}
+              <div className="ml-auto flex min-w-0 items-center gap-1">
+              <ModelMenu
+                provider={provider}
+                model={model}
+                effort={effort}
+                clis={clis}
+                prefix={crew ? 'Planner' : undefined}
+                onChange={onProviderModelChange}
+                onEffortChange={crew ? undefined : onEffortChange}
+                onRefresh={onRefreshClis}
+              />
+              {!crew && <PermissionMenu value={permissionMode} onChange={onPermissionChange} />}
             <Button
               variant="primary"
               size="sm"
               disabled={!prompt.trim() || busy}
               title={`Start (${formatShortcut(platform, 'Mod+Enter')})`}
               onClick={submit}
-              className="shrink-0"
+              className="ml-1 shrink-0"
             >
               <span>{crew ? 'Make a plan' : 'Start'}</span>
               <CornerDownLeft size={12} strokeWidth={1.7} />
             </Button>
+              </div>
+            </div>
           </div>
         </div>
 

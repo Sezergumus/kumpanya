@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { AtSign, CircleDot, Paperclip, Plus, Slash } from 'lucide-react';
+import { AtSign, CircleDot, Layers, Paperclip, Plus, Slash } from 'lucide-react';
 import { IconButton } from './Button';
 import { ContextMenu } from './ContextMenu';
 import { anchorRect } from '../lib/anchorRect';
@@ -9,11 +9,17 @@ export function ComposerAddMenu({
   onFiles,
   onInsertTrigger,
   onPickIssue,
+  crew,
+  onCrewChange,
 }: {
   onFiles: (files: File[]) => void;
   onInsertTrigger: (char: '@' | '/') => void;
   /** Only where a task starts. */
   onPickIssue?: () => void;
+  /** The next message goes to the whole crew. */
+  crew?: boolean;
+  /** Left out where there is no crew. */
+  onCrewChange?: (on: boolean) => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -23,7 +29,7 @@ export function ComposerAddMenu({
     <>
       <IconButton
         ref={buttonRef}
-        title="Add files, mentions or actions"
+        title="Add files, mentions, actions or the crew"
         aria-label="Add to message"
         aria-haspopup="menu"
         aria-expanded={menu !== null}
@@ -68,6 +74,19 @@ export function ComposerAddMenu({
                     label: 'GitHub issue…',
                     icon: <CircleDot size={14} strokeWidth={1.7} />,
                     onSelect: onPickIssue,
+                  },
+                ]
+              : []),
+            ...(onCrewChange
+              ? [
+                  { type: 'separator' as const, id: 'crew-line' },
+                  {
+                    id: 'crew',
+                    label: 'Crew',
+                    description: 'Split the work between several bots',
+                    icon: <Layers size={14} strokeWidth={1.7} />,
+                    checked: crew === true,
+                    onSelect: () => onCrewChange(!crew),
                   },
                 ]
               : []),

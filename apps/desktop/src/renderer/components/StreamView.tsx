@@ -1,5 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
@@ -24,13 +23,9 @@ import {
   Terminal,
   Wrench,
   X,
-  ShieldCheck,
   Zap,
 } from 'lucide-react';
 import {
-  PERMISSION_MODE_DESCRIPTIONS,
-  PERMISSION_MODE_LABELS,
-  PERMISSION_MODE_ORDER,
   PROVIDER_SHORT_LABELS,
   splitPromptAttachments,
   type AgentEvent,
@@ -92,12 +87,11 @@ import { QuotaHintRow } from './QuotaHintRow';
 import { ComposerAddMenu } from './ComposerAddMenu';
 import { Button, IconButton } from './Button';
 import { ActiveContextChips, ComposerSuggestPopover } from './ComposerSuggestPopover';
-import { EffortSelector } from './EffortSelector';
-import { ModelSelector } from './ModelSelector';
+import { ModelMenu } from './ModelMenu';
+import { PermissionMenu } from './PermissionMenu';
 import { ProviderIcon } from './ProviderIcon';
-import { anchorRect } from '../lib/anchorRect';
 import { Collapse } from './Collapse';
-import { CrewToggle } from './CrewToggle';
+import { CrewChip } from './CrewChip';
 import { findVersions, Versions } from './Versions';
 import { ErrorStrip, type Notify } from './Messages';
 
@@ -932,16 +926,11 @@ export function StreamView({
   const [cursorPos, setCursorPos] = useState(0);
   const [suggestDismissed, setSuggestDismissed] = useState(false);
   const [suggestIdx, setSuggestIdx] = useState(0);
-  const [permOpen, setPermOpen] = useState(false);
-  const [permPos, setPermPos] = useState<{ right: number; bottom: number; width: number } | null>(
-    null,
-  );
   const [dragging, setDragging] = useState(false);
   const [showLatest, setShowLatest] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const nearBottomRef = useRef(true);
-  const permBtnRef = useRef<HTMLButtonElement>(null);
   const composerCardRef = useRef<HTMLDivElement>(null);
   const fallbackTextareaRef = useRef<HTMLTextAreaElement>(null);
   const textareaRef = composerRef ?? fallbackTextareaRef;
@@ -1030,44 +1019,6 @@ export function StreamView({
       }
     });
   };
-
-  useEffect(() => {
-    if (!permOpen) {
-      setPermPos(null);
-      return;
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        setPermOpen(false);
-        permBtnRef.current?.focus();
-      }
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [permOpen]);
-
-  useLayoutEffect(() => {
-    if (!permOpen) return;
-    const updatePosition = () => {
-      const el = permBtnRef.current;
-      if (!el) return;
-      const rect = anchorRect(el);
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      const width = Math.min(248, vw - 20);
-      const right = Math.max(10, Math.min(vw - rect.right, vw - width - 10));
-      const bottom = Math.max(10, vh - rect.top + 6);
-      setPermPos({ right, bottom, width });
-    };
-    updatePosition();
-    window.addEventListener('resize', updatePosition);
-    window.addEventListener('scroll', updatePosition, true);
-    return () => {
-      window.removeEventListener('resize', updatePosition);
-      window.removeEventListener('scroll', updatePosition, true);
-    };
-  }, [permOpen]);
 
   const blocks = useMemo<StreamRunBlock[]>(
     () => runs.map((run) => buildRunStream(run, eventsByRun[run.id] ?? [])),
@@ -1604,125 +1555,27 @@ export function StreamView({
           )}
 
           <div className="@container px-2.5 pb-2" data-composer-toolbar="">
-            <div className="flex flex-wrap items-center gap-1">
-            {/* This side gives way in a narrow window, and then the buttons get a row of their own. */}
-            <div className="flex min-w-[196px] flex-1 items-center gap-1 overflow-hidden">
+            <div className="flex items-center gap-1">
             <ComposerAddMenu
               onFiles={(files) => void attachments.addFiles(files)}
               onInsertTrigger={handleInsertTrigger}
+              crew={crew}
+              onCrewChange={onStartPlan && setCrew}
             />
-
-            <span
-              aria-hidden="true"
-              className="mx-0.5 h-3.5 w-px shrink-0"
-              style={{ backgroundColor: 'var(--ln)' }}
-            />
-
-            {onStartPlan && <CrewToggle compact on={crew} onChange={setCrew} />}
-
-            <div className="min-w-[52px] shrink overflow-hidden">
-              <ModelSelector
+            {crew && <CrewChip onRemove={() => setCrew(false)} />}
+            <div className="ml-auto flex min-w-0 items-center gap-1">
+              <ModelMenu
                 provider={selectedProvider}
-                value={selectedModel}
+                model={selectedModel}
+                effort={selectedEffort}
                 clis={clis}
+                prefix={crew ? 'Planner' : undefined}
                 onChange={onProviderModelChange}
-                onRefreshModels={onRefreshClis}
-                placement="up"
+                onEffortChange={crew ? undefined : onEffortChange}
+                onRefresh={onRefreshClis}
               />
-            </div>
-
-            {!crew && (
-              <div className="shrink-0">
-                <EffortSelector
-                  provider={selectedProvider}
-                  model={selectedModel}
-                  clis={clis}
-                  value={selectedEffort}
-                  onChange={onEffortChange}
-                  placement="up"
-                />
-              </div>
-            )}
-
-            </div>
-            <div className="ml-auto flex shrink-0 items-center gap-1">
-
-            {/* Permission picker. The jobs of a plan have their own. */}
-            {!crew && (
-              <button
-                ref={permBtnRef}
-                type="button"
-                aria-haspopup="listbox"
-                aria-label={`Permission mode: ${PERMISSION_MODE_LABELS[selectedPermission]}`}
-                aria-expanded={permOpen}
-                onClick={() => setPermOpen((v) => !v)}
-                title={PERMISSION_MODE_DESCRIPTIONS[selectedPermission]}
-                className="kumpanya-press inline-flex h-7 shrink-0 items-center gap-1 rounded-[8px] px-2 text-[12px] font-medium whitespace-nowrap hover:bg-[var(--hv)]"
-                style={{
-                  color:
-                    selectedPermission === 'turbo'
-                      ? 'var(--am)'
-                      : selectedPermission === 'plan'
-                        ? 'var(--ac-fg)'
-                        : 'var(--ink)',
-                }}
-              >
-                <ShieldCheck size={14} strokeWidth={1.7} className="hidden @max-[360px]:block" />
-                <span className="@max-[360px]:hidden">{PERMISSION_MODE_LABELS[selectedPermission]}</span>
-                <ChevronDown size={12} strokeWidth={1.7} style={{ color: 'var(--fa)' }} />
-              </button>
-            )}
-
-            {permOpen &&
-              permPos &&
-              createPortal(
-                <>
-                  <div className="fixed inset-0 z-[70]" onClick={() => setPermOpen(false)} />
-                  <div
-                    role="listbox"
-                    aria-label="Permission mode"
-                    className="kumpanya-popover-up fixed z-[80] rounded-[12px] border p-1"
-                    style={
-                      {
-                        right: `${permPos.right}px`,
-                        bottom: `${permPos.bottom}px`,
-                        width: `${permPos.width}px`,
-                        backgroundColor: 'var(--in)',
-                        borderColor: 'var(--l2)',
-                        boxShadow: 'var(--shadow-popover)',
-                      } as React.CSSProperties
-                    }
-                  >
-                    {PERMISSION_MODE_ORDER.map((mode) => (
-                      <button
-                        key={mode}
-                        type="button"
-                        role="option"
-                        aria-selected={mode === selectedPermission}
-                        onClick={() => {
-                          onPermissionChange(mode);
-                          setPermOpen(false);
-                          permBtnRef.current?.focus();
-                        }}
-                        className="w-full rounded-[8px] px-2.5 py-1.5 text-left hover:bg-[var(--hv)]"
-                      >
-                        <div
-                          className="text-[13px] font-medium"
-                          style={{
-                            color: mode === selectedPermission ? 'var(--ac-fg)' : 'var(--ink)',
-                          }}
-                        >
-                          {PERMISSION_MODE_LABELS[mode]}
-                        </div>
-                        <div className="text-[12px]" style={{ color: 'var(--mu)' }}>
-                          {PERMISSION_MODE_DESCRIPTIONS[mode]}
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                </>,
-                document.body,
-              )}
+              {/* The jobs of a plan have their own. */}
+              {!crew && <PermissionMenu value={selectedPermission} onChange={onPermissionChange} />}
 
             {isRunning && canSend && !crew && (
               <Button
