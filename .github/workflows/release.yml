@@ -39,9 +39,12 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+        # The copy has no version in its name, so the website can link to the newest one.
         run: >
+          cp apps/desktop/release/Kumpanya-Setup-*.exe apps/desktop/release/Kumpanya-Setup.exe &&
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag
           --title "Kumpanya ${GITHUB_REF_NAME#v}" --notes-file release-notes.md
           apps/desktop/release/Kumpanya-Setup-*.exe
+          apps/desktop/release/Kumpanya-Setup.exe
           apps/desktop/release/Kumpanya-Setup-*.exe.blockmap
           apps/desktop/release/latest.yml

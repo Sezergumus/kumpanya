@@ -1,8 +1,7 @@
 /* The addresses every page uses. */
-// Fill these in at the release. DOWNLOAD_URL is the address of the installer itself, not of a page.
-// Until then the download buttons only open the steps.
-const DOWNLOAD_URL = '';
-const SOURCE_URL = '';
+// DOWNLOAD_URL is the installer itself, not a page. The release workflow adds a copy without the version for it.
+const DOWNLOAD_URL = 'https://github.com/Sezergumus/kumpanya/releases/latest/download/Kumpanya-Setup.exe';
+const SOURCE_URL = 'https://github.com/Sezergumus/kumpanya';
 
 /* ---- What to do with the file ----
    Opens with every download, so that the warning of Windows comes as no surprise. */
