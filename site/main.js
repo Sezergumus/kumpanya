@@ -26,6 +26,7 @@ const DETAILS = {
   king: [0, 0.62, 0.46, 0.38],
   wall: [0.22, 0.34, 0.44, 0.36],
   talk: [0.42, 0.12, 0.44, 0.38],
+  peak: [0.32, 0.03, 0.4, 0.3],
   crane: [0.56, 0.54, 0.42, 0.36],
   harbour: [0.56, 0.62, 0.44, 0.38],
 };
@@ -35,7 +36,7 @@ const MONSTERS = [
   ['blimbo', 0.468, 0.551, 0.04],
   ['glorp', 0.531, 0.366, 0.042],
   ['mumph-left', 0.574, 0.366, 0.042],
-  ['snorp', 0.792, 0.66, 0.04],
+  ['snorp', 0.575, 0.204, 0.036],
   ['kumpa', 0.848, 0.921, 0.044],
 ];
 // Those high up on the tower are drawn once more in front of it, because the tower covers the headline.
@@ -156,7 +157,7 @@ function target() {
   if (calm.matches) return part < 0.5 ? a.cam : b.cam;
   const t = ease(part);
   const far = Math.hypot(a.cam.x - b.cam.x, a.cam.y - b.cam.y);
-  const lift = n === 1 ? 0 : Math.sin(Math.PI * t) * Math.min(0.4, far);
+  const lift = n === 1 ? 0 : Math.sin(Math.PI * t) * (far > 0.45 ? 0.95 : Math.min(0.4, far));
   const straight = Math.exp(Math.log(a.cam.scale) * (1 - t) + Math.log(b.cam.scale) * t);
   const scale = Math.max(Math.min(Math.max(view.w, view.h / TALL), a.cam.scale, b.cam.scale), straight * Math.exp(-lift));
   // Move in step with the zoom, so that the way looks straight.
