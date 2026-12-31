@@ -165,8 +165,8 @@ function target() {
   const halfH = view.h / 2 / scale;
   return {
     scale,
-    x: clamp(a.cam.x + (b.cam.x - a.cam.x) * s, Math.min(halfW, a.cam.x, b.cam.x), Math.max(1 - halfW, a.cam.x, b.cam.x)),
-    y: clamp(a.cam.y + (b.cam.y - a.cam.y) * s, Math.min(halfH - SKY, a.cam.y, b.cam.y), Math.max(TALL - halfH, a.cam.y, b.cam.y)),
+    x: clamp(a.cam.x + (b.cam.x - a.cam.x) * s, halfW, 1 - halfW),
+    y: clamp(a.cam.y + (b.cam.y - a.cam.y) * s, halfH - SKY, TALL - halfH + (scenes[0].words.offsetHeight * (n === 1 ? t : 1)) / scale),
   };
 }
 
