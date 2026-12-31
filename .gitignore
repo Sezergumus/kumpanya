@@ -13,5 +13,7 @@ Thumbs.db
 !.env.example
 *.log
 
-# Local agent notes
-CLAUDE.md
+# Notes stay local. Only what readers of the repository need goes in.
+*.md
+!/README.md
+!/CHANGELOG.md
