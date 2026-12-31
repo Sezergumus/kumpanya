@@ -19,7 +19,7 @@ export const PERMISSION_MODE_ORDER: readonly PermissionMode[] = [
 
 export const PERMISSION_MODE_LABELS: Record<PermissionMode, string> = {
   plan: 'Plan',
-  auto: 'Auto-edit',
+  auto: 'Auto',
   turbo: 'Turbo',
 };
 

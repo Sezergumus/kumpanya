@@ -31,7 +31,7 @@ kumpanya/
 - **No-Project Chat:** Start standalone conversations with any detected local CLI without opening a Git repository (clean single-column view with no worktree/diff chrome).
 - **Local Bots (`~/.kumpanya/bots/<slug>/BOT.md`):** Persistent, persona-driven assistants with custom instructions, default CLI, permission mode, and optional repository binding.
 - **Commit Reviewer:** Browse recent commits (`git log`), inspect their diffs, run read-only reviews with any installed CLI, and spawn an isolated fix task straight from any finding.
-- **3-Level Permission Modes:** Switch cleanly between `Plan` (read-only), `Auto-edit` (file edits), and `Turbo` (full access including shell commands and tests) directly in the composer and bot editor.
+- **3-Level Permission Modes:** Switch cleanly between `Plan` (read-only), `Auto` (file edits), and `Turbo` (full access including shell commands and tests) directly in the composer and bot editor.
 - **Model Selection:** Choose per-task, per-bot, and per-worker models (`Default (CLI)`, provider presets, or any custom model ID) across all 5 CLIs (`--model` / `-m`).
 - **Tasks-first sidebar:** Tasks and chats are grouped by status or by project, with the reason shown for anything that needs you. Bots sit in a foldable section above Settings. Finished work can be archived.
 - **Attachments:** Attach, drop or paste files and images. Files from outside the worktree are copied, so an agent sees only that file.
