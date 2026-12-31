@@ -8,6 +8,8 @@ import {
   getLowQuota,
   getFinalText,
   guestAsBot,
+  isTestableFile,
+  isTestFile,
   PROVIDER_ORDER,
   PERMISSION_MODE_ORDER,
   DEFAULT_SCHEDULE_PROMPT,
@@ -54,6 +56,7 @@ import { collectCliUsage } from '../cli/usage.js';
 import { searchMessages } from '../db/search.js';
 import { DaemonStore } from '../db/store.js';
 import { Crew, type CrewSeat } from './crew.js';
+import { growTestsNote } from './tests-note.js';
 import { interruptionNote, undoNote } from './interruption.js';
 import { PlanRunner } from './plan-runner.js';
 import { assignWorkers, keepGuestDistinct } from './plan-workers.js';
@@ -754,6 +757,15 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     return [...known, ...made.map((file) => ({ path: file, runId, at }))].slice(-MAX_ARTIFACTS);
   }
 
+  /** True for a task that changed code in a project where nothing can test it. */
+  async function lacksTests(task: Task): Promise<boolean> {
+    const project = task.projectId ? store.getProject(task.projectId) : undefined;
+    if (!project || project.checks?.test || !fs.existsSync(task.worktreePath)) return false;
+    const { files } = await getWorktreeDiff(task.worktreePath);
+    if (!files.some((f) => isTestableFile(f.path)) || files.some((f) => isTestFile(f.path))) return false;
+    return !(await suggestChecks(task.worktreePath)).test;
+  }
+
   /** Where the files of a task can be. The work of a merged worktree lives on in the project. */
   function foldersOfTask(task: Task): string[] {
     const plan = store.getOrchestrationByTaskId(task.id);
@@ -852,6 +864,11 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       promptSections.push(
         "The user is not watching this run. When a decision is really the user's, ask with the tool ask_user of kumpanya_crew instead of ending with an open question.",
       );
+    }
+
+    const project = task.projectId ? store.getProject(task.projectId) : undefined;
+    if (project && project.growTests !== false && permissionMode !== 'plan' && !resumeSessionId) {
+      promptSections.push(growTestsNote(project.checks?.test));
     }
 
     // After an undo that went back to the first message there is no session that remembers it.
@@ -1228,11 +1245,17 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     const authorRuns = store.listRuns(task.id).filter((r) => r.kind === 'author');
     const originalPrompt =
       instructions ?? planOfResult(task.id)?.goal ?? authorRuns[authorRuns.length - 1]?.prompt ?? task.title;
+    const project = task.projectId ? store.getProject(task.projectId) : undefined;
+    const growsTests =
+      project !== undefined &&
+      project.growTests !== false &&
+      Boolean(project.checks?.test || (await suggestChecks(task.worktreePath)).test);
     const verifyPrompt = buildVerifyPrompt({
       taskTitle: task.title,
       originalPrompt,
       diff: preDiff,
       includeTests: params.includeTests,
+      testFiles: growsTests ? preDiff.files.map((f) => f.path).filter(isTestFile) : undefined,
     });
 
     const spec = adapter.buildVerifySpec({
@@ -1749,7 +1772,11 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   }
 
   /** Makes a plan again that has not started, for what the user wants changed. */
-  async function revisePlan(orchestrationId: string, text?: string): Promise<Orchestration> {
+  async function revisePlan(
+    orchestrationId: string,
+    text?: string,
+    kind?: 'tests',
+  ): Promise<Orchestration> {
     const readOpen = () => {
       const orch = store.getOrchestration(orchestrationId);
       if (!orch) throw new RpcError('NOT_FOUND', `Orchestration not found: ${orchestrationId}`);
@@ -1763,7 +1790,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     requirePlanner(plannerProvider);
     return runPlanner(projectId, () => {
       const orch = readOpen();
-      const request = text && { id: `req_${crypto.randomUUID()}`, at: new Date().toISOString(), text };
+      const request = text && { id: `req_${crypto.randomUUID()}`, at: new Date().toISOString(), text, ...(kind ? { kind } : {}) };
       return store.updateOrchestration(orch.id, {
         status: 'planning',
         requests: request ? [...orch.requests, request] : orch.requests,
@@ -1777,6 +1804,10 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     // Ready by the time the first job wants to start.
     usageForPlans();
     const repoFiles = await listTrackedFiles(project.path, 200);
+    const testCommand =
+      project.growTests === false
+        ? undefined
+        : project.checks?.test || (await suggestChecks(project.path, project.run)).test;
     const detected = await detectClisCached(false);
     const installedClis = detected.filter((c) => c.installed);
     const orch = begin();
@@ -1809,6 +1840,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       current: orch,
       // One that could not be done stays out, or it would fail every later try too.
       requests: orch.requests.filter((r) => !r.error),
+      testCommand,
     });
 
     const spec = adapter.buildVerifySpec({
@@ -2052,6 +2084,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     isClosing: () => closePromise !== null,
     planChanged: (orchestration) => broadcast({ type: 'orchestration.updated', orchestration }),
     taskChanged: (task) => broadcast({ type: 'task.updated', task }),
+    projectChanged: (project) => broadcast({ type: 'project.updated', project }),
     refreshDiff: refreshTaskDiffStats,
   });
 
@@ -2232,6 +2265,17 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         const p = params as RpcMethodMap['project.setChecks']['params'];
         requireProject(p.projectId);
         return store.setProjectChecks(p.projectId, p.checks) as RpcMethodMap[M]['result'];
+      }
+
+      case 'project.setGrowTests': {
+        const p = params as RpcMethodMap['project.setGrowTests']['params'];
+        requireProject(p.projectId);
+        return store.setProjectGrowTests(p.projectId, p.grow) as RpcMethodMap[M]['result'];
+      }
+
+      case 'task.lacksTests': {
+        const p = params as RpcMethodMap['task.lacksTests']['params'];
+        return { lacksTests: await lacksTests(requireTask(p.taskId)) } as RpcMethodMap[M]['result'];
       }
 
       case 'project.setRun': {
@@ -2474,7 +2518,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
 
       case 'orchestration.revise': {
         const p = params as RpcMethodMap['orchestration.revise']['params'];
-        return (await revisePlan(p.orchestrationId, p.text)) as RpcMethodMap[M]['result'];
+        return (await revisePlan(p.orchestrationId, p.text, p.kind)) as RpcMethodMap[M]['result'];
       }
 
       case 'orchestration.updateSubtasks': {

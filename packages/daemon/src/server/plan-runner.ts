@@ -12,6 +12,7 @@ import {
   type OrchestrationSubtask,
   type OrchestrationSubtaskStatus,
   type PlanMessage,
+  type Project,
   type RunRecord,
   type Task,
   type VerificationRecord,
@@ -20,6 +21,8 @@ import {
   TOGETHER_FAILED_START,
   type CheckResult,
   type JobChecks,
+  isTestableFile,
+  isTestFile,
 } from '@kumpanya/protocol';
 import type { DaemonStore } from '../db/store.js';
 import {
@@ -27,6 +30,7 @@ import {
   combineSnapshots,
   dropConflict,
   getHead,
+  listChangedFiles,
   moveOnto,
   openConflict,
   pinSnapshot,
@@ -35,6 +39,7 @@ import {
   takeSnapshot,
   treeOf,
 } from '../git/plan-merge.js';
+import { suggestChecks } from '../git/project-run.js';
 import { createWorktree, removeWorktree } from '../git/worktree.js';
 import { interruptionNote } from './interruption.js';
 import { findUnplannedRisk } from './job-risks.js';
@@ -52,10 +57,15 @@ const STAY_INSIDE =
 const KEEP_CHANGES = 'Keep them';
 const ACCEPT_WORK = 'Leave it as it is';
 const BROKEN_TESTS = 'They also fail without the work of this job';
+const NO_TESTS_HERE = 'This job started before the project had tests';
 const MAX_SHOWN_OUTPUT = 1200;
 const KEEP_TESTS = 'Do not remove or weaken tests to make them pass. Change nothing else.';
 
 type Job = OrchestrationSubtask;
+
+/** The user asked for the first tests of the project as part of this plan. */
+const addsFirstTests = (orch: Orchestration) =>
+  orch.requests.some((r) => r.kind === 'tests' && !r.error);
 
 /** What still has to happen before the work of a job is in the result. */
 type JoinStep = { conflicts: string[] } | { untested: string; folder: string };
@@ -72,6 +82,7 @@ export interface PlanHost {
   isClosing: () => boolean;
   planChanged: (orch: Orchestration) => void;
   taskChanged: (task: Task) => void;
+  projectChanged: (project: Project) => void;
   refreshDiff: (task: Task) => Promise<Task>;
   /** Lets another CLI read the work of a job. Null when none could. */
   review: (job: Job, taskId: string, instructions: string) => Promise<VerificationRecord | null>;
@@ -601,6 +612,11 @@ export class PlanRunner {
     const tree = await treeOf(folder, work);
     if (job.checks?.passedWork === tree) return true;
     if (tree === (await treeOf(folder, job.base ?? head))) return true;
+    const changed = await listChangedFiles(folder, job.base ?? head, work);
+    const testFiles = changed.filter(isTestFile).length;
+    this.setChecks(planId, jobId, {
+      testFiles: testFiles > 0 || changed.some(isTestableFile) ? testFiles : undefined,
+    });
     const problem = await this.findProblem(planId, jobId, folder, work, signal);
     if (signal.aborted || !this.isAtWork(planId, jobId)) return false;
     const { checks } = this.read(planId, jobId).job;
@@ -710,7 +726,17 @@ export class PlanRunner {
     signal: AbortSignal,
   ): Promise<{ tests: CheckResult; problem?: string }> {
     const { orch, job } = this.read(planId, jobId);
-    const { checks } = this.host.store.getProject(orch.projectId) ?? {};
+    let { checks } = this.host.store.getProject(orch.projectId) ?? {};
+    if (addsFirstTests(orch)) {
+      const found = await suggestChecks(folder);
+      if (!found.test) return { tests: { state: 'skipped', note: NO_TESTS_HERE } };
+      if (!checks?.test) {
+        // Asking for the tests was the permission to run them.
+        checks = found;
+        const project = this.host.store.setProjectChecks(orch.projectId, found);
+        if (project) this.host.projectChanged(project);
+      }
+    }
     const broken: CheckResult = { state: 'skipped', note: BROKEN_TESTS };
     if (this.brokenTests.has(planId)) return { tests: broken };
     if (!checks?.test) {
@@ -796,6 +822,8 @@ export class PlanRunner {
       createWorktree(project.path, 'test-check', job.base!, store.getSettings().worktreeRoot, store.kumpanyaHome),
     );
     try {
+      // The first tests of a project have nothing to be compared with.
+      if (addsFirstTests(orch) && !(await suggestChecks(wt.worktreePath)).test) return true;
       return (await runTests(wt.worktreePath, checks, signal)).ok;
     } finally {
       await this.inTurn(project.id, () => removeWorktree(project.path, wt.worktreePath, wt.branchName));

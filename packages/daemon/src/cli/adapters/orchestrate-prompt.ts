@@ -14,6 +14,9 @@ import type { z } from 'zod';
 /** Some CLIs offer hundreds of models. */
 const MAX_LISTED_MODELS = 25;
 const MAX_BOT_TEXT = 400;
+/** For the planner only. The user reads the short version. */
+const FIRST_TESTS_JOB =
+  'Subtask 1 sets up the usual test tool for this kind of project and writes a few good tests for what exists already, starting where a mistake would hurt most. They must run with the standard command of the project, such as the "test" script in package.json, end by themselves and need no network. It changes no behavior. If it needs a new package, name "dependencies" in its risks. Every other subtask names it in "after" and writes tests for what it adds.';
 
 type PlanOutput = z.infer<typeof OrchestrationPlanOutputSchema>;
 
@@ -30,6 +33,8 @@ export interface BuildOrchestrationPlanPromptInput {
   /** The plan so far, when the user wants it changed. */
   current?: Pick<Orchestration, 'subtasks' | 'guests'>;
   requests?: readonly PlanRequest[];
+  /** What runs the tests of the project. Left out when there are none or they should not grow. */
+  testCommand?: string;
 }
 
 export interface ParsedOrchestrationPlan {
@@ -171,7 +176,7 @@ export function buildOrchestrationPlanPrompt(
         ]
       : []),
     ...(input.requests && input.requests.length > 0
-      ? ['## Changes the user asked for, oldest first', ...input.requests.map((r) => `- ${r.text}`), '']
+      ? ['## Changes the user asked for, oldest first', ...input.requests.map((r) => `- ${r.text}${r.kind === 'tests' ? ` ${FIRST_TESTS_JOB}` : ''}`), '']
       : []),
     '## Bots of the user',
     input.crew.length > 0 ? input.crew.map(describeBot).join('\n') : '(None yet.)',
@@ -184,6 +189,14 @@ export function buildOrchestrationPlanPrompt(
     '- A subtask with "after" starts with the finished changes of those subtasks in its folder. Use it when one needs the code of another, such as tests for new code. Do not use it only for tidiness, because it makes the user wait.',
     '- Subtasks that can run at the same time must own STRICTLY DISJOINT files, so that their work can be combined without conflicts. They cannot see each other, so write down any interface they share in both prompts.',
     '',
+    ...(input.testCommand
+      ? [
+          '## Tests',
+          `- The project has tests, run with \`${input.testCommand}\`. A subtask that adds or changes behavior also adds or updates the tests for it, so put those files into its "ownedPaths" and say in its prompt what to test.`,
+          '- Do not make a subtask of its own for them, unless they cover several subtasks together.',
+          '',
+        ]
+      : []),
     '## Who does what',
     '- Give every subtask the bot whose role and instructions fit best, by its exact name. One bot may take several subtasks at the same time.',
     '- Never give a read-only bot a subtask that must change files.',

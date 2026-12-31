@@ -158,6 +158,8 @@ describe('taking back messages', () => {
 
     fs.writeFileSync(at('page.txt'), 'something else\n');
     await expect(rpc('task.redo', { taskId: task.id })).rejects.toThrow('page.txt');
+    const [project] = await rpc('project.list', {});
+    await rpc('project.setGrowTests', { projectId: project!.id, grow: false });
     await run(task.id, 'Again\n0');
     expect(lastHeard()).toEqual({ input: 'Again\n0', resumed: false });
   });

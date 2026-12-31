@@ -164,6 +164,8 @@ export const RpcParamSchemas = {
       setup: z.string().trim().max(1000),
     }),
   }),
+  'project.setGrowTests': z.object({ projectId: z.string().min(1), grow: z.boolean() }),
+  'task.lacksTests': z.object({ taskId: z.string().min(1) }),
   'project.setRun': z.object({
     projectId: z.string().min(1),
     run: z.object({
@@ -259,6 +261,7 @@ export const RpcParamSchemas = {
   'orchestration.revise': z.object({
     orchestrationId: z.string().min(1),
     text: z.string().trim().min(1).max(16000).optional(),
+    kind: z.literal('tests').optional(),
   }),
   'orchestration.updateSubtasks': z.object({
     orchestrationId: z.string().min(1),

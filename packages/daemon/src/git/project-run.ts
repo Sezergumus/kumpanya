@@ -61,29 +61,81 @@ export async function suggestRun(folder: string): Promise<ProjectRun> {
   return run;
 }
 
+/** Whether a file of the project that matches one of the patterns holds this text. */
+async function holds(folder: string, text: string, ...files: string[]): Promise<boolean> {
+  const res = await runGit(['grep', '--quiet', '--untracked', '-I', '-E', '-e', text, '--', ...files], {
+    cwd: folder,
+    optionalLocks: false,
+    allowFailure: true,
+  });
+  return res.exitCode === 0;
+}
+
+/** Scripts that run the fast tests. Ones for a browser often need more than a new folder has. */
+const TEST_SCRIPTS = ['test', 'test:unit', 'test:ci'];
+
+function scriptsIn(file: string): Record<string, unknown> {
+  try {
+    return JSON.parse(readText(file))?.scripts ?? {};
+  } catch {
+    // A file nobody can read has no tests either.
+    return {};
+  }
+}
+
+/** The command that runs the tests of a project, or nothing when there are none. */
+async function findTestCommand(folder: string): Promise<string> {
+  const has = (file: string) => fs.existsSync(path.join(folder, file));
+  const read = (file: string) => readText(path.join(folder, file));
+  if (has('package.json')) {
+    const scripts = scriptsIn(path.join(folder, 'package.json'));
+    const name = TEST_SCRIPTS.find((key) => {
+      const script = scripts[key];
+      // What npm writes into a new package is not a test.
+      return typeof script === 'string' && script.trim() !== '' && !/no test specified/.test(script);
+    });
+    const manager = LOCK_FILES.find(([file]) => has(file))?.[1] ?? 'npm';
+    if (name) return `${manager} run ${name}`;
+  }
+  // These tools also succeed without a single test, so the tests themselves have to be there.
+  if (has('Cargo.toml') && (await holds(folder, '#\\[([a-z_]+::)?test', '*.rs'))) return 'cargo test';
+  if (has('go.mod') && (await holds(folder, '^func Test', '*_test.go'))) return 'go test ./...';
+  if (await holds(folder, 'def test_', '*.py')) {
+    if (has('manage.py')) return 'python manage.py test';
+    const usesPytest =
+      has('pytest.ini') ||
+      has('conftest.py') ||
+      (await holds(folder, 'pytest', '*.py', '*.toml', '*.cfg', '*.ini', '*requirements*.txt'));
+    return usesPytest ? 'python -m pytest' : 'python -m unittest';
+  }
+  const top = fs.existsSync(folder) ? fs.readdirSync(folder) : [];
+  if (
+    top.some((file) => /\.(slnx?|[cf]sproj)$/.test(file)) &&
+    (await holds(folder, 'Microsoft\\.NET\\.Test\\.Sdk', '*.csproj', '*.fsproj', '*.props'))
+  ) {
+    return 'dotnet test';
+  }
+  const local = process.platform === 'win32' ? '' : './';
+  const usesGradle = has('gradlew');
+  if ((usesGradle || has('pom.xml')) && (await holds(folder, '@Test', '*.java', '*.kt'))) {
+    if (usesGradle) return `${local}gradlew test`;
+    return has('mvnw') ? `${local}mvnw test` : 'mvn test';
+  }
+  if (scriptsIn(path.join(folder, 'composer.json')).test) return 'composer test';
+  if (has('Gemfile') && (await holds(folder, 'describe', '*_spec.rb'))) return 'bundle exec rspec';
+  if (has('mix.exs') && (await holds(folder, 'test ', '*_test.exs'))) return 'mix test';
+  if (has('pubspec.yaml') && (await holds(folder, 'test\\(', '*_test.dart'))) {
+    return /sdk:\s*flutter/.test(read('pubspec.yaml')) ? 'flutter test' : 'dart test';
+  }
+  const makefile = ['Makefile', 'makefile', 'GNUmakefile'].find((file) => top.includes(file));
+  if (makefile && /^test\s*:/m.test(read(makefile))) return 'make test';
+  return '';
+}
+
 /** A first guess at how a project is tested. Nothing of it runs before the user agrees. */
 export async function suggestChecks(folder: string, run?: ProjectRun): Promise<ProjectChecks> {
   const setup = (run ?? (await suggestRun(folder))).setup;
-  const has = (file: string) => fs.existsSync(path.join(folder, file));
-  if (has('package.json')) {
-    let script: unknown;
-    try {
-      script = JSON.parse(readText(path.join(folder, 'package.json')))?.scripts?.test;
-    } catch {
-      // A file nobody can read has no tests either.
-    }
-    // What npm writes into a new package is not a test.
-    if (typeof script !== 'string' || /no test specified/.test(script)) return { test: '', setup };
-    const manager = LOCK_FILES.find(([file]) => has(file))?.[1] ?? 'npm';
-    return { test: `${manager} run test`, setup };
-  }
-  if (has('Cargo.toml')) return { test: 'cargo test', setup };
-  if (has('go.mod')) return { test: 'go test ./...', setup };
-  if (has('manage.py')) return { test: 'python manage.py test', setup };
-  if (has('pytest.ini') || has('conftest.py') || /\[tool\.pytest/.test(readText(path.join(folder, 'pyproject.toml')))) {
-    return { test: 'python -m pytest', setup };
-  }
-  return { test: '', setup };
+  return { test: await findTestCommand(folder), setup };
 }
 
 /** An empty file that says a setup went well here. Another command or other packages need another one. */

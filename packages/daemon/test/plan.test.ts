@@ -700,6 +700,48 @@ describe('plans', () => {
       expect((await plan()).subtasks[1]!.conflict).toBeUndefined();
     }, 60_000);
 
+    it('sets up the first tests on request, runs them from then on and lets them grow', async () => {
+      await rpc('settings.update', { reviewJobs: true });
+      const made = await makePlan(planText([job('job-b')]));
+      expect(fs.readFileSync(file('planner.txt'), 'utf8')).not.toContain('## Tests');
+      const script = JSON.stringify({ scripts: { test: 'node a.test.js' } });
+      const jobs = [
+        job('job-a', { prompt: `job-a WRITE a.test.js process.exit(0) WRITE package.json ${script.replaceAll(' ', '\\u0020')}` }),
+        job('job-b', { prompt: 'job-b WRITE b.js 1', after: [1] }),
+      ];
+      fs.writeFileSync(file('plan.json'), planText(jobs));
+      await rpc('orchestration.revise', { orchestrationId: made.id, text: 'Tests first.', kind: 'tests' });
+      await until(async () => (await plan()).status !== 'planning');
+      expect(fs.readFileSync(file('planner.txt'), 'utf8')).toContain('- Tests first. Subtask 1 sets up');
+      go('a', 'b');
+      await rpc('orchestration.execute', { orchestrationId: made.id });
+      await finished();
+      const { subtasks } = await plan();
+      expect(subtasks.map((s) => [s.checks?.tests?.state, s.checks?.testFiles])).toEqual([
+        ['passed', 1],
+        ['passed', 0],
+      ]);
+      expect((await rpc('project.list', {}))[0]!.checks).toEqual({ test: 'npm run test', setup: 'npm install' });
+      expect(fs.readFileSync(file('workers.txt'), 'utf8')).toContain('add or update the tests');
+      const reviews = fs.readFileSync(file('reviews.txt'), 'utf8').split('=====');
+      expect(reviews[0]).toContain('Test files in this diff: a.test.js');
+      expect(reviews[1]).toContain('No test file was added or changed.');
+    }, 90_000);
+
+    it('sees code without tests and leaves them alone when told to', async () => {
+      const repo = file('repo');
+      const task = await rpc('task.create', { projectId, title: 'T', provider: 'claude', useWorktree: false } as never);
+      const lacks = async () => (await rpc('task.lacksTests', { taskId: task.id })).lacksTests;
+      fs.writeFileSync(path.join(repo, 'page.html'), 'x');
+      expect(await lacks()).toBe(false);
+      fs.writeFileSync(path.join(repo, 'app.js'), 'x');
+      expect(await lacks()).toBe(true);
+      fs.writeFileSync(path.join(repo, 'app.test.js'), 'x');
+      expect(await lacks()).toBe(false);
+      expect((await rpc('project.setGrowTests', { projectId, grow: false })).growTests).toBe(false);
+      expect((await rpc('project.setGrowTests', { projectId, grow: true })).growTests).toBeUndefined();
+    });
+
     it('goes on with the checks, not with the job, after a stop', async () => {
       const orchestrationId = await start('good', [], `${node} -e "setTimeout(() => {}, 20000)"`);
       await until(async () => (await first()).checks?.stage === 'test');

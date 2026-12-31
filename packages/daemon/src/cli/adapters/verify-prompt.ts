@@ -18,6 +18,8 @@ export interface BuildVerifyPromptInput {
   originalPrompt: string;
   diff: DiffResult;
   includeTests?: boolean;
+  /** Test files in the diff, for a project whose tests grow with it. */
+  testFiles?: readonly string[];
   commitContext?: {
     hash: string;
     subject: string;
@@ -131,7 +133,7 @@ function splitPatchSections(patch: string): DiffSection[] {
 }
 
 export function buildVerifyPrompt(input: BuildVerifyPromptInput): string {
-  const { taskTitle, originalPrompt, diff, includeTests = false, commitContext } = input;
+  const { taskTitle, originalPrompt, diff, includeTests = false, testFiles, commitContext } = input;
   const sections = splitPatchSections(diff.patch);
 
   const includedSections: string[] = [];
@@ -197,6 +199,17 @@ export function buildVerifyPrompt(input: BuildVerifyPromptInput): string {
     parts.push(
       '',
       `Omitted due to 100KB diff cap (${omittedForSize.length}): ${omittedForSize.join(', ')}`,
+    );
+  }
+
+  if (testFiles) {
+    parts.push(
+      '',
+      '## Tests',
+      testFiles.length > 0
+        ? `Test files in this diff: ${testFiles.join(', ')}`
+        : 'No test file was added or changed.',
+      'This project has tests, and what is new has to come with them. If the diff adds or changes behavior that a test could check and no test here or in the project does, report it as a major issue with the title "Missing tests" and name the cases. The same goes for tests that would pass without the change. Text, style, settings and refactoring without new behavior need no tests.',
     );
   }
 

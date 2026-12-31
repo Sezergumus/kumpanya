@@ -71,6 +71,7 @@ interface ProjectRow {
   base_branch: string;
   run_json: string | null;
   checks_json: string | null;
+  grow_tests: number | null;
   created_at: string;
   last_opened_at: string;
 }
@@ -334,6 +335,7 @@ function mapProject(row: ProjectRow): Project {
     baseBranch: row.base_branch,
     ...(row.run_json ? { run: JSON.parse(row.run_json) as ProjectRun } : {}),
     ...(row.checks_json ? { checks: JSON.parse(row.checks_json) as ProjectChecks } : {}),
+    ...(row.grow_tests === 0 ? { growTests: false as const } : {}),
     createdAt: row.created_at,
     lastOpenedAt: row.last_opened_at,
   };
@@ -823,6 +825,7 @@ export class DaemonStore {
     this.ensureColumn('orchestrations', 'result_commit', 'TEXT');
     this.ensureColumn('projects', 'run_json', 'TEXT');
     this.ensureColumn('projects', 'checks_json', 'TEXT');
+    this.ensureColumn('projects', 'grow_tests', 'INTEGER');
     this.ensureColumn('tasks', 'pr_url', 'TEXT');
     this.ensureColumn('tasks', 'archived', 'INTEGER NOT NULL DEFAULT 0');
     this.ensureColumn('tasks', 'queue_json', 'TEXT');
@@ -1265,6 +1268,11 @@ export class DaemonStore {
     this.db
       .prepare('UPDATE projects SET checks_json = ? WHERE id = ?')
       .run(JSON.stringify(checks), projectId);
+    return this.getProject(projectId);
+  }
+
+  public setProjectGrowTests(projectId: string, grow: boolean): Project | undefined {
+    this.db.prepare('UPDATE projects SET grow_tests = ? WHERE id = ?').run(grow ? 1 : 0, projectId);
     return this.getProject(projectId);
   }
 

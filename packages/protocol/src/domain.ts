@@ -34,6 +34,8 @@ export interface Project {
   run?: ProjectRun;
   /** How the jobs of plans are tested. Missing until the user has agreed to the commands. */
   checks?: ProjectChecks;
+  /** False when bots should not write tests for what they build. */
+  growTests?: false;
   createdAt: string;
   lastOpenedAt: string;
 }
@@ -249,6 +251,8 @@ export interface JobChecks {
   passedWork?: string;
   /** The tests also passed on this work combined with the work of the jobs before it. */
   together?: boolean;
+  /** How many test files the job added or changed. Missing when it changed no code. */
+  testFiles?: number;
 }
 
 /** A bot the planner made for one plan. It joins the crew only when the user adds it. */
@@ -330,6 +334,8 @@ export interface PlanRequest {
   id: string;
   at: string;
   text: string;
+  /** The user wants the first tests of the project as the first job. */
+  kind?: 'tests';
   /** Why the planner could not do it. The plan before it stays then. */
   error?: string;
 }
@@ -623,6 +629,15 @@ export interface RpcMethodMap {
     params: { projectId: string; checks: ProjectChecks };
     result: Project;
   };
+  'project.setGrowTests': {
+    params: { projectId: string; grow: boolean };
+    result: Project;
+  };
+  /** Whether a task changed code in a project without tests. */
+  'task.lacksTests': {
+    params: { taskId: string };
+    result: { lacksTests: boolean };
+  };
   'project.commits': {
     params: { projectId: string; limit?: number };
     result: CommitSummary[];
@@ -732,7 +747,7 @@ export interface RpcMethodMap {
   };
   /** Makes a plan that has not started again. Without a text it only tries once more. */
   'orchestration.revise': {
-    params: { orchestrationId: string; text?: string };
+    params: { orchestrationId: string; text?: string; kind?: 'tests' };
     result: Orchestration;
   };
   'orchestration.updateSubtasks': {
@@ -979,6 +994,7 @@ export type DaemonWsMessage =
   | { type: 'verify.completed'; verification: VerificationRecord }
   | { type: 'bot.updated'; bot: Bot }
   | { type: 'bot.deleted'; botId: string }
+  | { type: 'project.updated'; project: Project }
   | { type: 'orchestration.updated'; orchestration: Orchestration }
   | { type: 'orchestration.deleted'; orchestrationId: string }
   | { type: 'cli.detected'; clis: DetectedCli[] };

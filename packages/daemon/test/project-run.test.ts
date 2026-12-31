@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Task } from '@kumpanya/protocol';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { prepareRun, suggestRun } from '../src/git/project-run.js';
+import { prepareRun, suggestChecks, suggestRun } from '../src/git/project-run.js';
 
 let root: string;
 let repo: string;
@@ -49,6 +49,39 @@ describe('suggestRun', () => {
   it('leaves the command empty when nothing is known', async () => {
     fs.rmSync(path.join(repo, 'package.json'));
     expect(await suggestRun(repo)).toMatchObject({ command: '', setup: '' });
+  });
+});
+
+describe('suggestChecks', () => {
+  const guess = async () => (await suggestChecks(repo)).test;
+
+  it('finds the test script, also under another name', async () => {
+    expect(await suggestChecks(repo)).toEqual({ test: '', setup: 'npm install' });
+    write('package.json', JSON.stringify({ scripts: { test: 'echo "Error: no test specified" && exit 1' } }));
+    expect(await guess()).toBe('');
+    write('package.json', JSON.stringify({ scripts: { 'test:unit': 'vitest run', 'test:e2e': 'playwright test' } }));
+    expect(await guess()).toBe('npm run test:unit');
+  });
+
+  it('knows other tools, but only once there is a test', async () => {
+    fs.rmSync(path.join(repo, 'package.json'));
+    write('go.mod', 'module x');
+    expect(await guess()).toBe('');
+    write('x_test.go', 'package x\nfunc TestX(t *testing.T) {}');
+    expect(await guess()).toBe('go test ./...');
+    fs.rmSync(path.join(repo, 'go.mod'));
+    write('test_x.py', 'import unittest\nclass X(unittest.TestCase):\n  def test_x(self): pass');
+    expect(await guess()).toBe('python -m unittest');
+    write('requirements-dev.txt', 'pytest');
+    expect(await guess()).toBe('python -m pytest');
+    fs.rmSync(path.join(repo, 'test_x.py'));
+    write('App.sln', '');
+    expect(await guess()).toBe('');
+    write('App.Tests.csproj', '<PackageReference Include="Microsoft.NET.Test.Sdk" />');
+    expect(await guess()).toBe('dotnet test');
+    fs.rmSync(path.join(repo, 'App.Tests.csproj'));
+    write('Makefile', 'build:\n\tcc\ntest: build\n\t./run');
+    expect(await guess()).toBe('make test');
   });
 });
 
