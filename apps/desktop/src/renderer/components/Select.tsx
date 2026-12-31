@@ -199,7 +199,7 @@ export function Select<T extends string>({
         onClick={() => {
           if (!disabled) setOpen((v) => !v);
         }}
-        className={`kumpanya-press inline-flex items-center justify-between gap-2 rounded-[8px] border bg-[var(--in)] transition-colors hover:bg-[var(--hv)] focus-visible:outline-2 focus-visible:outline-[var(--ac)] focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45 ${sizeClass} ${
+        className={`kumpanya-press inline-flex items-center justify-between gap-2 rounded-[8px] border bg-[var(--in)] transition-colors hover:bg-[color-mix(in_srgb,var(--in),var(--ink)_5%)] focus-visible:outline-2 focus-visible:outline-[var(--ac)] focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45 ${sizeClass} ${
           fullWidth ? 'w-full' : ''
         }`}
         style={{

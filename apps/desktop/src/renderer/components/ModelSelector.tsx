@@ -231,7 +231,7 @@ export function ModelSelector({
         onClick={() => setOpen((v) => !v)}
         title="Select CLI provider and model"
         className={`kumpanya-press inline-flex items-center gap-1.5 rounded-[8px] px-2.5 transition-colors ${
-          compact ? 'h-7 min-w-0 max-w-[200px] text-[12px] hover:bg-[var(--hv)]' : 'h-8 border bg-[var(--in)] text-[13px] hover:bg-[var(--hv)]'
+          compact ? 'h-7 min-w-0 max-w-[200px] text-[12px] hover:bg-[var(--hv)]' : 'h-8 border bg-[var(--in)] text-[13px] hover:bg-[color-mix(in_srgb,var(--in),var(--ink)_5%)]'
         } ${fullWidth ? 'w-full justify-between' : ''}`}
         style={{
           color: 'var(--text-primary)',

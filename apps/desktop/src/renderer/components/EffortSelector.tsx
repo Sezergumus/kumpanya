@@ -163,7 +163,7 @@ export function EffortSelector({
             : 'Select reasoning effort level'
         }
         className={`kumpanya-press inline-flex items-center gap-1 rounded-[8px] transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
-          compact ? 'h-7 px-2 text-[12px] hover:bg-[var(--hv)]' : 'h-8 border bg-[var(--in)] px-2.5 text-[13px] hover:bg-[var(--hv)]'
+          compact ? 'h-7 px-2 text-[12px] hover:bg-[var(--hv)]' : 'h-8 border bg-[var(--in)] px-2.5 text-[13px] hover:bg-[color-mix(in_srgb,var(--in),var(--ink)_5%)]'
         } ${fullWidth ? 'w-full justify-between' : ''}`}
         style={{
           color: value ? 'var(--text-primary)' : 'var(--text-muted)',
