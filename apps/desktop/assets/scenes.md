@@ -93,6 +93,17 @@ Made with the image tool of Codex from this short prompt, nothing else added (th
 
 Then moved 90 pixels down, the free strip at the top filled from its own sky with a soft blend, so the arch stays clear of the title bar.
 
+## Dunes, Aurora, Volcano, Library, Old Street
+
+Made with the image tool of Codex from one short line each, nothing else added:
+
+- Dunes, light: "Realistic photo, vast desert sand dunes in bright daylight, pale sky, tiny lone traveller on a ridge centred in the upper half, calm lower half. 1536x1024."
+- Dunes, dark, with the light picture as reference: "The same dunes from the same place at night, realistic photo, moonlight, many stars, one small lit tent instead of the traveller, dark lower half. 1536x1024."
+- Aurora: "Realistic photo, northern lights over a snowy plain and a still lake, centred in the upper half, calm lower half. 1536x1024."
+- Volcano: "Realistic photo, distant volcano at night with thin lava streams, ..." with the same ending.
+- Library: "Realistic photo, old library with tall shelves and one warm lamp, ..."
+- Old Street: "Realistic photo, old Japanese street at evening after rain, paper lanterns, wet stones, ..."
+
 ## Added to Rain, Orbit, Grotesque and Meadow
 
 Format: 3:2 landscape, 1536x1024 pixels. It is the background of a desktop app, with chat text on top.

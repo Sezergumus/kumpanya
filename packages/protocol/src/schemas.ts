@@ -13,6 +13,7 @@ import {
   MAX_TRANSPARENCY,
   MAX_VERSIONS,
   THEME_IDS,
+  THEME_MODES,
   UI_PARTS,
 } from './domain.js';
 import { OwnThemeSchema, ThemeQuestionSchema } from './own-themes.js';
@@ -140,6 +141,7 @@ export const ThemeOptionsSchema = z.object({
   chatStrength: z.number().min(0).max(100),
   sidebarTint: z.number().min(0).max(100),
   // Settings from before these options have no value.
+  mode: z.enum(THEME_MODES).default('system'),
   motion: z.boolean().default(true),
   transparency: z.number().min(0).max(MAX_TRANSPARENCY).default(0),
   customStyles: z.boolean().default(true),

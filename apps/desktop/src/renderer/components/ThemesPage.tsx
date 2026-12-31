@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, Ellipsis, Play, Plus, SlidersHorizontal } from 'lucide-react';
-import { THEME_FILE_ENDING, type AppSettings, type DetectedCli, type OwnTheme } from '@kumpanya/protocol';
+import { Check, Ellipsis, Monitor, Moon, Play, Plus, SlidersHorizontal, Sun } from 'lucide-react';
+import { THEME_FILE_ENDING, type AppSettings, type DetectedCli, type OwnTheme, type ThemeMode } from '@kumpanya/protocol';
 import { anchorRect } from '../lib/anchorRect';
 import type { DaemonClient } from '../lib/client';
-import { getThemeInfo, THEME_GROUPS, useShownLook, type AnyThemeId } from '../lib/look';
+import { getThemeInfo, hasBothModes, THEME_GROUPS, useShownLook, type AnyThemeId } from '../lib/look';
 import { setOwnThemes, useOwnThemes } from '../lib/ownThemes';
 import { createMotion, type SceneInfo } from '../lib/scene';
 import { openDraft, useThemeDraft } from '../lib/themeDraft';
@@ -110,15 +110,23 @@ function ThemePreview({ id, moves }: { id: AnyThemeId; moves: boolean }) {
   );
 }
 
+const MODES: { mode: ThemeMode; label: string; Icon: typeof Sun }[] = [
+  { mode: 'system', label: 'Like the computer', Icon: Monitor },
+  { mode: 'light', label: 'Light', Icon: Sun },
+  { mode: 'dark', label: 'Dark', Icon: Moon },
+];
+
 interface CardProps {
   id: AnyThemeId;
   active: boolean;
   canMove: boolean;
-  onSelect: () => void;
+  /** Set for a theme with a light and a dark version. */
+  mode?: ThemeMode;
+  onSelect: (mode?: ThemeMode) => void;
   onMenu: (x: number, y: number) => void;
 }
 
-function ThemeCard({ id, active, canMove, onSelect, onMenu }: CardProps) {
+function ThemeCard({ id, active, canMove, mode, onSelect, onMenu }: CardProps) {
   const [hovered, setHovered] = useState(false);
   const { label } = getThemeInfo(id);
   return (
@@ -128,7 +136,7 @@ function ThemeCard({ id, active, canMove, onSelect, onMenu }: CardProps) {
         role="radio"
         aria-checked={active}
         title={isAnimated(id) ? 'Animated' : undefined}
-        onClick={onSelect}
+        onClick={() => onSelect()}
         onContextMenu={(e) => {
           e.preventDefault();
           onMenu(e.clientX, e.clientY);
@@ -148,6 +156,23 @@ function ThemeCard({ id, active, canMove, onSelect, onMenu }: CardProps) {
           {active && <Check size={14} strokeWidth={2} className="shrink-0" style={{ color: 'var(--ac-fg)' }} />}
         </span>
       </button>
+      {mode && (
+        <span role="group" aria-label={`Light or dark for ${label}`} className="absolute right-11 bottom-1.5 flex">
+          {MODES.map(({ mode: value, label: name, Icon }) => (
+            <IconButton
+              key={value}
+              title={name}
+              aria-label={name}
+              aria-pressed={mode === value}
+              active={mode === value}
+              style={{ color: mode === value ? 'var(--ac-fg)' : undefined }}
+              onClick={() => onSelect(value)}
+            >
+              <Icon size={14} strokeWidth={1.7} />
+            </IconButton>
+          ))}
+        </span>
+      )}
       <IconButton
         aria-label={`More for ${label}`}
         aria-haspopup="menu"
@@ -176,7 +201,7 @@ export function ThemesPage({
   settings: AppSettings;
   client: DaemonClient | null;
   clis: DetectedCli[];
-  onSelect: (theme: AnyThemeId) => void;
+  onSelect: (theme: AnyThemeId, mode?: ThemeMode) => void;
   onSettings: (settings: AppSettings) => void;
   onAdjust: () => void;
   onNotify: (message: string, tone?: 'error') => void;
@@ -269,7 +294,8 @@ export function ThemesPage({
       id={id}
       active={id === settings.theme}
       canMove={canMove}
-      onSelect={() => onSelect(id)}
+      mode={hasBothModes(id) ? settings.themeOptions.mode : undefined}
+      onSelect={(mode) => onSelect(id, mode)}
       onMenu={(x, y) => setMenu({ id, x, y })}
     />
   );

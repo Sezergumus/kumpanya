@@ -519,6 +519,11 @@ export const THEME_IDS = [
   'rain',
   'orbit',
   'horizon',
+  'dunes',
+  'aurora',
+  'volcano',
+  'library',
+  'street',
   'grotesque',
   'lagoon',
   'meadow',
@@ -543,7 +548,12 @@ export type ThemeId = (typeof THEME_IDS)[number];
 export const PICTURE_SOURCES = ['theme', 'own', 'none'] as const;
 export type PictureSource = (typeof PICTURE_SOURCES)[number];
 
+/** For a theme with a light and a dark version. `system` follows the computer. */
+export const THEME_MODES = ['system', 'light', 'dark'] as const;
+export type ThemeMode = (typeof THEME_MODES)[number];
+
 export interface ThemeOptions {
+  mode: ThemeMode;
   /** Hex color such as #2a62e4, or null for the theme's own. */
   accent: string | null;
   picture: PictureSource;
@@ -569,6 +579,7 @@ export interface ThemeOptions {
 export const MAX_TRANSPARENCY = 50;
 
 export const DEFAULT_THEME_OPTIONS: ThemeOptions = {
+  mode: 'system',
   accent: null,
   picture: 'theme',
   pixels: false,

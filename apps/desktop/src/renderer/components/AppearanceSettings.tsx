@@ -1,13 +1,19 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, ImagePlus, Minus, Plus } from 'lucide-react';
-import { DEFAULT_THEME_OPTIONS, MAX_TRANSPARENCY, type PictureSource } from '@kumpanya/protocol';
-import { getThemeInfo, readPictureFile, type Look } from '../lib/look';
+import { DEFAULT_THEME_OPTIONS, MAX_TRANSPARENCY, type PictureSource, type ThemeMode } from '@kumpanya/protocol';
+import { getThemeInfo, hasBothModes, readPictureFile, type Look } from '../lib/look';
 import { UI_SCALES, resetUiScale, stepUiScale, useUiScale } from '../lib/uiScale';
 import { ColorPicker } from './ColorPicker';
 import { Slider } from './Slider';
 import { Button, IconButton } from './Button';
 import { Select } from './Select';
 import { Switch } from './Switch';
+
+const MODES: { value: ThemeMode; label: string }[] = [
+  { value: 'system', label: 'Like the computer' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+];
 
 const ACCENTS = ['#2a62e4', '#2f7d5b', '#e08a4f', '#b8405e', '#7a5bd0'];
 
@@ -81,7 +87,7 @@ export function AppearanceSettings({
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [fileError, setFileError] = useState<string | null>(null);
-  const info = getThemeInfo(look.theme);
+  const info = getThemeInfo(look.theme, look.mode);
   const accent = look.accent ?? info.accent;
   const hasPicture = look.picture === 'own' ? ownPicture !== null : look.picture === 'theme' && Boolean(info.scene);
   const set = (patch: Partial<Look>) => onChange({ ...look, ...patch }, ownPicture);
@@ -157,6 +163,12 @@ export function AppearanceSettings({
           <span style={{ color: 'var(--mu)' }}>Change…</span>
         </Button>
       </Row>
+
+      {hasBothModes(look.theme) && (
+        <Row label="Light or dark">
+          <Select ariaLabel="Light or dark" value={look.mode} options={MODES} onChange={(mode) => set({ mode })} />
+        </Row>
+      )}
 
       <Row label="Accent color">
         <div className="flex items-center gap-2">

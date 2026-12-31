@@ -16,7 +16,7 @@ export interface SceneInfo {
   motion?: SceneMotion;
 }
 
-export type SceneMotion = 'drops' | 'stars' | 'disk' | 'canal' | 'strait' | 'clouds' | 'snow' | 'shadowPlay';
+export type SceneMotion = 'drops' | 'stars' | 'disk' | 'canal' | 'strait' | 'clouds' | 'snow' | 'shadowPlay' | 'desertNight' | 'sand' | 'aurora' | 'embers' | 'dust' | 'petals';
 
 export interface Box {
   x: number;
@@ -439,6 +439,173 @@ function snow(width: number, height: number): Draw {
   };
 }
 
+/** Veils of sand that the wind carries over the slopes. */
+function sand(width: number, height: number): Draw {
+  const random = randomFrom(5);
+  const veils = Array.from({ length: 70 }, () => ({
+    x: random(),
+    y: 0.45 + random() ** 1.6 * 0.5,
+    length: 30 + random() * 90,
+    speed: 0.02 + random() * 0.035,
+    sway: random() * 6,
+  }));
+  return (context, seconds) => {
+    context.lineCap = 'round';
+    context.lineWidth = 1.2;
+    for (const { x, y, length, speed, sway } of veils) {
+      const share = (x + seconds * speed) % 1;
+      const left = share * (width + length) - length;
+      const top = y * height + Math.sin(seconds * 0.5 + sway) * 4;
+      const light = Math.sin(share * Math.PI) * (0.6 + 0.4 * Math.sin(seconds * 0.8 + sway));
+      const veil = context.createLinearGradient(left, 0, left + length, 0);
+      veil.addColorStop(0, 'rgba(255, 244, 222, 0)');
+      veil.addColorStop(0.6, `rgba(255, 244, 222, ${(0.5 * light).toFixed(3)})`);
+      veil.addColorStop(1, 'rgba(255, 244, 222, 0)');
+      context.strokeStyle = veil;
+      context.beginPath();
+      context.moveTo(left, top);
+      context.quadraticCurveTo(left + length / 2, top - 5, left + length, top + 2);
+      context.stroke();
+    }
+  };
+}
+
+/**
+ * The picture itself, only brighter. Drawn faintly over it, a place in the picture lights up. Only
+ * where `where` is solid, so the rest of the scene stands still.
+ */
+function brighten(
+  image: HTMLImageElement,
+  width: number,
+  height: number,
+  by: number,
+  where: (context: CanvasRenderingContext2D) => CanvasGradient,
+): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+  if (context) {
+    context.filter = `brightness(${by})`;
+    context.drawImage(image, 0, 0, width, height);
+    context.filter = 'none';
+    context.globalCompositeOperation = 'destination-in';
+    context.fillStyle = where(context);
+    context.fillRect(0, 0, width, height);
+  }
+  return canvas;
+}
+
+/** Slow waves of light that run through the aurora and its reflection. */
+function aurora(width: number, height: number, image: HTMLImageElement): Draw {
+  // The sky and its reflection, not the snow between them.
+  const bright = brighten(image, width, height, 1.5, (context) => {
+    const area = context.createLinearGradient(0, 0, 0, height);
+    for (const [at, solid] of [[0, 0.3], [0.2, 1], [0.38, 1], [0.48, 0], [0.62, 0], [0.76, 0.5], [1, 0]] as const) {
+      area.addColorStop(at, `rgba(0, 0, 0, ${solid})`);
+    }
+    return area;
+  });
+  const strip = 3;
+  return (context, seconds) => {
+    for (let x = 0; x < width; x += strip) {
+      const wave = Math.sin(x * 0.009 - seconds * 0.5) * Math.sin(x * 0.019 + seconds * 0.31);
+      if (wave <= 0) continue;
+      context.globalAlpha = wave * wave * (3 - 2 * wave) * 0.7;
+      context.drawImage(bright, x, 0, strip, height, x, 0, strip, height);
+    }
+    context.globalAlpha = 1;
+  };
+}
+
+/** Lava that glows up and down, and sparks over the crater. */
+function embers(width: number, height: number, image: HTMLImageElement): Draw {
+  const [craterX, craterY] = [0.497 * width, 0.27 * height];
+  const bright = brighten(image, width, height, 1.6, (context) => {
+    const area = context.createRadialGradient(craterX, craterY + 30, 20, craterX, craterY + 30, 190);
+    area.addColorStop(0, 'rgba(0, 0, 0, 1)');
+    area.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    return area;
+  });
+  const random = randomFrom(9);
+  const sparks = Array.from({ length: 34 }, () => ({
+    start: random(),
+    time: 4 + random() * 5,
+    aside: (random() - 0.5) * 22,
+    rise: 50 + random() * 95,
+    drift: 10 + random() * 60,
+    size: 0.6 + random() * 0.8,
+  }));
+  return (context, seconds) => {
+    context.globalAlpha = 0.3 + 0.3 * Math.sin(seconds * 0.9) * Math.sin(seconds * 0.37);
+    context.drawImage(bright, 0, 0);
+    context.globalAlpha = 1;
+    for (const { start, time, aside, rise, drift, size } of sparks) {
+      const age = (seconds / time + start) % 1;
+      const x = craterX + aside * (0.4 + age) + drift * age * age + Math.sin(age * 9 + aside) * 2;
+      const y = craterY - rise * (1 - (1 - age) ** 1.6);
+      context.fillStyle = `rgba(255, ${Math.round(190 - 100 * age)}, ${Math.round(110 - 70 * age)}, ${(0.95 * (1 - age)).toFixed(3)})`;
+      context.beginPath();
+      context.arc(x, y, size, 0, Math.PI * 2);
+      context.fill();
+    }
+  };
+}
+
+/** Dust that floats in the light of the lamp. */
+function dust(width: number, height: number): Draw {
+  const [lampX, lampY] = [0.515 * width, 0.38 * height];
+  const random = randomFrom(13);
+  const grains = Array.from({ length: 60 }, () => ({
+    x: (random() - 0.5) * 420,
+    y: (random() - 0.5) * 260,
+    size: 0.5 + random() * 0.8,
+    pace: 0.05 + random() * 0.09,
+    sway: random() * 6,
+  }));
+  return (context, seconds) => {
+    for (const { x, y, size, pace, sway } of grains) {
+      const atX = x + Math.sin(seconds * pace + sway) * 26;
+      const atY = y + Math.cos(seconds * pace * 1.3 + sway * 2) * 18;
+      const near = Math.max(0, 1 - Math.hypot(atX / 230, atY / 150));
+      const light = near * (0.55 + 0.45 * Math.sin(seconds * 0.7 + sway * 3));
+      context.fillStyle = `rgba(255, 222, 165, ${(0.8 * light).toFixed(3)})`;
+      context.beginPath();
+      context.arc(lampX + atX, lampY + atY, size, 0, Math.PI * 2);
+      context.fill();
+    }
+  };
+}
+
+/** Petals that come down from the cherry tree. */
+function petals(width: number, height: number): Draw {
+  const random = randomFrom(19);
+  const all = Array.from({ length: 30 }, () => ({
+    x: random() * 1.1 - 0.25,
+    start: random(),
+    time: 16 + random() * 14,
+    size: 1.6 + random() * 1.5,
+    sway: random() * 6,
+    color: random() > 0.5 ? '244, 194, 208' : '232, 164, 186',
+  }));
+  return (context, seconds) => {
+    for (const { x, start, time, size, sway, color } of all) {
+      const age = (seconds / time + start) % 1;
+      const atX = (x + age * 0.28) * width + Math.sin(seconds * 0.9 + sway) * 9;
+      const atY = age * height * 0.92 - 8;
+      const turn = Math.sin(seconds * 1.4 + sway);
+      context.save();
+      context.translate(atX, atY);
+      context.rotate(sway + seconds * 0.4);
+      context.fillStyle = `rgba(${color}, ${(0.85 * Math.min(1, (1 - age) * 5)).toFixed(3)})`;
+      context.beginPath();
+      context.ellipse(0, 0, size, size * (0.25 + 0.4 * Math.abs(turn)), 0, 0, Math.PI * 2);
+      context.fill();
+      context.restore();
+    }
+  };
+}
+
 export function createMotion(motion: SceneMotion, pixel: number | undefined, image: HTMLImageElement): MotionLayer {
   // The puppets are parts of the picture, so they need all of its pixels.
   const size = pixel ?? (motion === 'shadowPlay' ? 1 : 1.6);
@@ -453,6 +620,13 @@ export function createMotion(motion: SceneMotion, pixel: number | undefined, ima
     shadowPlay: () => shadowPlay(width, height, image),
     clouds: () => clouds(width),
     snow: () => snow(width, height),
+    // Only in the sky, above the slopes.
+    desertNight: () => stars(width, height, { x: 0.5, y: 1, wide: 5, high: 0.7 }),
+    sand: () => sand(width, height),
+    aurora: () => aurora(width, height, image),
+    embers: () => embers(width, height, image),
+    dust: () => dust(width, height),
+    petals: () => petals(width, height),
   };
   return { width, height, rate: pixel ? 12 : 20, draw: draws[motion]() };
 }

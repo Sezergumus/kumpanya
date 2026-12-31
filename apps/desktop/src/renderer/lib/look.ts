@@ -6,22 +6,29 @@ import {
   type OwnTheme,
   type OwnThemeId,
   type ThemeId,
+  type ThemeMode,
   type ThemeMotion,
   type ThemeOptions,
 } from '@kumpanya/protocol';
 import alps from '../assets/scenes/alps.webp?inline';
 import amphora from '../assets/scenes/amphora.webp?inline';
+import aurora from '../assets/scenes/aurora.webp?inline';
 import babel from '../assets/scenes/babel.webp?inline';
 import bosphorus from '../assets/scenes/bosphorus.webp?inline';
+import dunesDay from '../assets/scenes/dunes-day.webp?inline';
+import dunesNight from '../assets/scenes/dunes-night.webp?inline';
 import grotesque from '../assets/scenes/grotesque.webp?inline';
 import horizon from '../assets/scenes/horizon.webp?inline';
 import iznik from '../assets/scenes/iznik.webp?inline';
 import karagoz from '../assets/scenes/karagoz.webp?inline';
 import kilim from '../assets/scenes/kilim.webp?inline';
 import lagoon from '../assets/scenes/lagoon.webp?inline';
+import library from '../assets/scenes/library.webp?inline';
 import meadow from '../assets/scenes/meadow.webp?inline';
 import orbit from '../assets/scenes/orbit.webp?inline';
 import rain from '../assets/scenes/rain.webp?inline';
+import street from '../assets/scenes/street.webp?inline';
+import volcano from '../assets/scenes/volcano.webp?inline';
 import wave from '../assets/scenes/wave.webp?inline';
 import winter from '../assets/scenes/winter.webp?inline';
 import { contrast, isDark, readable } from './color';
@@ -40,6 +47,8 @@ export interface ThemeInfo {
   scene?: SceneInfo;
   /** The letters on the preview card of a theme without a picture. */
   font?: string;
+  /** The light version of a dark theme that has both. Its colors are in tokens.css under `[data-theme='light']`. */
+  light?: ThemeInfo;
   /** Set for a theme of the user. */
   own?: OwnTheme;
 }
@@ -78,6 +87,54 @@ export const THEMES: Record<ThemeId, ThemeInfo> = {
     bg: '#0a0708',
     side: '#100b0d',
     scene: { picture: horizon, subjectMiddle: 0.31, motion: 'disk' },
+  },
+  dunes: {
+    label: 'Dunes',
+    mode: 'dark',
+    accent: '#e0a35c',
+    bg: '#0a0d14',
+    side: '#0d111a',
+    scene: { picture: dunesNight, subjectMiddle: 0.36, motion: 'desertNight' },
+    light: {
+      label: 'Dunes',
+      mode: 'light',
+      accent: '#a8571f',
+      bg: '#fdf7ec',
+      side: '#f7ead4',
+      scene: { picture: dunesDay, subjectMiddle: 0.36, motion: 'sand' },
+    },
+  },
+  aurora: {
+    label: 'Aurora',
+    mode: 'dark',
+    accent: '#4fd08a',
+    bg: '#07101a',
+    side: '#09141f',
+    scene: { picture: aurora, subjectMiddle: 0.36, motion: 'aurora' },
+  },
+  volcano: {
+    label: 'Volcano',
+    mode: 'dark',
+    accent: '#f0623a',
+    bg: '#0b0c11',
+    side: '#0f1016',
+    scene: { picture: volcano, subjectMiddle: 0.34, motion: 'embers' },
+  },
+  library: {
+    label: 'Library',
+    mode: 'dark',
+    accent: '#d99a4e',
+    bg: '#120b06',
+    side: '#170e08',
+    scene: { picture: library, subjectMiddle: 0.36, motion: 'dust' },
+  },
+  street: {
+    label: 'Old Street',
+    mode: 'dark',
+    accent: '#e58ba4',
+    bg: '#100c12',
+    side: '#151017',
+    scene: { picture: street, subjectMiddle: 0.34, motion: 'petals' },
   },
   grotesque: {
     label: 'Grotesque',
@@ -220,7 +277,7 @@ export const THEMES: Record<ThemeId, ThemeInfo> = {
 /** The order of the page with all themes. */
 export const THEME_GROUPS: readonly { title: string; ids: readonly ThemeId[] }[] = [
   { title: 'Plain', ids: ['light', 'dark'] },
-  { title: 'Photo', ids: ['alps', 'rain', 'orbit', 'horizon'] },
+  { title: 'Photo', ids: ['alps', 'rain', 'orbit', 'horizon', 'dunes', 'aurora', 'volcano', 'library', 'street'] },
   { title: 'Art', ids: ['babel', 'wave', 'amphora', 'iznik', 'karagoz', 'kilim', 'grotesque'] },
   { title: 'Pixel', ids: ['bosphorus', 'lagoon', 'meadow', 'winter'] },
   { title: 'Text only', ids: ['terminal', 'amber', 'blueprint', 'manuscript', 'newsprint', 'ink'] },
@@ -255,12 +312,24 @@ export function describeOwnTheme(theme: OwnTheme): ThemeInfo {
   return info;
 }
 
-/** Also answers for a theme of the user. One that is not loaded yet looks like the plain one. */
-export function getThemeInfo(id: AnyThemeId): ThemeInfo {
-  if (!isOwnThemeId(id)) return THEMES[id];
+const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
+
+/**
+ * Also answers for a theme of the user. One that is not loaded yet looks like the plain one. A theme
+ * with a light and a dark version answers with the chosen one.
+ */
+export function getThemeInfo(id: AnyThemeId, mode: ThemeMode = saved.look.mode): ThemeInfo {
+  if (!isOwnThemeId(id)) {
+    const info = THEMES[id];
+    const light = mode === 'system' ? !systemDark.matches : mode === 'light';
+    return light && info.light ? info.light : info;
+  }
   const own = findOwnTheme(id);
   return own ? describeOwnTheme(own) : THEMES.light;
 }
+
+/** Whether the theme has a light and a dark version. */
+export const hasBothModes = (id: AnyThemeId) => !isOwnThemeId(id) && THEMES[id].light !== undefined;
 
 /** The theme before or after this one, in the order of that page. */
 export function stepTheme(theme: AnyThemeId, step: 1 | -1): AnyThemeId {
@@ -368,7 +437,7 @@ function getSideTint(look: Look, own: OwnTheme | undefined, picture: string | nu
 
 function draw(): void {
   const look: Look = preview ? { ...saved.look, accent: null, picture: 'theme' } : saved.look;
-  const info = preview ? describeOwnTheme(preview) : getThemeInfo(look.theme);
+  const info = preview ? describeOwnTheme(preview) : getThemeInfo(look.theme, look.mode);
   const { own } = info;
   const scene = look.picture === 'theme' ? (info.scene ?? null) : null;
   const picture = look.picture === 'own' ? saved.ownPicture : (scene?.picture ?? null);
@@ -407,6 +476,8 @@ function draw(): void {
   shown = { look, picture, scene, weather, dark: info.mode === 'dark' };
   for (const listener of listeners) listener();
 }
+
+systemDark.addEventListener('change', draw);
 
 function subscribe(listener: () => void) {
   listeners.add(listener);

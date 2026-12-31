@@ -256,6 +256,9 @@ describe('DaemonStore', () => {
     // Options saved before there was a motion switch.
     const { motion: _motion, ...older } = themeOptions;
     expect(schema.parse({ themeOptions: older }).themeOptions?.motion).toBe(true);
+    const { mode: _mode, ...oldest } = older;
+    expect(schema.parse({ themeOptions: oldest }).themeOptions?.mode).toBe('system');
+    expect(schema.safeParse({ themeOptions: { ...themeOptions, mode: 'dusk' } }).success).toBe(false);
     expect(schema.safeParse({ themeOptions: { ...themeOptions, accent: 'red;}' } }).success).toBe(false);
   });
 

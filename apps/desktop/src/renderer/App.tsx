@@ -49,7 +49,7 @@ import {
   getDaemonBootstrap,
   type ConnectionStatus,
 } from './lib/client';
-import { applyLook, getThemeInfo, isPreviewing, readLastLook, readOwnPicture, saveLastLook, stepTheme, type AnyThemeId } from './lib/look';
+import { applyLook, getThemeInfo, hasBothModes, isPreviewing, readLastLook, readOwnPicture, saveLastLook, stepTheme, useShownLook, type AnyThemeId } from './lib/look';
 import { setOwnThemes, useOwnThemes } from './lib/ownThemes';
 import { hasTalk } from './lib/crew';
 import { getTaskBucket } from './lib/taskGrouping';
@@ -436,7 +436,9 @@ export function App() {
 
   // Apply theme to document root & native window chrome
   const ownThemes = useOwnThemes();
-  const themeMode = getThemeInfo(settings.theme).mode;
+  // Drawn again when the computer changes between light and dark.
+  useShownLook();
+  const themeMode = getThemeInfo(settings.theme, settings.themeOptions.mode).mode;
   useLayoutEffect(() => {
     const look = { theme: settings.theme, ...settings.themeOptions };
     applyLook(look, readOwnPicture());
@@ -2351,14 +2353,19 @@ export function App() {
     [client]
   );
 
-  const handleSelectTheme = async (theme: AnyThemeId) => {
+  const handleSelectTheme = async (theme: AnyThemeId, mode = settings.themeOptions.mode) => {
     // A theme starts with its own color and picture. A picture chosen in the settings stays, but
     // not over a theme the user made.
+    // Between its light and its dark version nothing else changes.
     const { picture } = settings.themeOptions;
+    const onlyMode = theme === settings.theme && mode !== settings.themeOptions.mode;
     const themeOptions = {
       ...settings.themeOptions,
-      accent: null,
-      picture: picture === 'own' && !isOwnThemeId(theme) ? picture : ('theme' as const),
+      mode,
+      ...(!onlyMode && {
+        accent: null,
+        picture: picture === 'own' && !isOwnThemeId(theme) ? picture : ('theme' as const),
+      }),
     };
     setSettings((prev) => ({ ...prev, theme, themeOptions }));
     try {
@@ -2378,13 +2385,17 @@ export function App() {
 
   const handleToggleTheme = useCallback(() => {
     const nextTheme = themeMode === 'light' ? 'dark' : 'light';
+    if (hasBothModes(settings.theme)) {
+      void handleSelectTheme(settings.theme, nextTheme);
+      return;
+    }
     setSettings((prev) => ({ ...prev, theme: nextTheme }));
     if (client) {
       void client.rpc('settings.update', { theme: nextTheme }).catch(() => {
         // Keep local theme even if persistence fails momentarily.
       });
     }
-  }, [themeMode, client]);
+  }, [themeMode, client, settings.theme, settings.themeOptions]);
 
   const handleStartProject = async (task: Task) => {
     const host = window.kumpanyaHost;
@@ -3224,7 +3235,7 @@ export function App() {
                 settings={settings}
                 client={client}
                 clis={clis}
-                onSelect={(theme) => void handleSelectTheme(theme)}
+                onSelect={(theme, mode) => void handleSelectTheme(theme, mode)}
                 onSettings={setSettings}
                 onAdjust={() => openSettings('appearance')}
                 onNotify={notify}
