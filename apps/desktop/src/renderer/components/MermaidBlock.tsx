@@ -16,9 +16,13 @@ function readColor(name: string): string {
   canvas.width = canvas.height = 1;
   const probe = document.body.appendChild(document.createElement('span'));
   probe.style.color = `var(${name})`;
-  const color = getComputedStyle(probe).color;
+  probe.style.backgroundColor = 'var(--bg)';
+  const { color, backgroundColor } = getComputedStyle(probe);
   probe.remove();
   const context = canvas.getContext('2d', { willReadFrequently: true })!;
+  // Some colors are see-through, so they need the background below them.
+  context.fillStyle = backgroundColor;
+  context.fillRect(0, 0, 1, 1);
   context.fillStyle = color;
   context.fillRect(0, 0, 1, 1);
   const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
