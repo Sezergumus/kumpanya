@@ -3,7 +3,7 @@ import { ListChecks } from 'lucide-react';
 import type { ProjectChecks } from '@kumpanya/protocol';
 import { Button } from './Button';
 
-function Command({
+export function Command({
   label,
   hint,
   value,
@@ -39,6 +39,8 @@ export function PlanChecks({
   isNew,
   isEditing,
   reviews,
+  addsTests,
+  onAddTests,
   onEdit,
   onChange,
 }: {
@@ -47,6 +49,10 @@ export function PlanChecks({
   isNew: boolean;
   isEditing: boolean;
   reviews: boolean;
+  /** The first job of this plan sets the tests up. */
+  addsTests: boolean;
+  /** Asks the planner for such a job. */
+  onAddTests: () => void;
   onEdit: () => void;
   onChange: (checks: ProjectChecks) => void;
 }) {
@@ -79,7 +85,13 @@ export function PlanChecks({
               />
             </div>
           </>
+        ) : addsTests && !checks.test ? (
+          <p>
+            The first job sets up tests. Kumpanya then runs them after each job
+            {review && `, before ${review}`}.
+          </p>
         ) : (
+          <>
           <p className="flex flex-wrap items-center gap-x-1.5">
             <span>After each job:</span>
             {checks.test ? (
@@ -92,6 +104,15 @@ export function PlanChecks({
               Change
             </Button>
           </p>
+          {!checks.test && (
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5" style={{ color: 'var(--mu)' }}>
+              <span>This project has no tests, so mistakes are easier to miss.</span>
+              <Button size="sm" title="The planner makes the plan again with a job for it" onClick={onAddTests}>
+                Write tests first
+              </Button>
+            </div>
+          )}
+          </>
         )}
       </div>
     </div>

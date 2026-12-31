@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, FolderGit2, LayoutPanelLeft, Palette, SlidersHorizontal, Terminal, X } from 'lucide-react';
+import { Check, FolderGit2, LayoutPanelLeft, ListChecks, Palette, SlidersHorizontal, Terminal, X } from 'lucide-react';
 import {
   PROVIDER_LABELS,
   MAX_PARALLEL_JOBS,
@@ -8,6 +8,8 @@ import {
   PROVIDER_ORDER,
   type AppSettings,
   type DetectedCli,
+  type Project,
+  type ProjectChecks,
   type ProviderId,
   type UiPart,
 } from '@kumpanya/protocol';
@@ -15,11 +17,12 @@ import { applyLook, readOwnPicture, saveOwnPicture, type Look } from '../lib/loo
 import { AppearanceSettings } from './AppearanceSettings';
 import { Button, IconButton } from './Button';
 import { ProviderIcon } from './ProviderIcon';
+import { ProjectTests, type TestsDraft } from './ProjectTests';
 import { RescanButton } from './RescanButton';
 import { Select } from './Select';
 import { Switch } from './Switch';
 
-export type SettingsTab = 'general' | 'appearance' | 'layout' | 'workspace' | 'clis';
+export type SettingsTab = 'general' | 'appearance' | 'layout' | 'workspace' | 'tests' | 'clis';
 
 const LAYOUT_PARTS: ReadonlyArray<{ id: UiPart; label: string; hint: string }> = [
   { id: 'usageBar', label: 'Usage', hint: 'Remaining CLI limits, next to the settings icon' },
@@ -44,6 +47,13 @@ interface SettingsModalProps {
   onSave: (patch: Partial<AppSettings>) => Promise<void>;
   onRescanClis: () => Promise<string | null>;
   rescanning?: boolean;
+  projects: readonly Project[];
+  /** The one on screen. */
+  projectId: string | null;
+  onSuggestChecks: (projectId: string) => Promise<ProjectChecks | null>;
+  onSaveProject: (projectId: string, checks: ProjectChecks, grow: boolean) => Promise<void>;
+  /** Closes the settings and gets a task for it ready. */
+  onWriteTests: (projectId: string) => void;
 }
 
 export function SettingsModal({
@@ -55,6 +65,11 @@ export function SettingsModal({
   onSave,
   onRescanClis,
   rescanning,
+  projects,
+  projectId,
+  onSuggestChecks,
+  onSaveProject,
+  onWriteTests,
 }: SettingsModalProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
   const [look, setLook] = useState<Look>({ theme: settings.theme, ...settings.themeOptions });
@@ -72,6 +87,7 @@ export function SettingsModal({
   const [planApproval, setPlanApproval] = useState(settings.planApproval);
   const [autoTitles, setAutoTitles] = useState(settings.autoTitles);
   const [hiddenParts, setHiddenParts] = useState(settings.hiddenParts);
+  const [testDrafts, setTestDrafts] = useState<Record<string, TestsDraft>>({});
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -93,6 +109,7 @@ export function SettingsModal({
 
   useEffect(() => {
     if (open) {
+      setTestDrafts({});
       setLook({ theme: settings.theme, ...settings.themeOptions });
       setOwnPicture(readOwnPicture());
       setDefaultProvider(settings.defaultProvider);
@@ -135,6 +152,9 @@ export function SettingsModal({
       }
       const { theme, ...themeOptions } = look;
       if (ownPicture && ownPicture !== readOwnPicture()) saveOwnPicture(ownPicture);
+      for (const [id, { test, setup, grow }] of Object.entries(testDrafts)) {
+        await onSaveProject(id, { test: test.trim(), setup: setup.trim() }, grow);
+      }
       await onSave({
         theme,
         themeOptions,
@@ -168,6 +188,7 @@ export function SettingsModal({
     { id: 'appearance', label: 'Appearance', icon: <Palette size={14} strokeWidth={1.7} /> },
     { id: 'layout', label: 'Layout', icon: <LayoutPanelLeft size={14} strokeWidth={1.7} /> },
     { id: 'workspace', label: 'Workspace', icon: <FolderGit2 size={14} strokeWidth={1.7} /> },
+    { id: 'tests', label: 'Tests', icon: <ListChecks size={14} strokeWidth={1.7} /> },
     { id: 'clis', label: 'CLIs', icon: <Terminal size={14} strokeWidth={1.7} />, badge: readyCount },
   ];
 
@@ -546,6 +567,19 @@ export function SettingsModal({
                     .
                   </p>
                 </div>
+              </div>
+            )}
+
+            {activeTab === 'tests' && (
+              <div role="tabpanel" id="settings-panel-tests" aria-labelledby="settings-tab-tests">
+                <ProjectTests
+                  projects={projects}
+                  initialId={projectId}
+                  drafts={testDrafts}
+                  onChange={(id, draft) => setTestDrafts((prev) => ({ ...prev, [id]: draft }))}
+                  onSuggest={onSuggestChecks}
+                  onWriteTests={onWriteTests}
+                />
               </div>
             )}
 

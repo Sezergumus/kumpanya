@@ -39,6 +39,7 @@ import {
   type Task,
   type VerificationIssue,
   type VerificationRecord,
+  FIRST_TESTS_PROMPT,
 } from '@kumpanya/protocol';
 import {
   DaemonClient,
@@ -49,6 +50,7 @@ import {
 import { applyLook, readLastLook, readOwnPicture, saveLastLook, THEMES } from './lib/look';
 import { hasTalk } from './lib/crew';
 import { getTaskBucket } from './lib/taskGrouping';
+import { useTestOffer } from './lib/testOffer';
 import { useGithubLists, type LibraryTab } from './lib/library';
 import { clearDraft, prependDraft, takeFromDraft, restoreDraft } from './lib/drafts';
 import { isPrimaryMod } from './lib/shortcuts';
@@ -1448,10 +1450,10 @@ export function App() {
   };
 
   const handleRevisePlan = useCallback(
-    async (orchestrationId: string, text?: string): Promise<boolean> => {
+    async (orchestrationId: string, text?: string, kind?: 'tests'): Promise<boolean> => {
       if (!client) return false;
       try {
-        const plan = await client.rpc('orchestration.revise', { orchestrationId, text });
+        const plan = await client.rpc('orchestration.revise', { orchestrationId, text, kind });
         setOrchestrations((prev) => upsertById(prev, plan));
         return true;
       } catch (err) {
@@ -2177,6 +2179,10 @@ export function App() {
     }
   };
 
+  const { lacksTests, dismissTests } = useTestOffer(
+    client,
+    activeTask && !planOfJob(orchestrations, activeTask.id) ? activeTask : null,
+  );
   const github = useGithubLists(client, activeView === 'library');
   /** Puts an issue into the message box of a new task, where the user can still change it. */
   const handleStartIssue = async (projectId: string, number: number) => {
@@ -2412,6 +2418,17 @@ export function App() {
     }
   };
 
+  /** Throws, so that the settings can show the error. */
+  const handleSaveProjectTests = async (projectId: string, checks: ProjectChecks, grow: boolean) => {
+    if (!client) throw new Error('Not connected yet');
+    // Empty commands for a project nobody has set up would keep the app from asking later.
+    if (checks.test || projects.some((p) => p.id === projectId && p.checks)) {
+      await client.rpc('project.setChecks', { projectId, checks });
+    }
+    const updated = await client.rpc('project.setGrowTests', { projectId, grow });
+    setProjects((prev) => upsertById(prev, updated));
+  };
+
   const fileTasks = (
     openPlan
       ? [openPlan.resultTaskId, ...openPlan.subtasks.map((s) => s.taskId)].map((id) =>
@@ -2487,6 +2504,12 @@ export function App() {
     !orchestrations.some((o) => o.resultTaskId === activeTask.id);
   const startPlanHere = (goal: string, files: readonly string[]) =>
     handleStartPlan(goal, files, taskComposerProvider, taskComposerModel, activeTask?.id);
+  const testOffer = {
+    onWriteTests: lacksTests
+      ? () => void handleSendMessage(FIRST_TESTS_PROMPT, taskComposerProvider)
+      : undefined,
+    onDismissTests: dismissTests,
+  };
   const hasTools = Boolean(window.kumpanyaHost?.browser);
   const activeTool = taskTabs.tools.find((tool) => tool.id === taskTabs.active);
   const sidePanelOpen = Boolean(
@@ -2951,6 +2974,7 @@ export function App() {
                   onSavePastedFile={handleSavePastedFile}
                   onStopRun={() => void handleStopRun()}
                   onStartPlan={canPlanHere ? startPlanHere : undefined}
+                  {...testOffer}
                   onUseVersion={(path) => handleQueueNote(`Go on with this version: ${getFileMentionToken(path)}`, true)}
                   onOpenDiff={(file, line) => {
                     if (file) {
@@ -3124,6 +3148,7 @@ export function App() {
                     onSavePastedFile={handleSavePastedFile}
                     onStopRun={() => void handleStopRun()}
                     onStartPlan={canPlanHere ? startPlanHere : undefined}
+                  {...testOffer}
                     onUseVersion={(path) => handleQueueNote(`Go on with this version: ${getFileMentionToken(path)}`, true)}
                     onOpenDiff={(file, line) => {
                       if (file) {
@@ -3303,6 +3328,17 @@ export function App() {
         onSave={handleSaveSettings}
         onRescanClis={scanClis}
         rescanning={rescanning}
+        projects={projects}
+        projectId={activeProjectId}
+        onSuggestChecks={suggestChecks}
+        onSaveProject={handleSaveProjectTests}
+        onWriteTests={(projectId) => {
+          setSettingsOpen(false);
+          prependDraft(`new:${projectId}`, FIRST_TESTS_PROMPT, []);
+          setActiveProjectId(projectId);
+          setActiveTaskId(null);
+          setActiveView('stream');
+        }}
       />
 
       {pendingUndo && (

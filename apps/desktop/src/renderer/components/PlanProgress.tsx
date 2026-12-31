@@ -52,6 +52,11 @@ export function PlanProgress({ plan, bots }: { plan: Orchestration; bots: readon
       ),
     ),
   ];
+  // Who reads this wants to know whether the tests keep up with the code.
+  const testFiles = plan.subtasks.reduce((sum, job) => sum + (job.checks?.testFiles ?? 0), 0);
+  const withoutTests = plan.subtasks.filter(
+    ({ checks }) => checks?.testFiles === 0 && checks.tests?.state === 'passed',
+  );
   // Jobs that changed nothing have no checks and no part in this.
   const checked = plan.subtasks.filter((job) => job.checks);
   const worksTogether =
@@ -123,6 +128,16 @@ export function PlanProgress({ plan, bots }: { plan: Orchestration; bots: readon
             {worksTogether && (
               <p className="mt-1 text-[12px]" style={{ color: 'var(--mu)' }}>
                 The tests also pass with the work of all jobs together.
+              </p>
+            )}
+            {testFiles > 0 && (
+              <p className="mt-1 text-[12px]" style={{ color: 'var(--mu)' }}>
+                {testFiles} test {testFiles === 1 ? 'file' : 'files'} added or changed.
+              </p>
+            )}
+            {withoutTests.length > 0 && (
+              <p className="mt-1 text-[12px]" style={{ color: 'var(--mu)' }}>
+                Changed code without a new test: {withoutTests.map((job) => job.title).join(', ')}
               </p>
             )}
             {skipped.map((note) => (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeIssue, parsePullRequests, shortenLog, toPullRequestBody } from '../src/git/github.js';
+import { describeIssue, findIssueUrl, parsePullRequests, shortenLog, toPullRequestBody } from '../src/git/github.js';
 
 const base = {
   number: 7,
@@ -60,6 +60,11 @@ describe('describeIssue', () => {
     expect(toPullRequestBody(`${message}\n\nKeep it small.`)).toBe(
       'Resolve #12: Login loops\n\nKeep it small.',
     );
+  });
+
+  it('finds the issue a message starts from again', () => {
+    expect(findIssueUrl(`${describeIssue({ ...issue, body: 'x' })}\n\nBe quick.`)).toBe(issue.url);
+    expect(findIssueUrl('Resolve #12')).toBeUndefined();
   });
 
   it('cuts off a very long issue', () => {

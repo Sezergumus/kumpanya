@@ -15,6 +15,7 @@ import {
   FilePlus,
   GitBranch,
   MessagesSquare,
+  ListChecks,
   LoaderCircle,
   Redo2,
   Undo2,
@@ -44,6 +45,7 @@ import {
   type Task,
   type VerificationIssue,
   type VerificationRecord,
+  FIRST_TESTS_PROMPT,
 } from '@kumpanya/protocol';
 import { runsToUndo } from '../lib/undo';
 import { copyToClipboard } from '../lib/client';
@@ -142,6 +144,9 @@ export interface StreamViewProps {
   onSavePastedFile: SavePastedFile;
   onStopRun: () => void;
   /** Hands the conversation over to a planner for several bots. Resolves to false when it did not start. */
+  /** Set when the task changed code that nothing tests. */
+  onWriteTests?: () => void;
+  onDismissTests?: () => void;
   onStartPlan?: (goal: string, files: readonly string[]) => Promise<boolean>;
   /** The user chose one of several pages or pictures. */
   onUseVersion: (path: string) => void;
@@ -906,6 +911,8 @@ export function StreamView({
   onQueueMessage,
   onSavePastedFile,
   onStopRun,
+  onWriteTests,
+  onDismissTests,
   onStartPlan,
   onUseVersion,
   onOpenDiff,
@@ -1358,6 +1365,28 @@ export function StreamView({
             <span>Latest</span>
           </Button>
         </div>
+        </div>
+      )}
+
+      {onWriteTests && (
+        <div
+          role="note"
+          className="kumpanya-glass mx-auto mb-2 flex w-[calc(100%-48px)] max-w-[760px] shrink-0 items-center gap-2.5 rounded-[8px] py-1 pr-1 pl-3 text-[13px]"
+          style={{ color: 'var(--mu)' }}
+        >
+          <ListChecks size={14} strokeWidth={1.7} className="shrink-0" />
+          <span className="min-w-0 flex-1">This project has no tests. A bot can write the first ones here.</span>
+          <Button size="sm" className="shrink-0" title={FIRST_TESTS_PROMPT} onClick={onWriteTests}>
+            Write tests
+          </Button>
+          <IconButton
+            size="sm"
+            title="Not for this project"
+            aria-label="Do not offer tests for this project"
+            onClick={onDismissTests}
+          >
+            <X size={14} strokeWidth={1.7} />
+          </IconButton>
         </div>
       )}
 

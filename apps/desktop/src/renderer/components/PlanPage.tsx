@@ -48,7 +48,7 @@ interface PlanPageProps {
   clis: DetectedCli[];
   executingBusy: boolean;
   /** Asks the planner for the plan again, changed as the text says. */
-  onRevise: (orchestrationId: string, text?: string) => Promise<boolean>;
+  onRevise: (orchestrationId: string, text?: string, kind?: 'tests') => Promise<boolean>;
   onUpdateSubtask: UpdateJob;
   onKeepGuest: (orchestrationId: string, guestId: string) => Promise<void>;
   onExecute: (orchestrationId: string) => void;
@@ -197,6 +197,8 @@ export function PlanPage({
   const start = async () => {
     const isSaved =
       !checks ||
+      // Nothing was found and nothing written, so there is nothing to remember yet.
+      (!project.checks && !checks.test && !editsChecks) ||
       (checks.test === project.checks?.test && checks.setup === project.checks.setup) ||
       (await onSaveChecks(project.id, checks));
     if (isSaved) onExecute(orchestration.id);
@@ -420,6 +422,10 @@ export function PlanPage({
           isNew={!project.checks}
           isEditing={editsChecks}
           reviews={reviews}
+          addsTests={orchestration.requests.some((r) => r.kind === 'tests' && !r.error)}
+          onAddTests={() =>
+            void onRevise(orchestration.id, 'This project has no tests. Set them up first.', 'tests')
+          }
           onEdit={() => setEditsChecks(true)}
           onChange={(next) => {
             // An emptied field must not close the form.
