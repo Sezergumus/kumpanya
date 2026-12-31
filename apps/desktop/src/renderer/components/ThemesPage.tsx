@@ -54,7 +54,7 @@ export function ThemesPage({
 }) {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-4 pb-10 [scrollbar-gutter:stable]">
-      <div className="max-w-[1120px]" role="radiogroup" aria-label="Theme">
+      <div className="mx-auto max-w-[1120px]" role="radiogroup" aria-label="Theme">
         <div className="flex items-center justify-between gap-4">
           <p className="text-[13px]" style={{ color: 'var(--mu)' }}>
             A click changes the window at once.

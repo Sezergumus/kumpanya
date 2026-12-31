@@ -30,7 +30,7 @@ const LAYOUT_PARTS: ReadonlyArray<{ id: UiPart; label: string; hint: string }> =
   { id: 'bots', label: 'Bots', hint: 'Bot list in the sidebar. Scheduled bots run even when hidden.' },
   { id: 'verify', label: 'AI review button', hint: 'Ask another CLI to check the changes' },
   { id: 'commitReview', label: 'Commit review', hint: 'Commit icon next to each project' },
-  { id: 'orchestrator', label: 'Crew', hint: 'Plans that split one goal between several bots' },
+  { id: 'orchestrator', label: 'Orchestrate', hint: 'Plans that split one goal between several bots' },
 ];
 
 const PLAN_APPROVAL_HINTS: Record<PlanApproval, string> = {
