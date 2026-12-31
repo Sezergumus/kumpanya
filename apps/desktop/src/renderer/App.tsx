@@ -358,6 +358,18 @@ export function App() {
   const removeNews = useCallback((id: number) => {
     setNewsCards((prev) => prev.filter((c) => c.id !== id));
   }, []);
+  const openPlanId = openPlanIdRef.current;
+  // What is on screen needs no card any more.
+  useEffect(() => {
+    setNewsCards((prev) => {
+      const rest = prev.filter(
+        ({ target }) =>
+          !('taskId' in target && target.taskId === openTaskId) &&
+          !('planId' in target && target.planId === openPlanId),
+      );
+      return rest.length === prev.length ? prev : rest;
+    });
+  }, [openTaskId, openPlanId]);
 
   const notify = useCallback<Notify>(
     (message, tone = 'success', taskId) => {
@@ -2522,7 +2534,7 @@ export function App() {
       panelActions.push({
         id: 'changes',
         label: 'View changes',
-        icon: <FileDiff size={15} strokeWidth={1.6} />,
+        icon: <FileDiff size={16} strokeWidth={1.7} />,
         detail:
           changedFilesCount > 0
             ? `${changedFilesCount} ${changedFilesCount === 1 ? 'file' : 'files'}`
@@ -2534,7 +2546,7 @@ export function App() {
       panelActions.push({
         id: 'talk',
         label: 'Crew talk',
-        icon: <MessagesSquare size={15} strokeWidth={1.6} />,
+        icon: <MessagesSquare size={16} strokeWidth={1.7} />,
         onSelect: () => sideTabs.show(id, 'talk'),
       });
     }
@@ -2543,14 +2555,14 @@ export function App() {
         {
           id: 'terminal',
           label: 'Terminal',
-          icon: <SquareTerminal size={15} strokeWidth={1.6} />,
+          icon: <SquareTerminal size={16} strokeWidth={1.7} />,
           detail: countOpen('terminal'),
           onSelect: () => sideTabs.show(id, 'terminal'),
         },
         {
           id: 'browser',
           label: 'Browser',
-          icon: <Globe size={15} strokeWidth={1.6} />,
+          icon: <Globe size={16} strokeWidth={1.7} />,
           detail: countOpen('browser'),
           onSelect: () => sideTabs.show(id, 'browser'),
         },
@@ -2559,7 +2571,7 @@ export function App() {
         panelActions.push({
           id: 'folder',
           label: 'Open folder',
-          icon: <FolderOpen size={15} strokeWidth={1.6} />,
+          icon: <FolderOpen size={16} strokeWidth={1.7} />,
           onSelect: () => void window.kumpanyaHost?.openPath(worktreePath),
         });
       }
@@ -2743,7 +2755,7 @@ export function App() {
               color: 'var(--status-waiting)',
             }}
           >
-            <AlertTriangle size={12.5} strokeWidth={1.8} />
+            <AlertTriangle size={12} strokeWidth={1.7} />
             <span>Reconnecting to local daemon…</span>
           </div>
         )}
