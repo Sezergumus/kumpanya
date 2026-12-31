@@ -152,9 +152,7 @@
 
 /* Themes with a picture. They build on the light or dark palette above. The accent comes from
    lib/look.ts, which also holds --bg and --sd for the preview cards. */
-[data-look='peaks'],
-[data-look='alps-painted'],
-[data-look='alps-photo'] {
+[data-look='alps'] {
   --sd: #11141d;
   --bg: #0f1219;
   --pn: #141823;
@@ -163,155 +161,127 @@
   --cd: #212633;
   --cc: var(--ac-fg);
   --ink: #eeecee;
-  --mu: #b3b4c0;
-  --fa: #858897;
-  --ln: #ffffff14;
-  --l2: #ffffff22;
+  --mu: #b9bac6;
+  --fa: #9396a5;
+  --ln: #ffffff18;
+  --l2: #ffffff28;
   --bb: #1e2330;
 }
 
-[data-look='harbour'] {
-  --sd: #120f1b;
-  --bg: #0f0d17;
-  --pn: #14111c;
-  --in: #17141f;
-  --me: #241f30;
-  --cd: #241f30;
+[data-look='rain'] {
+  --sd: #081016;
+  --bg: #070d12;
+  --pn: #0b141b;
+  --in: #0e1921;
+  --me: #17252f;
+  --cd: #17252f;
   --cc: var(--ac-fg);
-  --ink: #efebf0;
-  --mu: #b6aebf;
-  --fa: #91889c;
-  --ln: #ffffff14;
-  --l2: #ffffff22;
-  --bb: #211c2c;
-}
-
-[data-look='pines'] {
-  --sd: #0a100d;
-  --bg: #080d0b;
-  --pn: #0d120f;
-  --in: #101512;
-  --me: #1a231d;
-  --cd: #1a231d;
-  --cc: var(--ac-fg);
-  --ink: #e8edea;
-  --mu: #a9b5ad;
-  --fa: #7c8a81;
-  --ln: #ffffff14;
-  --l2: #ffffff20;
-  --bb: #17201b;
-}
-
-[data-look='hills'] {
-  --sd: #f4efe4;
-  --bg: #fbf8f1;
-  --pn: #f8f4ea;
-  --in: #fffdf8;
-  --me: #eee8da;
-  --cd: #eee8da;
-  --cc: var(--ac-fg);
-  --ink: #22241f;
-  --mu: #54564d;
-  --fa: #66685d;
-  --ln: #22241f1a;
-  --l2: #22241f2b;
-  --bb: #fffdf8;
-}
-
-[data-look='dunes'] {
-  --sd: #f7eedd;
-  --bg: #fdf8ee;
-  --pn: #faf3e6;
-  --in: #fffcf6;
-  --me: #f1e6d2;
-  --cd: #f1e6d2;
-  --cc: var(--ac-fg);
-  --ink: #2a221a;
-  --mu: #5f5345;
-  --fa: #6f6252;
-  --ln: #2a221a1a;
-  --l2: #2a221a2b;
-  --bb: #fffcf6;
-}
-
-[data-look='blossom'] {
-  --sd: #fbeff1;
-  --bg: #fff9f9;
-  --pn: #fdf4f5;
-  --in: #fffdfd;
-  --me: #f6e6ea;
-  --cd: #f6e6ea;
-  --cc: var(--ac-fg);
-  --ink: #2b1f25;
-  --mu: #614f58;
-  --fa: #735f69;
-  --ln: #2b1f251a;
-  --l2: #2b1f252b;
-  --bb: #fffdfd;
-}
-
-[data-look='newyear'] {
-  --sd: #101731;
-  --bg: #0d1328;
-  --pn: #121a34;
-  --in: #161f3b;
-  --me: #212b4b;
-  --cd: #212b4b;
-  --cc: var(--ac-fg);
-  --ink: #eef0f8;
-  --mu: #b3bbd4;
-  --fa: #8790ae;
-  --ln: #ffffff14;
-  --l2: #ffffff22;
-  --bb: #1e2846;
-}
-
-[data-look='spooky'] {
-  --sd: #170f20;
-  --bg: #130c1b;
-  --pn: #1a1124;
-  --in: #1f152b;
-  --me: #2c1f3b;
-  --cd: #2c1f3b;
-  --cc: var(--ac-fg);
-  --ink: #f2ebf3;
-  --mu: #bcaec4;
-  --fa: #94859f;
-  --ln: #ffffff14;
-  --l2: #ffffff22;
-  --bb: #291d37;
-}
-
-[data-look='circuit'] {
-  --sd: #091520;
-  --bg: #07111b;
-  --pn: #0b1824;
-  --in: #0e1d2a;
-  --me: #16293a;
-  --cd: #16293a;
-  --cc: var(--ac-fg);
-  --ink: #e4f1f4;
-  --mu: #9fb8c2;
-  --fa: #768f9b;
-  --ln: #ffffff14;
-  --l2: #ffffff22;
-  --bb: #142634;
+  --ink: #e9eef0;
+  --mu: #aebbc2;
+  --fa: #8797a0;
+  --ln: #ffffff18;
+  --l2: #ffffff28;
+  --bb: #14212a;
 }
 
 [data-look='orbit'] {
-  --sd: #0e0e22;
-  --bg: #0b0b1c;
-  --pn: #111128;
-  --in: #16162f;
-  --me: #222244;
-  --cd: #222244;
+  --sd: #060c13;
+  --bg: #04090f;
+  --pn: #08111a;
+  --in: #0b1620;
+  --me: #13232f;
+  --cd: #13232f;
   --cc: var(--ac-fg);
-  --ink: #eeedf8;
-  --mu: #b4b2d0;
-  --fa: #8a88aa;
-  --ln: #ffffff14;
-  --l2: #ffffff22;
-  --bb: #1f1f3e;
+  --ink: #e6f0f3;
+  --mu: #a6b9c1;
+  --fa: #7f949d;
+  --ln: #ffffff18;
+  --l2: #ffffff28;
+  --bb: #11202b;
+}
+
+[data-look='grotesque'] {
+  --sd: #f5e8d2;
+  --bg: #fbf3e4;
+  --pn: #f8eedb;
+  --in: #fffaf0;
+  --me: #f0dfc4;
+  --cd: #f0dfc4;
+  --cc: var(--ac-fg);
+  --ink: #2e211d;
+  --mu: #5e4a40;
+  --fa: #6f594d;
+  --ln: #5a37241f;
+  --l2: #5a372438;
+  --bb: #fffaf0;
+}
+
+[data-look='lagoon'] {
+  --sd: #0e0c2b;
+  --bg: #0b0a24;
+  --pn: #110f33;
+  --in: #15133c;
+  --me: #25224f;
+  --cd: #25224f;
+  --cc: var(--ac-fg);
+  --ink: #f1eef8;
+  --mu: #b9b5d6;
+  --fa: #9490b8;
+  --ln: #ffffff18;
+  --l2: #ffffff28;
+  --bb: #1f1c49;
+}
+
+[data-look='meadow'] {
+  --sd: #eaf4ea;
+  --bg: #f7fbf4;
+  --pn: #f0f7ee;
+  --in: #ffffff;
+  --me: #dfeedd;
+  --cd: #dfeedd;
+  --cc: var(--ac-fg);
+  --ink: #1d2a22;
+  --mu: #45564b;
+  --fa: #566a5d;
+  --ln: #1d2a2222;
+  --l2: #1d2a2238;
+  --bb: #ffffff;
+}
+
+[data-look='winter'] {
+  --sd: #0c1538;
+  --bg: #0a1230;
+  --pn: #0f1940;
+  --in: #13204c;
+  --me: #1f2f63;
+  --cd: #1f2f63;
+  --cc: var(--ac-fg);
+  --ink: #f0f3fb;
+  --mu: #b8c3e2;
+  --fa: #929fc6;
+  --ln: #ffffff18;
+  --l2: #ffffff28;
+  --bb: #1c2a5b;
+}
+
+[data-look='terminal'] {
+  --sd: #040904;
+  --bg: #030603;
+  --pn: #051005;
+  --in: #061206;
+  --me: #0b1f0d;
+  --cd: #0b1f0d;
+  --cc: var(--ac-fg);
+  --ink: #8df09f;
+  --mu: #5fc673;
+  --fa: #4da35e;
+  --ln: #3fd35f2e;
+  --l2: #3fd35f55;
+  --bb: #071507;
+  --hv: #3fd35f17;
+  --sl: #3fd35f26;
+  --gr: #3fd35f;
+  --font-sans: var(--font-mono);
 }
 
 /* What the window shows of the picture behind it. */

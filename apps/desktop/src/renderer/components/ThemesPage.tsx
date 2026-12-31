@@ -12,7 +12,7 @@ function ThemePreview({ id }: { id: ThemeId }) {
     <span
       aria-hidden="true"
       className="relative block aspect-[16/10] w-full overflow-hidden rounded-[8px] bg-cover bg-center"
-      style={{ backgroundColor: bg, backgroundImage: scene ? `url(${scene})` : undefined }}
+      style={{ backgroundColor: bg, backgroundImage: scene ? `url(${scene.picture})` : undefined }}
     >
       <span
         className="absolute inset-y-0 left-0 flex w-[22%] flex-col gap-1.5 px-2.5 pt-3"

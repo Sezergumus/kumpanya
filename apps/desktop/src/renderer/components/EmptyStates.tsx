@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { markStart } from '../lib/scene';
 import { createPortal } from 'react-dom';
 import {
   ArrowRight,
@@ -467,9 +468,9 @@ export function NewTaskEmptyState({
   };
 
   return (
-    <div className="flex h-full w-full flex-col items-center justify-center px-6 pb-10">
-      <div className="w-full max-w-[760px]">
-        <div className="mb-3 flex items-center gap-2 px-2.5 text-[15px] font-medium" style={{ color: 'var(--ink)' }}>
+    <div className="kumpanya-start flex h-full w-full flex-col items-center justify-center px-6 pb-10">
+      <div ref={markStart} className="w-full max-w-[760px]">
+        <div className="kumpanya-glass mb-2 flex w-fit items-center gap-2 px-2.5 py-1 text-[15px] font-medium" style={{ color: 'var(--ink)' }}>
           <span>{crew ? 'New plan in' : 'New task in'}</span>
           <Select
             ariaLabel="Project"
@@ -488,6 +489,7 @@ export function NewTaskEmptyState({
             e.preventDefault();
             void attachments.addFiles(Array.from(e.dataTransfer.files));
           }}
+          data-part="start"
           className="overflow-hidden rounded-[12px] border"
           style={{
             backgroundColor: 'var(--in)',

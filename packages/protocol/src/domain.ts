@@ -482,18 +482,14 @@ export type UiPart = (typeof UI_PARTS)[number];
 export const THEME_IDS = [
   'light',
   'dark',
-  'peaks',
-  'alps-painted',
-  'alps-photo',
-  'harbour',
-  'pines',
-  'hills',
-  'dunes',
-  'blossom',
-  'newyear',
-  'spooky',
-  'circuit',
+  'alps',
+  'rain',
   'orbit',
+  'grotesque',
+  'lagoon',
+  'meadow',
+  'winter',
+  'terminal',
 ] as const;
 export type ThemeId = (typeof THEME_IDS)[number];
 
@@ -505,8 +501,10 @@ export interface ThemeOptions {
   /** Hex color such as #2a62e4, or null for the theme's own. */
   accent: string | null;
   picture: PictureSource;
-  /** Draw the picture as large dithered pixels. */
+  /** Draw the user's own picture as large dithered pixels. */
   pixels: boolean;
+  /** Let the pictures of the themes move. */
+  motion: boolean;
   /** Percent of the picture that shows on the start screen. */
   strength: number;
   /** The same for a conversation, where text has to stay easy to read. */
@@ -523,9 +521,10 @@ export const MAX_TRANSPARENCY = 50;
 export const DEFAULT_THEME_OPTIONS: ThemeOptions = {
   accent: null,
   picture: 'theme',
-  pixels: true,
+  pixels: false,
+  motion: true,
   strength: 90,
-  chatStrength: 18,
+  chatStrength: 30,
   sidebarTint: 62,
   transparency: 0,
 };

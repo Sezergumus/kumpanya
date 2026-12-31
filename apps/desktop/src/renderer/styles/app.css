@@ -452,6 +452,132 @@
   padding: 28px 30px;
 }
 
+/* What a theme changes besides its colors. Long text keeps its font in all of them but Terminal.
+   `data-part="message"` is the message of the user. */
+
+/* Glass: Rain and Orbit. */
+:is([data-look='rain'], [data-look='orbit'])[data-picture] :is(.kumpanya-composer, [data-part='start']) {
+  background-color: color-mix(in srgb, var(--in) 66%, transparent) !important;
+  backdrop-filter: blur(16px);
+}
+
+:is([data-look='rain'], [data-look='orbit'])[data-picture] [data-part='message'] {
+  background: linear-gradient(#ffffff24, #ffffff10) !important;
+  box-shadow: inset 0 0 0 1px #ffffff26;
+  backdrop-filter: blur(12px);
+}
+
+/* Hard corners: the pixel scenes and Terminal. */
+:is([data-look='lagoon'], [data-look='meadow'], [data-look='winter'], [data-look='terminal'])
+  :is([class*='rounded-['], .kumpanya-btn, .kumpanya-icon-btn, .kumpanya-code, .kumpanya-composer, .kumpanya-glass) {
+  border-radius: 2px !important;
+}
+
+:is([data-look='lagoon'], [data-look='meadow'], [data-look='winter']) :is(h1, .kumpanya-sidebar .app-drag) {
+  font-family: var(--font-mono);
+  letter-spacing: -0.03em;
+}
+
+:is([data-look='lagoon'], [data-look='meadow'], [data-look='winter']) :is(.kumpanya-composer, [data-part='start']) {
+  box-shadow: 0 0 0 1px var(--l2), 4px 4px 0 #00000038 !important;
+}
+
+:is([data-look='lagoon'], [data-look='meadow'], [data-look='winter']) [data-part='message'] {
+  box-shadow: 4px 4px 0 #00000030;
+}
+
+[data-look='lagoon'] [data-part='message'] {
+  background-color: #2b2760 !important;
+  border-left: 4px solid var(--ac);
+}
+
+[data-look='meadow'] [data-part='message'] {
+  background-color: #fff4d6 !important;
+  border-left: 4px solid var(--ac);
+}
+
+[data-look='winter'] [data-part='message'] {
+  background-color: #7c2733 !important;
+  color: #fff3f0 !important;
+}
+
+/* Snow on the message box and on the user's messages. */
+[data-look='winter'] :is(.kumpanya-composer, [data-part='start'], [data-part='message']) {
+  position: relative;
+}
+
+[data-look='winter'] :is(.kumpanya-composer, [data-part='start'], [data-part='message'])::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  top: -8px;
+  right: -2px;
+  left: -2px;
+  height: 12px;
+  pointer-events: none;
+  background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='96' height='12' shape-rendering='crispEdges'><path fill='%23f4f7ff' d='M0 4H12V2H32V0H52V2H64V4H76V2H88V4H96V8H84V10H72V8H56V10H48V12H40V10H28V8H16V10H8V8H0Z'/><path fill='%23b4c4ee' d='M0 8H8V10H16V8H28V10H40V12H48V10H56V8H72V10H84V8H96V9H84V11H72V9H56V11H48V12H40V11H28V9H16V11H8V9H0Z'/></svg>")
+    0 0 / 96px 12px repeat-x;
+}
+
+/* A book page: Grotesque. */
+[data-look='grotesque'] :is(h1, h2, h3, .kumpanya-sidebar .app-drag) {
+  font-family: 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+  letter-spacing: 0;
+}
+
+[data-look='grotesque'] :is(.kumpanya-composer, [data-part='start']) {
+  border: 3px double #a8834a !important;
+}
+
+[data-look='grotesque'] :is(.kumpanya-composer, [data-part='start']):focus-within {
+  border-color: var(--ac) !important;
+}
+
+[data-look='grotesque'] [data-part='message'] {
+  background-color: #fffaf0 !important;
+  border: 3px double #a8834a;
+}
+
+/* A screen with one color: Terminal. */
+[data-look='terminal'] [data-part='message'] {
+  background-color: transparent !important;
+  border: 1px solid var(--l2);
+}
+
+[data-look='terminal'] [data-part='message']::before {
+  content: '> ';
+  color: var(--fa);
+}
+
+[data-look='terminal'] :is(.kumpanya-composer, [data-part='start']):focus-within {
+  box-shadow: 0 0 0 1px var(--ac), 0 0 22px #3fd35f2e;
+}
+
+[data-look='terminal'] :is(.kumpanya-composer, [data-part='start']) textarea {
+  caret-shape: block;
+  caret-color: var(--ac);
+}
+
+[data-look='terminal'][data-still] :is(.kumpanya-composer, [data-part='start']) textarea {
+  caret-animation: manual;
+}
+
+/* The snow lies on the outside of the edge. */
+[data-look='winter'] [data-part='start'] {
+  overflow: visible;
+}
+
+/* The wide letters need the room. */
+[data-look='terminal'] :is([data-composer-toolbar], [data-new-task-toolbar]) {
+  letter-spacing: -0.06em;
+}
+
+/* The start form makes room for the scene above it. */
+[data-scene] .kumpanya-start {
+  justify-content: flex-end;
+  padding-bottom: 32px;
+}
+
 /* Running indicators */
 @keyframes kumpanya-spin {
   to {

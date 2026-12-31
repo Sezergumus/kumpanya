@@ -1,17 +1,13 @@
 import { useSyncExternalStore } from 'react';
 import { DEFAULT_THEME_OPTIONS, THEME_IDS, type ThemeId, type ThemeOptions } from '@kumpanya/protocol';
-import alpsPainted from '../assets/scenes/alps-painted.webp?inline';
-import alpsPhoto from '../assets/scenes/alps-photo.webp?inline';
-import blossom from '../assets/scenes/blossom.webp?inline';
-import circuit from '../assets/scenes/circuit.webp?inline';
-import dunes from '../assets/scenes/dunes.webp?inline';
-import harbour from '../assets/scenes/harbour.webp?inline';
-import hills from '../assets/scenes/hills.webp?inline';
-import newyear from '../assets/scenes/newyear.webp?inline';
+import alps from '../assets/scenes/alps.webp?inline';
+import grotesque from '../assets/scenes/grotesque.webp?inline';
+import lagoon from '../assets/scenes/lagoon.webp?inline';
+import meadow from '../assets/scenes/meadow.webp?inline';
 import orbit from '../assets/scenes/orbit.webp?inline';
-import peaks from '../assets/scenes/peaks.webp?inline';
-import pines from '../assets/scenes/pines.webp?inline';
-import spooky from '../assets/scenes/spooky.webp?inline';
+import rain from '../assets/scenes/rain.webp?inline';
+import winter from '../assets/scenes/winter.webp?inline';
+import type { SceneInfo } from './scene';
 
 export interface ThemeInfo {
   label: string;
@@ -20,33 +16,78 @@ export interface ThemeInfo {
   /** Same values as --bg and --sd in tokens.css. */
   bg: string;
   side: string;
-  /** Inline, because a canvas may not read back pictures loaded from a file. */
-  scene?: string;
+  /** The pictures are inline, because a canvas may not read back pictures loaded from a file. */
+  scene?: SceneInfo;
 }
 
 export const THEMES: Record<ThemeId, ThemeInfo> = {
   light: { label: 'Light', mode: 'light', accent: '#2a62e4', bg: '#ffffff', side: '#f3f3f4' },
   dark: { label: 'Dark', mode: 'dark', accent: '#2a62e4', bg: '#141517', side: '#0e0f10' },
-  peaks: { label: 'Peaks', mode: 'dark', accent: '#d39084', bg: '#0f1219', side: '#11141d', scene: peaks },
-  'alps-painted': { label: 'Alps, painted', mode: 'dark', accent: '#d39084', bg: '#0f1219', side: '#11141d', scene: alpsPainted },
-  'alps-photo': { label: 'Alps, photo', mode: 'dark', accent: '#d39084', bg: '#0f1219', side: '#11141d', scene: alpsPhoto },
-  harbour: { label: 'Harbour', mode: 'dark', accent: '#e08a4f', bg: '#0f0d17', side: '#120f1b', scene: harbour },
-  pines: { label: 'Pines', mode: 'dark', accent: '#6fa26c', bg: '#080d0b', side: '#0a100d', scene: pines },
-  hills: { label: 'Hills', mode: 'light', accent: '#2f7d5b', bg: '#fbf8f1', side: '#f4efe4', scene: hills },
-  dunes: { label: 'Dunes', mode: 'light', accent: '#b4632a', bg: '#fdf8ee', side: '#f7eedd', scene: dunes },
-  blossom: { label: 'Blossom', mode: 'light', accent: '#b8456e', bg: '#fff9f9', side: '#fbeff1', scene: blossom },
-  newyear: { label: 'New Year', mode: 'dark', accent: '#e0a84a', bg: '#0d1328', side: '#101731', scene: newyear },
-  spooky: { label: 'Spooky', mode: 'dark', accent: '#e8833a', bg: '#130c1b', side: '#170f20', scene: spooky },
-  circuit: { label: 'Circuit', mode: 'dark', accent: '#2fb6cf', bg: '#07111b', side: '#091520', scene: circuit },
-  orbit: { label: 'Orbit', mode: 'dark', accent: '#a183f0', bg: '#0b0b1c', side: '#0e0e22', scene: orbit },
+  alps: {
+    label: 'Alps',
+    mode: 'dark',
+    accent: '#d39084',
+    bg: '#0f1219',
+    side: '#11141d',
+    scene: { picture: alps, subject: { width: 0.64, height: 0.5, middle: 0.5 }, motion: 'mist' },
+  },
+  rain: {
+    label: 'Rain',
+    mode: 'dark',
+    accent: '#e0a05a',
+    bg: '#070d12',
+    side: '#081016',
+    scene: { picture: rain, subject: { width: 0.6, height: 0.4, middle: 0.4 }, motion: 'drops' },
+  },
+  orbit: {
+    label: 'Orbit',
+    mode: 'dark',
+    accent: '#4fb3bf',
+    bg: '#04090f',
+    side: '#060c13',
+    scene: { picture: orbit, subject: { width: 0.58, height: 0.46, middle: 0.5 }, motion: 'stars' },
+  },
+  grotesque: {
+    label: 'Grotesque',
+    mode: 'light',
+    accent: '#8c2f3c',
+    bg: '#fbf3e4',
+    side: '#f5e8d2',
+    scene: { picture: grotesque, subject: { width: 0.42, height: 0.46, middle: 0.38 }, motion: 'blink' },
+  },
+  lagoon: {
+    label: 'Lagoon',
+    mode: 'dark',
+    accent: '#e8a64c',
+    bg: '#0b0a24',
+    side: '#0e0c2b',
+    scene: { picture: lagoon, pixel: 4, subject: { width: 0.64, height: 0.52, middle: 0.41 }, motion: 'canal' },
+  },
+  meadow: {
+    label: 'Meadow',
+    mode: 'light',
+    accent: '#bf4a2b',
+    bg: '#f7fbf4',
+    side: '#eaf4ea',
+    scene: { picture: meadow, pixel: 4.2, subject: { width: 0.56, height: 0.4, middle: 0.46 }, motion: 'clouds' },
+  },
+  winter: {
+    label: 'Winter',
+    mode: 'dark',
+    accent: '#c8414b',
+    bg: '#0a1230',
+    side: '#0c1538',
+    scene: { picture: winter, pixel: 6.64, subject: { width: 0.76, height: 0.44, middle: 0.44 }, motion: 'snow' },
+  },
+  terminal: { label: 'Terminal', mode: 'dark', accent: '#3fd35f', bg: '#030603', side: '#040904' },
 };
 
 /** The order of the page with all themes. */
 export const THEME_GROUPS: readonly { title: string; ids: readonly ThemeId[] }[] = [
   { title: 'Plain', ids: ['light', 'dark'] },
-  { title: 'Places', ids: ['alps-painted', 'alps-photo', 'peaks', 'harbour', 'pines', 'hills', 'dunes', 'blossom'] },
-  { title: 'Seasons', ids: ['newyear', 'spooky'] },
-  { title: 'Technology', ids: ['circuit', 'orbit'] },
+  { title: 'Photo', ids: ['alps', 'rain', 'orbit'] },
+  { title: 'Drawn', ids: ['grotesque', 'lagoon', 'meadow', 'winter'] },
+  { title: 'Text only', ids: ['terminal'] },
 ];
 
 export interface Look extends ThemeOptions {
@@ -138,25 +179,25 @@ interface Shown {
   look: Look;
   /** The picture behind the window, or null for a plain one. */
   picture: string | null;
+  /** Set when that picture is the theme's own. */
+  scene: SceneInfo | null;
 }
 
-let shown: Shown = { look: readLastLook(), picture: null };
+let shown: Shown = { look: readLastLook(), picture: null, scene: null };
 const listeners = new Set<() => void>();
 
 /** Puts a look on the window. The settings dialog also uses it to show choices before saving. */
 export function applyLook(look: Look, ownPicture: string | null): void {
   const info = THEMES[look.theme];
-  const picture =
-    look.picture === 'none'
-      ? null
-      : look.picture === 'own'
-        ? ownPicture
-        : (info.scene ?? null);
+  const scene = look.picture === 'theme' ? (info.scene ?? null) : null;
+  const picture = look.picture === 'own' ? ownPicture : (scene?.picture ?? null);
 
   const root = document.documentElement;
   root.dataset.theme = info.mode;
   root.dataset.look = look.theme;
   root.toggleAttribute('data-picture', picture !== null);
+  root.toggleAttribute('data-scene', scene !== null);
+  root.toggleAttribute('data-still', !look.motion);
   root.style.setProperty('--picture-strength', String(look.strength / 100));
   root.style.setProperty('--picture-chat-strength', String(look.chatStrength / 100));
   root.style.setProperty('--side-tint', `${look.sidebarTint}%`);
@@ -164,7 +205,7 @@ export function applyLook(look: Look, ownPicture: string | null): void {
   void window.kumpanyaHost?.setTransparency(look.transparency);
 
   const accentVars = ['--ac', '--ac-fg', '--ac-on'];
-  if (!look.accent && !info.scene) {
+  if (!look.accent && (look.theme === 'light' || look.theme === 'dark')) {
     // The plain themes have hand-picked accent shades in tokens.css.
     for (const name of accentVars) root.style.removeProperty(name);
   } else {
@@ -174,7 +215,7 @@ export function applyLook(look: Look, ownPicture: string | null): void {
     [accent, text, onAccent].forEach((value, i) => root.style.setProperty(accentVars[i]!, value));
   }
 
-  shown = { look, picture };
+  shown = { look, picture, scene };
   for (const listener of listeners) listener();
 }
 

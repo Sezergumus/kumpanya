@@ -137,7 +137,8 @@ export const ThemeOptionsSchema = z.object({
   strength: z.number().min(0).max(100),
   chatStrength: z.number().min(0).max(100),
   sidebarTint: z.number().min(0).max(100),
-  // Settings from before this option have no value.
+  // Settings from before these options have no value.
+  motion: z.boolean().default(true),
   transparency: z.number().min(0).max(MAX_TRANSPARENCY).default(0),
 });
 

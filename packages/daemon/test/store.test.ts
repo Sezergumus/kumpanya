@@ -246,13 +246,16 @@ describe('DaemonStore', () => {
 
   it('keeps theme options and refuses values that are not colors', () => {
     const themeOptions = { ...DEFAULT_THEME_OPTIONS, accent: '#7a5bd0', picture: 'own' as const, chatStrength: 30 };
-    store.updateSettings({ theme: 'peaks', themeOptions });
+    store.updateSettings({ theme: 'alps', themeOptions });
     store.updateSettings({ notifications: false });
-    expect(store.getSettings()).toMatchObject({ theme: 'peaks', themeOptions });
+    expect(store.getSettings()).toMatchObject({ theme: 'alps', themeOptions });
 
     const schema = RpcParamSchemas['settings.update'];
-    expect(schema.safeParse({ theme: 'peaks', themeOptions }).success).toBe(true);
+    expect(schema.safeParse({ theme: 'alps', themeOptions }).success).toBe(true);
     expect(schema.safeParse({ theme: 'unknown' }).success).toBe(false);
+    // Options saved before there was a motion switch.
+    const { motion: _motion, ...older } = themeOptions;
+    expect(schema.parse({ themeOptions: older }).themeOptions?.motion).toBe(true);
     expect(schema.safeParse({ themeOptions: { ...themeOptions, accent: 'red;}' } }).success).toBe(false);
   });
 

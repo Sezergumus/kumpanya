@@ -64,6 +64,7 @@ import { TitleBar, type MainView } from './components/TitleBar';
 import { ReviewMenu } from './components/ReviewMenu';
 import { Sidebar } from './components/Sidebar';
 import { Backdrop } from './components/Backdrop';
+import { markPage } from './lib/scene';
 import { CrewTalk } from './components/CrewTalk';
 import { TaskInspector } from './components/TaskInspector';
 import { StreamView } from './components/StreamView';
@@ -2962,7 +2963,10 @@ export function App() {
 
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
           <FileLinksProvider value={fileLinks}>
-          <main className="flex min-w-0 flex-1 flex-col overflow-hidden [anchor-name:--conversation]">
+          <main
+            ref={markPage}
+            className="flex min-w-0 flex-1 flex-col overflow-hidden [anchor-name:--conversation]"
+          >
             {activeView === 'bot' && botDraft ? (
               <BotPage
                 bot={editingBot}

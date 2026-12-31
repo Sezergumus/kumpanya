@@ -148,7 +148,7 @@ export function AppearanceSettings({
             className="h-4 w-6 rounded-[4px] bg-cover bg-center"
             style={{
               backgroundImage: info.scene
-                ? `url(${info.scene})`
+                ? `url(${info.scene.picture})`
                 : `linear-gradient(90deg, ${info.side} 30%, ${info.bg} 30%)`,
               boxShadow: '0 0 0 1px var(--l2)',
             }}
@@ -216,6 +216,10 @@ export function AppearanceSettings({
         </Row>
       )}
 
+      <Row label="Motion" hint="Themes move only while you use this window">
+        <Switch label="Motion" checked={look.motion} onChange={(motion) => set({ motion })} />
+      </Row>
+
       <Row label="Background picture">
         <div className="flex items-center gap-2">
           {sources.length > 1 && (
@@ -252,9 +256,11 @@ export function AppearanceSettings({
 
       {hasPicture && (
         <div className="space-y-2">
-          <Row label="Pixel effect">
-            <Switch label="Pixel effect" checked={look.pixels} onChange={(pixels) => set({ pixels })} />
-          </Row>
+          {look.picture === 'own' && (
+            <Row label="Pixel effect">
+              <Switch label="Pixel effect" checked={look.pixels} onChange={(pixels) => set({ pixels })} />
+            </Row>
+          )}
           {slider('Strength on the start screen', 'strength', [20, 100], 'new')}
           {slider('Strength in a chat', 'chatStrength', [0, 60], 'chat')}
           {slider('Sidebar tint', 'sidebarTint', [20, 100], null)}
