@@ -1,14 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useShownLook } from '../lib/look';
-import {
-  createMotion,
-  drawScene,
-  getMarkedParts,
-  getSceneFrame,
-  placeScene,
-  useSceneMarks,
-  type Box,
-} from '../lib/scene';
+import { createMotion, placeScene, type Box } from '../lib/scene';
 
 const PIXEL_COLUMNS = 480;
 const COLOR_STEP = 22;
@@ -74,7 +66,6 @@ function useImage(picture: string | null): HTMLImageElement | null {
 export function Backdrop({ quiet = false }: { quiet?: boolean }) {
   const { look, picture, scene } = useShownLook();
   const image = useImage(picture);
-  const marks = useSceneMarks();
   const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const motionRef = useRef<HTMLCanvasElement>(null);
@@ -103,8 +94,9 @@ export function Backdrop({ quiet = false }: { quiet?: boolean }) {
         context.drawImage(source, box.x, box.y, box.width, box.height);
         return;
       }
-      const box = placeScene(view, getSceneFrame(view), size, scene.subject);
-      drawScene(context, image, box, view, true);
+      const box = placeScene(view, size, scene.subjectMiddle);
+      context.imageSmoothingQuality = 'high';
+      context.drawImage(image, box.x, box.y, box.width, box.height);
       const layer = motionRef.current;
       if (layer) {
         layer.style.transform = `translate(${box.x}px, ${box.y}px)`;
@@ -116,9 +108,8 @@ export function Backdrop({ quiet = false }: { quiet?: boolean }) {
     place();
     const observer = new ResizeObserver(place);
     observer.observe(root);
-    for (const part of getMarkedParts()) observer.observe(part);
     return () => observer.disconnect();
-  }, [image, scene, pixels, marks, moves]);
+  }, [image, scene, pixels, moves]);
 
   useEffect(() => {
     const canvas = motionRef.current;

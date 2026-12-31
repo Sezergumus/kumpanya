@@ -1,6 +1,5 @@
 import React from 'react';
 import type { KumpanyaPlatform } from '../env';
-import { markPage } from '../lib/scene';
 import { isMac } from '../lib/shortcuts';
 import { Backdrop } from './Backdrop';
 import { WindowControls } from './TitleBar';
@@ -19,7 +18,7 @@ export function StartFrame({ platform }: { platform: KumpanyaPlatform }) {
           <span className="text-[14px] font-semibold tracking-[-0.02em] select-none">Kumpanya</span>
         </div>
       </div>
-      <div ref={markPage} className="relative min-w-0 flex-1">
+      <div className="relative min-w-0 flex-1">
         <div
           className="app-drag flex h-[48px] items-center justify-end border-b"
           style={{ background: 'var(--head-bg)', borderColor: 'var(--ln)' }}

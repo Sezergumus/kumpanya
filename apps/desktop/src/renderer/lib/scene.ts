@@ -1,13 +1,11 @@
-import { useSyncExternalStore } from 'react';
-
 /** Where a theme picture lies in the window, and what moves in it. */
 
 export interface SceneInfo {
   picture: string;
   /** Drawn with hard pixels. The number is the size of one of them in the picture. */
   pixel?: number;
-  /** What has to stay visible, as shares of the picture. It is always in the middle from left to right. */
-  subject: { width: number; height: number; middle: number };
+  /** Where the middle of the subject is, as a share of the picture's height. */
+  subjectMiddle: number;
   motion: SceneMotion;
 }
 
@@ -20,107 +18,28 @@ export interface Box {
   height: number;
 }
 
-/** Parts of the window that tell where the subject of the picture can be seen. */
-const marks: Record<'page' | 'chat' | 'start', HTMLElement | null> = { page: null, chat: null, start: null };
-let version = 0;
-const watchers = new Set<() => void>();
-
-function mark(name: keyof typeof marks) {
-  return (element: HTMLElement | null) => {
-    marks[name] = element;
-    version += 1;
-    for (const watcher of watchers) watcher();
-  };
-}
-
-/** Refs: the part beside the sidebar, the conversation without its side panel, the start form. */
-export const markPage = mark('page');
-export const markChat = mark('chat');
-export const markStart = mark('start');
-
-/** Changes when one of the parts comes or goes. */
-export function useSceneMarks(): number {
-  return useSyncExternalStore(
-    (watcher) => {
-      watchers.add(watcher);
-      return () => {
-        watchers.delete(watcher);
-      };
-    },
-    () => version,
-  );
-}
-
-export function getMarkedParts(): HTMLElement[] {
-  return Object.values(marks).filter((element) => element !== null);
-}
-
-const TITLE_BAR = 48;
-const MESSAGE_BOX = 120;
-/** A strip above the start form that is lower than this shows nothing useful. */
-const MIN_STRIP = 200;
-
-/** The free part of the window: between the side panels and above the message box. */
-export function getSceneFrame(view: { width: number; height: number }): Box {
-  const column = (marks.chat ?? marks.page)?.getBoundingClientRect();
-  const x = column && column.width > 0 ? column.left : 0;
-  const width = column && column.width > 0 ? column.width : view.width;
-  const form = marks.start?.getBoundingClientRect();
-  const bottom =
-    form && form.top - TITLE_BAR >= MIN_STRIP ? form.top - 12 : view.height - MESSAGE_BOX;
-  return { x, y: TITLE_BAR, width, height: Math.max(MIN_STRIP, bottom - TITLE_BAR) };
-}
+/** Where the middle of the subject lies, as a share of the height: above the start form. */
+const SUBJECT_LINE = 0.34;
 
 /**
- * Puts the subject of a picture into the free part of the window. The picture covers the window as
- * long as its subject still fits between the side panels.
+ * Lays a picture over the whole window. Only the size of the window counts, so nothing shifts when
+ * a panel opens or another page comes up.
  */
 export function placeScene(
   view: { width: number; height: number },
-  frame: Box,
   picture: { width: number; height: number },
-  subject: SceneInfo['subject'],
+  subjectMiddle: number,
 ): Box {
-  const middle = frame.x + frame.width / 2;
-  const reach = Math.max(middle, view.width - middle);
-  const cover = Math.max(view.height / picture.height, (2 * reach) / picture.width);
-  const wide = frame.width / (subject.width * picture.width);
-  const high = frame.height / (subject.height * picture.height);
-  const least = Math.max(frame.width / picture.width, Math.min(wide, view.height / picture.height));
-  const scale = Math.max(Math.min(cover, wide, high), least);
+  const scale = Math.max(view.width / picture.width, view.height / picture.height);
   const width = picture.width * scale;
   const height = picture.height * scale;
-  // What is missing goes to the top, where the pictures are plain.
-  const centered = frame.y + frame.height / 2 - subject.middle * height;
-  const y = height < view.height ? view.height - height : Math.min(0, Math.max(view.height - height, centered));
-  return { x: middle - width / 2, y, width, height };
-}
-
-/** Draws the picture and fills what it leaves empty: mirrored at the sides, plain at the top. */
-export function drawScene(
-  context: CanvasRenderingContext2D,
-  image: CanvasImageSource,
-  box: Box,
-  view: { width: number; height: number },
-  smooth: boolean,
-): void {
-  context.imageSmoothingEnabled = smooth;
-  context.imageSmoothingQuality = 'high';
-  if (box.y > 0) {
-    // The first rows, pulled up to the edge of the window.
-    const source = image as HTMLImageElement;
-    context.drawImage(image, 0, 0, source.naturalWidth, 2, box.x - box.width, 0, box.width * 3, box.y + 1);
-  }
-  for (const side of [-1, 1]) {
-    const x = box.x + side * box.width;
-    if (x >= view.width || x + box.width <= 0) continue;
-    context.save();
-    context.translate(x + box.width, box.y);
-    context.scale(-1, 1);
-    context.drawImage(image, 0, 0, box.width, box.height);
-    context.restore();
-  }
-  context.drawImage(image, box.x, box.y, box.width, box.height);
+  const y = SUBJECT_LINE * view.height - subjectMiddle * height;
+  return {
+    x: (view.width - width) / 2,
+    y: Math.min(0, Math.max(view.height - height, y)),
+    width,
+    height,
+  };
 }
 
 /** The same numbers on every start, so that a scene always looks the same. */

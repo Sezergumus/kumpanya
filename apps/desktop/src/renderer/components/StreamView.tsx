@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { markChat } from '../lib/scene';
 import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
@@ -1195,7 +1194,6 @@ export function StreamView({
 
   return (
     <section
-      ref={markChat}
       className="relative flex min-w-0 flex-1 flex-col overflow-hidden [anchor-name:--conversation]"
       style={{ backgroundColor: 'var(--main-bg)' }}
     >

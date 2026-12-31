@@ -10,7 +10,6 @@ Finished by hand after that:
 - Winter: more stars, the village moved up, more snow in front.
 - Grotesque: made smaller on the wall, with three of our own monsters.
 
-The first rows of every picture have to be plain. They fill the top when the window is high and narrow.
 Positions in `lib/scene.ts` (eyes, chimney, shore line) belong to these files, so check them after a change.
 
 ## Alps

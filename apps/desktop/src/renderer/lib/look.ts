@@ -29,7 +29,7 @@ export const THEMES: Record<ThemeId, ThemeInfo> = {
     accent: '#d39084',
     bg: '#0f1219',
     side: '#11141d',
-    scene: { picture: alps, subject: { width: 0.64, height: 0.5, middle: 0.5 }, motion: 'mist' },
+    scene: { picture: alps, subjectMiddle: 0.5, motion: 'mist' },
   },
   rain: {
     label: 'Rain',
@@ -37,7 +37,7 @@ export const THEMES: Record<ThemeId, ThemeInfo> = {
     accent: '#e0a05a',
     bg: '#070d12',
     side: '#081016',
-    scene: { picture: rain, subject: { width: 0.6, height: 0.4, middle: 0.4 }, motion: 'drops' },
+    scene: { picture: rain, subjectMiddle: 0.4, motion: 'drops' },
   },
   orbit: {
     label: 'Orbit',
@@ -45,7 +45,7 @@ export const THEMES: Record<ThemeId, ThemeInfo> = {
     accent: '#4fb3bf',
     bg: '#04090f',
     side: '#060c13',
-    scene: { picture: orbit, subject: { width: 0.58, height: 0.46, middle: 0.5 }, motion: 'stars' },
+    scene: { picture: orbit, subjectMiddle: 0.5, motion: 'stars' },
   },
   grotesque: {
     label: 'Grotesque',
@@ -53,7 +53,7 @@ export const THEMES: Record<ThemeId, ThemeInfo> = {
     accent: '#8c2f3c',
     bg: '#fbf3e4',
     side: '#f5e8d2',
-    scene: { picture: grotesque, subject: { width: 0.42, height: 0.46, middle: 0.38 }, motion: 'blink' },
+    scene: { picture: grotesque, subjectMiddle: 0.38, motion: 'blink' },
   },
   lagoon: {
     label: 'Lagoon',
@@ -61,7 +61,7 @@ export const THEMES: Record<ThemeId, ThemeInfo> = {
     accent: '#e8a64c',
     bg: '#0b0a24',
     side: '#0e0c2b',
-    scene: { picture: lagoon, pixel: 4, subject: { width: 0.64, height: 0.52, middle: 0.41 }, motion: 'canal' },
+    scene: { picture: lagoon, pixel: 4, subjectMiddle: 0.41, motion: 'canal' },
   },
   meadow: {
     label: 'Meadow',
@@ -69,7 +69,7 @@ export const THEMES: Record<ThemeId, ThemeInfo> = {
     accent: '#bf4a2b',
     bg: '#f7fbf4',
     side: '#eaf4ea',
-    scene: { picture: meadow, pixel: 4.2, subject: { width: 0.56, height: 0.4, middle: 0.46 }, motion: 'clouds' },
+    scene: { picture: meadow, pixel: 4.2, subjectMiddle: 0.46, motion: 'clouds' },
   },
   winter: {
     label: 'Winter',
@@ -77,7 +77,7 @@ export const THEMES: Record<ThemeId, ThemeInfo> = {
     accent: '#c8414b',
     bg: '#0a1230',
     side: '#0c1538',
-    scene: { picture: winter, pixel: 6.64, subject: { width: 0.76, height: 0.44, middle: 0.44 }, motion: 'snow' },
+    scene: { picture: winter, pixel: 6.64, subjectMiddle: 0.44, motion: 'snow' },
   },
   terminal: { label: 'Terminal', mode: 'dark', accent: '#3fd35f', bg: '#030603', side: '#040904' },
 };
