@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -22,6 +23,7 @@ import { MAX_TRANSPARENCY, type RunPlan } from '@kumpanya/protocol';
 import { DevServers } from './devServers';
 import { registerFileScheme, serveFiles, shareFolder } from './filePages';
 import { TaskTerminals } from './terminal';
+import { AppUpdates, getReleasesUrl } from './updates';
 import { matchInPage } from '../renderer/lib/shortcuts';
 
 interface BootstrapInfo {
@@ -272,6 +274,8 @@ async function startDaemon(): Promise<BootstrapInfo> {
   });
 }
 
+const updates = new AppUpdates((state) => sendToWindow('kumpanya:updateState', state));
+
 /** Lets the daemon stop its agent processes first, then kills it if it hangs. */
 async function stopDaemon(): Promise<void> {
   const child = daemonProcess;
@@ -330,7 +334,7 @@ async function confirmQuit(): Promise<boolean> {
   return response === 1;
 }
 
-async function quitGracefully(): Promise<void> {
+async function quitGracefully(leave = () => app.quit()): Promise<void> {
   if (quitCheckPending) return;
   quitCheckPending = true;
   try {
@@ -339,7 +343,7 @@ async function quitGracefully(): Promise<void> {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.hide();
     await Promise.all([stopDaemon(), terminals.closeAll()]);
     quitReady = true;
-    app.quit();
+    leave();
   } finally {
     quitCheckPending = false;
   }
@@ -522,6 +526,18 @@ function registerIpcHandlers(): void {
     return {
       maximized: Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isMaximized()),
     };
+  });
+
+  ipcMain.handle('kumpanya:appInfo', () => ({
+    version: app.getVersion(),
+    system: `${os.version()} ${os.release()} ${process.arch}`,
+    dataFolder: process.env.KUMPANYA_HOME?.trim() || path.join(os.homedir(), '.kumpanya'),
+    releasesUrl: getReleasesUrl(),
+  }));
+  ipcMain.handle('kumpanya:updateState', () => updates.getState());
+  ipcMain.handle('kumpanya:updateCheck', () => updates.check(true));
+  ipcMain.handle('kumpanya:updateInstall', async () => {
+    if (updates.getState().status === 'ready') await quitGracefully(() => updates.install());
   });
 
   ipcMain.handle('kumpanya:pickDirectory', async () => {
@@ -792,6 +808,7 @@ void app.whenReady().then(async () => {
   try {
     bootstrap = await startDaemon();
     createWindow();
+    updates.start();
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     dialog.showErrorBox('Failed to start Kumpanya', message);

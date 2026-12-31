@@ -1,0 +1,47 @@
+name: Release
+
+# Push a tag such as v0.2.0. The release stays a draft until someone publishes it,
+# and only published releases reach the users.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.6.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Read the notes and compare the version
+        shell: bash
+        run: node scripts/release-notes.mjs "$GITHUB_REF_NAME" > release-notes.md
+      - run: pnpm build
+      - run: pnpm typecheck
+      - run: pnpm test
+      - name: Make the installer
+        shell: bash
+        run: >
+          pnpm --filter @kumpanya/desktop dist
+          -c.publish.provider=github
+          -c.publish.owner="$GITHUB_REPOSITORY_OWNER"
+          -c.publish.repo="${GITHUB_REPOSITORY#*/}"
+      - name: Create the draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag
+          --title "Kumpanya ${GITHUB_REF_NAME#v}" --notes-file release-notes.md
+          apps/desktop/release/Kumpanya-Setup-*.exe
+          apps/desktop/release/Kumpanya-Setup-*.exe.blockmap
+          apps/desktop/release/latest.yml

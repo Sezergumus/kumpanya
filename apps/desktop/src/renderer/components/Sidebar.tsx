@@ -60,6 +60,7 @@ import { LIBRARY_TABS, type LibraryTab } from '../lib/library';
 import type { MainView } from './TitleBar';
 import { formatNextRun } from './ScheduleEditor';
 import type { SettingsTab } from './SettingsModal';
+import { UpdateRow } from './UpdateRow';
 import { UsageButton } from './UsageButton';
 import { Collapse } from './Collapse';
 import { usePresence } from '../lib/usePresence';
@@ -1396,6 +1397,8 @@ export function Sidebar({
           </Collapse>
         </div>
       )}
+
+      <UpdateRow onOpenAbout={() => onOpenSettings('about')} />
 
       {/* Sidebar footer */}
       <div

@@ -86,7 +86,32 @@ export interface KumpanyaDevServerApi {
   onState: (cb: (state: DevServerState) => void) => () => void;
 }
 
+export interface AppInfo {
+  version: string;
+  system: string;
+  dataFolder: string;
+  /** Null when this copy does not come from a release. */
+  releasesUrl: string | null;
+}
+
+export interface UpdateState {
+  /** `off`: this copy cannot update itself. */
+  status: 'off' | 'idle' | 'checking' | 'latest' | 'downloading' | 'ready' | 'failed';
+  next?: string;
+  percent?: number;
+}
+
+export interface KumpanyaUpdatesApi {
+  getState: () => Promise<UpdateState>;
+  check: () => Promise<void>;
+  /** Asks first when bots are still working. */
+  install: () => Promise<void>;
+  onState: (cb: (state: UpdateState) => void) => () => void;
+}
+
 export interface KumpanyaHostApi {
+  getAppInfo: () => Promise<AppInfo>;
+  updates: KumpanyaUpdatesApi;
   devServer: KumpanyaDevServerApi;
   terminal: KumpanyaTerminalApi;
   browser: KumpanyaBrowserApi;
@@ -130,6 +155,17 @@ function subscribe<T>(channel: string, cb: (payload: T) => void): () => void {
 }
 
 const hostApi: KumpanyaHostApi = {
+  getAppInfo: () => ipcRenderer.invoke('kumpanya:appInfo') as Promise<AppInfo>,
+  updates: {
+    getState: () => ipcRenderer.invoke('kumpanya:updateState') as Promise<UpdateState>,
+    check: async () => {
+      await ipcRenderer.invoke('kumpanya:updateCheck');
+    },
+    install: async () => {
+      await ipcRenderer.invoke('kumpanya:updateInstall');
+    },
+    onState: (cb) => subscribe('kumpanya:updateState', cb),
+  },
   devServer: {
     list: () => ipcRenderer.invoke('kumpanya:devServerList') as Promise<DevServerState[]>,
     start: (taskId, plan) =>

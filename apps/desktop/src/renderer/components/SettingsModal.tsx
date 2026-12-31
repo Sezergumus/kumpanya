@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, FolderGit2, LayoutPanelLeft, Keyboard, ListChecks, Palette, SlidersHorizontal, Terminal, X } from 'lucide-react';
+import { Check, FolderGit2, Info, LayoutPanelLeft, Keyboard, ListChecks, Palette, SlidersHorizontal, Terminal, X } from 'lucide-react';
 import {
   PROVIDER_LABELS,
   MAX_PARALLEL_JOBS,
@@ -13,6 +13,7 @@ import {
   type ProviderId,
   type UiPart,
 } from '@kumpanya/protocol';
+import { AboutSettings } from './AboutSettings';
 import { applyLook, readOwnPicture, saveOwnPicture, type Look, type Side } from '../lib/look';
 import { AppearanceSettings } from './AppearanceSettings';
 import { ShortcutList } from './ShortcutList';
@@ -23,7 +24,7 @@ import { RescanButton } from './RescanButton';
 import { Select } from './Select';
 import { Switch } from './Switch';
 
-export type SettingsTab = 'general' | 'appearance' | 'layout' | 'workspace' | 'tests' | 'clis' | 'shortcuts';
+export type SettingsTab = 'general' | 'appearance' | 'layout' | 'workspace' | 'tests' | 'clis' | 'shortcuts' | 'about';
 
 const LAYOUT_PARTS: ReadonlyArray<{ id: UiPart; label: string; hint: string }> = [
   { id: 'usageBar', label: 'Usage', hint: 'Remaining CLI limits, next to the settings icon' },
@@ -224,6 +225,7 @@ export function SettingsModal({
     { id: 'tests', label: 'Tests', icon: <ListChecks size={14} strokeWidth={1.7} /> },
     { id: 'clis', label: 'CLIs', icon: <Terminal size={14} strokeWidth={1.7} />, badge: readyCount },
     { id: 'shortcuts', label: 'Shortcuts', icon: <Keyboard size={14} strokeWidth={1.7} /> },
+    { id: 'about', label: 'About', icon: <Info size={14} strokeWidth={1.7} /> },
   ];
 
   return (
@@ -326,6 +328,12 @@ export function SettingsModal({
             {activeTab === 'shortcuts' && (
               <div role="tabpanel" id="settings-panel-shortcuts" aria-labelledby="settings-tab-shortcuts">
                 <ShortcutList platform={window.kumpanyaHost?.platform ?? 'win32'} />
+              </div>
+            )}
+
+            {activeTab === 'about' && (
+              <div role="tabpanel" id="settings-panel-about" aria-labelledby="settings-tab-about">
+                <AboutSettings clis={clis} />
               </div>
             )}
 
