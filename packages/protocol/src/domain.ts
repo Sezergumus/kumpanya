@@ -555,7 +555,9 @@ export interface ThemeOptions {
   strength: number;
   /** The same for a conversation, where text has to stay easy to read. */
   chatStrength: number;
-  /** Percent of the sidebar color over the picture. */
+  /** Let the picture go on behind the sidebar. Without it the sidebar is solid and only takes its hues. */
+  sidebarPicture: boolean;
+  /** Percent of the sidebar's own color. The rest comes from the picture. */
   sidebarTint: number;
   /** Percent of what lies behind the window that shows through it. */
   transparency: number;
@@ -573,6 +575,7 @@ export const DEFAULT_THEME_OPTIONS: ThemeOptions = {
   motion: true,
   strength: 90,
   chatStrength: 30,
+  sidebarPicture: true,
   sidebarTint: 62,
   transparency: 0,
   customStyles: true,

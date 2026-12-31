@@ -380,6 +380,7 @@ function draw(): void {
   root.dataset.theme = info.mode;
   root.dataset.look = own ? 'own' : look.theme;
   root.toggleAttribute('data-picture', picture !== null || weather !== 'none');
+  root.toggleAttribute('data-solid-side', !look.sidebarPicture);
   root.toggleAttribute('data-scene', scene !== null);
   root.toggleAttribute('data-still', !look.motion);
   root.style.setProperty('--picture-strength', String(strengths.strength / 100));

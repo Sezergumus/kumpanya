@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useShownLook } from '../lib/look';
 import { getMiddle, onMiddleChange } from '../lib/middle';
 import { createMotion, placeScene } from '../lib/scene';
+import { lightSidebar } from '../lib/sideLight';
 import { drawWhileSeen } from '../lib/whileSeen';
 import { Weather } from './Weather';
 
@@ -60,7 +61,8 @@ function useImage(picture: string | null): HTMLImageElement | null {
 
 /** The theme picture behind the window, centred between the panels, under a veil in the background color. */
 export function Backdrop({ quiet = false }: { quiet?: boolean }) {
-  const { look, picture, scene, weather, dark } = useShownLook();
+  const shown = useShownLook();
+  const { look, picture, scene, weather, dark } = shown;
   const image = useImage(picture);
   const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -119,6 +121,11 @@ export function Backdrop({ quiet = false }: { quiet?: boolean }) {
       stop();
     };
   }, [image, scene, pixels, moves]);
+
+  // Every change of the look counts here, also a new sidebar color in the theme editor.
+  useLayoutEffect(() => {
+    lightSidebar(picture && !look.sidebarPicture ? image : null, 1 - look.sidebarTint / 100);
+  }, [shown, image, picture, look.sidebarPicture, look.sidebarTint]);
 
   useEffect(() => {
     const canvas = motionRef.current;

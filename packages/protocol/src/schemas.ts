@@ -143,6 +143,7 @@ export const ThemeOptionsSchema = z.object({
   motion: z.boolean().default(true),
   transparency: z.number().min(0).max(MAX_TRANSPARENCY).default(0),
   customStyles: z.boolean().default(true),
+  sidebarPicture: z.boolean().default(true),
 });
 
 const TaskRunSchema = z.object({

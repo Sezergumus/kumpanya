@@ -426,8 +426,13 @@
   opacity: calc(1 - var(--picture-strength));
 }
 
-[data-picture] .kumpanya-sidebar {
+[data-picture]:not([data-solid-side]) .kumpanya-sidebar {
   backdrop-filter: blur(18px);
+}
+
+/* The hues of the picture's left edge, from lib/sideLight.ts. */
+[data-solid-side] .kumpanya-sidebar {
+  background-image: var(--side-light, none);
 }
 
 /* Text that would otherwise lie straight on the picture. */

@@ -508,6 +508,11 @@
   --head-bg: linear-gradient(color-mix(in srgb, var(--bg) 60%, transparent), transparent);
 }
 
+/* The user keeps the picture out of the sidebar. */
+[data-solid-side] {
+  --side-bg: var(--sd);
+}
+
 /* A solid dark bubble would disappear in front of the brighter picture. */
 [data-theme='dark'][data-picture] {
   --me: #ffffff1c;

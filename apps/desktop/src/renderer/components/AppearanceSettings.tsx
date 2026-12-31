@@ -269,12 +269,22 @@ export function AppearanceSettings({
               {slider('Strength in a chat', 'chatStrength', [0, 60], 'chat')}
             </>
           )}
+          <Row
+            label="Picture behind the sidebar"
+            hint={look.sidebarPicture ? undefined : 'The sidebar only takes the colors of the picture'}
+          >
+            <Switch
+              label="Picture behind the sidebar"
+              checked={look.sidebarPicture}
+              onChange={(sidebarPicture) => set({ sidebarPicture })}
+            />
+          </Row>
           {slider('Sidebar tint', 'sidebarTint', [20, 100], null)}
           <button
             type="button"
             onClick={() => {
-              const { pixels, strength, chatStrength, sidebarTint } = DEFAULT_THEME_OPTIONS;
-              set({ pixels, strength, chatStrength, sidebarTint });
+              const { pixels, strength, chatStrength, sidebarPicture, sidebarTint } = DEFAULT_THEME_OPTIONS;
+              set({ pixels, strength, chatStrength, sidebarPicture, sidebarTint });
             }}
             className="rounded-[6px] text-[12px] hover:underline"
             style={{ color: 'var(--mu)' }}
