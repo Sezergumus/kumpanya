@@ -60,7 +60,6 @@ export interface RunUsageSummary {
   cachedInputTokens?: number;
   outputTokens?: number;
   costUsd?: number;
-  durationMs?: number;
 }
 
 export interface StreamRunBlock {
@@ -222,9 +221,6 @@ export function buildRunStream(
         if (ev.costUsd !== undefined) {
           usageTotals.costUsd = ev.costUsd;
         }
-        if (ev.durationMs !== undefined) {
-          usageTotals.durationMs = ev.durationMs;
-        }
         break;
       }
       case 'stderr.line': {
@@ -307,8 +303,8 @@ export function buildRunStream(
   flushExplore();
 
   let usage: RunUsageSummary | null = hasUsage ? usageTotals : null;
-  if (!usage && (run.costUsd !== undefined || run.durationMs !== undefined)) {
-    usage = { costUsd: run.costUsd, durationMs: run.durationMs };
+  if (!usage && run.costUsd !== undefined) {
+    usage = { costUsd: run.costUsd };
   }
 
   return {

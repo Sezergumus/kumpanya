@@ -761,7 +761,6 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     let ended = false;
     let nextSessionId = sessionId;
     let costUsd: number | undefined;
-    let durationMs: number | undefined;
     const nextSeq = () => ++seq;
     const parser = adapter.createParser({ runId, taskId: task.id, provider, nextSeq });
     const base = () => ({
@@ -781,7 +780,6 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       if (event.type === 'session.started') nextSessionId = event.sessionId;
       else if (event.type === 'usage.reported') {
         costUsd = event.costUsd ?? costUsd;
-        durationMs = event.durationMs ?? durationMs;
       } else if (event.type === 'error' && event.severity === 'fatal') failed = true;
       else if (event.type === 'run.completed') completed = true;
     };
@@ -799,7 +797,6 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         exitCode,
         sessionId: nextSessionId ?? null,
         costUsd: costUsd ?? null,
-        durationMs: durationMs ?? null,
         completedAt: new Date().toISOString(),
       });
       if (updated) broadcast({ type: 'run.updated', run: updated });
@@ -1370,7 +1367,6 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     let seq = 0;
     let capturedSessionId: string | undefined = resumeSessionId;
     let costUsd: number | undefined;
-    let durationMs: number | undefined;
     let sawFatalError = false;
     let emittedCompleted = false;
     let finalized = false;
@@ -1400,7 +1396,6 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         }
       } else if (event.type === 'usage.reported') {
         if (event.costUsd !== undefined) costUsd = event.costUsd;
-        if (event.durationMs !== undefined) durationMs = event.durationMs;
       } else if (event.type === 'error' && event.severity === 'fatal') {
         sawFatalError = true;
       } else if (event.type === 'run.completed') {
@@ -1474,7 +1469,6 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         exitCode,
         sessionId: capturedSessionId ?? null,
         costUsd: costUsd ?? null,
-        durationMs: durationMs ?? null,
         completedAt,
       });
       if (updatedRun) {
@@ -1662,7 +1656,6 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
 
     let seq = 0;
     let costUsd: number | undefined;
-    let durationMs: number | undefined;
     let sawFatalError = false;
     let emittedCompleted = false;
     let finalTextFromCompleted: string | undefined;
@@ -1693,7 +1686,6 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         }
       } else if (event.type === 'usage.reported') {
         if (event.costUsd !== undefined) costUsd = event.costUsd;
-        if (event.durationMs !== undefined) durationMs = event.durationMs;
       } else if (event.type === 'error' && event.severity === 'fatal') {
         sawFatalError = true;
       } else if (event.type === 'run.completed') {
@@ -1766,7 +1758,6 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
             status: finalStatus,
             exitCode,
             costUsd: costUsd ?? null,
-            durationMs: durationMs ?? null,
             completedAt,
           }) ?? run;
         broadcast({ type: 'run.updated', run: updatedRun });
@@ -1930,7 +1921,6 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
 
     let seq = 0;
     let costUsd: number | undefined;
-    let durationMs: number | undefined;
     let sawFatalError = false;
     let emittedCompleted = false;
     let finalTextFromCompleted: string | undefined;
@@ -1959,7 +1949,6 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         if (event.text.trim()) completedTexts.push(event.text);
       } else if (event.type === 'usage.reported') {
         if (event.costUsd !== undefined) costUsd = event.costUsd;
-        if (event.durationMs !== undefined) durationMs = event.durationMs;
       } else if (event.type === 'error' && event.severity === 'fatal') {
         sawFatalError = true;
       } else if (event.type === 'run.completed') {
@@ -2016,7 +2005,6 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
             status: finalStatus,
             exitCode,
             costUsd: costUsd ?? null,
-            durationMs: durationMs ?? null,
             completedAt: new Date().toISOString(),
           }) ?? run;
         broadcast({ type: 'run.updated', run: updatedRun });

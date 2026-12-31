@@ -66,7 +66,6 @@ export type AgentEventPayload =
       cachedInputTokens?: number;
       outputTokens?: number;
       costUsd?: number;
-      durationMs?: number;
     }
   | { type: 'stderr.line'; line: string }
   | {

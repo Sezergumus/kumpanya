@@ -66,22 +66,17 @@ function createAgyParser(ctx: AdapterParserContext): AdapterParser {
     }
   };
 
-  const emitUsage = (events: AgentEvent[], usageObj: Record<string, unknown> | null, durationSec?: number) => {
+  const emitUsage = (events: AgentEvent[], usageObj: Record<string, unknown> | null) => {
     const inputTokens = asNumber(usageObj?.['input_tokens']);
     const cachedInputTokens =
       asNumber(usageObj?.['cache_read_tokens']) ??
       asNumber(usageObj?.['cached_input_tokens']);
     const outputTokens = asNumber(usageObj?.['output_tokens']);
-    const durationMs =
-      durationSec !== undefined && Number.isFinite(durationSec)
-        ? Math.round(durationSec * 1000)
-        : undefined;
 
     if (
       inputTokens !== undefined ||
       cachedInputTokens !== undefined ||
-      outputTokens !== undefined ||
-      durationMs !== undefined
+      outputTokens !== undefined
     ) {
       events.push({
         ...makeEventBase(ctx),
@@ -89,7 +84,6 @@ function createAgyParser(ctx: AdapterParserContext): AdapterParser {
         inputTokens,
         cachedInputTokens,
         outputTokens,
-        durationMs,
       });
     }
   };
@@ -122,7 +116,7 @@ function createAgyParser(ctx: AdapterParserContext): AdapterParser {
       lastFinalText = responseText;
     }
 
-    emitUsage(events, asRecord(res['usage']), asNumber(res['duration_seconds']));
+    emitUsage(events, asRecord(res['usage']));
 
     const errorText = asString(res['error']);
     const rawStatus = asString(res['status'])?.toLowerCase();

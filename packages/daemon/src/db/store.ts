@@ -150,7 +150,6 @@ interface RunRow {
   session_id: string | null;
   exit_code: number | null;
   cost_usd: number | null;
-  duration_ms: number | null;
   before_commit: string | null;
   after_commit: string | null;
   undone: number;
@@ -440,15 +439,17 @@ function mapRun(row: RunRow): RunRecord {
   if (row.cost_usd !== null) {
     run.costUsd = row.cost_usd;
   }
-  if (row.duration_ms !== null) {
-    run.durationMs = row.duration_ms;
-  }
   if (row.before_commit) run.before = row.before_commit;
   if (row.after_commit) run.after = row.after_commit;
   if (row.undone) run.undone = true;
   if (row.command_json) run.command = JSON.parse(row.command_json) as RunCommand;
   if (row.completed_at !== null) {
     run.completedAt = row.completed_at;
+    // Measured here: some CLIs report no time, others the time of the whole conversation.
+    // A run that was cut off by a restart has no known end.
+    if (row.status !== 'cancelled' || row.exit_code !== null) {
+      run.durationMs = Math.max(0, Date.parse(row.completed_at) - Date.parse(row.started_at));
+    }
   }
   return run;
 }
@@ -660,7 +661,6 @@ export interface UpdateRunPatch {
   sessionId?: string | null;
   exitCode?: number | null;
   costUsd?: number | null;
-  durationMs?: number | null;
   before?: string;
   after?: string;
   undone?: boolean;
@@ -1587,10 +1587,6 @@ export class DaemonStore {
     if (patch.costUsd !== undefined) {
       sets.push('cost_usd = ?');
       values.push(patch.costUsd);
-    }
-    if (patch.durationMs !== undefined) {
-      sets.push('duration_ms = ?');
-      values.push(patch.durationMs);
     }
     if (patch.before !== undefined) {
       sets.push('before_commit = ?');

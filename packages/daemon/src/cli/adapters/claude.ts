@@ -274,14 +274,12 @@ function createClaudeParser(ctx: AdapterParserContext): AdapterParser {
             : undefined;
         const outputTokens = asNumber(usage?.['output_tokens']);
         const costUsd = asNumber(obj['total_cost_usd']);
-        const durationMs = asNumber(obj['duration_ms']);
 
         if (
           inputTokens !== undefined ||
           cachedInputTokens !== undefined ||
           outputTokens !== undefined ||
-          costUsd !== undefined ||
-          durationMs !== undefined
+          costUsd !== undefined
         ) {
           events.push({
             ...makeEventBase(ctx),
@@ -290,7 +288,6 @@ function createClaudeParser(ctx: AdapterParserContext): AdapterParser {
             cachedInputTokens,
             outputTokens,
             costUsd,
-            durationMs,
           });
         }
 

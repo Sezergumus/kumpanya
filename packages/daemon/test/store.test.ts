@@ -92,11 +92,11 @@ describe('DaemonStore', () => {
       status: 'success',
       exitCode: 0,
       costUsd: 0.05,
-      durationMs: 1200,
-      completedAt: new Date().toISOString(),
+      completedAt: new Date(Date.parse(run.startedAt) + 1200).toISOString(),
     });
     expect(completedRun?.status).toBe('success');
     expect(completedRun?.exitCode).toBe(0);
+    expect(completedRun?.durationMs).toBe(1200);
     expect(store.listRuns(task.id)).toHaveLength(1);
 
     const verification = store.createVerification({

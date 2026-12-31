@@ -366,7 +366,6 @@ describe('claude adapter', () => {
       cachedInputTokens: 30,
       outputTokens: 45,
       costUsd: 0.042,
-      durationMs: 1500,
     });
     expect(events.find((e) => e.type === 'run.completed')).toMatchObject({
       status: 'success',
@@ -683,7 +682,6 @@ describe('agy adapter', () => {
       inputTokens: 400,
       cachedInputTokens: 120,
       outputTokens: 55,
-      durationMs: 1500,
     });
     expect(events.find((e) => e.type === 'run.completed')).toMatchObject({
       status: 'success',

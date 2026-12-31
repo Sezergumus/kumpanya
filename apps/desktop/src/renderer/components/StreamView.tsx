@@ -529,7 +529,7 @@ function RunBlockView({
   onUseVersion: (path: string) => void;
   onUndo?: () => void;
 }) {
-  const { run, items, usage } = block;
+  const { run, items } = block;
   const isVerify = run.kind === 'verify';
   const [stepsOpen, setStepsOpen] = useState(run.status === 'running');
 
@@ -576,7 +576,7 @@ function RunBlockView({
     }
   }
 
-  const dur = formatDuration(usage?.durationMs ?? run.durationMs);
+  const dur = formatDuration(run.durationMs);
   const age = formatCompactAge(run.completedAt ?? run.startedAt);
   const metaParts: string[] = [];
   if (dur) metaParts.push(dur);
