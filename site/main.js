@@ -29,14 +29,18 @@ const DETAILS = {
   crane: [0.56, 0.54, 0.42, 0.36],
   harbour: [0.56, 0.62, 0.44, 0.38],
 };
-// Where a monster stands (its feet) and how tall it is.
-const MONSTERS = {
-  glorp: [0.193, 0.957, 0.052],
-  blimbo: [0.468, 0.551, 0.04],
-  mumph: [0.552, 0.366, 0.042],
-  snorp: [0.792, 0.66, 0.04],
-  kumpa: [0.848, 0.921, 0.044],
-};
+// Picture, where the monster stands (its feet) and how tall it is.
+const MONSTERS = [
+  ['glorp', 0.193, 0.957, 0.052],
+  ['blimbo', 0.468, 0.551, 0.04],
+  ['snorp', 0.792, 0.66, 0.04],
+  ['kumpa', 0.848, 0.921, 0.044],
+];
+// These two talk to each other high up on the tower, so they are drawn in front of it as well.
+const TALKERS = [
+  ['glorp', 0.531, 0.366, 0.042],
+  ['mumph-left', 0.574, 0.366, 0.042],
+];
 
 const stage = document.querySelector('.stage');
 const [back, front] = stage.querySelectorAll('canvas');
@@ -175,15 +179,14 @@ function draw(now) {
     g.fillStyle = fade;
     g.fillRect(0, bottom - 70, w, 71);
   }
-  const stand = (on, name) => {
+  const stand = (on, [name, mx, my, tall]) => {
     const p = pictures[name];
     if (!p?.ready) return;
-    const [mx, my, tall] = MONSTERS[name];
     const height = tall * scale;
     const width = height * 1.2;
     on.drawImage(p.img, left + mx * scale - width * 0.458, top + my * TALL * scale - height * 0.9, width, height);
   };
-  for (const name of Object.keys(MONSTERS)) stand(g, name);
+  for (const monster of [...MONSTERS, ...TALKERS]) stand(g, monster);
 
   // The headline stands in the sky, behind the tower.
   const hero = keys[0].cam;
@@ -202,7 +205,7 @@ function draw(now) {
     if (pictures.tower.ready && !isNarrow()) {
       f.imageSmoothingQuality = 'high';
       f.drawImage(pictures.tower.img, left + 0.26 * scale, top + 0.05 * TALL * scale, 0.53 * scale, 0.38 * TALL * scale);
-      stand(f, 'mumph');
+      for (const monster of TALKERS) stand(f, monster);
     }
   }
   return fading;
@@ -234,7 +237,7 @@ function wake() {
   if (!frame && view.w && stage.getBoundingClientRect().bottom > 0) frame = requestAnimationFrame(tick);
 }
 
-for (const name of ['babel', 'tower', ...Object.keys(MONSTERS)]) load(name);
+for (const name of ['babel', 'tower', ...[...MONSTERS, ...TALKERS].map(([picture]) => picture)]) load(name);
 addEventListener('scroll', wake, { passive: true });
 new ResizeObserver(measure).observe(stage);
 new ResizeObserver(measure).observe(document.querySelector('.steps'));
