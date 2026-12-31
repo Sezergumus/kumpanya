@@ -227,7 +227,11 @@ function createAgyParser(ctx: AdapterParserContext): AdapterParser {
           });
         }
 
-        const toolCallObj = asRecord(step['tool_call']) ?? asRecord(step['tool_use']);
+        const toolCallObj =
+          asRecord(step['tool_call']) ?? asRecord(step['tool_use']) ?? asRecord(step['tool_info']);
+        // Each step comes several times, with the state it is in.
+        const stepId = asNumber(step['step_index']);
+        const stepState = asString(step['state'])?.toUpperCase();
         const toolName =
           asString(toolCallObj?.['name']) ??
           asString(toolCallObj?.['tool_name']) ??
@@ -243,21 +247,34 @@ function createAgyParser(ctx: AdapterParserContext): AdapterParser {
             asString(step['call_id']) ??
             asString(step['tool_call_id']) ??
             asString(step['id']) ??
-            `agy-tool-${toolNameById.size + 1}`;
+            (stepId !== undefined ? `agy-step-${stepId}` : `agy-tool-${toolNameById.size + 1}`);
+          if (!toolNameById.has(callId)) {
+            events.push({
+              ...makeEventBase(ctx),
+              type: 'tool.started',
+              callId,
+              toolName: resolvedName,
+              kind: classifyToolKind(resolvedName),
+              input:
+                toolCallObj?.['input'] ??
+                toolCallObj?.['arguments'] ??
+                toolCallObj?.['parameters'] ??
+                step['input'] ??
+                step['parameters'],
+            });
+          }
           toolNameById.set(callId, resolvedName);
-          events.push({
-            ...makeEventBase(ctx),
-            type: 'tool.started',
-            callId,
-            toolName: resolvedName,
-            kind: classifyToolKind(resolvedName),
-            input:
-              toolCallObj?.['input'] ??
-              toolCallObj?.['arguments'] ??
-              toolCallObj?.['parameters'] ??
-              step['input'] ??
-              step['parameters'],
-          });
+          if (stepId !== undefined && (stepState === 'DONE' || stepState === 'ERROR')) {
+            const output = toolCallObj?.['output'] ?? toolCallObj?.['result'];
+            events.push({
+              ...makeEventBase(ctx),
+              type: 'tool.completed',
+              callId,
+              toolName: resolvedName,
+              status: stepState === 'DONE' ? 'ok' : 'error',
+              output: output === undefined ? undefined : extractTextFromUnknown(output),
+            });
+          }
         }
 
         const toolResultObj = asRecord(step['tool_result']) ?? asRecord(step['tool_output']);
@@ -363,6 +380,7 @@ export const agyAdapter: CliAdapter = {
   supportsVerify: true,
   supportsMcp: false,
 
+  // The prompt goes through stdin alone. `--print -` would send the dash as the prompt.
   buildRunSpec(opts: AdapterRunOptions): AdapterInvocationSpec {
     const args = ['--output-format', 'stream-json', ...permissionArgs(opts.permissionMode)];
     const model = opts.model?.trim();
@@ -380,7 +398,6 @@ export const agyAdapter: CliAdapter = {
     if (opts.sessionId) {
       args.push('--resume', opts.sessionId);
     }
-    args.push('--print', '-');
     return {
       binName: 'agy',
       args,
@@ -397,11 +414,11 @@ export const agyAdapter: CliAdapter = {
     if (opts.schemaJson) {
       args.push('--json-schema', opts.schemaJson);
     }
-    args.push('--print', '-');
     return {
       binName: 'agy',
       args,
-      stdinPrompt: opts.prompt,
+      // A command stops the review here, because nobody can allow it.
+      stdinPrompt: `${opts.prompt}\n\nDo not run commands. Read files with your file tools.`,
     };
   },
 

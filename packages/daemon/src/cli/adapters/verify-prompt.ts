@@ -20,6 +20,8 @@ export interface BuildVerifyPromptInput {
   includeTests?: boolean;
   /** Test files in the diff, for a project whose tests grow with it. */
   testFiles?: readonly string[];
+  /** What the review before this one found. The author has worked on it since. */
+  earlierFindings?: string;
   commitContext?: {
     hash: string;
     subject: string;
@@ -133,7 +135,7 @@ function splitPatchSections(patch: string): DiffSection[] {
 }
 
 export function buildVerifyPrompt(input: BuildVerifyPromptInput): string {
-  const { taskTitle, originalPrompt, diff, includeTests = false, testFiles, commitContext } = input;
+  const { taskTitle, originalPrompt, diff, includeTests = false, testFiles, earlierFindings, commitContext } = input;
   const sections = splitPatchSections(diff.patch);
 
   const includedSections: string[] = [];
@@ -202,6 +204,25 @@ export function buildVerifyPrompt(input: BuildVerifyPromptInput): string {
     );
   }
 
+  parts.push(
+    '',
+    '## How to judge',
+    'Judge the work by what was asked for and by the size of this project, not by what a perfect version would have.',
+    '- blocker: it does not do what was asked, breaks what worked before, loses data or opens a security hole in normal use.',
+    '- major: a mistake that somebody will meet in normal use.',
+    '- minor: everything that needs conditions the task does not speak of, such as a crash at the wrong moment, a full disk or several processes at once, and every improvement nobody asked for.',
+  );
+
+  if (earlierFindings) {
+    parts.push(
+      '',
+      '## Findings of the review before this one',
+      earlierFindings,
+      '',
+      'The author has worked on these since. First check whether each one is settled. It is also settled when the author had a good reason to leave it. Report as blocker or major only what is still open, what the fixes broke, and blockers the earlier review missed. Everything else that is new is minor.',
+    );
+  }
+
   if (testFiles) {
     parts.push(
       '',
@@ -209,7 +230,7 @@ export function buildVerifyPrompt(input: BuildVerifyPromptInput): string {
       testFiles.length > 0
         ? `Test files in this diff: ${testFiles.join(', ')}`
         : 'No test file was added or changed.',
-      'This project has tests, and what is new has to come with them. If the diff adds or changes behavior that a test could check and no test here or in the project does, report it as a major issue with the title "Missing tests" and name the cases. The same goes for tests that would pass without the change. Text, style, settings and refactoring without new behavior need no tests.',
+      'This project has tests, and what is new has to come with them. If the main behavior that the diff adds or changes has no test here or in the project, report it as a major issue with the title "Missing tests" and name the cases. The same goes for tests that would pass without the change. Further cases for behavior that has a test are minor. Text, style, settings and refactoring without new behavior need no tests.',
     );
   }
 

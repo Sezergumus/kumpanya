@@ -501,6 +501,21 @@ describe('plans', () => {
     expect(await resultFiles()).toEqual(['a.txt']);
   }, 60_000);
 
+  it('asks when a bot that should write files changes none', async () => {
+    go('a', 'b');
+    const made = await makePlan(
+      planText([job('job-a', { ownedPaths: ['a.txt'] }), job('job-b', { after: [1] })]),
+    );
+    await rpc('orchestration.execute', { orchestrationId: made.id });
+    await jobs('waiting pending');
+    const a = (await plan()).subtasks[0]!;
+    expect(getOpenQuestion(a)).toMatchObject({ options: ['Try again', 'Leave it as it is'] });
+    expect(getOpenQuestion(a)?.text).toContain('without changing a file. Its last words:\n\ndone');
+    await rpc('orchestration.message', { orchestrationId: made.id, text: 'Leave it as it is', jobIds: [a.id] });
+    await jobs('done done');
+    expect(await rpc('run.list', { taskId: a.taskId! })).toHaveLength(1);
+  }, 60_000);
+
   it('starts small plans alone and asks about risky work, planned or not', async () => {
     await rpc('settings.update', { planApproval: 'big' });
     go('a', 'b');
@@ -581,6 +596,11 @@ describe('plans', () => {
       const fixes = fs.readFileSync(file('fixes.txt'), 'utf8').split('=====');
       expect(fixes[0]).toContain('expected good, got broken');
       expect(fixes[1]).toContain('**Sloppy** (`a.txt`): Write it well.');
+      // The second review looks at what the first one found.
+      const [one, two] = fs.readFileSync(file('reviews.txt'), 'utf8').split('=====');
+      expect(one).not.toContain('Findings of the review before');
+      expect(two).toContain('**Sloppy** (`a.txt`): Write it well.');
+      expect((await first()).checks?.findings).toBeUndefined();
       // What the tests left behind is not the work of the bot, and a job without changes needs no check.
       expect(await resultFiles()).toEqual(['a.txt']);
       expect((await plan()).subtasks[1]!.checks).toBeUndefined();

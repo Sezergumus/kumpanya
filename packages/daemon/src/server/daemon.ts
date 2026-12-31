@@ -1591,6 +1591,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     params: RpcMethodMap['task.verify']['params'],
     /** What was asked for, when the messages in the task do not say it. */
     instructions?: string,
+    earlierFindings?: string,
   ): Promise<ReviewResult> {
     const task = requireTask(params.taskId);
     if (getTaskActiveRunIds(task.id).length > 0) {
@@ -1624,6 +1625,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       diff: preDiff,
       includeTests: params.includeTests,
       testFiles: growsTests ? preDiff.files.map((f) => f.path).filter(isTestFile) : undefined,
+      earlierFindings,
     });
 
     const spec = adapter.buildVerifySpec({
@@ -2445,7 +2447,11 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       const verifierProvider =
         others.find((id) => !getLowQuota(cachedUsage ?? [], id, undefined)) ?? others[0] ?? usable[0];
       if (!verifierProvider) return null;
-      const result = await runVerification({ taskId, verifierProvider }, instructions);
+      const result = await runVerification(
+        { taskId, verifierProvider },
+        instructions,
+        job.checks?.findings,
+      );
       return result.isUnreadable ? null : (result.verification ?? null);
     },
     usage: usageForPlans,

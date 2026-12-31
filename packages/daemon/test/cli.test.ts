@@ -547,7 +547,9 @@ describe('agy adapter', () => {
     });
     expect(autoSpec.binName).toBe('agy');
     expect(autoSpec.args).not.toContain('-p');
-    expect(autoSpec.args.slice(-2)).toEqual(['--print', '-']);
+    // The dash would be the prompt.
+    expect(autoSpec.args).not.toContain('--print');
+    expect(autoSpec.stdinPrompt).toBe('hi');
     expect(autoSpec.args).toEqual(
       expect.arrayContaining([
         '--output-format',
@@ -574,7 +576,8 @@ describe('agy adapter', () => {
       schemaJson: VERIFICATION_JSON_SCHEMA,
     });
     expect(verifySpec.args).not.toContain('-p');
-    expect(verifySpec.args.slice(-2)).toEqual(['--print', '-']);
+    expect(verifySpec.args).not.toContain('--print');
+    expect(verifySpec.stdinPrompt).toMatch(/^verify\n/);
     expect(verifySpec.args).toEqual(
       expect.arrayContaining([
         '--output-format',
@@ -587,6 +590,25 @@ describe('agy adapter', () => {
         VERIFICATION_JSON_SCHEMA,
       ]),
     );
+  });
+
+  it('counts a step once although it comes with every state', () => {
+    const step = (state: string) =>
+      JSON.stringify({
+        event: 'step_update',
+        step_update: {
+          step_index: 4,
+          state,
+          step_type: 'tool',
+          tool_name: 'write_file',
+          tool_info: { name: 'write_file', parameters: { Path: 'a.txt' } },
+        },
+      });
+    const events = collectLines('agy', [step('ACTIVE'), step('DONE')]);
+    expect(events).toMatchObject([
+      { type: 'tool.started', callId: 'agy-step-4', input: { Path: 'a.txt' } },
+      { type: 'tool.completed', callId: 'agy-step-4', status: 'ok' },
+    ]);
   });
 
   it('parses init, step_update deltas/tools, and result envelope with usage', () => {
@@ -833,6 +855,11 @@ describe('verify-prompt', () => {
     });
 
     expect(prompt).toContain('+export const a = 1;');
+    expect(prompt).toContain('## How to judge');
+    expect(prompt).not.toContain('review before this one');
+    expect(
+      buildVerifyPrompt({ taskTitle: 'a', originalPrompt: 'a', diff, earlierFindings: '- **Old point**' }),
+    ).toContain('- **Old point**');
     expect(prompt).not.toContain('+lockfile-entry: true');
     expect(prompt).not.toContain('x'.repeat(1000));
     expect(prompt).toContain('Omitted lockfiles (1): pnpm-lock.yaml');
@@ -848,6 +875,8 @@ describe('verify-prompt', () => {
     };
 
     expect(parseVerifyOutput(JSON.stringify(valid))).toEqual(valid);
+    // Antigravity gives its answer twice.
+    expect(parseVerifyOutput(`${JSON.stringify(valid)}\n${JSON.stringify(valid)}\n`)).toEqual(valid);
 
     expect(
       parseVerifyOutput(`Here is my review:\n\`\`\`json\n${JSON.stringify(valid)}\n\`\`\`\nDone.`),

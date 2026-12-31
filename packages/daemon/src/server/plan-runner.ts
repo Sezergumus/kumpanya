@@ -611,7 +611,19 @@ export class PlanRunner {
 
     const tree = await treeOf(folder, work);
     if (job.checks?.passedWork === tree) return true;
-    if (tree === (await treeOf(folder, job.base ?? head))) return true;
+    if (tree === (await treeOf(folder, job.base ?? head))) {
+      if (!shouldChangeFiles(job)) return true;
+      // Without it the accepting answer has no place to be kept.
+      this.setChecks(planId, jobId, {});
+      const words = this.lastWords(job).slice(0, MAX_REPORT_LENGTH);
+      this.holdJob(planId, jobId, {
+        text: `The bot stopped without changing a file.${words ? ` Its last words:\n\n${words}` : ''}\n\nHow should this go on?`,
+        options: ['Try again', ACCEPT_WORK],
+        accept: ACCEPT_WORK,
+        work: tree,
+      });
+      return false;
+    }
     const changed = await listChangedFiles(folder, job.base ?? head, work);
     const testFiles = changed.filter(isTestFile).length;
     this.setChecks(planId, jobId, {
@@ -782,7 +794,11 @@ export class PlanRunner {
     }
 
     this.setChecks(planId, jobId, { tests, stage: 'review' });
-    const wishes = orch.messages.filter((m) => m.jobIds.includes(jobId)).map((m) => wordsFor(job, m));
+    // An answer to the app, such as "Try again", says nothing about what was asked for.
+    const isAnswerToApp = (id: string) => job.questions?.some((q) => q.accept && q.answerId === id);
+    const wishes = orch.messages
+      .filter((m) => m.jobIds.includes(jobId) && !isAnswerToApp(m.id))
+      .map((m) => wordsFor(job, m));
     const verification = await this.host
       .review(job, job.taskId!, [job.prompt, ...wishes].join('\n\n'))
       .catch(() => null);
@@ -797,13 +813,14 @@ export class PlanRunner {
     const { reviewFails = 0 } = this.read(planId, jobId).job.checks ?? {};
     this.setChecks(planId, jobId, {
       review: { state: isBad ? 'failed' : 'passed', note: verification.summary },
-      ...(isBad ? { reviewFails: reviewFails + 1 } : {}),
+      ...(isBad ? { reviewFails: reviewFails + 1 } : { findings: undefined }),
     });
     if (!isBad) return null;
     const points = (issues.length > 0 ? issues : verification.issues).map((i) => {
       const place = i.file ? ` (\`${i.file}${i.line ? `:${i.line}` : ''}\`)` : '';
       return `- **${i.title}**${place}: ${i.detail}${i.suggestedFix ? ` ${i.suggestedFix}` : ''}`;
     });
+    this.setChecks(planId, jobId, { findings: points.join('\n') || verification.summary });
     return [verification.summary, points.join('\n')].filter(Boolean).join('\n\n');
   }
 
@@ -958,13 +975,17 @@ export class PlanRunner {
     return commit;
   }
 
-  private reportsBefore(orch: Orchestration, job: Job): string {
+  private lastWords(job: Job): string {
     const { store } = this.host;
+    const run = store.listRuns(job.taskId!).findLast((r) => r.kind === 'author');
+    return run ? getFinalText(store.runLog.read(run.id)) : '';
+  }
+
+  private reportsBefore(orch: Orchestration, job: Job): string {
     const reports = orch.subtasks
       .filter((s) => job.dependsOn?.includes(s.id) && s.taskId)
       .map((s) => {
-        const run = store.listRuns(s.taskId!).findLast((r) => r.kind === 'author');
-        const text = run ? getFinalText(store.runLog.read(run.id)) : '';
+        const text = this.lastWords(s);
         return `### ${s.title}\n${text.slice(0, MAX_REPORT_LENGTH) || 'Done, without a message.'}`;
       });
     if (reports.length === 0) return '';
@@ -1031,6 +1052,15 @@ export class PlanRunner {
 /** The bot asked the user something and has the answer now. */
 function isAnswered(job: Job): boolean {
   return job.status === 'waiting' && !job.openQuestionId;
+}
+
+/** The planner named files for this job, and nobody has decided to leave them alone. */
+function shouldChangeFiles(job: Job): boolean {
+  return (
+    job.ownedPaths.length > 0 &&
+    job.permissionMode !== 'plan' &&
+    !job.questions?.some((q) => q.risks && q.answerId)
+  );
 }
 
 /** The last question came from the app and has its answer. */

@@ -329,6 +329,8 @@ export interface JobChecks {
   /** How often each failed since the user last decided about this job. */
   testFails: number;
   reviewFails: number;
+  /** What the last review found, for the one after it. Missing once a review passed. */
+  findings?: string;
   /** The state of the files that passed. The same files are never checked twice. */
   passedWork?: string;
   /** The tests also passed on this work combined with the work of the jobs before it. */
