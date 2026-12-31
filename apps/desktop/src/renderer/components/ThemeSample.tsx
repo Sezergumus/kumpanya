@@ -1,5 +1,6 @@
 import React from 'react';
 import { ArrowUp, Plus } from 'lucide-react';
+import { middleRef } from '../lib/middle';
 import { Button, IconButton } from './Button';
 
 export type SampleScreen = 'new' | 'chat';
@@ -14,7 +15,11 @@ const NOTHING = () => undefined;
 /** What a theme does to the two main screens, built from the same parts. Nothing in it works. */
 export function ThemeSample({ screen, onScreen }: { screen: SampleScreen; onScreen: (screen: SampleScreen) => void }) {
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col" style={{ backgroundColor: 'var(--main-bg)' }}>
+    <div
+      ref={middleRef}
+      className="flex min-h-0 min-w-0 flex-1 flex-col"
+      style={{ backgroundColor: 'var(--main-bg)' }}
+    >
       <div className="flex shrink-0 justify-center pt-4">
         <div role="group" aria-label="Preview" className="kumpanya-glass flex gap-1 p-1">
           {SCREENS.map(({ id, label }) => (

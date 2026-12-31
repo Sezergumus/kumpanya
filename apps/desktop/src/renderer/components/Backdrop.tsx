@@ -1,6 +1,8 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useShownLook } from '../lib/look';
-import { createMotion, placeScene, type Box } from '../lib/scene';
+import { getMiddle, onMiddleChange } from '../lib/middle';
+import { createMotion, placeScene } from '../lib/scene';
+import { lightSidebar } from '../lib/sideLight';
 import { drawWhileSeen } from '../lib/whileSeen';
 import { Weather } from './Weather';
 
@@ -32,13 +34,6 @@ function dither(image: HTMLImageElement): HTMLCanvasElement {
   return canvas;
 }
 
-function coverBox(view: { width: number; height: number }, picture: { width: number; height: number }): Box {
-  const scale = Math.max(view.width / picture.width, view.height / picture.height);
-  const width = picture.width * scale;
-  const height = picture.height * scale;
-  return { x: (view.width - width) / 2, y: (view.height - height) / 2, width, height };
-}
-
 /** The last loaded picture. The start frame and the app each mount a backdrop. */
 let loaded: { picture: string; image: HTMLImageElement } | null = null;
 
@@ -64,9 +59,10 @@ function useImage(picture: string | null): HTMLImageElement | null {
   return image;
 }
 
-/** The theme picture behind the whole window, under a veil in the background color. */
+/** The theme picture between the sidebar and the panel on the right, under a veil in the background color. */
 export function Backdrop({ quiet = false }: { quiet?: boolean }) {
-  const { look, picture, scene, weather, dark } = useShownLook();
+  const shown = useShownLook();
+  const { look, picture, scene, weather, dark } = shown;
   const image = useImage(picture);
   const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -85,20 +81,21 @@ export function Backdrop({ quiet = false }: { quiet?: boolean }) {
     const place = () => {
       const view = { width: root.clientWidth, height: root.clientHeight };
       if (view.width === 0 || view.height === 0) return;
+      const middle = getMiddle();
+      // The title bar also lies above an open panel. The picture ends where the panel starts.
+      root.style.clipPath = `inset(0 ${view.width - middle.right}px 0 ${middle.left}px)`;
       const ratio = window.devicePixelRatio;
-      canvas.width = Math.round(view.width * ratio);
-      canvas.height = Math.round(view.height * ratio);
-      context.setTransform(ratio, 0, 0, ratio, 0, 0);
-      if (!scene) {
-        const box = coverBox(view, size);
-        context.imageSmoothingEnabled = !pixels;
-        context.imageSmoothingQuality = 'high';
-        context.drawImage(source, box.x, box.y, box.width, box.height);
-        return;
+      const [width, height] = [Math.round(view.width * ratio), Math.round(view.height * ratio)];
+      if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width;
+        canvas.height = height;
       }
-      const box = placeScene(view, size, scene);
+      const box = placeScene(view, middle, size, scene ?? {});
+      context.setTransform(ratio, 0, 0, ratio, 0, 0);
+      context.clearRect(0, 0, view.width, view.height);
+      context.imageSmoothingEnabled = !pixels;
       context.imageSmoothingQuality = 'high';
-      context.drawImage(image, box.x, box.y, box.width, box.height);
+      context.drawImage(source, box.x, box.y, box.width, box.height);
       const layer = motionRef.current;
       if (layer) {
         layer.style.transform = `translate(${box.x}px, ${box.y}px)`;
@@ -110,8 +107,17 @@ export function Backdrop({ quiet = false }: { quiet?: boolean }) {
     place();
     const observer = new ResizeObserver(place);
     observer.observe(root);
-    return () => observer.disconnect();
+    const stop = onMiddleChange(place);
+    return () => {
+      observer.disconnect();
+      stop();
+    };
   }, [image, scene, pixels, moves]);
+
+  // Every change of the look counts here, also a new sidebar color in the theme editor.
+  useLayoutEffect(() => {
+    lightSidebar(picture ? image : null, 1 - look.sidebarTint / 100);
+  }, [shown, image, picture, look.sidebarTint]);
 
   useEffect(() => {
     const canvas = motionRef.current;

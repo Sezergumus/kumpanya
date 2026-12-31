@@ -105,9 +105,9 @@ export function AppearanceSettings({
 
   const slider = (
     label: string,
-    key: 'strength' | 'chatStrength' | 'sidebarTint',
+    key: 'strength' | 'chatStrength',
     [min, max]: [number, number],
-    screen: 'new' | 'chat' | null,
+    screen: 'new' | 'chat',
   ) => (
     <Row label={label}>
       <Slider
@@ -269,7 +269,16 @@ export function AppearanceSettings({
               {slider('Strength in a chat', 'chatStrength', [0, 60], 'chat')}
             </>
           )}
-          {slider('Sidebar tint', 'sidebarTint', [20, 100], null)}
+          <Row label="Picture colors on the sidebar">
+            <Slider
+              aria-label="Picture colors on the sidebar"
+              min={0}
+              max={100}
+              value={100 - look.sidebarTint}
+              onChange={(value) => set({ sidebarTint: 100 - value })}
+              className="w-[170px]"
+            />
+          </Row>
           <button
             type="button"
             onClick={() => {

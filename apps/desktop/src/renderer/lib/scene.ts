@@ -1,5 +1,7 @@
 /** Where a theme picture lies in the window, and what moves in it. */
 
+import type { Middle } from './middle';
+
 export interface SceneInfo {
   picture: string;
   /** Drawn with hard pixels. The number is the size of one of them in the picture. */
@@ -25,25 +27,29 @@ export interface Box {
 
 /** Where the middle of the subject lies, as a share of the height: above the start form. */
 const SUBJECT_LINE = 0.34;
+const CENTER = { x: 50, y: 50 };
 
 /**
- * Lays a picture over the whole window. Only the size of the window counts, so nothing shifts when
- * a panel opens or another page comes up.
+ * Lays a picture into the free area between the panels. Its size comes from the whole window, so a
+ * panel that opens moves the picture to the new middle but never zooms it. A picture without a
+ * scene, the user's own, is just centred.
  */
 export function placeScene(
   view: { width: number; height: number },
+  { left, right }: Middle,
   picture: { width: number; height: number },
-  { subjectMiddle, focus, zoom = 100 }: SceneInfo,
+  { subjectMiddle, focus = subjectMiddle === undefined ? CENTER : undefined, zoom = 100 }: Partial<SceneInfo>,
 ): Box {
+  const free = right - left;
   const scale = Math.max(view.width / picture.width, view.height / picture.height) * (zoom / 100);
   const width = picture.width * scale;
   const height = picture.height * scale;
   if (focus) {
-    return { x: ((view.width - width) * focus.x) / 100, y: ((view.height - height) * focus.y) / 100, width, height };
+    return { x: left + ((free - width) * focus.x) / 100, y: ((view.height - height) * focus.y) / 100, width, height };
   }
-  const y = SUBJECT_LINE * view.height - subjectMiddle * height;
+  const y = SUBJECT_LINE * view.height - (subjectMiddle ?? 0.5) * height;
   return {
-    x: (view.width - width) / 2,
+    x: left + (free - width) / 2,
     y: Math.min(0, Math.max(view.height - height, y)),
     width,
     height,

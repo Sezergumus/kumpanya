@@ -48,6 +48,7 @@ import { runsToUndo } from '../lib/undo';
 import { copyToClipboard } from '../lib/client';
 import { askedName, crewToolOf } from '../lib/crew';
 import { useFlash } from '../lib/useFlash';
+import { middleRef } from '../lib/middle';
 import { withKeys } from '../lib/shortcuts';
 import {
   QueuedMessages,
@@ -1250,6 +1251,7 @@ export function StreamView({
 
   return (
     <section
+      ref={middleRef}
       data-part="page"
       className="relative flex min-w-0 flex-1 flex-col overflow-hidden [anchor-name:--conversation]"
       style={{ backgroundColor: 'var(--main-bg)' }}

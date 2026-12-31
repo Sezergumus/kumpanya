@@ -1105,7 +1105,7 @@ export function Sidebar({
       inert={!open}
       className="kumpanya-sidebar relative z-10 flex h-full w-[252px] shrink-0 flex-col border-r lg:w-[288px]"
       style={{
-        backgroundColor: 'var(--side-bg)',
+        backgroundColor: 'var(--sd)',
         borderColor: 'var(--ln)',
       }}
     >

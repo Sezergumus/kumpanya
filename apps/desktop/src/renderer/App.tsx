@@ -99,6 +99,7 @@ import { Tooltips } from './components/Tooltips';
 import { RunSettingsDialog } from './components/RunSettingsDialog';
 import type { RunButtonProps } from './components/RunButton';
 import { useFlash } from './lib/useFlash';
+import { middleRef } from './lib/middle';
 import { usePresence } from './lib/usePresence';
 import {
   ErrorStrip,
@@ -3045,7 +3046,7 @@ export function App() {
       />
 
       {/* Main workbench */}
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+      <div ref={middleRef} className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <TitleBar
           platform={platform}
           sidebarOpen={sidebarOpen}

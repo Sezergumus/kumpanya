@@ -1,5 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import type { OwnTheme } from '@kumpanya/protocol';
+import { getMiddle, onMiddleChange } from '../lib/middle';
+
+function readView() {
+  const { left, right } = getMiddle();
+  return { width: window.innerWidth, height: window.innerHeight, free: right - left };
+}
 
 /** The picture of a theme with a frame around what the window shows of it. The frame can be dragged. */
 export function PicturePlace({
@@ -14,16 +20,20 @@ export function PicturePlace({
   onChange: (focus: OwnTheme['focus']) => void;
 }) {
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
-  const [view, setView] = useState({ width: window.innerWidth, height: window.innerHeight });
+  const [view, setView] = useState(readView);
   useEffect(() => {
-    const update = () => setView({ width: window.innerWidth, height: window.innerHeight });
+    const update = () => setView(readView());
     window.addEventListener('resize', update);
-    return () => window.removeEventListener('resize', update);
+    const stop = onMiddleChange(update);
+    return () => {
+      window.removeEventListener('resize', update);
+      stop();
+    };
   }, []);
 
   // The same sum as in placeScene, as shares of the picture.
   const scale = size ? Math.max(view.width / size.width, view.height / size.height) * (zoom / 100) : 1;
-  const wide = size ? Math.min(1, view.width / (size.width * scale)) : 1;
+  const wide = size ? Math.min(1, view.free / (size.width * scale)) : 1;
   const high = size ? Math.min(1, view.height / (size.height * scale)) : 1;
 
   /** Where the frame has to stand so that its middle is at this share of the picture. */

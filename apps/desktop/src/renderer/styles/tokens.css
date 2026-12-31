@@ -497,13 +497,11 @@
 
 /* What the window shows of the picture behind it. */
 :root {
-  --side-bg: var(--sd);
   --main-bg: var(--bg);
   --head-bg: var(--bg);
 }
 
 [data-picture] {
-  --side-bg: color-mix(in srgb, var(--sd) var(--side-tint), transparent);
   --main-bg: transparent;
   --head-bg: linear-gradient(color-mix(in srgb, var(--bg) 60%, transparent), transparent);
 }

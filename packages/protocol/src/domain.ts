@@ -555,7 +555,7 @@ export interface ThemeOptions {
   strength: number;
   /** The same for a conversation, where text has to stay easy to read. */
   chatStrength: number;
-  /** Percent of the sidebar color over the picture. */
+  /** Percent of the sidebar's own color. The rest is the light of the picture. */
   sidebarTint: number;
   /** Percent of what lies behind the window that shows through it. */
   transparency: number;
