@@ -1557,7 +1557,7 @@ export function StreamView({
                 : 'Write a message… (@ for bots and files, / for actions)'
             }
             aria-label="Message"
-            className="block w-full resize-none bg-transparent px-4 pt-3 pb-1.5 text-[15px] leading-[1.5] outline-none placeholder:text-[var(--fa)]"
+            className="block w-full resize-none bg-transparent px-4 pt-3 pb-1.5 text-[15px] leading-[1.5] outline-none placeholder:truncate placeholder:text-[var(--fa)]"
             style={{ color: 'var(--ink)', minHeight: '46px', maxHeight: '180px' }}
           />
 

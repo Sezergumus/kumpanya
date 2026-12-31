@@ -331,7 +331,7 @@ export function TaskInspector({
       <span className="min-h-[16px] flex-1" />
 
       {/* Footer: branch menu + Discard + Open in editor */}
-      <div className="shrink-0">
+      <div className="sticky bottom-0 shrink-0" style={{ backgroundColor: 'var(--bg)' }}>
         {task.branchName && (
           <>
             <button
