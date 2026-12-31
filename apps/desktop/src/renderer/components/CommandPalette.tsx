@@ -15,6 +15,7 @@ import {
   Sun,
 } from 'lucide-react';
 import { PROVIDER_SHORT_LABELS, type Bot, type MessageMatch, type Orchestration, type Project, type Task } from '@kumpanya/protocol';
+import { LIBRARY_TABS, type LibraryTab } from '../lib/library';
 import { formatShortcut } from '../lib/shortcuts';
 import type { KumpanyaPlatform } from '../env';
 import { BotAvatar } from './BotAvatar';
@@ -53,6 +54,7 @@ interface CommandPaletteProps {
   onSelectTask: (taskId: string) => void;
   onSelectProject: (projectId: string) => void;
   onSwitchView: (view: 'stream' | 'diff' | 'commits' | 'orchestrate') => void;
+  onOpenLibrary: (tab: LibraryTab) => void;
   onVerify: () => void;
   onToggleTheme: () => void;
   onOpenSettings: () => void;
@@ -84,6 +86,7 @@ export function CommandPalette({
   onSelectTask,
   onSelectProject,
   onSwitchView,
+  onOpenLibrary,
   onVerify,
   onToggleTheme,
   onOpenSettings,
@@ -177,6 +180,15 @@ export function CommandPalette({
       );
     }
 
+    for (const { id, label, Icon } of LIBRARY_TABS) {
+      actions.push({
+        id: `act_${id}`,
+        group: 'Actions',
+        label,
+        icon: <Icon size={14} strokeWidth={1.7} />,
+        onSelect: () => onOpenLibrary(id),
+      });
+    }
     actions.push(
       {
         id: 'act_theme',
@@ -257,6 +269,7 @@ export function CommandPalette({
     onSelectTask,
     onSelectProject,
     onSwitchView,
+    onOpenLibrary,
     onVerify,
     onToggleTheme,
     onOpenSettings,

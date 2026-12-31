@@ -6,8 +6,8 @@ import { nameOf, useFileLinks } from '../lib/fileLinks';
 import { Button, IconButton } from './Button';
 import { FileIcon } from './FileIcon';
 
-const PAGE_RE = /\.html?$/i;
-const PICTURE_RE = /\.(png|jpe?g|gif|webp|svg)$/i;
+export const PAGE_RE = /\.html?$/i;
+export const PICTURE_RE = /\.(png|jpe?g|gif|webp|svg)$/i;
 const MAX_VERSIONS = 6;
 /** Pages are laid out for a normal window and then made smaller. */
 const PAGE_WIDTH = 1280;
@@ -40,7 +40,7 @@ function useAddresses(paths: readonly string[], version: unknown): Record<string
   return addresses;
 }
 
-function Preview({ path, address, live = false }: { path: string; address?: string; live?: boolean }) {
+export function Preview({ path, address, live = false }: { path: string; address?: string; live?: boolean }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ width: 0, height: 0 });
   useEffect(() => {

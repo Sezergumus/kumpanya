@@ -66,6 +66,8 @@ import {
   describeFailedChecks,
   getBranchInfo,
   getPullRequest,
+  findIssueUrl,
+  listAllIssues,
   listIssues,
   listPullRequests,
   pushBranch,
@@ -2881,6 +2883,23 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       case 'issue.list': {
         const p = params as RpcMethodMap['issue.list']['params'];
         return (await listIssues(requireProject(p.projectId))) as RpcMethodMap[M]['result'];
+      }
+
+      case 'issue.listAll': {
+        const work = new Map<string, { taskId?: string; planId?: string }>();
+        for (const task of store.listTasks()) {
+          if (!task.projectId) continue;
+          const first = store.listRuns(task.id).find((r) => r.kind === 'author');
+          const url = first && findIssueUrl(first.prompt);
+          if (url) work.set(url, { taskId: task.id });
+        }
+        for (const plan of store.listOrchestrations()) {
+          const url = findIssueUrl(plan.goal);
+          if (url) work.set(url, { planId: plan.id });
+        }
+        return (await listAllIssues(store.listProjects(), (url) =>
+          work.get(url),
+        )) as RpcMethodMap[M]['result'];
       }
 
       case 'issue.read': {

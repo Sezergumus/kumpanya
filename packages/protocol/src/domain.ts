@@ -566,6 +566,21 @@ export interface Issue {
   updatedAt: string;
 }
 
+export interface ProjectIssue extends Issue {
+  projectId: string;
+  /** The task or plan that was started from it. */
+  taskId?: string;
+  planId?: string;
+}
+
+export interface IssueList {
+  /** Open issues, latest change first. */
+  items: ProjectIssue[];
+  /** One line for each project that could not be read. */
+  errors: string[];
+  githubProjects: number;
+}
+
 export interface PullRequestList {
   /** Open pull requests, latest change first. */
   items: PullRequest[];
@@ -910,6 +925,11 @@ export interface RpcMethodMap {
   'issue.list': {
     params: { projectId: string };
     result: Issue[];
+  };
+  /** The same for every project on GitHub, with the tasks that work on them. */
+  'issue.listAll': {
+    params: Record<string, never>;
+    result: IssueList;
   };
   /** An issue with its comments, as the first message of a task. */
   'issue.read': {

@@ -11,10 +11,11 @@ import { isMac } from '../lib/shortcuts';
 import type { KumpanyaPlatform } from '../env';
 import { BotAvatar, type BotAvatarMood } from './BotAvatar';
 import { Button, IconButton } from './Button';
+import { LIBRARY_TABS, type LibraryCounts, type LibraryTab } from '../lib/library';
 import { RunButton, type RunButtonProps } from './RunButton';
 import { HeaderLine, type HeaderMessage } from './Messages';
 
-export type MainView = 'stream' | 'diff' | 'commits' | 'orchestrate' | 'bot';
+export type MainView = 'stream' | 'diff' | 'commits' | 'orchestrate' | 'bot' | 'library';
 
 export function WindowControls() {
   const [maximized, setMaximized] = useState(false);
@@ -111,7 +112,7 @@ interface TitleBarProps {
   sidePanelOpen: boolean;
   /** Left out when this conversation has nothing to show in the side panel. */
   onToggleSidePanel?: () => void;
-  onViewChange: (view: Exclude<MainView, 'bot'>) => void;
+  onViewChange: (view: Exclude<MainView, 'bot' | 'library'>) => void;
   onRenameTask: (taskId: string, title: string) => void;
   onEditBot: (bot: Bot) => void;
   botHeader?: {
@@ -126,6 +127,8 @@ interface TitleBarProps {
     onCancel: () => void;
     onOpenChat?: () => void;
   };
+  /** The tabs of the page with pull requests, issues, artifacts and the archive. */
+  library: { tab: LibraryTab; counts: LibraryCounts; onSelect: (tab: LibraryTab) => void };
   onOpenReview: () => void;
   /** Left out where there is no project to start. */
   run?: RunButtonProps;
@@ -154,6 +157,7 @@ export function TitleBar({
   onRenameTask,
   onEditBot,
   botHeader,
+  library,
   onOpenReview,
   run,
   roomTitle,
@@ -204,6 +208,7 @@ export function TitleBar({
   const hasBotChatActions = Boolean(
     task &&
       activeView !== 'bot' &&
+      activeView !== 'library' &&
       activeView !== 'commits' &&
       activeView !== 'orchestrate' &&
       task.kind === 'bot' &&
@@ -245,6 +250,33 @@ export function TitleBar({
             >
               {botHeader.name.trim() || (botHeader.isNew ? 'New bot' : 'Bot')}
             </span>
+          </div>
+        ) : activeView === 'library' ? (
+          <div role="tablist" aria-label="Lists" className="app-no-drag flex min-w-0 items-center gap-6">
+            {LIBRARY_TABS.map(({ id, label }) => {
+              const selected = library.tab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => library.onSelect(id)}
+                  className={`-mb-px flex h-12 shrink-0 items-center gap-1.5 border-b-2 pt-0.5 text-[13px] font-[550] transition-colors ${
+                    selected
+                      ? 'border-[var(--ink)] text-[var(--ink)]'
+                      : 'border-transparent text-[var(--mu)] hover:text-[var(--ink)]'
+                  }`}
+                >
+                  <span>{label}</span>
+                  {library.counts[id] !== undefined && (
+                    <span className="tabular-nums font-normal" style={{ color: 'var(--fa)' }}>
+                      {library.counts[id]}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
         ) : activeView === 'commits' ? (
           <div className="flex min-w-0 items-center gap-2">

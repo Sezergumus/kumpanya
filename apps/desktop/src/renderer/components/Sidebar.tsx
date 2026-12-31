@@ -35,7 +35,6 @@ import {
   type Orchestration,
   type UiPart,
   type Project,
-  type PullRequestList,
   type RunRecord,
   type Task,
 } from '@kumpanya/protocol';
@@ -51,15 +50,14 @@ import {
 } from '../lib/taskGrouping';
 import { formatShortcut } from '../lib/shortcuts';
 import { formatCompactAge } from '../lib/time';
-import { ArchiveButton } from './ArchiveButton';
-import { ArtifactsButton } from './ArtifactsButton';
 import { BotAvatar, getBotAvatarMood } from './BotAvatar';
 import { Button, IconButton } from './Button';
 import { RescanButton } from './RescanButton';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { ProviderIcon } from './ProviderIcon';
-import { PullRequestsButton } from './PullRequestsButton';
+import { LIBRARY_TABS, type LibraryTab } from '../lib/library';
+import type { MainView } from './TitleBar';
 import { formatNextRun } from './ScheduleEditor';
 import type { SettingsTab } from './SettingsModal';
 import { UsageButton } from './UsageButton';
@@ -89,7 +87,8 @@ interface SidebarProps {
   orchestrations: Orchestration[];
   activeTaskId: string | null;
   activeOrchestrationId: string | null;
-  activeView: 'stream' | 'diff' | 'commits' | 'orchestrate' | 'bot';
+  activeView: MainView;
+  libraryTab: LibraryTab;
   activeBotId: string | 'new' | null;
   recentlyFinishedTaskIds: ReadonlySet<string>;
   clis: DetectedCli[];
@@ -119,9 +118,7 @@ interface SidebarProps {
   usage: CliUsageSummary[];
   usageLoading: boolean;
   onRefreshUsage: () => void;
-  onLoadPullRequests: () => Promise<PullRequestList>;
-  onOpenArtifact: (taskId: string, path: string) => void;
-  onFixChecks: (taskId: string) => void;
+  onOpenLibrary: (tab: LibraryTab) => void;
   rescanning?: boolean;
 }
 
@@ -277,6 +274,7 @@ export function Sidebar({
   activeTaskId,
   activeOrchestrationId,
   activeView,
+  libraryTab,
   activeBotId,
   recentlyFinishedTaskIds,
   clis,
@@ -306,9 +304,7 @@ export function Sidebar({
   usage,
   usageLoading,
   onRefreshUsage,
-  onLoadPullRequests,
-  onOpenArtifact,
-  onFixChecks,
+  onOpenLibrary,
   rescanning,
 }: SidebarProps) {
   const slide = usePresence<HTMLElement>(open, 'marginLeft', { instant });
@@ -387,6 +383,8 @@ export function Sidebar({
     };
   }, [cliPopoverOpen]);
 
+  /** Other pages keep the last task without showing it. */
+  const showsTask = activeView === 'stream' || activeView === 'diff';
   const projectById = useMemo(() => {
     const map = new Map<string, Project>();
     for (const p of projects) map.set(p.id, p);
@@ -430,7 +428,7 @@ export function Sidebar({
   }, [sortedBots, showAllBots, activeView, activeBotId, activeTaskId]);
 
   // Workspace and no-project chat tasks (bots have their own section).
-  const { nonBotTasks, archivedTasks } = useMemo(() => {
+  const { nonBotTasks } = useMemo(() => {
     const sorted = allTasks
       .filter((t) => t.kind !== 'bot')
       .sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0));
@@ -439,7 +437,6 @@ export function Sidebar({
     sorted.sort((a, b) => Number(needsYou(b)) - Number(needsYou(a)));
     return {
       nonBotTasks: sorted.filter((t) => !t.archived),
-      archivedTasks: sorted.filter((t) => t.archived),
     };
   }, [allTasks]);
 
@@ -675,9 +672,7 @@ export function Sidebar({
   const renderStatusTaskRow = (task: Task) => {
     const selected =
       task.id === activeTaskId &&
-      activeView !== 'commits' &&
-      activeView !== 'orchestrate' &&
-      activeView !== 'bot';
+      showsTask;
     const isRunning = task.status === 'running';
     const isRenaming = renamingTaskId === task.id;
     const projectLabel =
@@ -853,9 +848,7 @@ export function Sidebar({
   const renderProjectTaskRow = (task: Task) => {
     const selected =
       task.id === activeTaskId &&
-      activeView !== 'commits' &&
-      activeView !== 'orchestrate' &&
-      activeView !== 'bot';
+      showsTask;
     const bucket = getTaskBucket(task);
     const reason = bucket === 'needs_you' ? getNeedsYouReason(task) : null;
     const isRenaming = renamingTaskId === task.id;
@@ -1200,9 +1193,7 @@ export function Sidebar({
               const selected =
                 (activeView === 'bot' && activeBotId === bot.id) ||
                 (bot.taskId === activeTaskId &&
-                  activeView !== 'commits' &&
-                  activeView !== 'orchestrate' &&
-                  activeView !== 'bot');
+                  showsTask);
               const mood = status.isRunning
                 ? 'work'
                 : getBotAvatarMood(botTask, recentlyFinishedTaskIds.has(bot.taskId));
@@ -1266,24 +1257,17 @@ export function Sidebar({
         {isVisible('usageBar') && (
           <UsageButton usage={usage} loading={usageLoading} onRefresh={onRefreshUsage} />
         )}
-        <PullRequestsButton
-          projects={projects}
-          tasks={allTasks}
-          onLoad={onLoadPullRequests}
-          onSelectTask={onSelectTask}
-          onFixChecks={onFixChecks}
-        />
-        <ArtifactsButton tasks={allTasks} projects={projects} onOpen={onOpenArtifact} />
-        <ArchiveButton
-          tasks={archivedTasks}
-          projects={projects}
-          onSelectTask={onSelectTask}
-          onRestore={(taskId) => onArchiveTasks([taskId], false)}
-          // Renaming happens in the task's own row, which an archived task does not have.
-          onTaskMenu={(e, task) =>
-            openContextMenu(e, buildTaskMenuItems(task).filter((item) => item.id !== 'rename'))
-          }
-        />
+        {LIBRARY_TABS.map(({ id, label, Icon }) => (
+          <IconButton
+            key={id}
+            active={activeView === 'library' && libraryTab === id}
+            title={label}
+            aria-label={label}
+            onClick={() => onOpenLibrary(id)}
+          >
+            <Icon size={16} strokeWidth={1.7} />
+          </IconButton>
+        ))}
 
         <span className="flex-1" />
 

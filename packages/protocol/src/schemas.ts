@@ -344,6 +344,7 @@ export const RpcParamSchemas = {
   'pullRequest.status': z.object({ taskId: z.string().min(1) }),
   'pullRequest.failedChecks': z.object({ taskId: z.string().min(1) }),
   'issue.list': z.object({ projectId: z.string().min(1) }),
+  'issue.listAll': z.object({}).strict(),
   'issue.read': z.object({ projectId: z.string().min(1), number: z.number().int().positive() }),
   'attachment.save': z.object({
     name: z.string().min(1).max(255),

@@ -49,6 +49,7 @@ import {
 import { applyLook, readLastLook, readOwnPicture, saveLastLook, THEMES } from './lib/look';
 import { hasTalk } from './lib/crew';
 import { getTaskBucket } from './lib/taskGrouping';
+import { useGithubLists, type LibraryTab } from './lib/library';
 import { clearDraft, prependDraft, takeFromDraft, restoreDraft } from './lib/drafts';
 import { isPrimaryMod } from './lib/shortcuts';
 import { formatVerificationSummary } from './lib/verification';
@@ -81,12 +82,13 @@ import {
   type FileSource,
   type FileTarget,
 } from './lib/fileLinks';
-import { ArtifactSection } from './components/ArtifactsButton';
+import { ArtifactSection } from './components/ArtifactSection';
 import { FilePanel } from './components/FilePanel';
 import { TerminalPanel } from './components/TerminalPanel';
 import { PanelActions, SidePanel, type PanelAction } from './components/SidePanel';
 import { usePullRequest } from './lib/pullRequests';
 import { useDevServers } from './lib/devServers';
+import { LibraryPage } from './components/LibraryPage';
 import { RunSettingsDialog } from './components/RunSettingsDialog';
 import type { RunButtonProps } from './components/RunButton';
 import { useFlash } from './lib/useFlash';
@@ -226,6 +228,11 @@ export function App() {
   const [verifyRunningByTask, setVerifyRunningByTask] = useState<Record<string, boolean>>({});
 
   const [activeView, setActiveView] = useState<MainView>('stream');
+  const [libraryTab, setLibraryTab] = useState<LibraryTab>('pulls');
+  const openLibrary = useCallback((tab: LibraryTab) => {
+    setLibraryTab(tab);
+    setActiveView('library');
+  }, []);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   // The shortcut switches at once. Only the buttons slide the sidebar.
   const [sidebarByKey, setSidebarByKey] = useState(false);
@@ -927,6 +934,10 @@ export function App() {
           setTasks((prev) => prev.filter((t) => t.botId !== msg.botId));
           break;
         }
+        case 'project.updated': {
+          setProjects((prev) => upsertById(prev, msg.project));
+          break;
+        }
         case 'orchestration.updated': {
           const plan = msg.orchestration;
           const before = orchestrationsRef.current.find((o) => o.id === plan.id);
@@ -1026,7 +1037,7 @@ export function App() {
       setActiveTaskId(taskId);
       if (target && target.kind !== 'workspace') {
         setActiveView('stream');
-      } else if (activeView === 'commits' || activeView === 'orchestrate' || activeView === 'bot') {
+      } else if (activeView === 'commits' || activeView === 'orchestrate' || activeView === 'bot' || activeView === 'library') {
         setActiveView('stream');
       }
       if (client) {
@@ -2166,6 +2177,23 @@ export function App() {
     }
   };
 
+  const github = useGithubLists(client, activeView === 'library');
+  /** Puts an issue into the message box of a new task, where the user can still change it. */
+  const handleStartIssue = async (projectId: string, number: number) => {
+    if (!client) return;
+    try {
+      const { message } = await client.rpc('issue.read', { projectId, number });
+      prependDraft(`new:${projectId}`, message, []);
+      setActiveProjectId(projectId);
+      setActiveTaskId(null);
+      // A pull request needs a branch of its own.
+      setNewTaskUseWorktree(true);
+      setActiveView('stream');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Could not read the issue', 'error');
+    }
+  };
+
   const handleArchiveTasks = useCallback(
     async (taskIds: string[], archived: boolean) => {
       if (!client) return;
@@ -2626,6 +2654,7 @@ export function App() {
         activeTaskId={activeTaskId}
         activeOrchestrationId={activeOrchestrationId}
         activeView={activeView}
+        libraryTab={libraryTab}
         activeBotId={activeBotId}
         recentlyFinishedTaskIds={recentlyFinishedTaskIds}
         clis={clis}
@@ -2675,12 +2704,7 @@ export function App() {
         onRefreshUsage={() => {
           if (client) void loadCliUsage(client, true);
         }}
-        onFixChecks={(taskId) => void handleFixChecks(taskId)}
-        onOpenArtifact={(taskId, path) => openFile({ path }, taskId)}
-        onLoadPullRequests={async () => {
-          if (!client) throw new Error('Not connected yet');
-          return client.rpc('pullRequest.list', {});
-        }}
+        onOpenLibrary={openLibrary}
         rescanning={rescanning}
       />
 
@@ -2738,6 +2762,16 @@ export function App() {
                 }
               : undefined
           }
+          library={{
+            tab: libraryTab,
+            counts: {
+              pulls: github.pulls?.items.length,
+              issues: github.issues?.items.length,
+              artifacts: listedTasks.reduce((sum, t) => sum + (t.artifacts?.length ?? 0), 0),
+              archive: listedTasks.filter((t) => t.archived).length,
+            },
+            onSelect: openLibrary,
+          }}
           onOpenReview={() => handleViewChange('diff')}
           run={runButton}
           roomTitle={openPlan ? openPlan.title : undefined}
@@ -2829,6 +2863,22 @@ export function App() {
                   setActiveView('stream');
                   window.setTimeout(() => handleQuickVerify(), 120);
                 }}
+              />
+            ) : activeView === 'library' ? (
+              <LibraryPage
+                key={libraryTab}
+                tab={libraryTab}
+                github={github}
+                projects={projects}
+                tasks={listedTasks}
+                orchestrations={orchestrations}
+                onSelectTask={handleSelectTask}
+                onSelectPlan={handleSelectOrchestration}
+                onFixChecks={(taskId) => void handleFixChecks(taskId)}
+                onStartIssue={handleStartIssue}
+                onOpenArtifact={(taskId, path) => openFile({ path }, taskId)}
+                onRestore={(taskId) => void handleArchiveTasks([taskId], false)}
+                onDelete={handleDeleteTask}
               />
             ) : activeView === 'commits' && activeProject ? (
               <CommitReviewView
@@ -3235,6 +3285,7 @@ export function App() {
         onSelectTask={handleSelectTask}
         onSelectProject={handleSelectProject}
         onSwitchView={handleViewChange}
+        onOpenLibrary={openLibrary}
         onVerify={handleQuickVerify}
         onToggleTheme={handleToggleTheme}
         onOpenSettings={() => openSettings('general')}

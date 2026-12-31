@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
-import type { BranchInfo, Issue, Project, PullRequest, PullRequestList, PushResult } from '@kumpanya/protocol';
+import type { BranchInfo, Issue, IssueList, Project, PullRequest, PullRequestList, PushResult } from '@kumpanya/protocol';
 import { commitWorktree, hasUncommittedChanges, runGit } from './worktree.js';
 
 const GH_TIMEOUT_MS = 60_000;
@@ -139,11 +139,16 @@ export function parsePullRequests(json: string, projectId: string): PullRequest[
   }));
 }
 
-export async function listPullRequests(projects: Project[]): Promise<PullRequestList> {
+/** Asks GitHub about each repository once, however many projects show it. */
+async function askEach<T extends { updatedAt: string }>(
+  projects: Project[],
+  args: string[],
+  parse: (json: string, project: Project) => T[],
+): Promise<{ items: T[]; errors: string[]; githubProjects: number }> {
   const origins = await Promise.all(
     projects.map((project) => (fs.existsSync(project.path) ? getOrigin(project.path) : null)),
   );
-  // Two folders of the same repository have the same pull requests.
+  // Two folders of the same repository have the same pull requests and issues.
   const byRepository = new Map<string, Project>();
   projects.forEach((project, index) => {
     const web = githubWebUrl(origins[index] ?? '');
@@ -153,8 +158,8 @@ export async function listPullRequests(projects: Project[]): Promise<PullRequest
   const errors: string[] = [];
   const lists = await Promise.all(
     [...byRepository.values()].map(async (project) => {
-      const res = await runGh(['pr', 'list', '--state', 'open', '--limit', '50', '--json', GH_PR_FIELDS], project.path);
-      if (res.code === 0) return parsePullRequests(res.out, project.id);
+      const res = await runGh(args, project.path);
+      if (res.code === 0) return parse(res.out, project);
       const problem = explainFailure(res);
       if (problem) throw new Error(problem);
       errors.push(`${project.name}: ${firstLine(res.err) ?? 'GitHub did not answer.'}`);
@@ -166,6 +171,11 @@ export async function listPullRequests(projects: Project[]): Promise<PullRequest
     errors,
     githubProjects: byRepository.size,
   };
+}
+
+export function listPullRequests(projects: Project[]): Promise<PullRequestList> {
+  const args = ['pr', 'list', '--state', 'open', '--limit', '50', '--json', GH_PR_FIELDS];
+  return askEach(projects, args, (json, project) => parsePullRequests(json, project.id));
 }
 
 export async function getPullRequest(
@@ -221,17 +231,36 @@ export async function describeFailedChecks(which: string, cwd: string): Promise<
   return `These checks failed on pull request #${pr.number}. Find the cause and fix it.\n\n${parts.join('\n\n')}`;
 }
 
+const GH_ISSUE_LIST = [
+  'issue', 'list', '--state', 'open', '--limit', '100', '--json', 'number,title,url,labels,updatedAt',
+];
+
+function parseIssues(json: string): Issue[] {
+  const issues = JSON.parse(json) as (Omit<Issue, 'labels'> & { labels?: { name: string }[] })[];
+  return issues.map((issue) => ({ ...issue, labels: (issue.labels ?? []).map((label) => label.name) }));
+}
+
 export async function listIssues(project: Project): Promise<Issue[]> {
   const origin = await getOrigin(project.path);
   if (!origin || !githubWebUrl(origin)) throw new Error('This project is not on GitHub.');
-  const out = await askGithub(
-    ['issue', 'list', '--state', 'open', '--limit', '100', '--json', 'number,title,url,labels,updatedAt'],
-    project.path,
+  return parseIssues(await askGithub(GH_ISSUE_LIST, project.path)).sort((a, b) =>
+    b.updatedAt.localeCompare(a.updatedAt),
   );
-  const issues = JSON.parse(out) as (Omit<Issue, 'labels'> & { labels?: { name: string }[] })[];
-  return issues
-    .map((issue) => ({ ...issue, labels: (issue.labels ?? []).map((label) => label.name) }))
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+/** `findWork` says what was started from the issue with an address. */
+export function listAllIssues(
+  projects: Project[],
+  findWork: (url: string) => { taskId?: string; planId?: string } | undefined,
+): Promise<IssueList> {
+  return askEach(projects, GH_ISSUE_LIST, (json, project) =>
+    parseIssues(json).map((issue) => ({ ...issue, projectId: project.id, ...findWork(issue.url) })),
+  );
+}
+
+/** The address of the issue a message starts from. */
+export function findIssueUrl(message: string): string | undefined {
+  return /<github-issue url="([^"]+)"/.exec(message)?.[1];
 }
 
 const MAX_ISSUE_CHARS = 12_000;

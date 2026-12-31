@@ -1346,16 +1346,18 @@ export function StreamView({
 
       {/* Latest jump pill */}
       {showLatest && (
-        <div className="pointer-events-none absolute right-6 bottom-[120px] z-10">
+        <div className="relative z-10 h-0 shrink-0">
+        <div className="absolute right-6 bottom-2">
           <Button
             variant="secondary"
             size="sm"
             onClick={() => scrollToBottom('smooth')}
-            className="pointer-events-auto rounded-full"
+            className="rounded-full"
           >
             <ArrowDown size={12} strokeWidth={1.7} />
             <span>Latest</span>
           </Button>
+        </div>
         </div>
       )}
 
