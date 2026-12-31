@@ -28,7 +28,7 @@ export function CrewToggle({
       }}
     >
       <Layers size={14} strokeWidth={1.7} />
-      {(on || !compact) && <span>Crew</span>}
+      {(on || !compact) && <span className={on ? '' : '@max-[520px]:hidden'}>Crew</span>}
       {on && <X size={12} strokeWidth={1.7} />}
     </button>
   );

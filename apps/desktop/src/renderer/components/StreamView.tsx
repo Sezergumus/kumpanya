@@ -23,6 +23,7 @@ import {
   Terminal,
   Wrench,
   X,
+  ShieldCheck,
   Zap,
 } from 'lucide-react';
 import {
@@ -1577,7 +1578,10 @@ export function StreamView({
             />
           )}
 
-          <div className="@container flex flex-nowrap items-center gap-1 px-2.5 pb-2" data-composer-toolbar="">
+          <div className="@container px-2.5 pb-2" data-composer-toolbar="">
+            <div className="flex flex-wrap items-center gap-1">
+            {/* This side gives way in a narrow window, and then the buttons get a row of their own. */}
+            <div className="flex min-w-[196px] flex-1 items-center gap-1 overflow-hidden">
             <ComposerAddMenu
               onFiles={(files) => void attachments.addFiles(files)}
               onInsertTrigger={handleInsertTrigger}
@@ -1591,7 +1595,7 @@ export function StreamView({
 
             {onStartPlan && <CrewToggle compact on={crew} onChange={setCrew} />}
 
-            <div className="min-w-[64px] shrink overflow-hidden">
+            <div className="min-w-[52px] shrink overflow-hidden">
               <ModelSelector
                 provider={selectedProvider}
                 value={selectedModel}
@@ -1615,7 +1619,8 @@ export function StreamView({
               </div>
             )}
 
-            <span className="flex-1" />
+            </div>
+            <div className="ml-auto flex shrink-0 items-center gap-1">
 
             {/* Permission picker. The jobs of a plan have their own. */}
             {!crew && (
@@ -1623,6 +1628,7 @@ export function StreamView({
                 ref={permBtnRef}
                 type="button"
                 aria-haspopup="listbox"
+                aria-label={`Permission mode: ${PERMISSION_MODE_LABELS[selectedPermission]}`}
                 aria-expanded={permOpen}
                 onClick={() => setPermOpen((v) => !v)}
                 title={PERMISSION_MODE_DESCRIPTIONS[selectedPermission]}
@@ -1636,7 +1642,8 @@ export function StreamView({
                         : 'var(--mu)',
                 }}
               >
-                <span>{PERMISSION_MODE_LABELS[selectedPermission]}</span>
+                <ShieldCheck size={14} strokeWidth={1.7} className="hidden @max-[360px]:block" />
+                <span className="@max-[360px]:hidden">{PERMISSION_MODE_LABELS[selectedPermission]}</span>
                 <ChevronDown size={14} strokeWidth={1.7} />
               </button>
             )}
@@ -1696,11 +1703,12 @@ export function StreamView({
               <Button
                 size="sm"
                 onClick={() => submit(true)}
+                aria-label="Send now"
                 title={`${SEND_NOW_HINT} (Ctrl+Shift+Enter)`}
                 className="ml-1 shrink-0"
               >
                 <Zap size={12} strokeWidth={1.7} />
-                <span>Send now</span>
+                <span className="@max-[440px]:hidden">Send now</span>
               </Button>
             )}
             {isRunning && (
@@ -1709,8 +1717,7 @@ export function StreamView({
                 onClick={onStopRun}
                 aria-label="Stop"
                 title="Stop run"
-                style={{ padding: 0 }}
-                className="ml-1 h-[28px] w-[28px] rounded-[8px]"
+                className="kumpanya-btn-square ml-1"
               >
                 <Square size={12} fill="currentColor" strokeWidth={0} />
               </Button>
@@ -1724,12 +1731,13 @@ export function StreamView({
                 title={
                   isRunning ? 'Send when the current work is done (Ctrl+Enter)' : 'Send (Ctrl+Enter)'
                 }
-                style={{ padding: 0 }}
-                className="ml-1 h-[28px] w-[28px] rounded-[8px]"
+                className="kumpanya-btn-square ml-1"
               >
                 <ArrowUp size={16} strokeWidth={2} />
               </Button>
             )}
+            </div>
+            </div>
           </div>
         </div>
       </div>

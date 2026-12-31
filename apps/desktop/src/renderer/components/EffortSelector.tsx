@@ -172,7 +172,7 @@ export function EffortSelector({
       >
         <span className="inline-flex items-center gap-1.5">
           <SlidersHorizontal size={12} strokeWidth={1.7} />
-          <span className={`font-medium ${compact && !value ? '@max-[520px]:hidden' : ''}`}>
+          <span className={`font-medium ${!compact ? '' : value ? '@max-[400px]:hidden' : '@max-[520px]:hidden'}`}>
             {value ? EFFORT_LABELS[value] : compact ? 'Effort' : 'Default'}
           </span>
         </span>

@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { File, Globe, LayoutList, MessagesSquare, Play, Plus, SquareTerminal, X } from 'lucide-react';
 import type { SideTabs, ToolKind, ToolTab } from '../lib/sideTabs';
+import { usePanelWidth, type PanelName } from '../lib/panelWidth';
 import { IconButton } from './Button';
+import { PanelResizer } from './PanelResizer';
 import { FileIcon } from './FileIcon';
 import { ContextMenu } from './ContextMenu';
 import { anchorRect } from '../lib/anchorRect';
@@ -38,6 +40,13 @@ export function SidePanel({
   onClose: (tool: ToolTab) => void;
   children: React.ReactNode;
 }) {
+  // Pages and shells need more room than the overview, so the width follows the tab.
+  const panel: PanelName = !tabs.active
+    ? 'overview'
+    : tabs.tools.find((tool) => tool.id === tabs.active)?.kind === 'talk'
+      ? 'talk'
+      : 'tools';
+  const width = usePanelWidth(panel);
   const [titles, setTitles] = useState<Record<string, string>>({});
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const addRef = useRef<HTMLButtonElement>(null);
@@ -62,19 +71,14 @@ export function SidePanel({
   }, [pageIds]);
 
   return (
+    <>
+    {open && <PanelResizer name={panel} />}
     <aside
       ref={ref}
       inert={!open}
       aria-label="Side panel"
-      // Pages and shells need more room than the overview, so the width follows the tab.
-      className={`flex shrink-0 flex-col border-l ${
-        !tabs.active
-          ? 'w-[280px] xl:w-[324px]'
-          : tabs.tools.find((tool) => tool.id === tabs.active)?.kind === 'talk'
-            ? 'w-[40%] max-w-[460px] min-w-[300px]'
-            : 'w-[52%] min-w-[340px]'
-      }`}
-      style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--ln)' }}
+      className="flex shrink-0 flex-col border-l"
+      style={{ width, backgroundColor: 'var(--bg)', borderColor: 'var(--ln)' }}
     >
       {hasTools && (
         <div
@@ -173,6 +177,7 @@ export function SidePanel({
       )}
       {children}
     </aside>
+    </>
   );
 }
 

@@ -565,7 +565,7 @@ export function NewTaskEmptyState({
 
           <div
             data-new-task-toolbar=""
-            className="flex h-[44px] flex-nowrap items-center gap-1.5 border-t px-2.5"
+            className="@container flex h-[44px] flex-nowrap items-center gap-1.5 border-t px-2.5"
             style={{ borderColor: 'var(--ln)' }}
           >
             <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-1 overflow-hidden">
@@ -706,7 +706,7 @@ export function NewTaskEmptyState({
                   }}
                 >
                   <GitBranch size={12} strokeWidth={1.7} />
-                  <span>{useWorktree ? 'Worktree' : 'Current repo'}</span>
+                  <span className="@max-[440px]:hidden">{useWorktree ? 'Worktree' : 'Current repo'}</span>
                 </button>
 
                 <span

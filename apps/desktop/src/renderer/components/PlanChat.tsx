@@ -8,6 +8,8 @@ import {
   type RunRecord,
 } from '@kumpanya/protocol';
 import { clearDraft, prependDraft, useDraft } from '../lib/drafts';
+import { usePanelWidth } from '../lib/panelWidth';
+import { PanelResizer } from './PanelResizer';
 import {
   applyComposerTrigger,
   detectComposerTrigger,
@@ -82,6 +84,7 @@ export function PlanChat({
   const toPlanner = !hasPlanStarted(plan);
   const draftKey = `plan:${plan.id}`;
   const [draft, setDraft] = useDraft(draftKey);
+  const width = usePanelWidth('planChat');
   const [cursor, setCursor] = useState(0);
   const [dismissed, setDismissed] = useState(false);
   const [suggestIdx, setSuggestIdx] = useState(0);
@@ -230,12 +233,15 @@ export function PlanChat({
   );
 
   return (
+    <>
+    {!isPage && open && <PanelResizer name="planChat" />}
     <aside
       ref={ref}
       inert={!open}
       aria-label="Plan chat"
-      className={isPage ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'flex w-[360px] shrink-0 flex-col border-l'}
-      style={{ backgroundColor: isPage ? undefined : 'var(--bg)', borderColor: 'var(--ln)' }}
+      className={isPage ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'flex shrink-0 flex-col border-l'}
+      style={{
+        width: isPage ? undefined : width, backgroundColor: isPage ? undefined : 'var(--bg)', borderColor: 'var(--ln)' }}
     >
       {!isPage && (
       <div
@@ -350,8 +356,7 @@ export function PlanChat({
                 onClick={() => void send()}
                 aria-label="Send"
                 title="Send (Ctrl+Enter)"
-                style={{ padding: 0 }}
-                className="mb-2 h-[28px] w-[28px] shrink-0 rounded-[8px]"
+                className="kumpanya-btn-square mb-2"
               >
                 <ArrowUp size={16} strokeWidth={2} />
               </Button>
@@ -375,5 +380,6 @@ export function PlanChat({
         )}
       </div>
     </aside>
+    </>
   );
 }

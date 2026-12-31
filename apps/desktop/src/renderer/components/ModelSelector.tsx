@@ -58,6 +58,7 @@ interface PopoverPosition {
 const POPOVER_MARGIN = 12;
 /** Left out when the message box is narrow, so that the name of the CLI stays readable. */
 const NARROW = '@max-[520px]:hidden';
+const VERY_NARROW = '@max-[400px]:hidden';
 const POPOVER_GAP = 6;
 const POPOVER_EST_HEIGHT = 368;
 
@@ -241,15 +242,15 @@ export function ModelSelector({
           <ProviderIcon provider={provider} size={14} decorative />
           {activeModelLabel ? (
             <>
-              <span className="shrink-0 font-medium">{PROVIDER_SHORT_LABELS[provider]}</span>
-              <span style={{ color: 'var(--text-muted)' }}>·</span>
-              <span className="no-ligatures max-w-[120px] truncate font-mono text-[12px]">
+              <span className={`shrink-0 font-medium ${compact ? NARROW : ''}`}>{PROVIDER_SHORT_LABELS[provider]}</span>
+              <span className={compact ? NARROW : ''} style={{ color: 'var(--text-muted)' }}>·</span>
+              <span className="no-ligatures min-w-0 max-w-[120px] truncate font-mono text-[12px]">
                 {activeModelLabel}
               </span>
             </>
           ) : (
             <>
-              <span className="truncate font-medium">{PROVIDER_LABELS[provider]}</span>
+              <span className={`truncate font-medium ${compact ? VERY_NARROW : ''}`}>{PROVIDER_LABELS[provider]}</span>
               <span className={compact ? NARROW : ''} style={{ color: 'var(--text-muted)' }}>·</span>
               <span className={`truncate ${compact ? NARROW : ''}`} style={{ color: 'var(--text-muted)' }}>
                 Default

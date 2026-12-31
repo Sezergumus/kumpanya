@@ -29,6 +29,8 @@ import {
   type ParsedDiffLine,
 } from '../lib/diff';
 import { highlightCodeLine } from '../lib/highlight';
+import { usePanelWidth } from '../lib/panelWidth';
+import { PanelResizer } from './PanelResizer';
 import { Button, IconButton } from './Button';
 import { ConfirmDialog } from './ConfirmDialog';
 import { EmptyDiffState } from './EmptyStates';
@@ -467,6 +469,7 @@ export function DiffView({
     }
   };
 
+  const width = usePanelWidth('diff');
   const hasChanges = files.length > 0;
   const ahead = branchInfo?.ahead ?? 0;
   const canMerge = hasChanges || ahead > 0;
@@ -474,11 +477,12 @@ export function DiffView({
   const authorLabel = PROVIDER_SHORT_LABELS[task.provider];
 
   return (
+    <>
+    {asSidePanel && <PanelResizer name="diff" />}
     <aside
-      className={`flex min-h-0 flex-col overflow-hidden ${
-        asSidePanel ? 'w-[54%] shrink-0 border-l' : 'flex-1'
-      }`}
+      className={`flex min-h-0 flex-col overflow-hidden ${asSidePanel ? 'shrink-0 border-l' : 'min-w-0 flex-1'}`}
       style={{
+        width: asSidePanel ? width : undefined,
         backgroundColor: 'var(--bg)',
         borderColor: 'var(--ln)',
       }}
@@ -1115,5 +1119,6 @@ export function DiffView({
         onConfirm={runDiscard}
       />
     </aside>
+    </>
   );
 }

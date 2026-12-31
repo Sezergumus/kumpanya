@@ -143,6 +143,12 @@
   font-size: 13px;
 }
 
+.kumpanya-btn-square {
+  flex-shrink: 0;
+  width: 32px;
+  padding: 0;
+}
+
 .kumpanya-btn-secondary {
   background: var(--bb);
   color: var(--ink);
@@ -617,4 +623,33 @@
   .kumpanya-room-fade {
     animation: none;
   }
+}
+
+/* The edge of a panel on the right. Wider than it looks, so that it is easy to grab. */
+.kumpanya-resizer {
+  position: absolute;
+  inset-block: 0;
+  left: -4px;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+.kumpanya-resizer::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  left: 3px;
+  width: 2px;
+  background: var(--ac);
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+}
+.kumpanya-resizer:hover::after {
+  opacity: 0.45;
+  transition-delay: 120ms;
+}
+.kumpanya-resizer[data-dragging]::after,
+.kumpanya-resizer:focus-visible::after {
+  opacity: 1;
 }
