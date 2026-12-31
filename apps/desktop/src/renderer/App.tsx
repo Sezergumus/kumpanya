@@ -9,6 +9,7 @@ import {
   SquareTerminal,
 } from 'lucide-react';
 import {
+  isOwnThemeId,
   DEFAULT_THEME_OPTIONS,
   NEW_CHAT_TITLE,
   PROVIDER_ORDER,
@@ -38,7 +39,6 @@ import {
   type RunRecord,
   type SkillInfo,
   type Task,
-  type ThemeId,
   type VerificationIssue,
   type VerificationRecord,
   FIRST_TESTS_PROMPT,
@@ -49,7 +49,8 @@ import {
   getDaemonBootstrap,
   type ConnectionStatus,
 } from './lib/client';
-import { applyLook, readLastLook, readOwnPicture, saveLastLook, stepTheme, THEMES } from './lib/look';
+import { applyLook, getThemeInfo, isPreviewing, readLastLook, readOwnPicture, saveLastLook, stepTheme, type AnyThemeId } from './lib/look';
+import { setOwnThemes, useOwnThemes } from './lib/ownThemes';
 import { hasTalk } from './lib/crew';
 import { getTaskBucket } from './lib/taskGrouping';
 import { useTestOffer } from './lib/testOffer';
@@ -432,14 +433,14 @@ export function App() {
   }, [openTaskId]);
 
   // Apply theme to document root & native window chrome
-  const themeMode = THEMES[settings.theme].mode;
+  const ownThemes = useOwnThemes();
+  const themeMode = getThemeInfo(settings.theme).mode;
   useLayoutEffect(() => {
     const look = { theme: settings.theme, ...settings.themeOptions };
     applyLook(look, readOwnPicture());
     saveLastLook(look);
-    void window.kumpanyaHost?.setTheme(themeMode);
     // Closing the settings without saving also brings the saved look back.
-  }, [settings.theme, settings.themeOptions, themeMode, settingsOpen]);
+  }, [settings.theme, settings.themeOptions, ownThemes, settingsOpen]);
 
   const activeProject = useMemo(
     () => projects.find((p) => p.id === activeProjectId) ?? null,
@@ -666,6 +667,7 @@ export function App() {
         loadedTasks,
         loadedBots,
         loadedOrchestrations,
+        loadedThemes,
       ] = await Promise.all([
         nextClient.rpc('settings.get', {}),
         nextClient.rpc('cli.detect', {}),
@@ -673,8 +675,10 @@ export function App() {
         nextClient.rpc('task.list', {}),
         nextClient.rpc('bot.list', {}),
         nextClient.rpc('orchestration.list', {}),
+        nextClient.rpc('theme.list', {}),
       ]);
 
+      setOwnThemes(loadedThemes);
       setSettings(loadedSettings);
       setNewTaskProvider(loadedSettings.defaultProvider);
       setClis(loadedClis);
@@ -2345,13 +2349,14 @@ export function App() {
     [client]
   );
 
-  const handleSelectTheme = async (theme: ThemeId) => {
-    // A theme starts with its own color and picture. A picture of the user's own stays.
+  const handleSelectTheme = async (theme: AnyThemeId) => {
+    // A theme starts with its own color and picture. A picture chosen in the settings stays, but
+    // not over a theme the user made.
     const { picture } = settings.themeOptions;
     const themeOptions = {
       ...settings.themeOptions,
       accent: null,
-      picture: picture === 'own' ? picture : ('theme' as const),
+      picture: picture === 'own' && !isOwnThemeId(theme) ? picture : ('theme' as const),
     };
     setSettings((prev) => ({ ...prev, theme, themeOptions }));
     try {
@@ -2362,9 +2367,11 @@ export function App() {
   };
 
   const goToTheme = (step: 1 | -1) => {
+    // The window shows the theme in the editor.
+    if (isPreviewing()) return;
     const theme = stepTheme(settings.theme, step);
     void handleSelectTheme(theme);
-    notify(`Theme: ${THEMES[theme].label}`);
+    notify(`Theme: ${getThemeInfo(theme).label}`);
   };
 
   const handleToggleTheme = useCallback(() => {
@@ -3211,9 +3218,12 @@ export function App() {
               />
             ) : activeView === 'themes' ? (
               <ThemesPage
-                theme={settings.theme}
+                settings={settings}
+                client={client}
                 onSelect={(theme) => void handleSelectTheme(theme)}
+                onSettings={setSettings}
                 onAdjust={() => openSettings('appearance')}
+                onNotify={notify}
               />
             ) : activeView === 'commits' && activeProject ? (
               <CommitReviewView

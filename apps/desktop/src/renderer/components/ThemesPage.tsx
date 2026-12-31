@@ -1,9 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, Play, SlidersHorizontal } from 'lucide-react';
-import type { ThemeId } from '@kumpanya/protocol';
-import { THEMES, THEME_GROUPS, useShownLook } from '../lib/look';
+import { Check, Ellipsis, Play, Plus, SlidersHorizontal } from 'lucide-react';
+import { THEME_FILE_ENDING, type AppSettings, type OwnTheme } from '@kumpanya/protocol';
+import { anchorRect } from '../lib/anchorRect';
+import type { DaemonClient } from '../lib/client';
+import { getThemeInfo, THEME_GROUPS, useShownLook, type AnyThemeId } from '../lib/look';
+import { setOwnThemes, useOwnThemes } from '../lib/ownThemes';
 import { createMotion, type SceneInfo } from '../lib/scene';
-import { Button } from './Button';
+import { openDraft, useThemeDraft } from '../lib/themeDraft';
+import { copyTheme, exportTheme, importTheme } from '../lib/themeFiles';
+import { Button, IconButton } from './Button';
+import { ConfirmDialog } from './ConfirmDialog';
+import { ContextMenu, type ContextMenuItem } from './ContextMenu';
+import { CreateThemeDialog } from './CreateThemeDialog';
+import { Switch } from './Switch';
+import { ThemeEditor } from './ThemeEditor';
+import { Weather } from './Weather';
 
 /** What moves in a scene, over its picture on the card. */
 function MovingPicture({ scene }: { scene: SceneInfo }) {
@@ -38,18 +49,29 @@ function MovingPicture({ scene }: { scene: SceneInfo }) {
   return <canvas ref={ref} className="absolute inset-0 h-full w-full object-cover" />;
 }
 
+function isAnimated(id: AnyThemeId): boolean {
+  const { scene, own } = getThemeInfo(id);
+  return Boolean(scene?.motion) || (own !== undefined && own.motion !== 'none');
+}
+
 /** The window in small: sidebar, message box and the accent on the button. */
-function ThemePreview({ id, moves }: { id: ThemeId; moves: boolean }) {
-  const { scene, side, bg, accent, mode, font } = THEMES[id];
+function ThemePreview({ id, moves }: { id: AnyThemeId; moves: boolean }) {
+  const { scene, side, bg, accent, mode, font, own } = getThemeInfo(id);
+  const weather = own?.motion ?? 'none';
   const line = mode === 'dark' ? '#ffffff' : '#1b1c1f';
   return (
     <span
       aria-hidden="true"
       className="relative block aspect-[16/10] w-full overflow-hidden rounded-[8px] bg-cover bg-center"
-      style={{ backgroundColor: bg, backgroundImage: scene ? `url(${scene.picture})` : undefined }}
+      style={{
+        backgroundColor: bg,
+        backgroundImage: scene ? `url(${scene.picture})` : undefined,
+        backgroundPosition: scene?.focus && `${scene.focus.x}% ${scene.focus.y}%`,
+      }}
     >
       {scene && moves && <MovingPicture scene={scene} />}
-      {scene?.motion && !moves && (
+      {weather !== 'none' && moves && <Weather kind={weather} dark={mode === 'dark'} />}
+      {isAnimated(id) && !moves && (
         <span
           className="absolute top-2 right-2 grid h-6 w-6 place-items-center rounded-full"
           style={{ backgroundColor: '#000000a6', color: '#ffffff' }}
@@ -85,70 +107,263 @@ function ThemePreview({ id, moves }: { id: ThemeId; moves: boolean }) {
   );
 }
 
-/** Every theme. A click puts it on the window and keeps it. */
+interface CardProps {
+  id: AnyThemeId;
+  active: boolean;
+  canMove: boolean;
+  onSelect: () => void;
+  onMenu: (x: number, y: number) => void;
+}
+
+function ThemeCard({ id, active, canMove, onSelect, onMenu }: CardProps) {
+  const [hovered, setHovered] = useState(false);
+  const { label } = getThemeInfo(id);
+  return (
+    <div className="relative" onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
+      <button
+        type="button"
+        role="radio"
+        aria-checked={active}
+        title={isAnimated(id) ? 'Animated' : undefined}
+        onClick={onSelect}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          onMenu(e.clientX, e.clientY);
+        }}
+        className="w-full cursor-pointer rounded-[12px] p-2 text-left transition-colors hover:bg-[var(--hv)]"
+        style={{
+          backgroundColor: 'var(--in)',
+          boxShadow: active ? '0 0 0 2px var(--ac)' : '0 0 0 1px var(--l2)',
+        }}
+      >
+        <ThemePreview id={id} moves={canMove && hovered} />
+        <span
+          className="flex h-8 items-center gap-1.5 pt-1 pr-8 pl-1 text-[13px] font-medium"
+          style={{ color: 'var(--ink)' }}
+        >
+          <span className="truncate">{label}</span>
+          {active && <Check size={14} strokeWidth={2} className="shrink-0" style={{ color: 'var(--ac-fg)' }} />}
+        </span>
+      </button>
+      <IconButton
+        aria-label={`More for ${label}`}
+        aria-haspopup="menu"
+        className="!absolute right-2 bottom-1.5"
+        onClick={(e) => {
+          const { left, bottom } = anchorRect(e.currentTarget);
+          onMenu(left, bottom + 4);
+        }}
+      >
+        <Ellipsis size={16} strokeWidth={1.7} />
+      </IconButton>
+    </div>
+  );
+}
+
+/** Every theme. A click puts it on the window and keeps it. While one is made, the page is its editor. */
 export function ThemesPage({
-  theme,
+  settings,
+  client,
   onSelect,
+  onSettings,
   onAdjust,
+  onNotify,
 }: {
-  theme: ThemeId;
-  onSelect: (theme: ThemeId) => void;
+  settings: AppSettings;
+  client: DaemonClient | null;
+  onSelect: (theme: AnyThemeId) => void;
+  onSettings: (settings: AppSettings) => void;
   onAdjust: () => void;
+  onNotify: (message: string, tone?: 'error') => void;
 }) {
   const { look } = useShownLook();
-  const [hovered, setHovered] = useState<ThemeId | null>(null);
+  const ownThemes = useOwnThemes();
+  const draft = useThemeDraft();
+  const [creating, setCreating] = useState(false);
+  const [menu, setMenu] = useState<{ id: AnyThemeId; x: number; y: number } | null>(null);
+  const [deleting, setDeleting] = useState<OwnTheme | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
   const canMove = look.motion && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const { customStyles } = settings.themeOptions;
+
+  const setCustomStyles = async (on: boolean) => {
+    if (!client) return;
+    try {
+      onSettings(await client.rpc('settings.update', { themeOptions: { ...settings.themeOptions, customStyles: on } }));
+    } catch {
+      onNotify('The setting could not be saved', 'error');
+    }
+  };
+
+  if (draft) {
+    return (
+      <ThemeEditor
+        key={draft.theme.id}
+        draft={draft}
+        stylesOn={customStyles}
+        onStylesOn={() => void setCustomStyles(true)}
+        onSave={async (theme) => {
+          if (!client) throw new Error('Kumpanya is not ready yet. Try again in a moment.');
+          setOwnThemes(await client.rpc('theme.save', theme));
+          onSelect(theme.id);
+        }}
+      />
+    );
+  }
+
+  const openFile = async (file: File | undefined) => {
+    if (!file) return;
+    setFileError(null);
+    try {
+      openDraft(await importTheme(file), 'import');
+    } catch (err) {
+      setFileError(err instanceof Error ? err.message : 'Could not read the file');
+    }
+  };
+
+  const remove = async (theme: OwnTheme) => {
+    setDeleting(null);
+    if (!client) return;
+    try {
+      const { themes, settings: next } = await client.rpc('theme.delete', { id: theme.id });
+      // The settings first: until then the deleted theme is still in use.
+      onSettings(next);
+      setOwnThemes(themes);
+    } catch {
+      onNotify('The theme could not be deleted', 'error');
+    }
+  };
+
+  const getMenuItems = (id: AnyThemeId): ContextMenuItem[] => {
+    const { own } = getThemeInfo(id);
+    const copy: ContextMenuItem = { id: 'copy', label: 'Make a copy', onSelect: () => openDraft(copyTheme(id), 'new') };
+    if (!own) return [copy];
+    return [
+      { id: 'edit', label: 'Edit', onSelect: () => openDraft(own, 'edit') },
+      copy,
+      { id: 'export', label: 'Export…', onSelect: () => exportTheme(own) },
+      { type: 'separator', id: 'line' },
+      { id: 'delete', label: 'Delete', danger: true, onSelect: () => setDeleting(own) },
+    ];
+  };
+
+  const card = (id: AnyThemeId) => (
+    <ThemeCard
+      key={id}
+      id={id}
+      active={id === settings.theme}
+      canMove={canMove}
+      onSelect={() => onSelect(id)}
+      onMenu={(x, y) => setMenu({ id, x, y })}
+    />
+  );
+  const grid = 'grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4';
+
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-4 pb-10 [scrollbar-gutter:stable]">
+    <div
+      className="relative min-h-0 flex-1 overflow-y-auto px-6 pt-4 pb-10 [scrollbar-gutter:stable]"
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes('Files')) return;
+        e.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragging(false);
+        void openFile(e.dataTransfer.files[0]);
+      }}
+      style={dragging ? { outline: '2px dashed var(--ac)', outlineOffset: '-8px' } : undefined}
+    >
       <div className="mx-auto max-w-[1120px]" role="radiogroup" aria-label="Theme">
         <div className="flex items-center justify-between gap-4">
           <p className="text-[13px]" style={{ color: 'var(--mu)' }}>
-            A click changes the window at once.
+            {dragging ? 'Drop the theme to look at it.' : 'A click changes the window at once.'}
           </p>
           <Button variant="secondary" onClick={onAdjust}>
             <SlidersHorizontal size={14} strokeWidth={1.7} />
             <span>Adjust…</span>
           </Button>
         </div>
+        <section className="mt-6">
+          <div className="mb-3 flex h-8 items-center gap-4">
+            <h3 className="mr-auto text-[13px] font-[550]" style={{ color: 'var(--ink)' }}>
+              Yours
+            </h3>
+            {ownThemes.some(({ style }) => style.trim()) && (
+              <span className="flex items-center gap-2 text-[13px]" style={{ color: 'var(--mu)' }}>
+                Custom styles
+                <Switch label="Custom styles" checked={customStyles} onChange={(on) => void setCustomStyles(on)} />
+              </span>
+            )}
+            <Button variant="secondary" onClick={() => fileRef.current?.click()}>
+              Import…
+            </Button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept={THEME_FILE_ENDING}
+              hidden
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                void openFile(file);
+              }}
+            />
+          </div>
+          {fileError && (
+            <p role="alert" className="mb-3 text-[13px]" style={{ color: 'var(--rd)' }}>
+              {fileError}
+            </p>
+          )}
+          <div className={grid}>
+            {ownThemes.map(({ id }) => card(id))}
+            <button
+              type="button"
+              onClick={() => setCreating(true)}
+              className="flex min-h-[176px] cursor-pointer flex-col items-center justify-center gap-1 rounded-[12px] border border-dashed border-[var(--l2)] text-[13px] transition-colors hover:border-[var(--ac)]"
+              style={{ backgroundColor: 'var(--in)', color: 'var(--ink)' }}
+            >
+              <Plus size={16} strokeWidth={1.7} />
+              <span className="font-medium">Create a theme</span>
+              <span className="text-[12px]" style={{ color: 'var(--mu)' }}>
+                From a picture or another theme
+              </span>
+            </button>
+          </div>
+        </section>
         {THEME_GROUPS.map(({ title, ids }) => (
           <section key={title} className="mt-6">
             <h3 className="mb-3 text-[13px] font-[550]" style={{ color: 'var(--ink)' }}>
               {title}
             </h3>
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4">
-              {ids.map((id) => {
-                const active = id === theme;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    title={THEMES[id].scene?.motion ? 'Animated' : undefined}
-                    onClick={() => onSelect(id)}
-                    onMouseEnter={() => setHovered(id)}
-                    onMouseLeave={() => setHovered(null)}
-                    className="cursor-pointer rounded-[12px] p-2 text-left transition-colors hover:bg-[var(--hv)]"
-                    style={{
-                      backgroundColor: 'var(--in)',
-                      boxShadow: active ? '0 0 0 2px var(--ac)' : '0 0 0 1px var(--l2)',
-                    }}
-                  >
-                    <ThemePreview id={id} moves={canMove && hovered === id} />
-                    <span
-                      className="flex h-8 items-center justify-between px-1 pt-1 text-[13px] font-medium"
-                      style={{ color: 'var(--ink)' }}
-                    >
-                      {THEMES[id].label}
-                      {active && <Check size={14} strokeWidth={2} style={{ color: 'var(--ac-fg)' }} />}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+            <div className={grid}>{ids.map(card)}</div>
           </section>
         ))}
       </div>
+
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={getMenuItems(menu.id)} onClose={() => setMenu(null)} />}
+      {creating && (
+        <CreateThemeDialog
+          renderPreview={(id) => <ThemePreview id={id} moves={false} />}
+          onCreate={(theme) => {
+            setCreating(false);
+            openDraft(theme, 'new');
+          }}
+          onClose={() => setCreating(false)}
+        />
+      )}
+      <ConfirmDialog
+        open={deleting !== null}
+        title={`Delete “${deleting?.name}”?`}
+        description="The theme cannot be brought back, unless you exported it."
+        onConfirm={() => (deleting ? remove(deleting) : undefined)}
+        onCancel={() => setDeleting(null)}
+      />
     </div>
   );
 }

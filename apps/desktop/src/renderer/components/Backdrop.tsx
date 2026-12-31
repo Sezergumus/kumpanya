@@ -1,6 +1,8 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useShownLook } from '../lib/look';
 import { createMotion, placeScene, type Box } from '../lib/scene';
+import { drawWhileSeen } from '../lib/whileSeen';
+import { Weather } from './Weather';
 
 const PIXEL_COLUMNS = 480;
 const COLOR_STEP = 22;
@@ -64,7 +66,7 @@ function useImage(picture: string | null): HTMLImageElement | null {
 
 /** The theme picture behind the whole window, under a veil in the background color. */
 export function Backdrop({ quiet = false }: { quiet?: boolean }) {
-  const { look, picture, scene } = useShownLook();
+  const { look, picture, scene, weather, dark } = useShownLook();
   const image = useImage(picture);
   const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -94,7 +96,7 @@ export function Backdrop({ quiet = false }: { quiet?: boolean }) {
         context.drawImage(source, box.x, box.y, box.width, box.height);
         return;
       }
-      const box = placeScene(view, size, scene.subjectMiddle);
+      const box = placeScene(view, size, scene);
       context.imageSmoothingQuality = 'high';
       context.drawImage(image, box.x, box.y, box.width, box.height);
       const layer = motionRef.current;
@@ -120,44 +122,21 @@ export function Backdrop({ quiet = false }: { quiet?: boolean }) {
     canvas.height = layer.height;
     context.imageSmoothingEnabled = !scene.pixel;
 
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)');
-    let timer: number | undefined;
-    let ticks = 0;
-    const draw = () => {
-      context.clearRect(0, 0, layer.width, layer.height);
-      layer.draw(context, ticks / layer.rate);
-    };
-    // It moves only while somebody can see it and uses this window.
-    const update = () => {
-      window.clearInterval(timer);
-      timer = undefined;
-      if (still.matches) context.clearRect(0, 0, layer.width, layer.height);
-      else if (!document.hidden && document.hasFocus()) {
-        timer = window.setInterval(() => {
-          ticks += 1;
-          draw();
-        }, 1000 / layer.rate);
-      }
-    };
-    if (!still.matches) draw();
-    update();
-    window.addEventListener('focus', update);
-    window.addEventListener('blur', update);
-    document.addEventListener('visibilitychange', update);
-    still.addEventListener('change', update);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener('focus', update);
-      window.removeEventListener('blur', update);
-      document.removeEventListener('visibilitychange', update);
-      still.removeEventListener('change', update);
-    };
+    const clear = () => context.clearRect(0, 0, layer.width, layer.height);
+    return drawWhileSeen(
+      (seconds) => {
+        clear();
+        layer.draw(context, seconds);
+      },
+      clear,
+      layer.rate,
+    );
   }, [image, scene, moves]);
 
-  if (!picture) return null;
+  if (!picture && weather === 'none') return null;
   return (
     <div ref={rootRef} aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-      <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
+      {picture && <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />}
       {moves && (
         <canvas
           ref={motionRef}
@@ -165,7 +144,12 @@ export function Backdrop({ quiet = false }: { quiet?: boolean }) {
           style={{ imageRendering: scene?.pixel ? 'pixelated' : 'auto' }}
         />
       )}
-      <div className="kumpanya-veil absolute inset-0" data-quiet={quiet || undefined} />
+      {picture && <div className="kumpanya-veil absolute inset-0" data-quiet={quiet || undefined} />}
+      {weather !== 'none' && (
+        <div className="kumpanya-weather absolute inset-0" data-quiet={quiet || undefined}>
+          <Weather kind={weather} dark={dark} />
+        </div>
+      )}
     </div>
   );
 }

@@ -1,5 +1,14 @@
 import { useSyncExternalStore } from 'react';
-import { DEFAULT_THEME_OPTIONS, THEME_IDS, type ThemeId, type ThemeOptions } from '@kumpanya/protocol';
+import {
+  DEFAULT_THEME_OPTIONS,
+  isOwnThemeId,
+  THEME_IDS,
+  type OwnTheme,
+  type OwnThemeId,
+  type ThemeId,
+  type ThemeMotion,
+  type ThemeOptions,
+} from '@kumpanya/protocol';
 import alps from '../assets/scenes/alps.webp?inline';
 import amphora from '../assets/scenes/amphora.webp?inline';
 import babel from '../assets/scenes/babel.webp?inline';
@@ -15,7 +24,10 @@ import orbit from '../assets/scenes/orbit.webp?inline';
 import rain from '../assets/scenes/rain.webp?inline';
 import wave from '../assets/scenes/wave.webp?inline';
 import winter from '../assets/scenes/winter.webp?inline';
+import { contrast, isDark, readable } from './color';
+import { dressRoot, findOwnTheme, getOwnThemes, keepForNextStart } from './ownThemes';
 import type { SceneInfo } from './scene';
+import { setWindowStyle } from './themeStyle';
 
 export interface ThemeInfo {
   label: string;
@@ -28,6 +40,8 @@ export interface ThemeInfo {
   scene?: SceneInfo;
   /** The letters on the preview card of a theme without a picture. */
   font?: string;
+  /** Set for a theme of the user. */
+  own?: OwnTheme;
 }
 
 export const THEMES: Record<ThemeId, ThemeInfo> = {
@@ -212,14 +226,50 @@ export const THEME_GROUPS: readonly { title: string; ids: readonly ThemeId[] }[]
   { title: 'Text only', ids: ['terminal', 'amber', 'blueprint', 'manuscript', 'newsprint', 'ink'] },
 ];
 
+export type AnyThemeId = ThemeId | OwnThemeId;
+
+export const THEME_FONTS: Record<OwnTheme['font'], string> = {
+  plain: 'var(--font-sans)',
+  book: "'Palatino Linotype', Palatino, Georgia, serif",
+  code: 'var(--font-mono)',
+};
+
+const described = new WeakMap<OwnTheme, ThemeInfo>();
+
+export function describeOwnTheme(theme: OwnTheme): ThemeInfo {
+  let info = described.get(theme);
+  if (!info) {
+    const { background, sidebar, accent } = theme.colors;
+    info = {
+      label: theme.name,
+      mode: isDark(background) ? 'dark' : 'light',
+      accent,
+      bg: background,
+      side: sidebar,
+      scene: theme.picture ? { picture: theme.picture, subjectMiddle: 0.34, focus: theme.focus } : undefined,
+      font: theme.picture ? undefined : THEME_FONTS[theme.font],
+      own: theme,
+    };
+    described.set(theme, info);
+  }
+  return info;
+}
+
+/** Also answers for a theme of the user. One that is not loaded yet looks like the plain one. */
+export function getThemeInfo(id: AnyThemeId): ThemeInfo {
+  if (!isOwnThemeId(id)) return THEMES[id];
+  const own = findOwnTheme(id);
+  return own ? describeOwnTheme(own) : THEMES.light;
+}
+
 /** The theme before or after this one, in the order of that page. */
-export function stepTheme(theme: ThemeId, step: 1 | -1): ThemeId {
-  const ids = THEME_GROUPS.flatMap((group) => group.ids);
+export function stepTheme(theme: AnyThemeId, step: 1 | -1): AnyThemeId {
+  const ids: AnyThemeId[] = [...getOwnThemes().map(({ id }) => id), ...THEME_GROUPS.flatMap((group) => group.ids)];
   return ids[(ids.indexOf(theme) + step + ids.length) % ids.length]!;
 }
 
 export interface Look extends ThemeOptions {
-  theme: ThemeId;
+  theme: AnyThemeId;
 }
 
 const LOOK_KEY = 'kumpanya.look';
@@ -231,13 +281,14 @@ export function readLastLook(): Look {
   const fallback: Look = { theme: 'light', ...DEFAULT_THEME_OPTIONS };
   try {
     const saved = JSON.parse(window.localStorage.getItem(LOOK_KEY) ?? '{}') as Partial<Look>;
-    return { ...fallback, ...saved, theme: THEME_IDS.find((id) => id === saved.theme) ?? 'light' };
+    return { ...fallback, ...saved, theme: findOwnTheme(saved.theme ?? '')?.id ?? THEME_IDS.find((id) => id === saved.theme) ?? 'light' };
   } catch {
     return fallback;
   }
 }
 
 export function saveLastLook(look: Look): void {
+  keepForNextStart(findOwnTheme(look.theme));
   try {
     window.localStorage.setItem(LOOK_KEY, JSON.stringify(look));
   } catch {
@@ -275,75 +326,84 @@ export async function readPictureFile(file: File): Promise<string> {
   return canvas.toDataURL('image/webp', 0.85);
 }
 
-type Rgb = [number, number, number];
-
-const toRgb = (hex: string): Rgb => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as Rgb;
-const toHex = (rgb: Rgb) => `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
-
-function luminance(hex: string): number {
-  const [r, g, b] = toRgb(hex).map((v) => {
-    const c = v / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  }) as Rgb;
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
-function contrast(a: string, b: string): number {
-  const [x, y] = [luminance(a), luminance(b)];
-  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
-}
-
-/** The accent, moved toward black or white until it can be read as text on the background. */
-function readableAccent(accent: string, bg: string, mode: ThemeInfo['mode']): string {
-  const end = mode === 'dark' ? 255 : 0;
-  let color = accent;
-  for (let step = 0; step < 20 && contrast(color, bg) < 5; step += 1) {
-    color = toHex(toRgb(color).map((v) => v + (end - v) * 0.08) as Rgb);
-  }
-  return color;
-}
-
 interface Shown {
   look: Look;
   /** The picture behind the window, or null for a plain one. */
   picture: string | null;
   /** Set when that picture is the theme's own. */
   scene: SceneInfo | null;
+  weather: ThemeMotion;
+  dark: boolean;
 }
 
-let shown: Shown = { look: readLastLook(), picture: null, scene: null };
+const PLAIN: Look = { theme: 'light', ...DEFAULT_THEME_OPTIONS };
+let shown: Shown = { look: PLAIN, picture: null, scene: null, weather: 'none', dark: false };
 const listeners = new Set<() => void>();
+
+let saved: { look: Look; ownPicture: string | null } = { look: PLAIN, ownPicture: null };
+let preview: OwnTheme | null = null;
+let windowMode: ThemeInfo['mode'] | null = null;
 
 /** Puts a look on the window. The settings dialog also uses it to show choices before saving. */
 export function applyLook(look: Look, ownPicture: string | null): void {
-  const info = THEMES[look.theme];
+  saved = { look, ownPicture };
+  draw();
+}
+
+/** Shows a theme that is not saved, on top of whatever else is chosen. Null brings the look back. */
+export function previewTheme(theme: OwnTheme | null): void {
+  preview = theme;
+  draw();
+}
+
+export const isPreviewing = () => preview !== null;
+
+/** How solid the sidebar is. Its words are only readable on its own color, so a dark one stays dark in a light window. */
+function getSideTint(look: Look, own: OwnTheme | undefined, picture: string | null): number {
+  if (!own) return look.sidebarTint;
+  if (!picture) return 100;
+  const differs = isDark(own.colors.sidebar) !== isDark(own.colors.background);
+  return differs ? Math.max(look.sidebarTint, 94) : look.sidebarTint;
+}
+
+function draw(): void {
+  const look: Look = preview ? { ...saved.look, accent: null, picture: 'theme' } : saved.look;
+  const info = preview ? describeOwnTheme(preview) : getThemeInfo(look.theme);
+  const { own } = info;
   const scene = look.picture === 'theme' ? (info.scene ?? null) : null;
-  const picture = look.picture === 'own' ? ownPicture : (scene?.picture ?? null);
+  const picture = look.picture === 'own' ? saved.ownPicture : (scene?.picture ?? null);
+  const weather = look.motion ? (own?.motion ?? 'none') : 'none';
+  // A theme of the user brings its own strengths, but not for another picture.
+  const strengths = own && scene ? own : look;
 
   const root = document.documentElement;
   root.dataset.theme = info.mode;
-  root.dataset.look = look.theme;
-  root.toggleAttribute('data-picture', picture !== null);
+  root.dataset.look = own ? 'own' : look.theme;
+  root.toggleAttribute('data-picture', picture !== null || weather !== 'none');
   root.toggleAttribute('data-scene', scene !== null);
   root.toggleAttribute('data-still', !look.motion);
-  root.style.setProperty('--picture-strength', String(look.strength / 100));
-  root.style.setProperty('--picture-chat-strength', String(look.chatStrength / 100));
-  root.style.setProperty('--side-tint', `${look.sidebarTint}%`);
+  root.style.setProperty('--picture-strength', String(strengths.strength / 100));
+  root.style.setProperty('--picture-chat-strength', String(strengths.chatStrength / 100));
+  root.style.setProperty('--side-tint', `${getSideTint(look, own, picture)}%`);
+  dressRoot(own ?? null);
+  setWindowStyle(own && look.customStyles ? own.style : '');
 
   void window.kumpanyaHost?.setTransparency(look.transparency);
+  if (windowMode !== info.mode) void window.kumpanyaHost?.setTheme(info.mode);
+  windowMode = info.mode;
 
   const accentVars = ['--ac', '--ac-fg', '--ac-on'];
-  if (!look.accent && (look.theme === 'light' || look.theme === 'dark')) {
+  if (!look.accent && (look.theme === 'light' || look.theme === 'dark') && !own) {
     // The plain themes have hand-picked accent shades in tokens.css.
     for (const name of accentVars) root.style.removeProperty(name);
   } else {
     const accent = look.accent ?? info.accent;
-    const text = readableAccent(accent, info.bg, info.mode);
+    const text = readable(accent, info.bg, 5);
     const onAccent = contrast(accent, '#ffffff') >= 3.4 ? '#ffffff' : '#15171a';
     [accent, text, onAccent].forEach((value, i) => root.style.setProperty(accentVars[i]!, value));
   }
 
-  shown = { look, picture, scene };
+  shown = { look, picture, scene, weather, dark: info.mode === 'dark' };
   for (const listener of listeners) listener();
 }
 

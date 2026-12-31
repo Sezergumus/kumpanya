@@ -6,6 +6,8 @@ export interface SceneInfo {
   pixel?: number;
   /** Where the middle of the subject is, as a share of the picture's height. */
   subjectMiddle: number;
+  /** The point the user chose, in percent. It replaces the line above. */
+  focus?: { x: number; y: number };
   /** Left out for a picture that stands still. */
   motion?: SceneMotion;
 }
@@ -29,11 +31,14 @@ const SUBJECT_LINE = 0.34;
 export function placeScene(
   view: { width: number; height: number },
   picture: { width: number; height: number },
-  subjectMiddle: number,
+  { subjectMiddle, focus }: SceneInfo,
 ): Box {
   const scale = Math.max(view.width / picture.width, view.height / picture.height);
   const width = picture.width * scale;
   const height = picture.height * scale;
+  if (focus) {
+    return { x: ((view.width - width) * focus.x) / 100, y: ((view.height - height) * focus.y) / 100, width, height };
+  }
   const y = SUBJECT_LINE * view.height - subjectMiddle * height;
   return {
     x: (view.width - width) / 2,

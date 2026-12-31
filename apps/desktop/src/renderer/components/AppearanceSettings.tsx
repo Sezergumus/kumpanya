@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, ImagePlus, Minus, Plus } from 'lucide-react';
 import { DEFAULT_THEME_OPTIONS, MAX_TRANSPARENCY, type PictureSource } from '@kumpanya/protocol';
-import { THEMES, readPictureFile, type Look } from '../lib/look';
+import { getThemeInfo, readPictureFile, type Look } from '../lib/look';
 import { UI_SCALES, resetUiScale, stepUiScale, useUiScale } from '../lib/uiScale';
 import { Button, IconButton } from './Button';
 import { Select } from './Select';
@@ -79,7 +79,7 @@ export function AppearanceSettings({
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [fileError, setFileError] = useState<string | null>(null);
-  const info = THEMES[look.theme];
+  const info = getThemeInfo(look.theme);
   const accent = look.accent ?? info.accent;
   const hasPicture = look.picture === 'own' ? ownPicture !== null : look.picture === 'theme' && Boolean(info.scene);
   const set = (patch: Partial<Look>) => onChange({ ...look, ...patch }, ownPicture);
@@ -224,6 +224,10 @@ export function AppearanceSettings({
         <Switch label="Motion" checked={look.motion} onChange={(motion) => set({ motion })} />
       </Row>
 
+      <Row label="Custom styles" hint="CSS that comes with themes you made or imported">
+        <Switch label="Custom styles" checked={look.customStyles} onChange={(customStyles) => set({ customStyles })} />
+      </Row>
+
       <Row label="Background picture">
         <div className="flex items-center gap-2">
           {sources.length > 1 && (
@@ -265,8 +269,13 @@ export function AppearanceSettings({
               <Switch label="Pixel effect" checked={look.pixels} onChange={(pixels) => set({ pixels })} />
             </Row>
           )}
-          {slider('Strength on the start screen', 'strength', [20, 100], 'new')}
-          {slider('Strength in a chat', 'chatStrength', [0, 60], 'chat')}
+          {/* A theme of the user has its own, in its editor. */}
+          {!(info.own && look.picture === 'theme') && (
+            <>
+              {slider('Strength on the start screen', 'strength', [20, 100], 'new')}
+              {slider('Strength in a chat', 'chatStrength', [0, 60], 'chat')}
+            </>
+          )}
           {slider('Sidebar tint', 'sidebarTint', [20, 100], null)}
           <button
             type="button"

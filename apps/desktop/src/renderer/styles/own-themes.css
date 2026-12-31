@@ -1,0 +1,210 @@
+/* What the choices of a theme made by the user mean. lib/ownThemes.ts sets the attributes and the
+   values on the root element. `[data-plain]` is the editor: it keeps the colors and shapes of the
+   plain themes, so that it can be read whatever the theme does. */
+
+[data-plain] {
+  color: var(--ink);
+  font-family: var(--font-sans);
+}
+
+/* The sidebar and the message have a color of their own, so their words are chosen for it. */
+[data-look='own'] .kumpanya-sidebar {
+  --ink: var(--own-side-ink);
+  --mu: var(--own-side-mu);
+  --fa: var(--own-side-fa);
+  --gr: var(--own-side-gr);
+  --rd: var(--own-side-rd);
+  --am: var(--own-side-am);
+  --in: color-mix(in srgb, var(--ink) 5%, var(--sd));
+  --bb: color-mix(in srgb, var(--ink) 8%, var(--sd));
+}
+
+[data-look='own'] [data-part='message'] {
+  --ink: var(--own-message-ink);
+  --mu: var(--own-message-mu);
+  --fa: var(--own-message-fa);
+  --me: color-mix(in srgb, var(--ink) 9%, transparent);
+  --cd: var(--me);
+  color: var(--ink) !important;
+  background: var(--own-message) !important;
+}
+
+[data-look='own'] :is(.kumpanya-sidebar, [data-part='message']) {
+  --ln: color-mix(in srgb, var(--ink) 12%, transparent);
+  --l2: color-mix(in srgb, var(--ink) 22%, transparent);
+  --hv: color-mix(in srgb, var(--ink) 7%, transparent);
+  --sl: color-mix(in srgb, var(--ink) 11%, transparent);
+  color: var(--ink);
+}
+
+/* Menus inside the message box keep the colors of the window when the box has others. */
+[data-look='own'] :is(.kumpanya-composer, [data-part='start']) :is(.kumpanya-popover, .kumpanya-popover-up) {
+  --ink: var(--own-ink) !important;
+  --mu: var(--own-mu) !important;
+  --fa: var(--own-fa) !important;
+}
+
+/* Corners and letters */
+[data-look='own'][data-corners='sharp']
+  :is([class*='rounded-['], .kumpanya-btn, .kumpanya-icon-btn, .kumpanya-code, .kumpanya-composer, .kumpanya-glass):not([data-plain], [data-plain] *) {
+  border-radius: 2px !important;
+}
+
+[data-look='own'][data-corners='round'] :is(.kumpanya-composer, [data-part='start'], [data-part='message']) {
+  border-radius: 20px !important;
+}
+
+[data-look='own'][data-corners='round'] :is(.kumpanya-code, .kumpanya-btn, .kumpanya-icon-btn):not([data-plain] *) {
+  border-radius: 14px !important;
+}
+
+[data-look='own'][data-font='book'] :is(h1, h2, h3, .kumpanya-sidebar .app-drag, [data-part='answer'], [data-part='message']):not([data-plain] *) {
+  font-family: 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+  letter-spacing: 0;
+}
+
+[data-look='own'][data-font='code'] {
+  --font-sans: var(--font-mono);
+}
+
+[data-look='own'][data-font='code'] :is([data-composer-toolbar], [data-new-task-toolbar]) {
+  letter-spacing: -0.06em;
+}
+
+[data-look='own'][data-font='code'] [data-plain] {
+  --font-sans: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+/* The surface of the message box */
+[data-look='own'][data-surface='glass'] :is(.kumpanya-composer, [data-part='start']) {
+  background: color-mix(in srgb, var(--in) 60%, transparent) !important;
+  backdrop-filter: blur(16px);
+}
+
+[data-look='own'][data-surface='dots'] :is(.kumpanya-composer, [data-part='start']) {
+  background: radial-gradient(color-mix(in srgb, var(--ink) 15%, transparent) 1px, transparent 1.5px) 0 0 / 12px 12px var(--in) !important;
+}
+
+[data-look='own'][data-surface='weave'] :is(.kumpanya-composer, [data-part='start']) {
+  background:
+    repeating-linear-gradient(0deg, color-mix(in srgb, var(--ink) 6%, transparent) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, color-mix(in srgb, var(--ink) 5%, transparent) 0 1px, transparent 1px 4px),
+    var(--in) !important;
+}
+
+/* Its frame */
+[data-look='own'] :is(.kumpanya-composer, [data-part='start']) {
+  position: relative;
+}
+
+[data-look='own'][data-frame='double'] :is(.kumpanya-composer, [data-part='start']) {
+  border: 3px double var(--ac) !important;
+}
+
+[data-look='own'][data-frame='pixel'] :is(.kumpanya-composer, [data-part='start']) {
+  border: 2px solid var(--own-ink) !important;
+  box-shadow: 4px 4px 0 #00000060 !important;
+}
+
+[data-look='own'][data-frame='glow'] :is(.kumpanya-composer, [data-part='start']) {
+  border-color: color-mix(in srgb, var(--ac) 55%, transparent) !important;
+  box-shadow: 0 0 32px -14px var(--ac) !important;
+}
+
+[data-look='own'][data-frame='glow'] :is(.kumpanya-composer, [data-part='start']):focus-within {
+  box-shadow: 0 0 40px -12px var(--ac) !important;
+}
+
+[data-look='own']:is([data-frame='gold'], [data-frame='fade']) :is(.kumpanya-composer, [data-part='start'])::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset: -1px;
+  padding: 2px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(90deg, var(--ac), color-mix(in srgb, var(--ac) 45%, var(--own-ink)) 50%, var(--ac));
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+
+[data-look='own'][data-frame='fade'] :is(.kumpanya-composer, [data-part='start'])::after {
+  opacity: 0.55;
+  transition: opacity 200ms var(--ease-out);
+}
+
+[data-look='own'][data-frame='fade'] :is(.kumpanya-composer, [data-part='start']):focus-within::after {
+  opacity: 1;
+}
+
+[data-look='own'][data-frame='gold'] :is(.kumpanya-composer, [data-part='start'])::after {
+  background: linear-gradient(135deg, #f0d592, #9a7432 28%, #e6c67c 50%, #7d5a22 74%, #d9b566);
+}
+
+/* The strip on top */
+[data-look='own'][data-edge] [data-part='start'] {
+  overflow: visible;
+}
+
+[data-look='own'][data-edge] :is(.kumpanya-composer, [data-part='start'])::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  right: -1px;
+  bottom: calc(100% - var(--edge-sink));
+  left: -1px;
+  height: var(--edge-height);
+  pointer-events: none;
+  background: var(--edge) 0 0 / auto 100% repeat-x;
+}
+
+[data-look='own'][data-edge] .kumpanya-start .kumpanya-glass {
+  margin-bottom: 20px;
+}
+
+/* The messages of the user */
+[data-look='own']:is([data-bubble='outline'], [data-bubble='dashed']) [data-part='message'] {
+  --ink: var(--own-ink);
+  --mu: var(--own-mu);
+  --fa: var(--own-fa);
+  background: color-mix(in srgb, var(--bg) 60%, transparent) !important;
+  border: 1px solid var(--ac);
+}
+
+[data-look='own'][data-bubble='dashed'] [data-part='message'] {
+  border-style: dashed;
+}
+
+[data-look='own'][data-bubble='stripe'] [data-part='message'] {
+  border-left: 4px solid var(--ac);
+  border-radius: 2px !important;
+}
+
+[data-look='own'][data-bubble='shadow'] [data-part='message'] {
+  box-shadow: 4px 4px 0 #00000050;
+}
+
+/* Buttons and code */
+[data-look='own'][data-buttons='outline'] .kumpanya-btn-primary:not(:disabled):not([data-plain] *) {
+  color: var(--ac-fg);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--ac);
+}
+
+[data-look='own'][data-buttons='outline'] .kumpanya-btn-primary:hover:not(:disabled):not([data-plain] *) {
+  background: color-mix(in srgb, var(--ac) 14%, transparent);
+}
+
+[data-look='own'][data-code='outline'] .kumpanya-code {
+  background: color-mix(in srgb, var(--bg) 60%, transparent);
+  box-shadow: inset 0 0 0 1px var(--l2);
+}
+
+/* Weather is as quiet in a conversation as the picture is. */
+.kumpanya-weather[data-quiet],
+[data-peek='chat'] .kumpanya-weather {
+  opacity: 0.45;
+}
+
+[data-peek='new'] .kumpanya-weather {
+  opacity: 1;
+}

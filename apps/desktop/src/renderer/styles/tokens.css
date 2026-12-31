@@ -1,5 +1,5 @@
 :root,
-[data-theme='light'] {
+[data-theme] {
   color-scheme: light;
 
   /* Draft base palette (effective values from tpl10.html) */

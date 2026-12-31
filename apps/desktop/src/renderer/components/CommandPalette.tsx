@@ -16,9 +16,10 @@ import {
   ShieldCheck,
   Sun,
 } from 'lucide-react';
-import { PROVIDER_SHORT_LABELS, type Bot, type MessageMatch, type Orchestration, type Project, type Task, type ThemeId } from '@kumpanya/protocol';
+import { PROVIDER_SHORT_LABELS, type Bot, type MessageMatch, type Orchestration, type Project, type Task } from '@kumpanya/protocol';
 import { LIBRARY_TABS, type LibraryTab } from '../lib/library';
-import { THEMES, THEME_GROUPS } from '../lib/look';
+import { getThemeInfo, THEME_GROUPS, type AnyThemeId } from '../lib/look';
+import { useOwnThemes } from '../lib/ownThemes';
 import { formatShortcut } from '../lib/shortcuts';
 import type { KumpanyaPlatform } from '../env';
 import { BotAvatar } from './BotAvatar';
@@ -43,7 +44,7 @@ interface CommandPaletteProps {
   platform: KumpanyaPlatform;
   theme: 'light' | 'dark';
   /** The theme on the window. */
-  look: ThemeId;
+  look: AnyThemeId;
   projects: Project[];
   tasks: Task[];
   bots: Bot[];
@@ -65,7 +66,7 @@ interface CommandPaletteProps {
   onVerify: () => void;
   onToggleTheme: () => void;
   onOpenThemes: () => void;
-  onSelectTheme: (theme: ThemeId) => void;
+  onSelectTheme: (theme: AnyThemeId) => void;
   onOpenShortcuts: () => void;
   onOpenSettings: () => void;
   onRescanClis: () => void;
@@ -107,6 +108,7 @@ export function CommandPalette({
   onRescanClis,
   onSearchMessages,
 }: CommandPaletteProps) {
+  const ownThemes = useOwnThemes();
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const [matches, setMatches] = useState<MessageMatch[]>([]);
@@ -280,15 +282,16 @@ export function CommandPalette({
       onSelect: () => onSelectOrchestration(orc.id),
     }));
 
-    const themeItems = THEME_GROUPS.flatMap(({ ids }) => ids).map<PaletteItem>((id) => ({
+    const themeIds: AnyThemeId[] = [...ownThemes.map(({ id }) => id), ...THEME_GROUPS.flatMap(({ ids }) => ids)];
+    const themeItems = themeIds.map<PaletteItem>((id) => ({
       id: `theme_${id}`,
       group: 'Themes',
-      label: THEMES[id].label,
+      label: getThemeInfo(id).label,
       meta: id === look ? 'In use' : undefined,
       icon: (
         <span
           className="h-3.5 w-3.5 rounded-full"
-          style={{ backgroundColor: THEMES[id].bg, border: `3px solid ${THEMES[id].accent}` }}
+          style={{ backgroundColor: getThemeInfo(id).bg, border: `3px solid ${getThemeInfo(id).accent}` }}
         />
       ),
       searchOnly: true,
@@ -300,6 +303,7 @@ export function CommandPalette({
     platform,
     theme,
     look,
+    ownThemes,
     projects,
     tasks,
     bots,
