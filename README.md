@@ -44,7 +44,7 @@ There is more in the workshop:
 
 30 themes that change the whole window. Press `F8` to walk through them, or make your own.
 
-![Six themes: Babel, Wave, Event Horizon, Karagöz, Lagoon and Terminal](docs/images/themes.webp)
+![Six themes: Babel, Wave, Event Horizon, Kilim, Meadow and Terminal](docs/images/themes.webp)
 
 ## Get started
 
