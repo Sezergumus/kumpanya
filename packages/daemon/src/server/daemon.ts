@@ -8,6 +8,7 @@ import {
   getLowQuota,
   getFinalText,
   guestAsBot,
+  MAX_GOAL_ROUNDS,
   isTestableFile,
   isTestFile,
   PROVIDER_LABELS,
@@ -35,10 +36,12 @@ import {
   type RpcMethodMap,
   type RpcResponse,
   type QueuedMessage,
+  type RunCommand,
   type RunFailure,
   type RunRecord,
   type Artifact,
   type Task,
+  type TaskGoal,
   type TaskStatus,
   type VerificationRecord,
 } from '@kumpanya/protocol';
@@ -54,7 +57,7 @@ import {
 } from '../cli/adapters/index.js';
 import { prepareAttachments, removeOldPastedFiles, savePastedFile } from '../attachments.js';
 import { buildTitlePrompt, parseTitle, pickSmallModel, titleFromMessage } from '../cli/chat-title.js';
-import type { McpServerRef } from '../cli/adapters/types.js';
+import type { AdapterInvocationSpec, McpServerRef } from '../cli/adapters/types.js';
 import { RunProcessManager } from '../cli/process.js';
 import { detectInstalledClis, enrichCliModels, resolveExecutable } from '../cli/resolve.js';
 import { collectCliUsage } from '../cli/usage.js';
@@ -66,6 +69,14 @@ import { interruptionNote, undoNote } from './interruption.js';
 import { PlanRunner } from './plan-runner.js';
 import { assignWorkers, keepGuestDistinct } from './plan-workers.js';
 import { handoverNote } from './handover.js';
+import {
+  buildGoalPrompt,
+  buildSidePrompt,
+  COMPACT_PROMPT,
+  commandNote,
+  nextRoundPrompt,
+  parseGoalReply,
+} from './commands.js';
 import { buildCommandPrompt, collectEvidence, parseCommandReply } from '../git/command-guess.js';
 import { prepareRun, suggestChecks, suggestRun } from '../git/project-run.js';
 import {
@@ -285,6 +296,15 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     }
     set.add(runId);
     runTaskIndex.set(runId, taskId);
+  }
+
+  /** Questions on the side. They do not make the task busy, but nothing may remove its folder under them. */
+  async function stopSideRuns(taskId: string): Promise<void> {
+    const ids = [...runTaskIndex].flatMap(([runId, id]) =>
+      id === taskId && store.getRun(runId)?.kind === 'btw' ? [runId] : [],
+    );
+    for (const id of ids) await cancelTaskRuns(taskId, id);
+    await Promise.all(ids.map((id) => waitForRunExit(id, DISCARD_CANCEL_WAIT_MS)));
   }
 
   function unregisterActiveRun(taskId: string, runId: string): void {
@@ -553,6 +573,18 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     if (title && !closePromise && store.getTask(taskId)?.title === firstTitle) setTaskTitle(taskId, title);
   }
 
+  /** The cheapest model of each installed CLI, the wanted CLI first. */
+  async function listSmallModels(first: ProviderId) {
+    const chatModels = store.getSettings().defaultModels;
+    const clis = (await detectClisCached()).filter((c) => c.installed && getAdapter(c.id).supportsVerify);
+    clis.sort((a, b) => Number(b.id === first) - Number(a.id === first));
+    return clis.flatMap((cli) => {
+      const model = pickSmallModel(cli.id, cli.models ?? [], chatModels?.[cli.id]);
+      const label = cli.models?.find((m) => m.id === model)?.label ?? model;
+      return model ? [{ provider: cli.id, model, label }] : [];
+    });
+  }
+
   /** The last answer about each project. The same files are not paid for twice. */
   const commandGuesses = new Map<string, { evidence: string; guess: Promise<CommandGuess> }>();
 
@@ -564,13 +596,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     const evidence = await collectEvidence(folder);
 
     const ask = async (): Promise<CommandGuess> => {
-      const clis = (await detectClisCached()).filter((c) => c.installed && getAdapter(c.id).supportsVerify);
-      clis.sort((a, b) => Number(b.id === settings.defaultProvider) - Number(a.id === settings.defaultProvider));
-      const small = clis.flatMap((cli) => {
-        const model = pickSmallModel(cli.id, cli.models ?? [], settings.defaultModels?.[cli.id]);
-        const label = cli.models?.find((m) => m.id === model)?.label ?? model;
-        return model ? [{ provider: cli.id, model, label }] : [];
-      });
+      const small = await listSmallModels(settings.defaultProvider);
       if (small.length === 0) throw new RpcError('NO_SMALL_MODEL', 'No installed CLI has a small model for this.');
       const prompt = buildCommandPrompt(evidence.text, process.platform === 'win32', failure);
       // The first one may not be signed in.
@@ -705,7 +731,21 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     });
     broadcast({ type: 'run.updated', run });
     registerActiveRun(task.id, runId);
+    const error = followRun(run, task, spec, resolved, () => stopAskedRuns(runId));
+    if (error) throw new Error(`${bot.name} could not start: ${error.message}`);
+    return runId;
+  }
 
+  /** Starts the CLI for a run beside the conversation of a task, and keeps what it says. */
+  function followRun(
+    { id: runId, provider, sessionId }: RunRecord,
+    task: Task,
+    spec: AdapterInvocationSpec,
+    resolved: { command: string; prefixArgs: string[] },
+    beforeEnd?: () => Promise<void>,
+    afterEnd?: (run: RunRecord) => void,
+  ): Error | undefined {
+    const adapter = getAdapter(provider);
     let seq = 0;
     let failed = false;
     let completed = false;
@@ -740,7 +780,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       if (ended) return;
       ended = true;
       const cancelled = cancelledRunIds.has(runId);
-      await stopAskedRuns(runId);
+      await beforeEnd?.();
       parser.flush().forEach(emit);
       if (error) emit({ ...base(), type: 'error', severity: 'fatal', message: error.message });
       const status = cancelled ? 'cancelled' : exitCode === 0 && !failed ? 'success' : 'error';
@@ -755,6 +795,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       });
       if (updated) broadcast({ type: 'run.updated', run: updated });
       unregisterActiveRun(task.id, runId);
+      if (updated) afterEnd?.(updated);
     };
 
     try {
@@ -773,9 +814,225 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     } catch (err) {
       const error = err instanceof Error ? err : new Error(String(err));
       void finish(null, error);
-      throw new Error(`${bot.name} could not start: ${error.message}`);
+      return error;
     }
-    return runId;
+    return undefined;
+  }
+
+  function requireCli(provider: ProviderId, binName: string) {
+    const resolved = resolveExecutable(binName, store.getSettings().cliOverrides[provider]);
+    if (resolved) return resolved;
+    throw new RpcError(
+      'CLI_NOT_FOUND',
+      `Executable for "${binName}" not found. Check PATH or CLI overrides in settings.`,
+    );
+  }
+
+  function requireOpenTask(taskId: string): Task {
+    const task = requireTask(taskId);
+    if (plannedJob(taskId)) throw new RpcError('CONFLICT', 'This does not work in a job of a plan.');
+    if (!fs.existsSync(task.worktreePath)) {
+      throw new RpcError('WORKTREE_MISSING', `Working directory does not exist: ${task.worktreePath}`);
+    }
+    return task;
+  }
+
+  function askOnTheSide(params: RpcMethodMap['task.btw']['params']): RunRecord {
+    const task = requireOpenTask(params.taskId);
+    const provider = params.provider ?? task.provider;
+    const isOwn = provider === task.provider;
+    const model = params.model?.trim() || (isOwn ? task.model : undefined);
+    const effort = params.effort ?? (isOwn ? task.effort : undefined);
+    const runs = store.listRuns(task.id);
+    const current = runs.findLast((r) => r.kind === 'author' && r.status === 'running');
+    const readEvents = (id: string) => store.runLog.read(id);
+    const attachmentsDir = store.getTaskAttachmentsDir(task.id);
+    const spec = getAdapter(provider).buildRunSpec({
+      cwd: task.worktreePath,
+      prompt: buildSidePrompt(
+        params.question,
+        handoverNote(runs, readEvents, 'This is what the user and the assistant said so far.'),
+        current && { run: current, events: readEvents(current.id) },
+      ),
+      model,
+      effort,
+      permissionMode: 'plan',
+      extraDirs: fs.existsSync(attachmentsDir) ? [attachmentsDir] : [],
+      mcpServers: [],
+    });
+    const resolved = requireCli(provider, spec.binName);
+    const run = store.createRun({
+      taskId: task.id,
+      kind: 'btw',
+      provider,
+      model: model ?? null,
+      effort: effort ?? null,
+      prompt: params.question,
+      status: 'running',
+    });
+    broadcast({ type: 'run.updated', run });
+    // Known to the task, but it stays free for messages.
+    runTaskIndex.set(run.id, task.id);
+    const error = followRun(run, task, spec, resolved);
+    if (error) throw new RpcError('SPAWN_FAILED', error.message);
+    return run;
+  }
+
+  function compactTask(taskId: string): RunRecord {
+    const task = requireOpenTask(taskId);
+    if (getTaskActiveRunIds(task.id).length > 0) {
+      throw new RpcError('CONFLICT', 'Wait until the bot is done, or stop it first.');
+    }
+    const runs = store.listRuns(task.id);
+    const talk = runs.filter((r) => !r.undone && (r.kind === 'author' || (r.kind === 'compact' && r.status === 'success')));
+    if (talk.at(-1)?.kind !== 'author') {
+      throw new RpcError('CONFLICT', 'There is nothing new to summarize.');
+    }
+    const { provider, model, effort } = task;
+    const adapter = getAdapter(provider);
+    const sessionId = adapter.supportsResume ? task.sessionId : undefined;
+    const context = sessionId
+      ? pendingUndoNote(task.id)
+      : handoverNote(runs, (id) => store.runLog.read(id));
+    const spec = adapter.buildRunSpec({
+      cwd: task.worktreePath,
+      prompt: context ? `${context}\n\n${COMPACT_PROMPT}` : COMPACT_PROMPT,
+      model,
+      effort,
+      sessionId,
+      permissionMode: 'plan',
+      extraDirs: [],
+      mcpServers: [],
+    });
+    const resolved = requireCli(provider, spec.binName);
+    const run = store.createRun({
+      taskId: task.id,
+      kind: 'compact',
+      provider,
+      model: model ?? null,
+      effort: effort ?? null,
+      prompt: COMPACT_PROMPT,
+      status: 'running',
+      sessionId,
+    });
+    broadcast({ type: 'run.updated', run });
+    registerActiveRun(task.id, run.id);
+    const busy = store.updateTask(task.id, { status: 'running', undo: null });
+    if (busy) broadcast({ type: 'task.updated', task: busy });
+    const error = followRun(run, task, spec, resolved, undefined, (ended) => {
+      const hasSummary = ended.status === 'success' && getFinalText(store.runLog.read(run.id)) !== '';
+      if (ended.status === 'success' && !hasSummary) {
+        const failed = store.updateRun(run.id, { status: 'error' });
+        if (failed) broadcast({ type: 'run.updated', run: failed });
+      }
+      const free = store.updateTask(task.id, {
+        status: task.status,
+        // The next message starts a new session that is told the summary.
+        ...(hasSummary ? { sessionId: null } : {}),
+      });
+      if (free) broadcast({ type: 'task.updated', task: free });
+      afterRun(task.id, ended.status === 'success' && !hasSummary ? 'error' : ended.status, run.id);
+    });
+    if (error) throw new RpcError('SPAWN_FAILED', error.message);
+    return run;
+  }
+
+  /** What a session that goes on has to know about work the user took back. */
+  function pendingUndoNote(taskId: string): string | undefined {
+    const runs = store.listRuns(taskId).filter((r) => r.kind === 'author');
+    const undone = runs[runs.findLastIndex((r) => !r.undone) + 1];
+    return undone && undoNote(undone.prompt);
+  }
+
+  function setGoal(taskId: string, goal: TaskGoal | null): void {
+    const task = store.updateTask(taskId, { goal });
+    if (task) broadcast({ type: 'task.updated', task });
+  }
+
+  const holdGoal = (taskId: string, reason: string) => {
+    const goal = store.getTask(taskId)?.goal;
+    if (goal?.state === 'active' || goal?.state === 'checking') {
+      setGoal(taskId, { ...goal, state: 'held', reason });
+    }
+  };
+
+  function afterRun(taskId: string, status: RunRecord['status'], runId: string): void {
+    sendNextQueued(taskId, status, runId);
+    if (closePromise || getTaskActiveRunIds(taskId).length > 0) return;
+    if (store.getTask(taskId)?.goal?.state !== 'active') return;
+    if (status === 'success') {
+      void checkGoal(taskId).catch(() => {
+        if (!closePromise) holdGoal(taskId, 'The goal could not be checked.');
+      });
+    }
+    else holdGoal(taskId, status === 'cancelled' ? 'You stopped the bot.' : 'The last run failed.');
+  }
+
+  /** Asks a small model if the goal is reached, and sends the bot back to work when it is not. */
+  async function checkGoal(taskId: string): Promise<void> {
+    const task = store.getTask(taskId);
+    const last = store.listRuns(taskId).findLast((r) => r.kind === 'author' && !r.undone);
+    if (!task?.goal || !last) return;
+    setGoal(taskId, { ...task.goal, state: 'checking' });
+    const prompt = buildGoalPrompt(task.goal.text, store.runLog.read(last.id));
+    // Without a small model the one of the task has to do.
+    const judges: Array<{ provider: ProviderId; model: string }> = (await listSmallModels(task.provider)).slice(0, 2);
+    if (judges.length === 0) judges.push({ provider: task.provider, model: task.model ?? '' });
+    let verdict: ReturnType<typeof parseGoalReply>;
+    for (const { provider, model } of judges) {
+      verdict ??= parseGoalReply((await askSmallModel(provider, model, prompt)) ?? '');
+    }
+    const usage = await getCliUsageCached().catch(() => []);
+
+    if (closePromise) return;
+    // The user may have written, stopped the goal or deleted the task meanwhile.
+    const now = store.getTask(taskId);
+    const goal = now?.goal;
+    if (!goal || goal.state !== 'checking' || goal.text !== task.goal.text) return;
+    if (getTaskActiveRunIds(taskId).length > 0) return setGoal(taskId, { ...goal, state: 'active' });
+    if (!verdict) return holdGoal(taskId, 'No small model could check the goal.');
+    const { met, blocked, reason } = verdict;
+    if (met) return setGoal(taskId, { ...goal, state: 'met', reason });
+    if (blocked) return setGoal(taskId, { ...goal, state: 'held', reason });
+    if (goal.round >= goal.maxRounds) {
+      return setGoal(taskId, { ...goal, state: 'held', reason: `Not reached after ${goal.round} rounds. ${reason}`.trim() });
+    }
+    const low = getLowQuota(usage, now.provider, now.model);
+    if (low && low.id !== goal.quotaId) {
+      const text = `${PROVIDER_LABELS[low.provider]} has only ${low.left}% of its limit left.`;
+      return setGoal(taskId, { ...goal, state: 'held', reason: text, quotaId: low.id });
+    }
+    startGoalRound(taskId, { ...goal, reason });
+  }
+
+  function startGoalRound(taskId: string, goal: TaskGoal): void {
+    const next: TaskGoal = { ...goal, state: 'active', round: goal.round + 1 };
+    setGoal(taskId, next);
+    try {
+      startAuthorRun({
+        taskId,
+        prompt: nextRoundPrompt(goal),
+        command: { name: 'goal', round: next.round, reason: goal.reason },
+      });
+    } catch (err) {
+      holdGoal(taskId, err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  function changeGoal(taskId: string, action: 'resume' | 'remove'): void {
+    const { goal } = requireTask(taskId);
+    if (action === 'remove') return setGoal(taskId, null);
+    if (goal?.state !== 'held') throw new RpcError('CONFLICT', 'This goal is not on hold.');
+    const isAtLimit = goal.round >= goal.maxRounds;
+    const resumed: TaskGoal = {
+      ...goal,
+      state: 'active',
+      reason: undefined,
+      maxRounds: isAtLimit ? goal.round + MAX_GOAL_ROUNDS : goal.maxRounds,
+    };
+    // A bot that works already is checked when it is done.
+    if (getTaskActiveRunIds(taskId).length > 0) return setGoal(taskId, resumed);
+    startGoalRound(taskId, resumed);
   }
 
   const team = new Crew(
@@ -804,6 +1061,25 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     },
     options.crewWaitMs,
   );
+
+  /** Undefined leaves the goal as it is. */
+  function goalAfterMessage(
+    goal: TaskGoal | undefined,
+    command: RunCommand | undefined,
+    prompt: string,
+  ): TaskGoal | null | undefined {
+    if (command?.name === 'goal') {
+      // Later rounds have set theirs already.
+      return command.round > 1
+        ? undefined
+        : { text: prompt, round: 1, maxRounds: MAX_GOAL_ROUNDS, state: 'active' };
+    }
+    if (goal?.state === 'met') return null;
+    if (command?.name === 'plan' && goal && goal.state !== 'held') {
+      return { ...goal, state: 'held', reason: 'You asked for a plan.' };
+    }
+    return goal?.state === 'checking' ? { ...goal, state: 'active' } : undefined;
+  }
 
   /** The bot that the plan gave this task to. */
   function plannedBot(taskId: string): Bot | undefined {
@@ -851,7 +1127,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   }
 
   function startAuthorRun(
-    params: RpcMethodMap['task.run']['params'],
+    params: Omit<RpcMethodMap['task.run']['params'], 'command'> & { command?: RunCommand },
     /** Set for messages of a plan. Its text is not the user's, so a bot name in it is not a call for that bot. */
     fromPlan?: { runId: string },
     /** The run that was stopped for this message. */
@@ -863,6 +1139,10 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     }
     if (!fs.existsSync(task.worktreePath)) {
       throw new RpcError('WORKTREE_MISSING', `Working directory does not exist: ${task.worktreePath}`);
+    }
+    const { command } = params;
+    if (command?.name === 'goal' && plannedJob(task.id)) {
+      throw new RpcError('CONFLICT', 'A job of a plan cannot have a goal of its own.');
     }
 
     const allBots = store.listBots();
@@ -888,8 +1168,9 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       isDelegatedBot && leadBot
         ? leadBot.effort
         : (params.effort ?? (provider === task.provider ? task.effort : undefined));
-    const permissionMode =
+    const chosenPermission =
       isDelegatedBot && leadBot ? leadBot.permissionMode : (params.permissionMode ?? task.permissionMode);
+    const permissionMode = command?.name === 'plan' ? 'plan' : chosenPermission;
     const adapter = getAdapter(provider);
     const settings = store.getSettings();
     const runId = fromPlan?.runId ?? `run_${crypto.randomUUID()}`;
@@ -946,9 +1227,8 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     }
 
     // After an undo that went back to the first message there is no session that remembers it.
-    const earlier = resumeSessionId ? store.listRuns(task.id).filter((r) => r.kind === 'author') : [];
-    const undone = earlier[earlier.findLastIndex((r) => !r.undone) + 1];
-    if (undone) promptSections.push(undoNote(undone.prompt));
+    const undone = resumeSessionId && pendingUndoNote(task.id);
+    if (undone) promptSections.push(undone);
 
     // A CLI knows only its own sessions, so one that joins later has to be told.
     if (!isDelegatedBot && (switchingProvider || (adapter.supportsResume && !resumeSessionId))) {
@@ -967,6 +1247,8 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       const remembers = Boolean(resumeSessionId) && interrupted.sessionId === resumeSessionId;
       promptSections.push(interruptionNote(remembers ? undefined : interrupted.prompt));
     }
+
+    if (command) promptSections.push(commandNote(command));
 
     const invokedSkills = extractSkillInvocations(params.prompt);
     if (invokedSkills.length > 0) {
@@ -1043,6 +1325,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       model: model ?? null,
       effort: effort ?? null,
       botId: leadBot?.id ?? null,
+      command,
       prompt: userPrompt,
       status: 'running',
       sessionId: resumeSessionId,
@@ -1051,13 +1334,15 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     if (task.archived) store.setTaskArchived(task.id, false);
     // A run that may edit files makes the last review out of date.
     const staleReview = permissionMode === 'plan' ? {} : { latestVerifyVerdict: null };
+    const goal = goalAfterMessage(task.goal, command, params.prompt);
     const updatedTask = isDelegatedBot
-      ? store.updateTask(task.id, { status: 'running', undo: null, ...staleReview })
+      ? store.updateTask(task.id, { status: 'running', undo: null, goal, ...staleReview })
       : store.updateTask(task.id, {
           status: 'running',
           undo: null,
+          goal,
           ...staleReview,
-          permissionMode,
+          permissionMode: chosenPermission,
           model: model ?? null,
           effort: effort ?? null,
           ...(switchingProvider ? { provider, sessionId: null } : {}),
@@ -1218,7 +1503,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
 
       unregisterActiveRun(task.id, run.id);
       plans.jobEnded(task.id, finalStatus);
-      sendNextQueued(task.id, finalStatus, run.id);
+      afterRun(task.id, finalStatus, run.id);
     };
 
     const start = () => {
@@ -1529,7 +1814,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         }
 
         unregisterActiveRun(task.id, run.id);
-        sendNextQueued(task.id, finalStatus, run.id);
+        afterRun(task.id, finalStatus, run.id);
         resolve({ run: updatedRun, ...(verification ? { verification, isUnreadable } : {}) });
       };
 
@@ -2749,6 +3034,18 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         return startAuthorRun(p) as RpcMethodMap[M]['result'];
       }
 
+      case 'task.btw': {
+        return askOnTheSide(params as RpcMethodMap['task.btw']['params']) as RpcMethodMap[M]['result'];
+      }
+      case 'task.compact': {
+        const p = params as RpcMethodMap['task.compact']['params'];
+        return compactTask(p.taskId) as RpcMethodMap[M]['result'];
+      }
+      case 'task.goal': {
+        const p = params as RpcMethodMap['task.goal']['params'];
+        changeGoal(p.taskId, p.action);
+        return { ok: true } as RpcMethodMap[M]['result'];
+      }
       case 'task.queue': {
         queueMessage(params as RpcMethodMap['task.queue']['params']);
         return { ok: true } as RpcMethodMap[M]['result'];
@@ -2853,6 +3150,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
           throw new RpcError('CONFLICT', 'Cancel active runs before merging this task.');
         }
         assertCanLeavePlan(task.id);
+        await stopSideRuns(task.id);
 
         const result = await mergeWorktree(
           project.path,
@@ -3029,6 +3327,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         }
         const activeIds = getTaskActiveRunIds(task.id);
         await cancelTaskRuns(task.id);
+        await stopSideRuns(task.id);
         if (activeIds.length > 0) {
           await Promise.all(activeIds.map((id) => waitForRunExit(id, DISCARD_CANCEL_WAIT_MS)));
         }
@@ -3160,6 +3459,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     const { task, runs, files, isStart, ...snapshots } = await planUndo(taskId, runId);
     requireQuietTask(taskId);
     await restoreFiles(task.worktreePath, snapshots.with, snapshots.without, new Set(files));
+    holdGoal(taskId, 'You took back the last work.');
     markUndone(runs, true);
     const updated = store.updateTask(taskId, {
       undo: {
@@ -3172,7 +3472,8 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       latestVerifyVerdict: null,
       status: 'waiting',
       // Back at the start the bot begins anew, so nothing of the undone work leaks in.
-      ...(isStart ? { sessionId: null } : {}),
+      // A session that was told a summary knows of messages that are gone now.
+      ...(isStart || runs.some((r) => r.kind === 'compact') ? { sessionId: null } : {}),
     });
     if (updated) broadcast({ type: 'task.updated', task: updated });
     if (task.kind === 'workspace') await refreshTaskDiffStats(requireTask(taskId));
@@ -3200,9 +3501,9 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   }
 
   function startQueued(taskId: string, message: QueuedMessage, interrupted?: RunRecord): void {
-    const { text, attachments, provider, model, effort, permissionMode } = message;
+    const { text, attachments, provider, model, effort, permissionMode, command } = message;
     startAuthorRun(
-      { taskId, prompt: text, attachments, provider, model, effort, permissionMode },
+      { taskId, prompt: text, attachments, provider, model, effort, permissionMode, command },
       undefined,
       interrupted,
     );
@@ -3243,7 +3544,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       sendToPlan(() => plans.sendMessage(planned.orch, text, [planned.job.id], now));
       return;
     }
-    const { provider, model, effort, permissionMode } = message;
+    const { provider, model, effort, permissionMode, command } = message;
     const queued: QueuedMessage = {
       id: `msg_${crypto.randomUUID()}`,
       at: new Date().toISOString(),
@@ -3253,6 +3554,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       model,
       effort,
       permissionMode,
+      command,
     };
     // The run may have ended while the user was typing.
     if (getTaskActiveRunIds(task.id).length === 0) return startQueued(task.id, queued);

@@ -121,6 +121,32 @@ export interface SkillInfo {
   filePath: string;
 }
 
+/** How a message was sent. It changes what the bot is told, not what the user wrote. */
+export type RunCommand =
+  /** Only reads and answers with a plan. The next message has the usual rights again. */
+  | { name: 'plan' }
+  /** Makes several pages to choose from. */
+  | { name: 'versions'; count: number }
+  /** Sets the goal of the task. From round 2 on the app wrote the message. */
+  | { name: 'goal'; round: number; reason?: string };
+
+export const MAX_VERSIONS = 5;
+/** Runs for one goal before the app asks. */
+export const MAX_GOAL_ROUNDS = 10;
+
+/** What a bot works on until a small model says that it is reached. */
+export interface TaskGoal {
+  text: string;
+  round: number;
+  /** The round after which the user is asked. */
+  maxRounds: number;
+  state: 'active' | 'checking' | 'held' | 'met';
+  /** What is missing, or why it is on hold. */
+  reason?: string;
+  /** A limit that is nearly used up, and that the user has accepted. */
+  quotaId?: string;
+}
+
 /** A message that waits until the current run of its task has ended. */
 export interface QueuedMessage {
   id: string;
@@ -131,6 +157,7 @@ export interface QueuedMessage {
   model?: string;
   effort?: EffortLevel;
   permissionMode?: PermissionMode;
+  command?: RunCommand;
 }
 
 /** Work the user took back. It can come back until the next message. */
@@ -212,6 +239,7 @@ export interface Task {
   archived?: boolean;
   /** Sent one by one, each after a run that went well. */
   queue?: QueuedMessage[];
+  goal?: TaskGoal;
   undo?: TaskUndo;
   /** Newest last. */
   artifacts?: Artifact[];
@@ -410,8 +438,12 @@ export function guestAsBot(guest: GuestBot, job: OrchestrationSubtask): Bot {
 export interface RunRecord {
   id: string;
   taskId: string | null;
-  /** 'ask' is a bot answering a teammate inside another bot's run. */
-  kind: 'author' | 'verify' | 'ask';
+  /**
+   * 'ask' is a bot answering a teammate inside another bot's run, 'btw' a question on the side that
+   * the conversation never hears of, and 'compact' a summary that takes the place of what was said.
+   */
+  kind: 'author' | 'verify' | 'ask' | 'btw' | 'compact';
+  command?: RunCommand;
   /** The run that asked. Only for 'ask'. */
   parentRunId?: string;
   provider: ProviderId;
@@ -901,8 +933,24 @@ export interface RpcMethodMap {
       permissionMode?: PermissionMode;
       /** Absolute paths of files the agent should look at. */
       attachments?: string[];
+      command?: RunCommand;
     };
     result: RunRecord;
+  };
+  /** Answers a question about the task without changing anything, also while a bot works. */
+  'task.btw': {
+    params: { taskId: string; question: string; provider?: ProviderId; model?: string; effort?: EffortLevel };
+    result: RunRecord;
+  };
+  /** Replaces the memory of the bot by a summary. The messages stay. */
+  'task.compact': {
+    params: { taskId: string };
+    result: RunRecord;
+  };
+  /** Goes on with a goal that is on hold, or forgets it. */
+  'task.goal': {
+    params: { taskId: string; action: 'resume' | 'remove' };
+    result: { ok: true };
   };
   /** Sends a message once the task is free. In a job of a plan it goes to the plan's messages. */
   'task.queue': {

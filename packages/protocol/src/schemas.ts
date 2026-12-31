@@ -11,6 +11,7 @@ import {
   PICTURE_SOURCES,
   PLAN_APPROVALS,
   MAX_TRANSPARENCY,
+  MAX_VERSIONS,
   THEME_IDS,
   UI_PARTS,
 } from './domain.js';
@@ -150,6 +151,14 @@ const TaskRunSchema = z.object({
   effort: EffortLevelSchema.optional(),
   permissionMode: PermissionModeSchema.optional(),
   attachments: z.array(z.string().min(1)).max(20).optional(),
+  command: z
+    .discriminatedUnion('name', [
+      z.object({ name: z.literal('plan') }),
+      z.object({ name: z.literal('versions'), count: z.number().int().min(2).max(MAX_VERSIONS) }),
+      // Later rounds are written by the daemon itself.
+      z.object({ name: z.literal('goal'), round: z.literal(1) }),
+    ])
+    .optional(),
 });
 
 export const RpcParamSchemas = {
@@ -327,6 +336,15 @@ export const RpcParamSchemas = {
     title: z.string().min(1).max(200),
   }),
   'task.run': TaskRunSchema,
+  'task.btw': z.object({
+    taskId: z.string().min(1),
+    question: z.string().trim().min(1).max(16000),
+    provider: ProviderIdSchema.optional(),
+    model: z.string().max(120).optional(),
+    effort: EffortLevelSchema.optional(),
+  }),
+  'task.compact': z.object({ taskId: z.string().min(1) }),
+  'task.goal': z.object({ taskId: z.string().min(1), action: z.enum(['resume', 'remove']) }),
   'task.queue': TaskRunSchema.extend({ now: z.boolean().optional() }),
   'task.unqueue': z.object({ taskId: z.string().min(1), messageId: z.string().min(1) }),
   'task.sendQueued': z.object({ taskId: z.string().min(1), messageId: z.string().min(1) }),

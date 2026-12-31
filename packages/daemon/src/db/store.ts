@@ -27,6 +27,8 @@ import {
   type ProjectRun,
   type ProviderId,
   type QueuedMessage,
+  type RunCommand,
+  type TaskGoal,
   type TaskUndo,
   type Artifact,
   type RunRecord,
@@ -119,6 +121,7 @@ interface TaskRow {
   pr_url: string | null;
   archived: number;
   queue_json: string | null;
+  goal_json: string | null;
   undo_json: string | null;
   artifacts_json: string | null;
   created_at: string;
@@ -143,6 +146,7 @@ interface RunRow {
   before_commit: string | null;
   after_commit: string | null;
   undone: number;
+  command_json: string | null;
   started_at: string;
   completed_at: string | null;
 }
@@ -385,6 +389,9 @@ function mapTask(row: TaskRow): Task {
   if (row.queue_json) {
     task.queue = JSON.parse(row.queue_json) as QueuedMessage[];
   }
+  if (row.goal_json) {
+    task.goal = JSON.parse(row.goal_json) as TaskGoal;
+  }
   if (row.undo_json) {
     task.undo = JSON.parse(row.undo_json) as TaskUndo;
   }
@@ -431,6 +438,7 @@ function mapRun(row: RunRow): RunRecord {
   if (row.before_commit) run.before = row.before_commit;
   if (row.after_commit) run.after = row.after_commit;
   if (row.undone) run.undone = true;
+  if (row.command_json) run.command = JSON.parse(row.command_json) as RunCommand;
   if (row.completed_at !== null) {
     run.completedAt = row.completed_at;
   }
@@ -558,6 +566,7 @@ export interface UpdateTaskPatch {
   latestVerifyVerdict?: VerificationVerdict | null;
   prUrl?: string | null;
   queue?: QueuedMessage[];
+  goal?: TaskGoal | null;
   undo?: TaskUndo | null;
   artifacts?: Artifact[];
 }
@@ -600,6 +609,7 @@ export interface CreateRunInput {
   effort?: EffortLevel | null;
   botId?: string | null;
   parentRunId?: string;
+  command?: RunCommand;
   prompt: string;
   status?: 'running' | 'success' | 'error' | 'cancelled';
   sessionId?: string;
@@ -830,11 +840,13 @@ export class DaemonStore {
     this.ensureColumn('tasks', 'pr_url', 'TEXT');
     this.ensureColumn('tasks', 'archived', 'INTEGER NOT NULL DEFAULT 0');
     this.ensureColumn('tasks', 'queue_json', 'TEXT');
+    this.ensureColumn('tasks', 'goal_json', 'TEXT');
     this.ensureColumn('tasks', 'undo_json', 'TEXT');
     this.ensureColumn('tasks', 'artifacts_json', 'TEXT');
     this.ensureColumn('runs', 'before_commit', 'TEXT');
     this.ensureColumn('runs', 'after_commit', 'TEXT');
     this.ensureColumn('runs', 'undone', 'INTEGER NOT NULL DEFAULT 0');
+    this.ensureColumn('runs', 'command_json', 'TEXT');
     this.ensureColumn('bots', 'schedule_json', 'TEXT');
     this.ensureColumn('bots', 'schedule_handled_at', 'TEXT');
     this.db.exec(`
@@ -1431,6 +1443,11 @@ export class DaemonStore {
       sets.push('queue_json = ?');
       values.push(queue.length > 0 ? JSON.stringify(queue) : null);
     }
+    const goal = patch.status === 'settled' ? null : patch.goal;
+    if (goal !== undefined) {
+      sets.push('goal_json = ?');
+      values.push(goal && JSON.stringify(goal));
+    }
     const undo = patch.status === 'settled' ? null : patch.undo;
     if (undo !== undefined) {
       sets.push('undo_json = ?');
@@ -1513,9 +1530,9 @@ export class DaemonStore {
     const now = new Date().toISOString();
     const stmt = this.db.prepare(`
       INSERT INTO runs (
-        id, task_id, kind, provider, model, effort, bot_id, parent_run_id, prompt, status, session_id,
+        id, task_id, kind, provider, model, effort, bot_id, parent_run_id, command_json, prompt, status, session_id,
         exit_code, cost_usd, duration_ms, started_at, completed_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, NULL)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, NULL)
     `);
     stmt.run(
       id,
@@ -1526,6 +1543,7 @@ export class DaemonStore {
       input.effort ?? null,
       input.botId ?? null,
       input.parentRunId ?? null,
+      input.command ? JSON.stringify(input.command) : null,
       input.prompt,
       input.status ?? 'running',
       input.sessionId ?? null,
@@ -1596,6 +1614,10 @@ export class DaemonStore {
     this.db
       .prepare("UPDATE tasks SET status = 'waiting', updated_at = ? WHERE status = 'running'")
       .run(now);
+    for (const task of this.listTasks()) {
+      if (task.goal?.state !== 'active' && task.goal?.state !== 'checking') continue;
+      this.updateTask(task.id, { goal: { ...task.goal, state: 'held', reason: 'The app was closed.' } });
+    }
     // Waiting jobs stop too: opening the app must not spend quota by itself.
     for (const orch of this.listOrchestrations()) {
       if (orch.status !== 'running' && orch.status !== 'planning') continue;
