@@ -270,8 +270,13 @@ export function SettingsModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      {/* The window can still be moved, minimized and closed. */}
-      <div className="app-drag absolute inset-x-0 top-0 flex h-12 justify-end">
+      {/* Covers the title bar, whose drag area would swallow the click that closes the settings. */}
+      <div
+        className="app-no-drag absolute inset-x-0 top-0 flex h-12 justify-end"
+        onMouseDown={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
+      >
         {window.kumpanyaHost?.closeWindow && window.kumpanyaHost.platform !== 'darwin' && <WindowControls />}
       </div>
       <div
