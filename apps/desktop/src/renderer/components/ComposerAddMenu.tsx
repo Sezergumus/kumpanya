@@ -29,7 +29,7 @@ export function ComposerAddMenu({
     <>
       <IconButton
         ref={buttonRef}
-        title="Add files, mentions, actions or the crew"
+        title="Add files, mentions and actions, or orchestrate"
         aria-label="Add to message"
         aria-haspopup="menu"
         aria-expanded={menu !== null}
@@ -82,8 +82,7 @@ export function ComposerAddMenu({
                   { type: 'separator' as const, id: 'crew-line' },
                   {
                     id: 'crew',
-                    label: 'Crew',
-                    description: 'Split the work between several bots',
+                    label: 'Orchestrate',
                     icon: <Layers size={14} strokeWidth={1.7} />,
                     checked: crew === true,
                     onSelect: () => onCrewChange(!crew),
