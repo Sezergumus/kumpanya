@@ -70,7 +70,12 @@ type SidebarGroupBy = 'status' | 'project';
 const GROUP_STORAGE_KEY = 'kumpanya.sidebarGroupBy';
 const BOTS_COLLAPSED_KEY = 'kumpanya.sidebarBotsCollapsed';
 const DONE_COLLAPSED_KEY = 'kumpanya.sidebarDoneCollapsed';
+const FOLDED_SECTIONS_KEY = 'kumpanya.sidebarFolded';
 const VISIBLE_BOTS = 4;
+/** Rows of a project before "Show more". */
+const VISIBLE_ROWS = 5;
+/** Stands for the chats where a project ID is expected. */
+const CHATS = 'chats';
 
 interface SidebarProps {
   hiddenParts: readonly UiPart[];
@@ -150,6 +155,39 @@ function useStoredFlag(key: string, fallback: boolean): [boolean, () => void] {
     }
   };
   return [value, toggle];
+}
+
+/** Projects that are folded in the list. A task that opens unfolds its own. */
+function useFoldedSections(activeTaskId: string | null, sectionOf: (taskId: string) => string | undefined) {
+  const [folded, setFolded] = useState<readonly string[]>(() => {
+    try {
+      const saved: unknown = JSON.parse(window.localStorage.getItem(FOLDED_SECTIONS_KEY) ?? '[]');
+      return Array.isArray(saved) ? saved.filter((id) => typeof id === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
+  const save = (next: readonly string[]) => {
+    setFolded(next);
+    try {
+      window.localStorage.setItem(FOLDED_SECTIONS_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+  };
+  const lastTaskId = useRef<string | null>(null);
+  const section = activeTaskId ? sectionOf(activeTaskId) : undefined;
+  useEffect(() => {
+    if (!activeTaskId || !section || lastTaskId.current === activeTaskId) return;
+    // The app opens the last task by itself at the start. That leaves the list as it was.
+    const isFirst = lastTaskId.current === null;
+    lastTaskId.current = activeTaskId;
+    if (!isFirst && folded.includes(section)) save(folded.filter((id) => id !== section));
+  }, [activeTaskId, section]);
+  return {
+    isFolded: (id: string) => folded.includes(id),
+    toggle: (id: string) => save(folded.includes(id) ? folded.filter((other) => other !== id) : [...folded, id]),
+  };
 }
 
 const BOT_TONE_COLOR: Record<BotStatusTone, string> = {
@@ -314,6 +352,8 @@ export function Sidebar({
   const [botsCollapsed, toggleBotsCollapsed] = useStoredFlag(BOTS_COLLAPSED_KEY, false);
   const [doneCollapsed, toggleDoneCollapsed] = useStoredFlag(DONE_COLLAPSED_KEY, true);
   const [showAllBots, setShowAllBots] = useState(false);
+  /** Sections that show all of their rows. */
+  const [longSections, setLongSections] = useState<readonly string[]>([]);
   const [showManualAdd, setShowManualAdd] = useState(false);
   const [manualPath, setManualPath] = useState('');
   const [cliPopoverOpen, setCliPopoverOpen] = useState(false);
@@ -398,6 +438,11 @@ export function Sidebar({
     for (const t of allTasks) map.set(t.id, t);
     return map;
   }, [allTasks]);
+
+  const sections = useFoldedSections(activeTaskId, (id) => {
+    const task = taskById.get(id);
+    return task?.kind === 'chat' ? CHATS : (task?.projectId ?? undefined);
+  });
 
   // Bots that failed or wait for an answer come first, then running ones, then by recency.
   const sortedBots = useMemo(() => {
@@ -936,6 +981,82 @@ export function Sidebar({
     );
   };
 
+  /** The arrow in front of a section, in one line with the icons of its rows. */
+  const renderFoldButton = (id: string, label: string) => {
+    const isFolded = sections.isFolded(id);
+    const Chevron = isFolded ? ChevronRight : ChevronDown;
+    return (
+      <button
+        type="button"
+        aria-expanded={!isFolded}
+        aria-label={isFolded ? `Show ${label}` : `Hide ${label}`}
+        title={isFolded ? 'Show the list' : 'Hide the list'}
+        onClick={() => sections.toggle(id)}
+        className="grid h-6 w-6 shrink-0 place-items-center rounded-[6px] transition-colors hover:bg-[var(--hv)]"
+        style={{ color: 'var(--mu)' }}
+      >
+        <Chevron size={16} strokeWidth={1.7} />
+      </button>
+    );
+  };
+
+  /** What a folded section holds: how many rows, and whether one of them works or waits for the user. */
+  const renderFoldedState = (id: string, tasks: readonly Task[], plans: readonly Orchestration[] = []) => {
+    if (!sections.isFolded(id) || tasks.length + plans.length === 0) return null;
+    const buckets = tasks.map(getTaskBucket);
+    const needsYou = buckets.includes('needs_you') || plans.some((plan) => getPlanReason(plan) !== null);
+    const isRunning =
+      buckets.includes('running') || plans.some((plan) => plan.status === 'running' || plan.status === 'planning');
+    return (
+      <span
+        className="tabular-nums flex shrink-0 items-center gap-1.5 px-1 text-[12px]"
+        style={{ color: 'var(--fa)' }}
+        title={needsYou ? 'Something here needs you' : isRunning ? 'A bot works here' : undefined}
+      >
+        {needsYou ? <BucketIcon bucket="needs_you" size={14} /> : isRunning && <BucketIcon bucket="running" size={14} />}
+        {tasks.length + plans.length}
+      </span>
+    );
+  };
+
+  /** Plans and tasks of a section. The open one and those that work or wait are never behind "Show more". */
+  const renderSectionRows = (id: string, tasks: readonly Task[], plans: readonly Orchestration[] = []) => {
+    const rows = [
+      ...plans.map((plan) => ({
+        isPinned:
+          getPlanReason(plan) !== null ||
+          plan.status === 'running' ||
+          plan.status === 'planning' ||
+          (activeView === 'orchestrate' && plan.id === activeOrchestrationId),
+        draw: () => renderOrchestrationRow(plan),
+      })),
+      ...tasks.map((task) => ({
+        isPinned:
+          ['needs_you', 'running'].includes(getTaskBucket(task)) || task.id === renamingTaskId || task.id === activeTaskId,
+        draw: () => renderProjectTaskRow(task),
+      })),
+    ];
+    const short = rows.filter((row, i) => i < VISIBLE_ROWS || row.isPinned);
+    const hidden = rows.length - short.length;
+    const isLong = longSections.includes(id);
+    return (
+      <div className="space-y-0.5">
+        {(isLong ? rows : short).map((row) => row.draw())}
+        {hidden > 0 && (
+          <button
+            type="button"
+            aria-expanded={isLong}
+            onClick={() => setLongSections(isLong ? longSections.filter((other) => other !== id) : [...longSections, id])}
+            className="h-7 w-full rounded-[8px] pr-2 pl-[34px] text-left text-[12px] transition-colors hover:bg-[var(--hv)]"
+            style={{ color: 'var(--mu)' }}
+          >
+            {isLong ? 'Show less' : `Show ${hidden} more`}
+          </button>
+        )}
+      </div>
+    );
+  };
+
   // Plans that go on by themselves come before the tasks that are finished.
   const plansAt = STATUS_GROUP_META.findIndex((group) => group.id === 'answered');
 
@@ -1105,15 +1226,17 @@ export function Sidebar({
 
               return (
                 <div key={project.id} className="group/proj">
-                  <div className="mt-3 flex h-8 items-center gap-1 pr-1 pl-2">
+                  <div className="mt-3 flex h-8 items-center gap-1 pr-1 pl-1">
+                    {renderFoldButton(project.id, project.name)}
                     <button
                       type="button"
                       onClick={() => onSelectProject(project.id)}
-                      className="-ml-1.5 min-w-0 flex-1 truncate rounded-[6px] px-1.5 py-0.5 text-left text-[13px] font-[550] transition-colors hover:bg-[var(--hv)] hover:text-[var(--ink)]"
+                      className="-ml-1 min-w-0 flex-1 truncate rounded-[6px] px-1.5 py-0.5 text-left text-[13px] font-[550] transition-colors hover:bg-[var(--hv)] hover:text-[var(--ink)]"
                       style={{ color: isCurrentProject ? 'var(--ink)' : 'var(--mu)' }}
                     >
                       {project.name}
                     </button>
+                    {renderFoldedState(project.id, pTasks, pOrchs)}
                     <div
                       className={`flex shrink-0 items-center gap-0.5 ${
                         isCurrentProject
@@ -1135,26 +1258,27 @@ export function Sidebar({
                     </div>
                   </div>
 
-                  {pOrchs.map(renderOrchestrationRow)}
-
-                  <div className="space-y-0.5">{pTasks.map(renderProjectTaskRow)}</div>
-
-                  {pTasks.length === 0 && pOrchs.length === 0 && (
-                    <div className="px-2 py-1 text-[12px]" style={{ color: 'var(--fa)' }}>
-                      No tasks
-                    </div>
-                  )}
+                  <Collapse open={!sections.isFolded(project.id)}>
+                    {renderSectionRows(project.id, pTasks, pOrchs)}
+                    {pTasks.length === 0 && pOrchs.length === 0 && (
+                      <div className="py-1 pr-2 pl-[34px] text-[12px]" style={{ color: 'var(--fa)' }}>
+                        No tasks
+                      </div>
+                    )}
+                  </Collapse>
                 </div>
               );
             })}
 
             {/* No-project chats */}
             <div>
-              <div className="mt-3 flex h-8 items-center gap-1 pr-1 pl-2">
-                <span className="text-[13px] font-[550]" style={{ color: 'var(--ink)' }}>
+              <div className="mt-3 flex h-8 items-center gap-1 pr-1 pl-1">
+                {renderFoldButton(CHATS, 'Chats')}
+                <span className="-ml-1 px-1.5 text-[13px] font-[550]" style={{ color: 'var(--ink)' }}>
                   Chats
                 </span>
                 <span className="flex-1" />
+                {renderFoldedState(CHATS, visibleChats)}
                 <IconButton
                   size="sm"
                   onClick={onNewChat}
@@ -1164,18 +1288,20 @@ export function Sidebar({
                   <Plus size={14} strokeWidth={1.7} />
                 </IconButton>
               </div>
-              {visibleChats.length === 0 ? (
-                <button
-                  type="button"
-                  onClick={onNewChat}
-                  className="flex h-[32px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[12px] transition-colors hover:bg-[var(--hv)]"
-                  style={{ color: 'var(--fa)' }}
-                >
-                  <span>Start a chat</span>
-                </button>
-              ) : (
-                <div className="space-y-0.5">{visibleChats.map(renderProjectTaskRow)}</div>
-              )}
+              <Collapse open={!sections.isFolded(CHATS)}>
+                {visibleChats.length === 0 ? (
+                  <button
+                    type="button"
+                    onClick={onNewChat}
+                    className="flex h-[32px] w-full items-center rounded-[8px] pr-2 pl-[34px] text-left text-[12px] transition-colors hover:bg-[var(--hv)]"
+                    style={{ color: 'var(--fa)' }}
+                  >
+                    <span>Start a chat</span>
+                  </button>
+                ) : (
+                  renderSectionRows(CHATS, visibleChats)
+                )}
+              </Collapse>
             </div>
           </>
         )}
