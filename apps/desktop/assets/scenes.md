@@ -8,6 +8,7 @@ Finished by hand after that:
 - Orbit: brighter, with more stars.
 - Lagoon: more stars, steps in the sky and a far shore.
 - Winter: more stars.
+- Amphora: made smaller, with more clay and more of the key band around it.
 - Grotesque: made smaller on the wall, with three of our own monsters.
 
 Positions in `lib/scene.ts` (eyes, chimney, shore line) belong to these files, so check them after a change.
@@ -54,16 +55,39 @@ Subject: a snowy night, seen from far away. Exactly in the centre one small comp
 Style: masterful 16-bit era pixel art made on a 480x320 pixel canvas and enlarged with hard square pixels. Limited palette of about 48 colors, clean clusters, hand-placed highlights, no blur, no anti-aliasing, no smooth gradients.
 Palette: midnight blue, cool blue-grey snow, warm amber windows, a little red and green.
 
+## Amphora
+
+Subject: an ancient Greek black-figure vase painting, the painted clay surface fills the whole picture. Exactly in the centre one long slender Greek galley in side view with a curved stern, an animal-head bow, one square sail with thin red stripes and a row of eight oars. In it sit six small funny round monsters with big eyes and little horns, all rowing, drawn as black figures with fine incised lines and a few white and wine red details. Two dolphins leap in front of and behind the ship, one simple line of small waves under it. The whole group is not wider than 46 percent of the picture and stands between 14 and 46 percent from the top. One narrow band with a Greek key pattern runs straight across the full width at 5 percent from the top. The lower half is plain bare terracotta clay.
+Style: authentic Attic black-figure pottery of the sixth century BC photographed straight on, glossy black slip on warm orange-red clay, slight wear, very fine crackle, flat, no vase outline, even soft light.
+Palette: terracotta orange, glossy black, a little wine red and cream white.
+
+## Iznik
+
+Subject: a sixteenth century Ottoman Iznik tile panel that fills the whole picture. Exactly in the centre one symmetrical bouquet growing out of a small cobalt blue vase: tulips, carnations, hyacinths, a rosette and long curved saz leaves. The whole bouquet is not wider than 42 percent of the picture and stands between 8 and 47 percent from the top, all whole. Around it plain white glazed tiles with thin barely visible joints. At the far left and far right edge only a few pale, thin blue branches with small leaves. The lower half is almost empty white tile.
+Style: authentic hand painted underglaze Iznik ceramic photographed straight on, fine dark outlines, slightly raised coral red, soft glossy glaze, tiny irregularities of the brush, even soft light.
+Palette: milk white, cobalt blue, turquoise, coral red, a little emerald green. Bright, clean, low contrast background.
+
 ## Added to Rain, Orbit, Grotesque and Meadow
 
 Format: 3:2 landscape, 1536x1024 pixels. It is the background of a desktop app, with chat text on top.
 Composition: the scene must be understood at a glance. Keep the main subject whole and inside the middle 55 percent of the width and the middle 60 percent of the height and away from every edge, because the left and right edges can be cropped. Let the outer edges be simple continuation of the scene. Keep large calm areas.
 Avoid: people, text, letters, logos, signature, watermark, frame, border.
 
-## Added to Alps, Lagoon and Winter
+## Added to Alps, Lagoon, Winter, Amphora and Iznik
 
 Use this one for new pictures: the subject stays clear of the panels and the start form.
 
 Format: 3:2 landscape, 1536x1024 pixels. It is the background of a desktop app, with chat text on top.
 Composition: the scene must be understood at a glance. The main subject is small, whole and centred, inside the middle 45 percent of the width and in the upper half of the height, because panels cover the left and right quarter and a form covers the lower half. The outer quarters are a simple continuation of the scene without anything important. Keep large calm areas.
 Avoid: people, text, letters, logos, signature, watermark, frame, border.
+
+# Works of art
+
+Real works in the public domain, only cropped and made smaller. Checked on 2026-12-31. Take new ones from
+museums that release their pictures under CC0, and none from state museums in Italy or Greece: they ask for
+a permit for commercial use, even for old works.
+
+- Babel: Pieter Bruegel the Elder, The Tower of Babel, 1563, Kunsthistorisches Museum, Vienna. Marked as public
+  domain at https://commons.wikimedia.org/wiki/File:Pieter_Bruegel_the_Elder_-_The_Tower_of_Babel_(Vienna)_-_Google_Art_Project.jpg
+- Wave: Katsushika Hokusai, Under the Wave off Kanagawa, about 1831, The Metropolitan Museum of Art, New York.
+  Marked as public domain at https://www.metmuseum.org/art/collection/search/45434

@@ -489,7 +489,16 @@ export const THEME_IDS = [
   'lagoon',
   'meadow',
   'winter',
+  'babel',
+  'wave',
+  'amphora',
+  'iznik',
   'terminal',
+  'amber',
+  'blueprint',
+  'manuscript',
+  'newsprint',
+  'ink',
 ] as const;
 export type ThemeId = (typeof THEME_IDS)[number];
 

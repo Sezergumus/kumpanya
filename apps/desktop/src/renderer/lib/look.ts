@@ -1,11 +1,15 @@
 import { useSyncExternalStore } from 'react';
 import { DEFAULT_THEME_OPTIONS, THEME_IDS, type ThemeId, type ThemeOptions } from '@kumpanya/protocol';
 import alps from '../assets/scenes/alps.webp?inline';
+import amphora from '../assets/scenes/amphora.webp?inline';
+import babel from '../assets/scenes/babel.webp?inline';
 import grotesque from '../assets/scenes/grotesque.webp?inline';
+import iznik from '../assets/scenes/iznik.webp?inline';
 import lagoon from '../assets/scenes/lagoon.webp?inline';
 import meadow from '../assets/scenes/meadow.webp?inline';
 import orbit from '../assets/scenes/orbit.webp?inline';
 import rain from '../assets/scenes/rain.webp?inline';
+import wave from '../assets/scenes/wave.webp?inline';
 import winter from '../assets/scenes/winter.webp?inline';
 import type { SceneInfo } from './scene';
 
@@ -18,6 +22,8 @@ export interface ThemeInfo {
   side: string;
   /** The pictures are inline, because a canvas may not read back pictures loaded from a file. */
   scene?: SceneInfo;
+  /** The letters on the preview card of a theme without a picture. */
+  font?: string;
 }
 
 export const THEMES: Record<ThemeId, ThemeInfo> = {
@@ -79,15 +85,95 @@ export const THEMES: Record<ThemeId, ThemeInfo> = {
     side: '#0c1538',
     scene: { picture: winter, pixel: 4, subjectMiddle: 0.36, motion: 'snow' },
   },
-  terminal: { label: 'Terminal', mode: 'dark', accent: '#3fd35f', bg: '#030603', side: '#040904' },
+  babel: {
+    label: 'Babel',
+    mode: 'dark',
+    accent: '#cf7a4e',
+    bg: '#14110c',
+    side: '#18140e',
+    scene: { picture: babel, subjectMiddle: 0.3 },
+  },
+  wave: {
+    label: 'Wave',
+    mode: 'light',
+    accent: '#1f4a78',
+    bg: '#f7f0df',
+    side: '#eee4cd',
+    scene: { picture: wave, subjectMiddle: 0.4 },
+  },
+  amphora: {
+    label: 'Amphora',
+    mode: 'dark',
+    accent: '#e8732c',
+    bg: '#1a0e09',
+    side: '#1e110b',
+    scene: { picture: amphora, subjectMiddle: 0.25 },
+  },
+  iznik: {
+    label: 'Iznik',
+    mode: 'light',
+    accent: '#1f4fa3',
+    bg: '#fafcfd',
+    side: '#edf3f7',
+    scene: { picture: iznik, subjectMiddle: 0.33 },
+  },
+  terminal: {
+    label: 'Terminal',
+    mode: 'dark',
+    accent: '#3fd35f',
+    bg: '#030603',
+    side: '#040904',
+    font: 'var(--font-mono)',
+  },
+  amber: {
+    label: 'Amber',
+    mode: 'dark',
+    accent: '#ffae2b',
+    bg: '#0a0601',
+    side: '#0d0802',
+    font: 'var(--font-mono)',
+  },
+  blueprint: {
+    label: 'Blueprint',
+    mode: 'dark',
+    accent: '#8fc7ff',
+    bg: '#0d2c54',
+    side: '#0a2547',
+    font: 'var(--font-mono)',
+  },
+  manuscript: {
+    label: 'Manuscript',
+    mode: 'light',
+    accent: '#8e2a2a',
+    bg: '#f7efdc',
+    side: '#efe4c9',
+    font: "'Palatino Linotype', Palatino, Georgia, serif",
+  },
+  newsprint: {
+    label: 'Newsprint',
+    mode: 'light',
+    accent: '#1c1c1a',
+    bg: '#eeede8',
+    side: '#e4e3dc',
+    font: "Georgia, 'Times New Roman', serif",
+  },
+  ink: {
+    label: 'Ink',
+    mode: 'dark',
+    accent: '#ffffff',
+    bg: '#000000',
+    side: '#000000',
+    font: 'var(--font-sans)',
+  },
 };
 
 /** The order of the page with all themes. */
 export const THEME_GROUPS: readonly { title: string; ids: readonly ThemeId[] }[] = [
   { title: 'Plain', ids: ['light', 'dark'] },
   { title: 'Photo', ids: ['alps', 'rain', 'orbit'] },
-  { title: 'Drawn', ids: ['grotesque', 'lagoon', 'meadow', 'winter'] },
-  { title: 'Text only', ids: ['terminal'] },
+  { title: 'Art', ids: ['babel', 'wave', 'amphora', 'iznik', 'grotesque'] },
+  { title: 'Pixel', ids: ['lagoon', 'meadow', 'winter'] },
+  { title: 'Text only', ids: ['terminal', 'amber', 'blueprint', 'manuscript', 'newsprint', 'ink'] },
 ];
 
 export interface Look extends ThemeOptions {

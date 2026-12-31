@@ -6,7 +6,7 @@ import { Button } from './Button';
 
 /** The window in small: sidebar, message box and the accent on the button. */
 function ThemePreview({ id }: { id: ThemeId }) {
-  const { scene, side, bg, accent, mode } = THEMES[id];
+  const { scene, side, bg, accent, mode, font } = THEMES[id];
   const line = mode === 'dark' ? '#ffffff' : '#1b1c1f';
   return (
     <span
@@ -26,6 +26,11 @@ function ThemePreview({ id }: { id: ThemeId }) {
           />
         ))}
       </span>
+      {font && (
+        <span className="absolute top-3 left-[32%] text-[28px] leading-none" style={{ fontFamily: font, color: accent }}>
+          Aa
+        </span>
+      )}
       <span
         className="absolute bottom-3 left-[32%] flex h-7 w-[58%] items-center justify-between rounded-[6px] pr-1.5 pl-2.5"
         style={{ backgroundColor: bg, boxShadow: `0 0 0 1px color-mix(in srgb, ${line} 14%, transparent)` }}
@@ -85,7 +90,17 @@ export function ThemesPage({
                       className="flex h-8 items-center justify-between px-1 pt-1 text-[13px] font-medium"
                       style={{ color: 'var(--ink)' }}
                     >
-                      {THEMES[id].label}
+                      <span className="flex items-center gap-2">
+                        {THEMES[id].label}
+                        {THEMES[id].scene?.motion && (
+                          <span
+                            className="rounded-[4px] px-1.5 text-[11px] leading-4 font-medium"
+                            style={{ backgroundColor: 'var(--me)', color: 'var(--mu)' }}
+                          >
+                            Animated
+                          </span>
+                        )}
+                      </span>
                       {active && <Check size={14} strokeWidth={2} style={{ color: 'var(--ac-fg)' }} />}
                     </span>
                   </button>

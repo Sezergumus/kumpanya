@@ -647,7 +647,9 @@ function RunBlockView({
         if (item.type === 'assistant_text') {
           return (
             <div key={item.id} className="my-2.5 text-[15px] leading-[1.6]" style={{ color: 'var(--ink)' }}>
-              <MarkdownProse content={item.text} folds />
+              <div data-part="answer">
+                <MarkdownProse content={item.text} folds />
+              </div>
             </div>
           );
         }
@@ -1145,6 +1147,7 @@ export function StreamView({
 
   return (
     <section
+      data-part="page"
       className="relative flex min-w-0 flex-1 flex-col overflow-hidden [anchor-name:--conversation]"
       style={{ backgroundColor: 'var(--main-bg)' }}
     >

@@ -6,7 +6,8 @@ export interface SceneInfo {
   pixel?: number;
   /** Where the middle of the subject is, as a share of the picture's height. */
   subjectMiddle: number;
-  motion: SceneMotion;
+  /** Left out for a picture that stands still. */
+  motion?: SceneMotion;
 }
 
 export type SceneMotion = 'mist' | 'drops' | 'stars' | 'blink' | 'canal' | 'clouds' | 'snow';
@@ -347,7 +348,7 @@ function snow(width: number, height: number): Draw {
   };
 }
 
-export function createMotion({ motion, pixel }: SceneInfo, image: HTMLImageElement): MotionLayer {
+export function createMotion(motion: SceneMotion, pixel: number | undefined, image: HTMLImageElement): MotionLayer {
   const width = Math.round(image.naturalWidth / (pixel ?? 1.6));
   const height = Math.round(image.naturalHeight / (pixel ?? 1.6));
   const draws: Record<SceneMotion, () => Draw> = {

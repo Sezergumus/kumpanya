@@ -168,7 +168,11 @@ export function AppearanceSettings({
               aria-pressed={accent === color}
               onClick={() => set({ accent: color === info.accent ? null : color })}
               className="grid h-[20px] w-[20px] cursor-pointer place-items-center rounded-full"
-              style={{ backgroundColor: color, color: '#ffffff' }}
+              style={{
+                backgroundColor: color,
+                color: color === '#ffffff' ? '#15171a' : '#ffffff',
+                boxShadow: 'inset 0 0 0 1px var(--l2)',
+              }}
             >
               {accent === color && <Check size={12} strokeWidth={2.6} />}
             </button>
@@ -216,7 +220,7 @@ export function AppearanceSettings({
         </Row>
       )}
 
-      <Row label="Motion" hint="Themes move only while you use this window">
+      <Row label="Motion" hint="For themes marked Animated, only while you use this window">
         <Switch label="Motion" checked={look.motion} onChange={(motion) => set({ motion })} />
       </Row>
 

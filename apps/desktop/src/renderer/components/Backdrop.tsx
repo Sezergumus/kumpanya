@@ -70,7 +70,7 @@ export function Backdrop({ quiet = false }: { quiet?: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const motionRef = useRef<HTMLCanvasElement>(null);
   const pixels = look.pixels && !scene;
-  const moves = look.motion && scene !== null;
+  const moves = look.motion && Boolean(scene?.motion);
 
   useLayoutEffect(() => {
     const root = rootRef.current;
@@ -114,8 +114,8 @@ export function Backdrop({ quiet = false }: { quiet?: boolean }) {
   useEffect(() => {
     const canvas = motionRef.current;
     const context = canvas?.getContext('2d');
-    if (!canvas || !context || !image || !scene || !moves) return;
-    const layer = createMotion(scene, image);
+    if (!canvas || !context || !image || !scene?.motion || !moves) return;
+    const layer = createMotion(scene.motion, scene.pixel, image);
     canvas.width = layer.width;
     canvas.height = layer.height;
     context.imageSmoothingEnabled = !scene.pixel;
