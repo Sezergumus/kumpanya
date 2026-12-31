@@ -33,19 +33,20 @@ const DETAILS = {
 const MONSTERS = [
   ['glorp', 0.193, 0.957, 0.052],
   ['blimbo', 0.468, 0.551, 0.04],
+  ['glorp', 0.531, 0.366, 0.042],
+  ['mumph-left', 0.574, 0.366, 0.042],
   ['snorp', 0.792, 0.66, 0.04],
   ['kumpa', 0.848, 0.921, 0.044],
 ];
-// These two talk to each other high up on the tower, so they are drawn in front of it as well.
-const TALKERS = [
-  ['glorp', 0.531, 0.366, 0.042],
-  ['mumph-left', 0.574, 0.366, 0.042],
-];
+// Those high up on the tower are drawn once more in front of it, because the tower covers the headline.
+const HIGH = MONSTERS.filter(([, , y]) => y < 0.45);
 
+const numbers = (text) => text.split(' ').map(Number);
 const stage = document.querySelector('.stage');
 const [back, front] = stage.querySelectorAll('canvas');
 const title = stage.querySelector('h1');
-const stops = [...document.querySelectorAll('.stop')];
+const legs = [...document.querySelectorAll('.leg')];
+const scenes = [...stage.querySelectorAll('.scene')].map((el) => ({ el, words: el.querySelector('.words'), pins: [...el.querySelectorAll('.pin')].map((pin) => ({ el: pin, spot: numbers(pin.dataset.at), when: Number(pin.dataset.when) })) }));
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const pictures = {};
 let view = { w: 0, h: 0, dpr: 1 };
@@ -86,20 +87,35 @@ function heroCamera() {
   return { scale, x: 0.5, y: h / 2 / scale - Math.min(SKY, 64 / scale) };
 }
 
-function stopCamera(el) {
+/** The words stand under the painting, so the camera aims at the part above them. */
+function sceneCamera({ el, words }) {
   const { w, h } = view;
-  const narrow = isNarrow();
-  const [fx, fy, fw] = el.dataset.look.split(' ').map(Number);
-  const free = narrow ? w : w * 0.58;
-  const scale = Math.max(free / fw, w, h / TALL);
-  const middleX = narrow ? w / 2 : el.classList.contains('on-left') ? w - free / 2 : free / 2;
-  const middleY = narrow ? Math.max(100, (h - el.offsetHeight - 16) / 2) : h / 2;
+  const free = h - words.offsetHeight;
+  const [fx, fy, fw] = numbers(isNarrow() ? el.dataset.near : el.dataset.look);
+  // In a low window the camera steps back, so that the scene still fits.
+  const wanted = isNarrow() ? w / fw : Math.min(w / fw, free / (fw * 0.64 * TALL));
+  const scale = Math.max(wanted, w, free / TALL);
   return {
     scale,
-    x: clamp(fx + (w / 2 - middleX) / scale, w / 2 / scale, 1 - w / 2 / scale),
-    // On a phone the card covers the lower half, so the camera may look past the lower edge.
-    y: clamp(fy * TALL + (h / 2 - middleY) / scale, h / 2 / scale, TALL + (narrow ? 0.12 : -0.5) * (h / scale)),
+    x: clamp(fx, w / 2 / scale, 1 - w / 2 / scale),
+    y: clamp(fy * TALL + (h - free) / 2 / scale, h / 2 / scale - SKY, TALL - (free - h / 2) / scale),
   };
+}
+
+/** Makes a bubble as wide as its longest line and keeps it inside the window. Its tail stays with the one who speaks. */
+function fit({ el, spot }, cam) {
+  const box = el.firstElementChild;
+  if (el.classList.contains('say')) {
+    box.style.width = '';
+    const text = document.createRange();
+    text.selectNodeContents(box);
+    const now = box.getBoundingClientRect().width / box.offsetWidth;
+    const style = getComputedStyle(box);
+    box.style.width = `${Math.ceil(text.getBoundingClientRect().width / now + parseFloat(style.paddingLeft) * 2) + 1}px`;
+  }
+  el.style.setProperty('--shift', '0px');
+  const x = view.w / 2 + (spot[0] - cam.x) * cam.scale + box.offsetLeft - (el.classList.contains('tag') ? box.offsetWidth / 2 : 0);
+  el.style.setProperty('--shift', `${clamp(x, 12, Math.max(12, view.w - 12 - box.offsetWidth)) - x}px`);
 }
 
 function measure() {
@@ -110,38 +126,109 @@ function measure() {
   }
   const top = (el) => el.getBoundingClientRect().top + scrollY;
   const start = top(stage.parentElement);
-  keys = [{ at: start, cam: heroCamera() }];
-  for (const el of stops) {
-    const at = isNarrow() ? top(el) + el.offsetHeight - view.h + 16 : top(el) + el.offsetHeight / 2 - view.h / 2;
-    keys.push({ at, cam: stopCamera(el), detail: el.dataset.detail });
-  }
+  keys = [{ from: start, to: start + view.h * 0.05, cam: heroCamera() }];
+  // All words get the height of the longest, so that the edge of the painting stays where it is.
+  stage.style.removeProperty('--strip');
+  stage.style.setProperty('--strip', `${Math.max(...scenes.map(({ words }) => words.offsetHeight))}px`);
+  scenes.forEach((scene, i) => {
+    const from = top(legs[i]);
+    const cam = sceneCamera(scene);
+    keys.push({ from, to: from + legs[i].offsetHeight, cam, detail: scene.el.dataset.detail });
+    for (const pin of scene.pins) {
+      pin.spot = numbers((view.w <= 520 && pin.el.dataset.nearAt) || pin.el.dataset.at);
+      if (pin.el.classList.contains('scroll')) drawScroll(pin.el, scene.el.querySelector('h2').textContent);
+      else fit(pin, cam);
+    }
+  });
   camera = null;
   wake();
 }
 
+/** The camera stands still while a scene plays, then travels to the next one. */
 function target() {
   const y = scrollY;
-  let i = keys.findIndex((k) => y < k.at);
-  if (i === 0) return keys[0].cam;
-  if (i < 0) return keys.at(-1).cam;
-  const a = keys[i - 1];
-  const b = keys[i];
-  const part = (y - a.at) / (b.at - a.at);
+  const n = keys.findIndex((k) => y < k.to);
+  if (n < 0) return keys.at(-1).cam;
+  const b = keys[n];
+  if (y >= b.from || n === 0) return b.cam;
+  const a = keys[n - 1];
+  const part = clamp((y - a.to) / (b.from - a.to), 0, 1);
   if (calm.matches) return part < 0.5 ? a.cam : b.cam;
-  // Stand still while a card is being read, then travel.
-  const from = i === 1 ? 0.04 : 0.2;
-  const t = ease(clamp((part - from) / (0.84 - from), 0, 1));
+  const t = ease(part);
   const far = Math.hypot(a.cam.x - b.cam.x, a.cam.y - b.cam.y);
-  const lift = i === 1 ? 0 : Math.sin(Math.PI * t) * Math.min(0.5, far * 1.2);
-  const least = Math.min(Math.max(view.w, view.h / TALL), a.cam.scale, b.cam.scale);
-  const scale = Math.max(least, Math.exp(Math.log(a.cam.scale) * (1 - t) + Math.log(b.cam.scale) * t - lift));
+  const lift = n === 1 ? 0 : Math.sin(Math.PI * t) * Math.min(0.4, far);
+  const straight = Math.exp(Math.log(a.cam.scale) * (1 - t) + Math.log(b.cam.scale) * t);
+  const scale = Math.max(Math.min(Math.max(view.w, view.h / TALL), a.cam.scale, b.cam.scale), straight * Math.exp(-lift));
   // Move in step with the zoom, so that the way looks straight.
-  const s = Math.abs(a.cam.scale - b.cam.scale) < 1 ? t : (1 / a.cam.scale - 1 / Math.exp(Math.log(a.cam.scale) * (1 - t) + Math.log(b.cam.scale) * t)) / (1 / a.cam.scale - 1 / b.cam.scale);
-  const x = a.cam.x + (b.cam.x - a.cam.x) * s;
-  const yy = a.cam.y + (b.cam.y - a.cam.y) * s;
+  const s = Math.abs(a.cam.scale - b.cam.scale) < 1 ? t : (1 / a.cam.scale - 1 / straight) / (1 / a.cam.scale - 1 / b.cam.scale);
   const halfW = view.w / 2 / scale;
   const halfH = view.h / 2 / scale;
-  return { scale, x: clamp(x, halfW, 1 - halfW), y: clamp(yy, Math.min(halfH - SKY, a.cam.y, b.cam.y), Math.max(TALL - halfH, a.cam.y, b.cam.y)) };
+  return {
+    scale,
+    x: clamp(a.cam.x + (b.cam.x - a.cam.x) * s, Math.min(halfW, a.cam.x, b.cam.x), Math.max(1 - halfW, a.cam.x, b.cam.x)),
+    y: clamp(a.cam.y + (b.cam.y - a.cam.y) * s, Math.min(halfH - SKY, a.cam.y, b.cam.y), Math.max(TALL - halfH, a.cam.y, b.cam.y)),
+  };
+}
+
+/** Shows the words and the bubbles of the scene on screen, and keeps the bubbles on their place in the painting. */
+function play(left, top, scale) {
+  const y = scrollY;
+  const said = keys.findLastIndex((k, i) => i > 0 && y > k.from - view.h * 0.45) - 1;
+  scenes.forEach(({ el, pins }, i) => {
+    const k = keys[i + 1];
+    el.classList.toggle('on', i === said);
+    el.classList.toggle('past', i < said);
+    const last = i === scenes.length - 1;
+    const here = y > k.from - view.h * 0.28 && (last || y < k.to + view.h * 0.22);
+    const close = y > k.from - view.h * 1.5 && y < k.to + view.h * 1.5;
+    for (const pin of pins) {
+      pin.el.classList.toggle('on', here && (y - k.from) / (k.to - k.from) >= pin.when - 0.12);
+      if (close) pin.el.style.transform = `translate(${left + pin.spot[0] * scale}px, ${top + pin.spot[1] * TALL * scale}px)`;
+    }
+  });
+}
+
+/* A speech scroll, as people in old paintings hold when they say something. */
+function drawScroll(el, full) {
+  const text = isNarrow() ? el.dataset.short : full;
+  const size = clamp(view.w / 1480, 0.66, 1.35);
+  el.style.setProperty('--size', size);
+  if (el.dataset.text === text) return;
+  el.dataset.text = text;
+  const way = Number(el.dataset.way);
+  const [dx, dy] = numbers(el.dataset.by);
+  const wide = text.length * 25 + 90;
+  const H = 82;
+  const wave = (t) => Math.sin(t * Math.PI * 2 - 0.5) * 17 - t * 26 * way;
+  const edge = (from, to, shift) => Array.from({ length: 41 }, (_, n) => {
+    const t = from + ((to - from) * n) / 40;
+    return `${(t * wide).toFixed(1)},${(wave(t) + shift).toFixed(1)}`;
+  });
+  const near = way > 0 ? 0 : 1;
+  const far = 1 - near;
+  // The far end folds back and flies out behind. The near end runs thin towards the speaker.
+  const f0 = way > 0 ? 0.93 : -0.12;
+  const f1 = way > 0 ? 1.12 : 0.07;
+  const out = way > 0 ? f1 : f0;
+  const notch = `${((out - 0.045 * way) * wide).toFixed(1)},${(wave(out) + 30 + H / 2).toFixed(1)}`;
+  const upper = edge(f0, f1, 30);
+  const lower = edge(f0, f1, 30 + H).reverse();
+  const tail = way > 0 ? [...upper, notch, ...lower] : [notch, ...upper, ...lower];
+  const t = way > 0 ? 0.93 : 0.07;
+  const fold = `M${t * wide},${wave(t) + H}L${far * wide},${wave(far) + H}L${t * wide},${wave(t) + H + 30}Z`;
+  const sx = near * wide;
+  const sy = wave(near) + H;
+  const mx = way > 0 ? -dx : wide - dx;
+  const my = -dy + H / 2;
+  const string = `M${sx + 46 * way},${sy - 2}C${sx + 20 * way},${sy + 34} ${mx + 34 * way},${my - 34} ${mx},${my}C${mx + 10 * way},${my - 40} ${sx - 14 * way},${sy + 20} ${sx},${sy - 2}Z`;
+  const x = wide * 0.15;
+  el.classList.toggle('to-right', way > 0);
+  el.innerHTML = `<div><svg width="${wide * 1.3}" height="330" viewBox="${-x} -70 ${wide * 1.3} 330" style="left:${(way > 0 ? dx : dx - wide) - x}px;top:${dy - H / 2 - 70}px">
+    <defs><linearGradient id="paper"><stop offset="0" stop-color="#e2d3a6"/><stop offset=".16" stop-color="#f7efd6"/><stop offset=".42" stop-color="#e9dcb6"/><stop offset=".66" stop-color="#fbf5e1"/><stop offset=".9" stop-color="#eadfba"/><stop offset="1" stop-color="#d3c292"/></linearGradient><path id="line" d="M${edge(0, 1, 56).join('L')}"/></defs>
+    <path class="behind" d="M${tail.join('L')}Z"/><path class="fold" d="${fold}"/><path class="behind" d="${string}"/>
+    <path fill="url(#paper)" d="M${[...edge(0, 1, 0), ...edge(0, 1, H).reverse()].join('L')}Z"/>
+    <path class="rule" d="M${edge(0.006, 0.994, 7).join('L')}M${edge(0.006, 0.994, H - 7).join('L')}"/>
+    <text text-anchor="middle"><textPath href="#line" startOffset="50%">${text}</textPath></text></svg></div>`;
 }
 
 function draw(now) {
@@ -156,7 +243,7 @@ function draw(now) {
   g.fillRect(0, 0, w, h);
   const bottom = top + TALL * scale;
   if (bottom < h - 1) {
-    g.fillStyle = '#23281c';
+    g.fillStyle = '#f5f5ee'; // the colour of the words, which come up here
     g.fillRect(0, bottom - 1, w, h - bottom + 1);
   }
   if (pictures.babel.ready) g.drawImage(pictures.babel.img, left, top - SKY * scale, scale, (TALL + SKY) * scale);
@@ -172,13 +259,6 @@ function draw(now) {
     g.drawImage(p.img, X, Y, pw * scale, ph * TALL * scale);
   }
   g.globalAlpha = 1;
-  if (bottom < h - 1) {
-    const fade = g.createLinearGradient(0, bottom - 70, 0, bottom);
-    fade.addColorStop(0, 'rgb(35 40 28 / 0)');
-    fade.addColorStop(1, 'rgb(35 40 28)');
-    g.fillStyle = fade;
-    g.fillRect(0, bottom - 70, w, 71);
-  }
   const stand = (on, [name, mx, my, tall]) => {
     const p = pictures[name];
     if (!p?.ready) return;
@@ -186,12 +266,14 @@ function draw(now) {
     const width = height * 1.2;
     on.drawImage(p.img, left + mx * scale - width * 0.458, top + my * TALL * scale - height * 0.9, width, height);
   };
-  for (const monster of [...MONSTERS, ...TALKERS]) stand(g, monster);
+  for (const monster of MONSTERS) stand(g, monster);
+
+  play(left, top, scale);
 
   // The headline stands in the sky, behind the tower.
   const hero = keys[0].cam;
   const k = scale / hero.scale;
-  const gone = clamp((k - 1) / 1.1, 0, 1);
+  const gone = scrollY > keys[1].from ? 1 : clamp((k - 1) / 1.1, 0, 1);
   const f = front.getContext('2d');
   f.setTransform(dpr, 0, 0, dpr, 0, 0);
   f.clearRect(0, 0, w, h);
@@ -205,7 +287,7 @@ function draw(now) {
     if (pictures.tower.ready && !isNarrow()) {
       f.imageSmoothingQuality = 'high';
       f.drawImage(pictures.tower.img, left + 0.26 * scale, top + 0.05 * TALL * scale, 0.53 * scale, 0.38 * TALL * scale);
-      for (const monster of TALKERS) stand(f, monster);
+      for (const monster of HIGH) stand(f, monster);
     }
   }
   return fading;
@@ -228,7 +310,7 @@ function tick(now) {
       }
     }
   }
-  const near = keys.findIndex((k) => scrollY < k.at + view.h);
+  const near = keys.findIndex((k) => scrollY < k.to + view.h);
   for (const k of keys.slice(Math.max(0, near), near + 2)) if (k.detail) load(k.detail);
   if (draw(now) || moving) wake();
 }
@@ -237,10 +319,9 @@ function wake() {
   if (!frame && view.w && stage.getBoundingClientRect().bottom > 0) frame = requestAnimationFrame(tick);
 }
 
-for (const name of ['babel', 'tower', ...[...MONSTERS, ...TALKERS].map(([picture]) => picture)]) load(name);
+for (const name of ['babel', 'tower', ...MONSTERS.map(([picture]) => picture)]) load(name);
 addEventListener('scroll', wake, { passive: true });
 new ResizeObserver(measure).observe(stage);
-new ResizeObserver(measure).observe(document.querySelector('.steps'));
 document.fonts.ready.then(measure);
 
 /* ---- The monster on top of the finished tower ---- */
