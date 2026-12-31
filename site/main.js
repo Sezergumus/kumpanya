@@ -1,15 +1,4 @@
-// Fill these in at the release. Until then the download buttons do nothing.
-const DOWNLOAD_URL = '';
-const SOURCE_URL = '';
-
-for (const el of document.querySelectorAll('[data-download]')) {
-  if (DOWNLOAD_URL) el.href = DOWNLOAD_URL;
-  else el.addEventListener('click', (event) => event.preventDefault());
-}
-for (const el of document.querySelectorAll('[data-source]')) {
-  if (SOURCE_URL) el.href = SOURCE_URL;
-  else el.remove();
-}
+import './links.js';
 
 /* ---- The camera over the painting ----
    Everything is measured in widths of the painting. The picture file has some extra sky above it. */

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Get started with Kumpanya</title>
+  <meta name="description" content="Install Kumpanya on Windows, connect your coding agents and start a first task.">
+  <meta name="theme-color" content="#f3ead3">
+  <link rel="icon" href="../icon.svg" type="image/svg+xml">
+  <link rel="preload" href="../fonts/inknut.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="../pages.css">
+</head>
+<body class="page">
+  <a class="skip" href="#text">Skip to the text</a>
+  <header class="dock">
+    <a class="name" href="../" aria-label="Kumpanya, home"><img src="../icon.svg" width="30" height="30" alt=""><span>Kumpanya</span></a>
+    <nav aria-label="Pages"><a href="../start/">Get started</a><a href="../privacy/">Privacy</a><a data-source href="#">GitHub</a></nav>
+  </header>
+  <main id="text">
+    <header class="top">
+      <div>
+        <h1>Get started</h1>
+        <p>From the download to a first task. If you already use a coding agent, you have most of what you need.</p>
+        <div class="actions"><a class="go" data-download href="#">Download for Windows</a></div>
+      </div>
+      <img src="../art/blimbo.webp" width="720" height="600" alt="Blimbo, a blue monster with one eye">
+    </header>
+
+    <section id="before">
+      <h2>Before you install</h2>
+      <ul>
+        <li>Windows 10 or 11, 64-bit.</li>
+        <li><a href="https://git-scm.com/downloads/win">Git</a> 2.38 or newer.</li>
+        <li>At least one of these agents, installed and signed in:
+          <a href="https://code.claude.com/docs/en/setup">Claude Code</a>,
+          <a href="https://developers.openai.com/codex/cli">Codex</a>,
+          <a href="https://antigravity.google/docs/cli/install">Antigravity CLI</a>,
+          <a href="https://opencode.ai/docs/">OpenCode</a> or
+          <a href="https://docs.github.com/en/copilot/how-tos/set-up/install-copilot-cli">Copilot CLI</a>.</li>
+        <li>Only for pull requests and issues: the <a href="https://cli.github.com">GitHub CLI</a>.</li>
+      </ul>
+      <p>An agent is ready for Kumpanya when it answers you in a normal terminal.</p>
+    </section>
+
+    <section id="install">
+      <h2>Install it</h2>
+      <p>Open the downloaded file. It installs for your user only and does not ask for an administrator.</p>
+      <div class="note">
+        <h3>Windows may stop you here</h3>
+        <p>You may see a blue window that says “Windows protected your PC”. It appears because the installer is not signed with a certificate yet, so Windows cannot tell who made it.</p>
+        <p>If the file came from this site, choose <b>More info</b>, then <b>Run anyway</b>. On some Windows 11 computers Smart App Control blocks unsigned apps without that choice. <span data-source-text>In both cases you can also <a data-source href="#">read the source and build it yourself</a>.</span></p>
+      </div>
+    </section>
+
+    <section id="first">
+      <h2>Your first task</h2>
+      <ol>
+        <li><b>Open a project.</b> Choose <i>Open repository…</i> and pick a folder that uses Git. The same screen shows which agents Kumpanya found.</li>
+        <li><b>Say what you want.</b> Pick the agent and the model under the message box, then write as you would to a colleague.</li>
+        <li><b>Decide how much it may do.</b> The shield next to the model has three settings.
+          <dl>
+            <div><dt>Plan</dt><dd>Only reads, changes nothing.</dd></div>
+            <div><dt>Auto</dt><dd>Edits files in the folder it works in. New tasks start with this one.</dd></div>
+            <div><dt>Turbo</dt><dd>Full access, also runs commands. Use it for projects you trust.</dd></div>
+          </dl>
+        </li>
+        <li><b>Read the changes.</b> Look through what the agent did, then commit it or take it back.</li>
+      </ol>
+      <p>For bigger work, type <code>/orchestrate</code> and describe the goal. A planner splits it into jobs, and several agents build at the same time.</p>
+    </section>
+
+    <section id="questions">
+      <h2>Questions</h2>
+      <details><summary>What does it cost?</summary><p>Kumpanya is free. Your agents use the subscriptions or keys you already have with their makers. A plan with several agents uses those limits faster than a single chat.</p></details>
+      <details><summary>An agent is installed, but Kumpanya does not find it</summary><p>Open Settings, then CLIs, and scan again. If that does not help, enter the path to the program there.</p></details>
+      <details><summary>Is there a version for Mac or Linux?</summary><p>Not yet. The first release is for Windows only.</p></details>
+      <details><summary>How do updates work?</summary><p>New versions download by themselves and are installed when you restart or close the app. What changed is listed under Settings, About.</p></details>
+      <details><summary>How do I remove it?</summary><p>Uninstall it in the Windows settings like any other app. Your conversations stay in the folder <code>.kumpanya</code> in your user folder until you delete it. Copies of projects that tasks worked in are there too, so save unfinished work first.</p></details>
+    </section>
+  </main>
+  <footer>
+    <p><a href="../">Home</a> <a href="../start/">Get started</a> <a href="../privacy/">Privacy</a></p>
+    <p>Kumpanya is open source under the MIT license.</p>
+  </footer>
+  <script src="../links.js" type="module"></script>
+</body>
+</html>

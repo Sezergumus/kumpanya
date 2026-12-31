@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy at Kumpanya</title>
+  <meta name="description" content="What Kumpanya keeps on your computer, what leaves it and where it goes.">
+  <meta name="theme-color" content="#f3ead3">
+  <link rel="icon" href="../icon.svg" type="image/svg+xml">
+  <link rel="preload" href="../fonts/inknut.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="../pages.css">
+</head>
+<body class="page">
+  <a class="skip" href="#text">Skip to the text</a>
+  <header class="dock">
+    <a class="name" href="../" aria-label="Kumpanya, home"><img src="../icon.svg" width="30" height="30" alt=""><span>Kumpanya</span></a>
+    <nav aria-label="Pages"><a href="../start/">Get started</a><a href="../privacy/">Privacy</a><a data-source href="#">GitHub</a></nav>
+  </header>
+  <main id="text">
+    <header class="top">
+      <div>
+        <h1>Privacy</h1>
+        <p>Kumpanya has no accounts, no analytics and no server of its own. We never see your code, your messages or your keys.</p>
+        <p class="date">Last changed on 31 December 2026</p>
+      </div>
+      <img src="../art/mumph.webp" width="720" height="600" alt="Mumph, a purple monster with three eyes">
+    </header>
+
+    <section id="leaves">
+      <h2>What leaves your computer</h2>
+      <h3>What you give your agents</h3>
+      <p>Kumpanya starts the agents installed on your computer. Your messages and the files an agent reads go to the company behind it, such as Anthropic or OpenAI, just as they do when you use that agent in a terminal. Their terms and your settings with them apply.</p>
+      <h3>Work that a second agent sees</h3>
+      <p>In a plan, a different agent reviews each job, so the changes may go to a second company. You can turn this off with <i>Review each job</i> in the settings. The planner may also give jobs to any agent you have installed. When you move a conversation to another agent, it gets what was said so far.</p>
+      <h3>Small questions in the background</h3>
+      <p>Kumpanya asks a small model of your own agents to name new chats, and to find the command that starts or tests a project when the files do not make it clear. For the second one it sends file names and parts of files such as the README, never env files, and it hides what looks like a password. Both can be turned off in the settings.</p>
+      <h3>Updates</h3>
+      <p>The app asks GitHub for a new version shortly after it starts and every four hours after that. GitHub sees your IP address, as with any visit.</p>
+      <h3>GitHub</h3>
+      <p>Pull requests and issues go through the GitHub CLI with your own sign-in. Kumpanya does not store that sign-in.</p>
+      <h3>The built-in browser</h3>
+      <p>Pages you or an agent open there load from the web like in any browser. Words that are not an address are searched with Google. Its cookies are separate from your usual browser, and you can stop agents from using it in the settings.</p>
+      <h3>Spell checking</h3>
+      <p>The app is built on Chromium, which may download a dictionary from Google. What you type is not sent for this.</p>
+    </section>
+
+    <section id="stays">
+      <h2>What stays with you</h2>
+      <p>Conversations, settings, attached files, logs of each run and the working copies of tasks are in the folder <code>.kumpanya</code> in your user folder. They are not encrypted, so anyone who can open your user folder can read them. Uninstalling the app does not delete them. You can delete the folder yourself.</p>
+      <p>To show how much of a subscription is left, Kumpanya asks your agents or reads the files they keep on your computer. That stays on your computer too.</p>
+    </section>
+
+    <section id="site">
+      <h2>This website</h2>
+      <p>No cookies, no analytics, and nothing loaded from other sites. The company that hosts the pages may keep the usual server logs, which include IP addresses.</p>
+    </section>
+
+    <section id="check" data-source-text>
+      <h2>Check it yourself</h2>
+      <p>The whole app is open source. <a data-source href="#">Read the code or ask a question on GitHub</a>.</p>
+    </section>
+  </main>
+  <footer>
+    <p><a href="../">Home</a> <a href="../start/">Get started</a> <a href="../privacy/">Privacy</a></p>
+    <p>Kumpanya is open source under the MIT license.</p>
+  </footer>
+  <script src="../links.js" type="module"></script>
+</body>
+</html>

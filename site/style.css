@@ -212,6 +212,43 @@ p { text-wrap: pretty; }
 .finale .actions { font-size: 21px; }
 footer { background: var(--ink); color: #dfe3d6; padding: 34px var(--edge); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 48px; font-size: 16px; }
 footer p { max-width: 62em; }
+footer a { margin-right: 16px; }
+
+/* ---- The steps after a download ---- */
+.arrival { width: min(960px, 100% - 32px); max-width: none; max-height: calc(100% - 32px); margin: auto; padding: 0; border: 0; background: #f6eed8; color: #2a1d12; overscroll-behavior: contain; box-shadow: 0 24px 70px rgb(20 12 4 / 50%); }
+.arrival::backdrop { background: rgb(24 17 8 / 62%); }
+.arrival[open] { animation: arrive .2s ease-out; }
+@keyframes arrive { from { opacity: 0; transform: translateY(8px); } }
+.arrival .sheet { position: relative; margin: 8px; padding: 32px 32px 26px; border: 1px solid #8e714d80; }
+dialog.arrival h2 { font-size: clamp(28px, 4vw, 42px); margin: 0 56px 6px 0; }
+.arrival .close { position: absolute; right: 16px; top: 16px; width: 44px; height: 44px; display: grid; place-items: center; border: 0; background: none; color: inherit; cursor: pointer; }
+.arrival .close:hover { background: #e9dcba; }
+.arrival .close svg { width: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.stairs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin-top: 26px; }
+.stairs > div > div { height: 164px; overflow: hidden; outline: 1px solid #d9b056; outline-offset: -6px; }
+.stairs img { height: auto; }
+dialog.arrival h3 { margin: 16px 0 4px; font-size: 20px; line-height: 1.4; }
+.stairs p { font-size: 17px; line-height: 1.45; }
+.stairs b { font-weight: 750; }
+.scene-file { display: grid; place-content: center; justify-items: center; gap: 10px; background: #1f4a43; color: #fbf3dc; font-size: 16px; font-weight: 650; }
+.scene-warning { display: grid; place-items: center; background: #7d1f2b; }
+.scene-warning > div { width: min(218px, 100% - 36px); height: 112px; padding: 12px 14px; display: grid; grid-template-rows: auto 1fr auto; justify-items: start; background: #2b56b0; color: #fff; font: 13px/1.4 'Segoe UI', sans-serif; }
+.scene-warning b { font-weight: 600; white-space: nowrap; }
+.scene-warning u { margin-top: 6px; text-underline-offset: 2px; }
+.scene-warning i { justify-self: end; padding: 3px 12px; border: 1px solid #fff; font-style: normal; }
+.scene-crew { display: flex; justify-content: center; align-items: flex-end; padding-bottom: 14px; background: #27476b; }
+.scene-crew img { width: 36%; margin: 0 -5%; }
+.scene-crew img:nth-child(2) { width: 46%; z-index: 1; }
+.arrival .why { margin-top: 24px; padding-top: 16px; border-top: 1px solid #8e714d66; font-size: 16px; }
+.arrival .why a { margin-right: 16px; font-weight: 700; white-space: nowrap; }
+@media (max-width: 720px) {
+  .arrival .sheet { margin: 6px; padding: 22px 18px 20px; }
+  .arrival .close { right: 6px; top: 10px; }
+  .stairs { grid-template-columns: minmax(0, 1fr); gap: 22px; margin-top: 20px; }
+  .stairs > div > div { height: 136px; }
+  .scene-crew img { width: 100px; margin: 0 -10px; }
+  .scene-crew img:nth-child(2) { width: 126px; }
+}
 
 /* In a low window the words would cover the monster above them. */
 @media (max-height: 760px) {
