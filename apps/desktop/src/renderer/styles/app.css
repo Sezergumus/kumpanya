@@ -589,13 +589,12 @@
 [data-look='orbit'] :is(.kumpanya-composer, [data-part='start']) {
   position: relative;
   border-color: transparent !important;
-  box-shadow: 0 0 0 1px #ffffff14, -6px -8px 36px -10px color-mix(in srgb, var(--ac) 55%, transparent) !important;
+  box-shadow: 0 0 0 1px #ffffff14, -4px -6px 28px -14px color-mix(in srgb, var(--ac) 32%, transparent) !important;
   transition: box-shadow 400ms var(--ease-out);
 }
 
 [data-look='orbit'] :is(.kumpanya-composer, [data-part='start']):focus-within {
-  box-shadow: 0 0 0 1px #ffffff14, -8px -10px 52px -8px color-mix(in srgb, var(--ac) 80%, transparent),
-    0 0 90px -20px color-mix(in srgb, var(--ac) 60%, transparent) !important;
+  box-shadow: 0 0 0 1px #ffffff14, -5px -7px 32px -14px color-mix(in srgb, var(--ac) 48%, transparent) !important;
 }
 
 [data-look='orbit'] :is(.kumpanya-composer, [data-part='start'])::before {
@@ -603,10 +602,10 @@
   position: absolute;
   z-index: 1;
   inset: 0;
-  padding: 1.5px;
+  padding: 1px;
   border-radius: inherit;
   pointer-events: none;
-  background: conic-gradient(from calc(var(--orbit-turn) - 150deg), transparent, var(--ac) 45deg, #e2fbff 70deg, var(--ac) 100deg, transparent 170deg);
+  background: conic-gradient(from calc(var(--orbit-turn) - 150deg), transparent, color-mix(in srgb, var(--ac) 70%, transparent) 45deg, #b9e3ea 70deg, color-mix(in srgb, var(--ac) 70%, transparent) 100deg, transparent 170deg);
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
 }
 
