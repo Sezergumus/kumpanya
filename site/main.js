@@ -1,14 +1,10 @@
-// Fill these in at the release. Without a download link the page says "coming soon".
+// Fill these in at the release. Until then the download buttons do nothing.
 const DOWNLOAD_URL = '';
 const SOURCE_URL = '';
 
 for (const el of document.querySelectorAll('[data-download]')) {
-  if (!DOWNLOAD_URL) continue;
-  const link = document.createElement('a');
-  link.className = 'state';
-  link.href = DOWNLOAD_URL;
-  link.textContent = 'Download for Windows';
-  el.replaceWith(link);
+  if (DOWNLOAD_URL) el.href = DOWNLOAD_URL;
+  else el.addEventListener('click', (event) => event.preventDefault());
 }
 for (const el of document.querySelectorAll('[data-source]')) {
   if (SOURCE_URL) el.href = SOURCE_URL;
@@ -19,6 +15,7 @@ for (const el of document.querySelectorAll('[data-source]')) {
    Everything is measured in widths of the painting. The picture file has some extra sky above it. */
 const TALL = 2342 / 3200;
 const SKY = 234 / 3200;
+const TORN = 24; // the painting goes on this far behind the torn edge of the page
 const MOST_PIXELS = 2; // more device pixels than this cost time and show nothing new
 
 // x, y, w, h as parts of the painting. Sharper pictures of the places where the camera stops.
@@ -42,6 +39,7 @@ const MONSTERS = [
 // Those high up on the tower are drawn once more in front of it, because the tower covers the headline.
 const HIGH = MONSTERS.filter(([, , y]) => y < 0.45);
 
+const BAR = 56; // the bar at the top covers this much of the painting
 const numbers = (text) => text.split(' ').map(Number);
 const stage = document.querySelector('.stage');
 const [back, front] = stage.querySelectorAll('canvas');
@@ -88,18 +86,74 @@ function heroCamera() {
   return { scale, x: 0.5, y: h / 2 / scale - Math.min(SKY, 64 / scale) };
 }
 
+/* ---- The page under the painting ----
+   Each headline starts with a painted capital, as in an early printed book. */
+const curl = (cx, cy, r, turn, dir) => {
+  let d = '';
+  for (let i = 0; i <= 46; i++) { const a = turn + dir * (i / 46) * Math.PI * 3.1; const q = r * (1 - (i / 46) * 0.86); d += `${i ? 'L' : 'M'}${(cx + Math.cos(a) * q).toFixed(1)},${(cy + Math.sin(a) * q).toFixed(1)}`; }
+  return d;
+};
+const leaf = (x, y, a, s = 1) => `<path d="M0,0C5,-7 13,-7 18,0C13,4 5,4 0,0Z" transform="translate(${x},${y}) rotate(${a}) scale(${s})"/>`;
+const tile = (letter, color, face) => `<svg class="initial" viewBox="0 0 150 150" aria-hidden="true">
+  <rect width="150" height="150" fill="${color}"/><rect x="5" y="5" width="140" height="140" fill="none" stroke="#d9b056" stroke-width="2.2"/><rect x="9.5" y="9.5" width="131" height="131" fill="none" stroke="#d9b056" stroke-width=".8"/>
+  <g fill="none" stroke="#e9d9a8" stroke-width="2.3" stroke-linecap="round" opacity=".62">
+    <path d="${curl(40, 40, 25, 0.6, -1)}"/><path d="${curl(110, 40, 25, 2.5, 1)}"/><path d="${curl(40, 110, 25, -0.6, 1)}"/><path d="${curl(110, 110, 25, -2.5, -1)}"/>
+    <path d="M61,54C70,62 70,88 61,96M89,54C80,62 80,88 89,96M54,24C66,14 84,14 96,24M54,126C66,136 84,136 96,126"/></g>
+  <g fill="#e9d9a8" opacity=".62">${leaf(75, 18, -90, .7)}${leaf(18, 75, 180, .45)}${leaf(132, 75, 0, .45)}${leaf(17, 17, 45, .6)}${leaf(133, 17, 135, .6)}${leaf(17, 133, -45, .6)}${leaf(133, 133, -135, .6)}</g>
+  <text x="75" y="105" text-anchor="middle" stroke="${color}" stroke-width="7" paint-order="stroke">${letter}</text>
+  <image href="art/${face}.webp" x="-20" y="91" width="78" height="65"/></svg>`;
+const CAPITALS = [['#7d1f2b', 'glorp'], ['#27476b', 'blimbo'], ['#1f4a43', 'mumph'], ['#27476b', 'snorp']];
+CAPITALS.forEach(([color, face], i) => {
+  const headline = scenes[i].el.querySelector('h2');
+  const text = headline.textContent;
+  headline.setAttribute('aria-label', text);
+  headline.textContent = text.slice(1);
+  scenes[i].words.insertAdjacentHTML('afterbegin', tile(text[0], color, face));
+});
+
+// Bubbles and labels are drawn with a pen, with the hatched shadow of an engraving.
+function pen(p) {
+  const pin = p.parentElement;
+  p.querySelector('.ink')?.remove();
+  const w = p.offsetWidth, h = p.offsetHeight, tag = pin.classList.contains('tag');
+  let seed = w * 7 + h;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 2;
+  const r = tag ? 4 : Math.min(24, h / 2);
+  const pts = [];
+  const arc = (cx, cy, a) => { for (let i = 0; i <= 5; i++) { const t = a + (i / 5) * Math.PI / 2; pts.push([cx + Math.cos(t) * r, cy + Math.sin(t) * r]); } };
+  const line = (x0, y0, x1, y1) => { const n = Math.max(2, Math.round(Math.hypot(x1 - x0, y1 - y0) / 26)); for (let i = 1; i < n; i++) pts.push([x0 + ((x1 - x0) * i) / n + rnd() * 0.9, y0 + ((y1 - y0) * i) / n + rnd() * 0.9]); };
+  const shift = parseFloat(pin.style.getPropertyValue('--shift')) || 0;
+  const drop = pin.classList.contains('high') && isNarrow() ? 112 : 24;
+  line(r, 0, w - r, 0); arc(w - r, r, -Math.PI / 2); line(w, r, w, h - r); arc(w - r, h - r, 0);
+  if (pin.classList.contains('up')) { const x = 42 - shift; line(w - r, h, x + 24, h); pts.push([x + 24, h], [x + 9, h + drop * 0.55], [x - 3, h + drop], [x + 1, h + drop * 0.5], [x + 3, h]); line(x + 3, h, r, h); }
+  else if (pin.classList.contains('left')) { const x = w - 42 - shift; line(w - r, h, x - 2, h); pts.push([x - 2, h], [x - 1, h + drop * 0.5], [x + 3, h + drop], [x - 10, h + drop * 0.55], [x - 24, h]); line(x - 24, h, r, h); }
+  else line(w - r, h, r, h);
+  arc(r, h - r, Math.PI / 2);
+  if (pin.classList.contains('right')) { line(0, h - r, 0, h / 2 + 12); pts.push([0, h / 2 + 11], [-12, h / 2 + 12], [-24, h / 2 + 17], [-10, h / 2 + 2], [0, h / 2 - 7]); }
+  arc(r, r, Math.PI);
+  // round off through the midpoints
+  const m = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  let d = `M${m(pts.at(-1), pts[0])}`;
+  pts.forEach((q, i) => { d += `Q${q.map((v) => v.toFixed(1))} ${m(q, pts[(i + 1) % pts.length]).map((v) => v.toFixed(1))}`; });
+  d += 'Z';
+  const id = `h${Math.round(Math.abs(rnd()) * 1e9)}`;
+  const o = tag ? 4 : 7;
+  p.insertAdjacentHTML('afterbegin', `<svg class="ink" width="${w}" height="${h}" aria-hidden="true"><defs><pattern id="${id}" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(-38)"><path d="M0,1H4" stroke="#24170c" stroke-width="1.7"/></pattern></defs>
+    <path d="${d}" fill="#24170c" opacity=".35" transform="translate(${o},${o})"/><path d="${d}" fill="url(#${id})" transform="translate(${o},${o})"/><path d="${d}" fill="#f6eed8" stroke="#24170c" stroke-width="${tag ? 1.7 : 2.4}" stroke-linejoin="round"/></svg>`);
+}
 /** The words stand under the painting, so the camera aims at the part above them. */
 function sceneCamera({ el, words }) {
   const { w, h } = view;
   const free = h - words.offsetHeight;
-  const [fx, fy, fw] = numbers(isNarrow() ? el.dataset.near : el.dataset.look);
+  const { near, tablet, look } = el.dataset;
+  const [fx, fy, fw] = numbers(!isNarrow() ? look : w > 520 && tablet ? tablet : near);
   // In a low window the camera steps back, so that the scene still fits.
-  const wanted = isNarrow() ? w / fw : Math.min(w / fw, free / (fw * 0.64 * TALL));
+  const wanted = isNarrow() ? w / fw : Math.min(w / fw, (free - BAR) / (fw * 0.64 * TALL));
   const scale = Math.max(wanted, w, free / TALL);
   return {
     scale,
     x: clamp(fx, w / 2 / scale, 1 - w / 2 / scale),
-    y: clamp(fy * TALL + (h - free) / 2 / scale, h / 2 / scale - SKY, TALL - (free - h / 2) / scale),
+    y: clamp(fy * TALL + (h - free - BAR) / 2 / scale, h / 2 / scale - SKY, TALL - (free + TORN - h / 2) / scale),
   };
 }
 
@@ -107,6 +161,7 @@ function sceneCamera({ el, words }) {
 function fit({ el, spot }, cam) {
   const box = el.firstElementChild;
   if (el.classList.contains('say')) {
+    box.querySelector('.ink')?.remove();
     box.style.width = '';
     const text = document.createRange();
     text.selectNodeContents(box);
@@ -117,6 +172,7 @@ function fit({ el, spot }, cam) {
   el.style.setProperty('--shift', '0px');
   const x = view.w / 2 + (spot[0] - cam.x) * cam.scale + box.offsetLeft - (el.classList.contains('tag') ? box.offsetWidth / 2 : 0);
   el.style.setProperty('--shift', `${clamp(x, 12, Math.max(12, view.w - 12 - box.offsetWidth)) - x}px`);
+  pen(box);
 }
 
 function measure() {
@@ -167,7 +223,7 @@ function target() {
   return {
     scale,
     x: clamp(a.cam.x + (b.cam.x - a.cam.x) * s, halfW, 1 - halfW),
-    y: clamp(a.cam.y + (b.cam.y - a.cam.y) * s, halfH - SKY, TALL - halfH + (scenes[0].words.offsetHeight * (n === 1 ? t : 1)) / scale),
+    y: clamp(a.cam.y + (b.cam.y - a.cam.y) * s, halfH - SKY, TALL - halfH + ((scenes[0].words.offsetHeight - TORN) * (n === 1 ? t : 1)) / scale),
   };
 }
 
@@ -175,6 +231,7 @@ function target() {
 function play(left, top, scale) {
   const y = scrollY;
   const said = keys.findLastIndex((k, i) => i > 0 && y > k.from - view.h * 0.45) - 1;
+  showWalk(said);
   scenes.forEach(({ el, pins }, i) => {
     const k = keys[i + 1];
     el.classList.toggle('on', i === said);
@@ -188,6 +245,45 @@ function play(left, top, scale) {
     }
   });
 }
+
+/* ---- Buttons that walk from scene to scene ---- */
+const dock = document.querySelector('.dock');
+const walk = stage.querySelector('.walk');
+const [prev, next] = walk.querySelectorAll('button');
+let shown = -1;
+let walking = null; // the scene the page is on its way to
+function showWalk(said) {
+  if (said === shown) return;
+  shown = said;
+  walk.inert = said < 0;
+  if (said < 0) return;
+  next.setAttribute('aria-label', said === scenes.length - 1 ? 'On to the app' : 'Next scene');
+}
+function walkTo(n) {
+  const y = n < 0 ? 0 : n >= scenes.length ? document.querySelector('.themes').offsetTop : keys[n + 1].from + (n === scenes.length - 1 ? 0.2 : 0.75) * view.h * 0.8;
+  if (calm.matches) return scrollTo(0, y);
+  const from = scrollY;
+  const began = performance.now();
+  const trip = { to: n };
+  walking = trip;
+  const step = (now) => {
+    if (walking !== trip) return;
+    const t = clamp((now - began) / 1500, 0, 1);
+    scrollTo(0, from + (y - from) * (1 - (1 - t) ** 3));
+    if (t < 1) requestAnimationFrame(step);
+    else walking = null;
+  };
+  requestAnimationFrame(step);
+}
+const here = () => walking?.to ?? shown;
+prev.addEventListener('click', () => walkTo(Math.max(-1, here() - 1)));
+next.addEventListener('click', () => walkTo(Math.min(scenes.length, here() + 1)));
+document.querySelector('.down').addEventListener('click', (event) => { event.preventDefault(); walkTo(0); });
+// The reader's own scrolling always wins.
+for (const kind of ['wheel', 'touchmove', 'keydown']) addEventListener(kind, () => { walking = null; }, { passive: true });
+const showDock = () => { dock.inert = scrollY < innerHeight * 0.45; };
+addEventListener('scroll', showDock, { passive: true });
+showDock();
 
 /* A speech scroll, as people in old paintings hold when they say something. */
 function drawScroll(el, full) {
@@ -244,7 +340,7 @@ function draw(now) {
   g.fillRect(0, 0, w, h);
   const bottom = top + TALL * scale;
   if (bottom < h - 1) {
-    g.fillStyle = '#f5f5ee'; // the colour of the words, which come up here
+    g.fillStyle = '#f3ead3'; // the colour of the page, which come up here
     g.fillRect(0, bottom - 1, w, h - bottom + 1);
   }
   if (pictures.babel.ready) g.drawImage(pictures.babel.img, left, top - SKY * scale, scale, (TALL + SKY) * scale);
@@ -325,20 +421,9 @@ addEventListener('scroll', wake, { passive: true });
 new ResizeObserver(measure).observe(stage);
 document.fonts.ready.then(measure);
 
-/* ---- The monster on top of the finished tower ---- */
-const last = document.querySelector('.finale');
-const topView = last.querySelector('.view');
-const topMonster = last.querySelector('.hero-monster');
-function placeTopMonster() {
-  const box = topView.getBoundingClientRect();
-  const s = Math.max(box.width / 2816, box.height / 1170);
-  const height = 190 * s;
-  topMonster.style.width = `${height * 1.2}px`;
-  topMonster.style.left = `${(box.width - 2816 * s) / 2 + 1452 * s - height * 1.2 * 0.458}px`;
-  topMonster.style.top = `${topView.offsetTop + 306 * s - height * 0.9}px`;
-}
-new ResizeObserver(placeTopMonster).observe(topView);
-addEventListener('resize', placeTopMonster);
+/* ---- The end: the last picture leaves room for the footer ---- */
+const footer = document.querySelector('footer');
+new ResizeObserver(() => document.documentElement.style.setProperty('--footer', `${footer.offsetHeight}px`)).observe(footer);
 
 /* ---- Themes ---- */
 const themes = document.querySelector('.themes');
@@ -367,4 +452,20 @@ themes.querySelector('.looks').addEventListener('change', async ({ target: input
 });
 for (const label of themes.querySelectorAll('.looks label')) {
   label.addEventListener('pointerenter', () => preload(label.querySelector('input').value));
+}
+
+/* ---- Crew ---- */
+document.querySelector('.picks').addEventListener('change', ({ target: input }) => {
+  for (const bot of document.querySelectorAll('[data-bot]')) bot.hidden = bot.dataset.bot !== input.value;
+});
+
+/* ---- Workshop ---- */
+const topics = [...document.querySelectorAll('.topics button')];
+for (const topic of topics) {
+  topic.addEventListener('click', () => {
+    for (const other of topics) {
+      other.setAttribute('aria-pressed', other === topic);
+      document.getElementById(other.getAttribute('aria-controls')).classList.toggle('on', other === topic);
+    }
+  });
 }
