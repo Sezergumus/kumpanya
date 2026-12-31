@@ -85,13 +85,19 @@ Subject: a flat woven Anatolian kilim that fills the whole picture, photographed
 Style: authentic handwoven wool kilim, visible fine weave with small slits, slight color changes of natural dye, crisp stepped geometric shapes, soft even light.
 Palette: deep madder red field, indigo blue, cream wool, ochre yellow, a little dark green. Fairly dark and calm.
 
+## Event Horizon
+
+Subject: one majestic black hole in deep space. Exactly in the centre a perfectly black round shadow with a razor thin bright photon ring, around it a glowing accretion disk seen almost edge-on, its far side bent by gravity into a luminous arch above and a thinner one below the shadow. The disk has fine flowing streaks of gas, white gold at the inner edge, then amber, coral, magenta and violet at its thin outer ends. The whole black hole with its disk is not wider than 52 percent of the picture and stands between 13 and 47 percent from the top, all whole. Behind it a rich but soft nebula of deep violet, magenta and teal blue gas with many fine stars, brighter near the black hole and fading to nearly black indigo at the bottom and at the outer edges.
+Style: cinematic space photograph, physically believable, very fine detail, natural film-like grading, no cartoon look.
+Palette: black, white gold, amber, coral, magenta, violet, teal blue. Colorful and grand, but the lower half is dark and calm. No planets, no spaceships, no lens flare.
+
 ## Added to Rain, Orbit, Grotesque and Meadow
 
 Format: 3:2 landscape, 1536x1024 pixels. It is the background of a desktop app, with chat text on top.
 Composition: the scene must be understood at a glance. Keep the main subject whole and inside the middle 55 percent of the width and the middle 60 percent of the height and away from every edge, because the left and right edges can be cropped. Let the outer edges be simple continuation of the scene. Keep large calm areas.
 Avoid: people, text, letters, logos, signature, watermark, frame, border.
 
-## Added to Alps, Lagoon, Winter, Amphora, Iznik, Karagöz, Bosphorus and Kilim
+## Added to Alps, Lagoon, Winter, Amphora, Iznik, Karagöz, Bosphorus, Kilim and Event Horizon
 
 Use this one for new pictures: the subject stays clear of the panels and the start form.
 
@@ -109,3 +115,5 @@ a permit for commercial use, even for old works.
   domain at https://commons.wikimedia.org/wiki/File:Pieter_Bruegel_the_Elder_-_The_Tower_of_Babel_(Vienna)_-_Google_Art_Project.jpg
 - Wave: Katsushika Hokusai, Under the Wave off Kanagawa, about 1831, The Metropolitan Museum of Art, New York.
   Marked as public domain at https://www.metmuseum.org/art/collection/search/45434
+
+Not used: photos of the Webb telescope. NASA asks for an acknowledgement and ESA requires a visible credit.

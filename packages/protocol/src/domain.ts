@@ -485,6 +485,7 @@ export const THEME_IDS = [
   'alps',
   'rain',
   'orbit',
+  'horizon',
   'grotesque',
   'lagoon',
   'meadow',

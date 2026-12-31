@@ -200,6 +200,22 @@
   --bb: #11202b;
 }
 
+[data-look='horizon'] {
+  --sd: #0e0b19;
+  --bg: #0b0914;
+  --pn: #110e1e;
+  --in: #161226;
+  --me: #241d38;
+  --cd: #241d38;
+  --cc: var(--ac-fg);
+  --ink: #f4eef6;
+  --mu: #bdb2c9;
+  --fa: #968aa6;
+  --ln: #ffffff18;
+  --l2: #ffffff28;
+  --bb: #1f1932;
+}
+
 [data-look='grotesque'] {
   --sd: #f5e8d2;
   --bg: #fbf3e4;

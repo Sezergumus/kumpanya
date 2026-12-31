@@ -10,7 +10,7 @@ export interface SceneInfo {
   motion?: SceneMotion;
 }
 
-export type SceneMotion = 'drops' | 'stars' | 'canal' | 'strait' | 'clouds' | 'snow' | 'shadowPlay';
+export type SceneMotion = 'drops' | 'stars' | 'disk' | 'canal' | 'strait' | 'clouds' | 'snow' | 'shadowPlay';
 
 export interface Box {
   x: number;
@@ -118,14 +118,14 @@ function drops(width: number, height: number, image: HTMLImageElement): Draw {
 }
 
 /** Stars that breathe, and a shooting star twice a minute. */
-function stars(width: number, height: number): Draw {
+function stars(width: number, height: number, clear = { x: 0.5, y: 0.5, wide: 0.3, high: 0.26 }): Draw {
   const random = randomFrom(21);
   const all: { x: number; y: number; time: number; start: number; size: number }[] = [];
   while (all.length < 46) {
     const x = random();
     const y = random();
     // Not in front of the planet and its rings.
-    if (((x - 0.5) / 0.3) ** 2 + ((y - 0.5) / 0.26) ** 2 < 1) continue;
+    if (((x - clear.x) / clear.wide) ** 2 + ((y - clear.y) / clear.high) ** 2 < 1) continue;
     all.push({ x: x * width, y: y * height, time: 3 + random() * 6, start: random() * 9, size: 0.6 + random() * 0.6 });
   }
   return (context, seconds) => {
@@ -151,6 +151,45 @@ function stars(width: number, height: number): Draw {
     context.moveTo(x - 62, y - 20);
     context.lineTo(x, y);
     context.stroke();
+  };
+}
+
+/** Gas that circles the black hole: in front of it along the disk, behind it over the bent arch. */
+function disk(width: number, height: number): Draw {
+  const drawStars = stars(width, height, { x: 0.5, y: 0.31, wide: 0.31, high: 0.13 });
+  const random = randomFrom(17);
+  const [centerX, shadowY, diskY] = [479, 191, 208];
+  const front = Array.from({ length: 90 }, () => {
+    const radius = 56 + random() ** 1.5 * 185;
+    return { radius, start: random(), lift: (random() - 0.5) * 2, speed: 5.2 / radius };
+  });
+  const arch = Array.from({ length: 46 }, () => ({ radius: 66 + random() * 26, start: random(), speed: 0.05 + random() * 0.03 }));
+  const colorAt = (radius: number) => (radius < 90 ? '255, 236, 196' : radius < 150 ? '255, 186, 120' : radius < 195 ? '244, 128, 140' : '200, 120, 235');
+  return (context, seconds) => {
+    drawStars(context, seconds);
+    context.lineCap = 'round';
+    for (const { radius, start, lift, speed } of front) {
+      const share = (start + seconds * speed) % 1;
+      const angle = Math.PI * (1 - share);
+      const reach = (r: number) => centerX + Math.cos(r) * radius;
+      // The disk is thickest near the hole and ends in a point.
+      const y = diskY + Math.sin(angle) * 4 + lift * 7 * (1 - radius / 250);
+      context.strokeStyle = `rgba(${colorAt(Math.abs(reach(angle) - centerX))}, ${(0.5 * Math.sin(angle)).toFixed(3)})`;
+      context.lineWidth = 0.9;
+      context.beginPath();
+      context.moveTo(reach(angle + 0.07), y);
+      context.lineTo(reach(angle), y);
+      context.stroke();
+    }
+    for (const { radius, start, speed } of arch) {
+      const share = (start + seconds * speed) % 1;
+      const angle = -Math.PI * share;
+      context.strokeStyle = `rgba(255, 204, 150, ${(0.42 * Math.sin(Math.PI * share)).toFixed(3)})`;
+      context.lineWidth = 0.8;
+      context.beginPath();
+      context.arc(centerX, shadowY, radius, angle, angle + 0.09);
+      context.stroke();
+    }
   };
 }
 
@@ -395,6 +434,7 @@ export function createMotion(motion: SceneMotion, pixel: number | undefined, ima
   const draws: Record<SceneMotion, () => Draw> = {
     drops: () => drops(width, height, image),
     stars: () => stars(width, height),
+    disk: () => disk(width, height),
     canal: () => canal(width, height, image),
     strait: () => strait(width, height, image),
     shadowPlay: () => shadowPlay(width, height, image),

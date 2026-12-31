@@ -5,6 +5,7 @@ import amphora from '../assets/scenes/amphora.webp?inline';
 import babel from '../assets/scenes/babel.webp?inline';
 import bosphorus from '../assets/scenes/bosphorus.webp?inline';
 import grotesque from '../assets/scenes/grotesque.webp?inline';
+import horizon from '../assets/scenes/horizon.webp?inline';
 import iznik from '../assets/scenes/iznik.webp?inline';
 import karagoz from '../assets/scenes/karagoz.webp?inline';
 import kilim from '../assets/scenes/kilim.webp?inline';
@@ -55,6 +56,14 @@ export const THEMES: Record<ThemeId, ThemeInfo> = {
     bg: '#04090f',
     side: '#060c13',
     scene: { picture: orbit, subjectMiddle: 0.5, motion: 'stars' },
+  },
+  horizon: {
+    label: 'Event Horizon',
+    mode: 'dark',
+    accent: '#f08a4b',
+    bg: '#0b0914',
+    side: '#0e0b19',
+    scene: { picture: horizon, subjectMiddle: 0.31, motion: 'disk' },
   },
   grotesque: {
     label: 'Grotesque',
@@ -197,7 +206,7 @@ export const THEMES: Record<ThemeId, ThemeInfo> = {
 /** The order of the page with all themes. */
 export const THEME_GROUPS: readonly { title: string; ids: readonly ThemeId[] }[] = [
   { title: 'Plain', ids: ['light', 'dark'] },
-  { title: 'Photo', ids: ['alps', 'rain', 'orbit'] },
+  { title: 'Photo', ids: ['alps', 'rain', 'orbit', 'horizon'] },
   { title: 'Art', ids: ['babel', 'wave', 'amphora', 'iznik', 'karagoz', 'kilim', 'grotesque'] },
   { title: 'Pixel', ids: ['bosphorus', 'lagoon', 'meadow', 'winter'] },
   { title: 'Text only', ids: ['terminal', 'amber', 'blueprint', 'manuscript', 'newsprint', 'ink'] },
