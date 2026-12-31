@@ -36,6 +36,10 @@ export function useDraft(key: string): [string, (next: string | ((prev: string) 
   return [draft, setDraft];
 }
 
+export function hasDraft(key: string): boolean {
+  return drafts.has(key);
+}
+
 export function useDraftFiles(key: string): readonly string[] {
   return useSyncExternalStore(subscribe, () => (drafts.get(key) ?? EMPTY).files);
 }

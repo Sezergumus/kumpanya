@@ -53,7 +53,7 @@ import { hasTalk } from './lib/crew';
 import { getTaskBucket } from './lib/taskGrouping';
 import { useTestOffer } from './lib/testOffer';
 import { useGithubLists, type LibraryTab } from './lib/library';
-import { clearDraft, prependDraft, takeFromDraft, restoreDraft } from './lib/drafts';
+import { clearDraft, hasDraft, prependDraft, takeFromDraft, restoreDraft } from './lib/drafts';
 import { matchShortcut, type ShortcutId } from './lib/shortcuts';
 import { formatVerificationSummary } from './lib/verification';
 import type { KumpanyaPlatform } from './env';
@@ -245,8 +245,17 @@ export function App() {
     setSidebarOpen((v) => !v);
   };
   const [rightPanelOpen, setRightPanelOpen] = useState(true);
+  // The same for the right panel, which many shortcuts open and close.
+  const [panelByKey, setPanelByKey] = useState(false);
+  useEffect(() => {
+    const onPointerDown = () => setPanelByKey(false);
+    window.addEventListener('pointerdown', onPointerDown, true);
+    return () => window.removeEventListener('pointerdown', onPointerDown, true);
+  }, []);
   const sideTabs = useSideTabs();
   const { showAgentTab, closeTerminals, show: showTool } = sideTabs;
+  const getSideTabsRef = useRef(sideTabs.get);
+  getSideTabsRef.current = sideTabs.get;
   const showDevPage = useCallback(
     async (taskId: string, url: string) => {
       // An empty page would take the keyboard from the message box.
@@ -1161,8 +1170,42 @@ export function App() {
     [client, activeProject, newTaskProvider, newTaskModel, newTaskEffort, newTaskPermission, newTaskUseWorktree, notify, clearError]
   );
 
+  /** Chats that got a message, which the title and the runs show only a moment later. */
+  const usedChatsRef = useRef(new Set<string>());
+  const isUnusedChat = useCallback(
+    (task: Task) =>
+      task.kind === 'chat' &&
+      !task.archived &&
+      task.title === NEW_CHAT_TITLE &&
+      !task.queue?.length &&
+      !hasDraft(task.id) &&
+      !usedChatsRef.current.has(task.id),
+    [],
+  );
+
+  // A new chat that was left without a message goes away, also one from the last start.
+  useEffect(() => {
+    if (!client) return;
+    for (const task of tasksRef.current) {
+      if (task.id === activeTaskId || !isUnusedChat(task) || getSideTabsRef.current(task.id).tools.length > 0) continue;
+      void (async () => {
+        const runs = await client.rpc('run.list', { taskId: task.id });
+        if (runs.length > 0 || activeTaskIdRef.current === task.id) return;
+        await client.rpc('task.discard', { taskId: task.id });
+      })().catch(() => {
+        // It stays in the list and the next switch tries again.
+      });
+    }
+  }, [client, activeTaskId, isUnusedChat]);
+
   const handleNewChat = useCallback(async () => {
     if (!client) return;
+    const open = tasksRef.current.find((t) => t.id === activeTaskIdRef.current);
+    if (open && isUnusedChat(open)) {
+      setActiveView('stream');
+      window.setTimeout(() => composerRef.current?.focus(), 60);
+      return;
+    }
     try {
       const task = await client.rpc('task.create', {
         projectId: null,
@@ -1181,7 +1224,7 @@ export function App() {
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Failed to create chat', 'error');
     }
-  }, [client, newTaskProvider, notify]);
+  }, [client, newTaskProvider, notify, isUnusedChat]);
 
   const openNewBotPage = useCallback(() => {
     const newName = pickUnusedBotName(bots.map((b) => b.name));
@@ -1780,6 +1823,7 @@ export function App() {
     ) => {
       if (!client || !activeTask) return;
       clearError(activeTask.id);
+      usedChatsRef.current.add(activeTask.id);
       try {
         const run = await client.rpc('task.run', {
           taskId: activeTask.id,
@@ -1795,6 +1839,7 @@ export function App() {
           [activeTask.id]: upsertById(prev[activeTask.id] ?? [], run),
         }));
       } catch (err) {
+        usedChatsRef.current.delete(activeTask.id);
         restoreDraft(activeTask.id, prompt, files);
         notify(err instanceof Error ? err.message : 'Failed to send message', 'error', activeTask.id);
       }
@@ -1818,6 +1863,7 @@ export function App() {
           now,
         });
       } catch (err) {
+        usedChatsRef.current.delete(activeTask.id);
         restoreDraft(activeTask.id, prompt, files);
         notify(err instanceof Error ? err.message : 'Failed to send message', 'error', activeTask.id);
       }
@@ -2448,7 +2494,10 @@ export function App() {
   const sidePanelOpen = Boolean(
     activeTask && (isWorkspaceTask ? rightPanelOpen : hasTools && chatPanelOpen[activeTask.id]),
   );
-  const sidePanel = usePresence<HTMLElement>(sidePanelOpen, 'marginRight', { scope: `${activeTaskId}:${activeView}` });
+  const sidePanel = usePresence<HTMLElement>(sidePanelOpen, 'marginRight', {
+    instant: panelByKey,
+    scope: `${activeTaskId}:${activeView}`,
+  });
   const changesOpen = isWorkspaceTask && sidePanelOpen && !activeTool;
 
   const runShortcutRef = useRef<(id: ShortcutId) => void>(() => {});
@@ -2623,6 +2672,7 @@ export function App() {
       return;
     }
     if (dialogOpen || paletteOpen) return;
+    setPanelByKey(true);
     switch (id) {
       case 'newTask':
         if (activeProject) handleNewTask();
