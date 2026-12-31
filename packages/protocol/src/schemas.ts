@@ -15,6 +15,7 @@ import {
   THEME_IDS,
   UI_PARTS,
 } from './domain.js';
+import { OwnThemeSchema } from './own-themes.js';
 import { RISK_AREAS } from './risk.js';
 
 export const BotAvatarBodySchema = z.enum(BOT_AVATAR_BODIES);
@@ -141,6 +142,7 @@ export const ThemeOptionsSchema = z.object({
   // Settings from before these options have no value.
   motion: z.boolean().default(true),
   transparency: z.number().min(0).max(MAX_TRANSPARENCY).default(0),
+  customStyles: z.boolean().default(true),
 });
 
 const TaskRunSchema = z.object({
@@ -406,9 +408,12 @@ export const RpcParamSchemas = {
   'verification.list': z.object({ taskId: z.string().min(1) }),
   'run.list': z.object({ taskId: z.string().min(1) }),
   'run.events': z.object({ runId: z.string().min(1) }),
+  'theme.list': z.object({}).strict(),
+  'theme.save': OwnThemeSchema,
+  'theme.delete': OwnThemeSchema.pick({ id: true }),
   'settings.get': z.object({}).strict(),
   'settings.update': z.object({
-    theme: z.enum(THEME_IDS).optional(),
+    theme: z.union([z.enum(THEME_IDS), OwnThemeSchema.shape.id]).optional(),
     themeOptions: ThemeOptionsSchema.optional(),
     defaultProvider: ProviderIdSchema.optional(),
     defaultModels: z.partialRecord(ProviderIdSchema, z.string()).optional(),

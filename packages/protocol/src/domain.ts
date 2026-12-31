@@ -1,3 +1,4 @@
+import type { OwnTheme, OwnThemeId } from './own-themes.js';
 import type { LowQuota } from './quota.js';
 import type { RiskArea } from './risk.js';
 import type { BotAvatar } from './bots.js';
@@ -558,6 +559,8 @@ export interface ThemeOptions {
   sidebarTint: number;
   /** Percent of what lies behind the window that shows through it. */
   transparency: number;
+  /** Use the CSS that themes of the user bring along. */
+  customStyles: boolean;
 }
 
 /** Above this, text is hard to read. */
@@ -572,6 +575,7 @@ export const DEFAULT_THEME_OPTIONS: ThemeOptions = {
   chatStrength: 30,
   sidebarTint: 62,
   transparency: 0,
+  customStyles: true,
 };
 
 /** When a plan waits for the user before it starts. */
@@ -579,7 +583,7 @@ export const PLAN_APPROVALS = ['always', 'big', 'never'] as const;
 export type PlanApproval = (typeof PLAN_APPROVALS)[number];
 
 export interface AppSettings {
-  theme: ThemeId;
+  theme: ThemeId | OwnThemeId;
   themeOptions: ThemeOptions;
   defaultProvider: ProviderId;
   defaultModels?: Partial<Record<ProviderId, string>>;
@@ -1088,6 +1092,19 @@ export interface RpcMethodMap {
   'run.events': {
     params: { runId: string };
     result: AgentEvent[];
+  };
+  'theme.list': {
+    params: Record<string, never>;
+    result: OwnTheme[];
+  };
+  'theme.save': {
+    params: OwnTheme;
+    result: OwnTheme[];
+  };
+  /** The settings change too when the deleted theme was in use. */
+  'theme.delete': {
+    params: { id: OwnThemeId };
+    result: { themes: OwnTheme[]; settings: AppSettings };
   };
   'settings.get': {
     params: Record<string, never>;

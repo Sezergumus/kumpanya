@@ -3359,6 +3359,21 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
         return store.runLog.read(p.runId) as RpcMethodMap[M]['result'];
       }
 
+      case 'theme.list': {
+        return store.listThemes() as RpcMethodMap[M]['result'];
+      }
+
+      case 'theme.save': {
+        store.saveTheme(params as RpcMethodMap['theme.save']['params']);
+        return store.listThemes() as RpcMethodMap[M]['result'];
+      }
+
+      case 'theme.delete': {
+        const p = params as RpcMethodMap['theme.delete']['params'];
+        store.deleteTheme(p.id);
+        return { themes: store.listThemes(), settings: store.getSettings() } as RpcMethodMap[M]['result'];
+      }
+
       case 'settings.get': {
         return store.getSettings() as RpcMethodMap[M]['result'];
       }

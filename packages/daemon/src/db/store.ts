@@ -39,6 +39,9 @@ import {
   type VerificationRecord,
   type VerificationVerdict,
   DEFAULT_THEME_OPTIONS,
+  OwnThemeSchema,
+  type OwnTheme,
+  type OwnThemeId,
   THEME_IDS,
   ThemeOptionsSchema,
   UI_PARTS,
@@ -788,6 +791,11 @@ export class DaemonStore {
         issues_json TEXT NOT NULL,
         mutated_worktree INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS themes (
+        id TEXT PRIMARY KEY,
+        value_json TEXT NOT NULL
       );
 
       CREATE TABLE IF NOT EXISTS settings (
@@ -1848,7 +1856,10 @@ export class DaemonStore {
         : {};
       delete cliOverrides['gemini'];
       const merged: AppSettings = {
-        theme: THEME_IDS.find((id) => id === parsed.theme) ?? DEFAULT_SETTINGS.theme,
+        theme:
+          THEME_IDS.find((id) => id === parsed.theme) ??
+          OwnThemeSchema.shape.id.safeParse(parsed.theme).data ??
+          DEFAULT_SETTINGS.theme,
         themeOptions:
           ThemeOptionsSchema.safeParse(parsed.themeOptions).data ?? DEFAULT_SETTINGS.themeOptions,
         defaultProvider,
@@ -1881,6 +1892,30 @@ export class DaemonStore {
         cliOverrides: {},
       };
     }
+  }
+
+  /** The themes the user made, in the order they were made. */
+  public listThemes(): OwnTheme[] {
+    const rows = this.db.prepare('SELECT value_json FROM themes ORDER BY rowid').all() as { value_json: string }[];
+    return rows.flatMap(({ value_json }) => {
+      const read = OwnThemeSchema.safeParse(JSON.parse(value_json));
+      return read.success ? [read.data] : [];
+    });
+  }
+
+  public saveTheme(theme: OwnTheme): void {
+    this.db
+      .prepare(
+        'INSERT INTO themes (id, value_json) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET value_json = excluded.value_json',
+      )
+      .run(theme.id, JSON.stringify(theme));
+  }
+
+  /** A deleted theme that is in use leaves the plain one of the same brightness behind. */
+  public deleteTheme(id: OwnThemeId): void {
+    const theme = this.listThemes().find((t) => t.id === id);
+    this.db.prepare('DELETE FROM themes WHERE id = ?').run(id);
+    if (this.getSettings().theme === id) this.updateSettings({ theme: theme?.mode ?? DEFAULT_SETTINGS.theme });
   }
 
   public updateSettings(patch: Partial<AppSettings>): AppSettings {
