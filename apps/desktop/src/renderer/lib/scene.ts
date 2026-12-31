@@ -16,7 +16,7 @@ export interface SceneInfo {
   motion?: SceneMotion;
 }
 
-export type SceneMotion = 'drops' | 'stars' | 'disk' | 'canal' | 'strait' | 'clouds' | 'snow' | 'shadowPlay' | 'desertNight' | 'sand' | 'aurora' | 'embers' | 'dust' | 'petals';
+export type SceneMotion = 'drops' | 'stars' | 'disk' | 'canal' | 'strait' | 'clouds' | 'snow' | 'shadowPlay' | 'desertNight' | 'sand' | 'aurora' | 'embers' | 'dust' | 'petals' | 'cloudShadows';
 
 export interface Box {
   x: number;
@@ -606,6 +606,33 @@ function petals(width: number, height: number): Draw {
   };
 }
 
+/** Shadows of clouds that travel slowly over the grass. */
+function cloudShadows(width: number, height: number): Draw {
+  const hills = 0.66 * height;
+  const all = [
+    { start: 0.1, y: 0.75, wide: 210, high: 34, time: 70 },
+    { start: 0.55, y: 0.86, wide: 300, high: 54, time: 58 },
+    { start: 0.8, y: 0.7, wide: 150, high: 20, time: 84 },
+  ];
+  return (context, seconds) => {
+    for (const { start, y, wide, high, time } of all) {
+      const x = ((seconds / time + start) % 1) * (width + 2 * wide) - wide;
+      context.save();
+      context.translate(x, y * height);
+      context.scale(wide, high);
+      const shadow = context.createRadialGradient(0, 0, 0, 0, 0, 1);
+      shadow.addColorStop(0, 'rgba(14, 52, 8, 0.34)');
+      shadow.addColorStop(0.5, 'rgba(14, 52, 8, 0.2)');
+      shadow.addColorStop(1, 'rgba(14, 52, 8, 0)');
+      context.fillStyle = shadow;
+      context.fillRect(-1, -1, 2, 2);
+      context.restore();
+    }
+    // None of it on the sky.
+    context.clearRect(0, 0, width, hills);
+  };
+}
+
 export function createMotion(motion: SceneMotion, pixel: number | undefined, image: HTMLImageElement): MotionLayer {
   // The puppets are parts of the picture, so they need all of its pixels.
   const size = pixel ?? (motion === 'shadowPlay' ? 1 : 1.6);
@@ -627,6 +654,7 @@ export function createMotion(motion: SceneMotion, pixel: number | undefined, ima
     embers: () => embers(width, height, image),
     dust: () => dust(width, height),
     petals: () => petals(width, height),
+    cloudShadows: () => cloudShadows(width, height),
   };
   return { width, height, rate: pixel ? 12 : 20, draw: draws[motion]() };
 }

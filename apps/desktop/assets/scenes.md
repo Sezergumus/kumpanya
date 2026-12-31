@@ -93,7 +93,7 @@ Made with the image tool of Codex from this short prompt, nothing else added (th
 
 Then moved 90 pixels down, the free strip at the top filled from its own sky with a soft blend, so the arch stays clear of the title bar.
 
-## Dunes, Aurora, Volcano, Library, Old Street
+## Dunes, Aurora, Volcano, Library, Old Street, Green Hills
 
 Made with the image tool of Codex from one short line each, nothing else added:
 
@@ -103,6 +103,7 @@ Made with the image tool of Codex from one short line each, nothing else added:
 - Volcano: "Realistic photo, distant volcano at night with thin lava streams, ..." with the same ending.
 - Library: "Realistic photo, old library with tall shelves and one warm lamp, ..."
 - Old Street: "Realistic photo, old Japanese street at evening after rain, paper lanterns, wet stones, ..."
+- Green Hills: "Realistic photo, rolling green grass hills under a blue sky with a few white clouds, fresh and bright, calm lower half. 1536x1024."
 
 ## Added to Rain, Orbit, Grotesque and Meadow
 

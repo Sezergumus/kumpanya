@@ -312,6 +312,22 @@
   --bb: #291f2c;
 }
 
+[data-look='hills'] {
+  --sd: #e9f2f8;
+  --bg: #f8fcf6;
+  --pn: #f0f7ef;
+  --in: #ffffff;
+  --me: #dfeedb;
+  --cd: #dfeedb;
+  --cc: var(--ac-fg);
+  --ink: #17251a;
+  --mu: #42544a;
+  --fa: #55675c;
+  --ln: #1f4a2a1f;
+  --l2: #1f4a2a38;
+  --bb: #ffffff;
+}
+
 [data-look='grotesque'] {
   --sd: #f5e8d2;
   --bg: #fbf3e4;

@@ -121,6 +121,7 @@ export const THEME_PICTURES = {
   volcano: 'photo, a dark volcano at night with thin red lava streams',
   library: 'photo, an old wooden library with one warm lamp',
   street: 'photo, an old Japanese street after rain with paper lanterns and pink blossoms',
+  hills: 'photo, bright green grass hills under a blue sky with small clouds',
   grotesque: 'drawing, Renaissance ornament with small monsters on cream paper',
   lagoon: 'pixel art, Venice at night, deep blue with gold lights',
   meadow: 'pixel art, a sunny village on a green hill with a windmill',

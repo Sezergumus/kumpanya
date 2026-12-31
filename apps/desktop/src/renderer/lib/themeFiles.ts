@@ -25,6 +25,7 @@ const DRESS: Record<ThemeId, Partial<OwnTheme>> = {
   volcano: { surface: 'glass', frame: 'glow' },
   library: { font: 'book' },
   street: { surface: 'glass' },
+  hills: {},
   grotesque: { font: 'book', frame: 'double' },
   lagoon: { corners: 'sharp', frame: 'pixel', bubble: 'stripe' },
   meadow: { corners: 'sharp', frame: 'pixel', bubble: 'stripe' },

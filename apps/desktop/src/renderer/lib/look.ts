@@ -18,6 +18,7 @@ import bosphorus from '../assets/scenes/bosphorus.webp?inline';
 import dunesDay from '../assets/scenes/dunes-day.webp?inline';
 import dunesNight from '../assets/scenes/dunes-night.webp?inline';
 import grotesque from '../assets/scenes/grotesque.webp?inline';
+import hills from '../assets/scenes/hills.webp?inline';
 import horizon from '../assets/scenes/horizon.webp?inline';
 import iznik from '../assets/scenes/iznik.webp?inline';
 import karagoz from '../assets/scenes/karagoz.webp?inline';
@@ -135,6 +136,14 @@ export const THEMES: Record<ThemeId, ThemeInfo> = {
     bg: '#100c12',
     side: '#151017',
     scene: { picture: street, subjectMiddle: 0.34, motion: 'petals' },
+  },
+  hills: {
+    label: 'Green Hills',
+    mode: 'light',
+    accent: '#2b7a1f',
+    bg: '#f8fcf6',
+    side: '#e9f2f8',
+    scene: { picture: hills, subjectMiddle: 0.4, motion: 'cloudShadows' },
   },
   grotesque: {
     label: 'Grotesque',
@@ -277,7 +286,7 @@ export const THEMES: Record<ThemeId, ThemeInfo> = {
 /** The order of the page with all themes. */
 export const THEME_GROUPS: readonly { title: string; ids: readonly ThemeId[] }[] = [
   { title: 'Plain', ids: ['light', 'dark'] },
-  { title: 'Photo', ids: ['alps', 'rain', 'orbit', 'horizon', 'dunes', 'aurora', 'volcano', 'library', 'street'] },
+  { title: 'Photo', ids: ['alps', 'rain', 'orbit', 'horizon', 'dunes', 'aurora', 'volcano', 'library', 'street', 'hills'] },
   { title: 'Art', ids: ['babel', 'wave', 'amphora', 'iznik', 'karagoz', 'kilim', 'grotesque'] },
   { title: 'Pixel', ids: ['bosphorus', 'lagoon', 'meadow', 'winter'] },
   { title: 'Text only', ids: ['terminal', 'amber', 'blueprint', 'manuscript', 'newsprint', 'ink'] },
