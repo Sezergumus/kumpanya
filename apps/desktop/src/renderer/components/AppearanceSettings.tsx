@@ -220,7 +220,7 @@ export function AppearanceSettings({
         </Row>
       )}
 
-      <Row label="Motion" hint="For themes marked Animated, only while you use this window">
+      <Row label="Motion" hint="For themes with a play sign, only while you use this window">
         <Switch label="Motion" checked={look.motion} onChange={(motion) => set({ motion })} />
       </Row>
 

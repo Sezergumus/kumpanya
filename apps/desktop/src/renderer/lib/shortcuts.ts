@@ -72,13 +72,15 @@ export const SHORTCUTS = [
   { id: 'nextTab', keys: 'Ctrl+Tab', label: 'Next tab', group: 'Panels and tabs' },
   { id: 'previousTab', keys: 'Ctrl+Shift+Tab', label: 'Previous tab', group: 'Panels and tabs' },
   { id: 'closeTab', keys: 'Mod+W', label: 'Close the tab', group: 'Panels and tabs' },
+  { id: 'nextTheme', keys: 'F8', label: 'Next theme', group: 'Window' },
+  { id: 'previousTheme', keys: 'Shift+F8', label: 'Previous theme', group: 'Window' },
 ] as const;
 
 export type ShortcutId = (typeof SHORTCUTS)[number]['id'];
 export type ShortcutGroup = (typeof SHORTCUTS)[number]['group'];
 
 /** Keys that other places handle. Only for the list in the settings. */
-export const FIXED_KEYS: readonly { keys: string; label: string; group: ShortcutGroup | 'Window' }[] = [
+export const FIXED_KEYS: readonly { keys: string; label: string; group: ShortcutGroup }[] = [
   { keys: 'Mod+Enter', label: 'Send, or queue while the bot works', group: 'Task' },
   { keys: 'Mod+Shift+Enter', label: 'Interrupt the bot and send now', group: 'Task' },
   { keys: 'Mod+Plus', label: 'Larger interface', group: 'Window' },
@@ -88,7 +90,7 @@ export const FIXED_KEYS: readonly { keys: string; label: string; group: Shortcut
 ];
 
 /** A shell needs these keys itself: Ctrl+K, Ctrl+L and others edit its line. */
-const SHELL_KEYS: readonly ShortcutId[] = ['palette', 'newTask', 'sidebar', 'composer', 'browser'];
+const SHELL_KEYS: readonly ShortcutId[] = ['palette', 'newTask', 'sidebar', 'composer', 'browser', 'nextTheme', 'previousTheme'];
 /** Editors on web pages use these for links and bold text. */
 const PAGE_KEYS: readonly ShortcutId[] = ['palette', 'sidebar'];
 

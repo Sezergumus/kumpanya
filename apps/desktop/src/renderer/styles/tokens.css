@@ -328,6 +328,54 @@
   --bb: #ffffff;
 }
 
+[data-look='karagoz'] {
+  --sd: #160d05;
+  --bg: #120a04;
+  --pn: #1a1007;
+  --in: #20140a;
+  --me: #33210f;
+  --cd: #33210f;
+  --cc: var(--ac-fg);
+  --ink: #f8ead2;
+  --mu: #d3b98f;
+  --fa: #a88c62;
+  --ln: #ffffff18;
+  --l2: #ffffff2b;
+  --bb: #2a1a0c;
+}
+
+[data-look='kilim'] {
+  --sd: #310c0e;
+  --bg: #2a0a0c;
+  --pn: #360f12;
+  --in: #3d1316;
+  --me: #531c20;
+  --cd: #531c20;
+  --cc: var(--ac-fg);
+  --ink: #fbeee0;
+  --mu: #dfbdab;
+  --fa: #bd968a;
+  --ln: #ffffff18;
+  --l2: #ffffff2b;
+  --bb: #4a181c;
+}
+
+[data-look='bosphorus'] {
+  --sd: #221342;
+  --bg: #1d1038;
+  --pn: #26164a;
+  --in: #2c1a54;
+  --me: #3f2870;
+  --cd: #3f2870;
+  --cc: var(--ac-fg);
+  --ink: #f8eef6;
+  --mu: #cfb9da;
+  --fa: #a792be;
+  --ln: #ffffff18;
+  --l2: #ffffff2b;
+  --bb: #382364;
+}
+
 [data-look='terminal'] {
   --sd: #040904;
   --bg: #030603;

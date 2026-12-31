@@ -16,8 +16,9 @@ import {
   ShieldCheck,
   Sun,
 } from 'lucide-react';
-import { PROVIDER_SHORT_LABELS, type Bot, type MessageMatch, type Orchestration, type Project, type Task } from '@kumpanya/protocol';
+import { PROVIDER_SHORT_LABELS, type Bot, type MessageMatch, type Orchestration, type Project, type Task, type ThemeId } from '@kumpanya/protocol';
 import { LIBRARY_TABS, type LibraryTab } from '../lib/library';
+import { THEMES, THEME_GROUPS } from '../lib/look';
 import { formatShortcut } from '../lib/shortcuts';
 import type { KumpanyaPlatform } from '../env';
 import { BotAvatar } from './BotAvatar';
@@ -26,6 +27,8 @@ import { ProviderIcon } from './ProviderIcon';
 interface PaletteItem {
   id: string;
   group: string;
+  /** Left out of the list until the user types. */
+  searchOnly?: boolean;
   label: string;
   meta?: string;
   /** Second line, used for the text around a message match. */
@@ -39,6 +42,8 @@ interface CommandPaletteProps {
   open: boolean;
   platform: KumpanyaPlatform;
   theme: 'light' | 'dark';
+  /** The theme on the window. */
+  look: ThemeId;
   projects: Project[];
   tasks: Task[];
   bots: Bot[];
@@ -60,6 +65,7 @@ interface CommandPaletteProps {
   onVerify: () => void;
   onToggleTheme: () => void;
   onOpenThemes: () => void;
+  onSelectTheme: (theme: ThemeId) => void;
   onOpenShortcuts: () => void;
   onOpenSettings: () => void;
   onRescanClis: () => void;
@@ -73,6 +79,7 @@ export function CommandPalette({
   open,
   platform,
   theme,
+  look,
   projects,
   tasks,
   bots,
@@ -94,6 +101,7 @@ export function CommandPalette({
   onVerify,
   onToggleTheme,
   onOpenThemes,
+  onSelectTheme,
   onOpenShortcuts,
   onOpenSettings,
   onRescanClis,
@@ -272,10 +280,26 @@ export function CommandPalette({
       onSelect: () => onSelectOrchestration(orc.id),
     }));
 
-    return [...actions, ...orchItems, ...botItems, ...taskItems, ...projectItems];
+    const themeItems = THEME_GROUPS.flatMap(({ ids }) => ids).map<PaletteItem>((id) => ({
+      id: `theme_${id}`,
+      group: 'Themes',
+      label: THEMES[id].label,
+      meta: id === look ? 'In use' : undefined,
+      icon: (
+        <span
+          className="h-3.5 w-3.5 rounded-full"
+          style={{ backgroundColor: THEMES[id].bg, border: `3px solid ${THEMES[id].accent}` }}
+        />
+      ),
+      searchOnly: true,
+      onSelect: () => onSelectTheme(id),
+    }));
+
+    return [...actions, ...themeItems, ...orchItems, ...botItems, ...taskItems, ...projectItems];
   }, [
     platform,
     theme,
+    look,
     projects,
     tasks,
     bots,
@@ -296,6 +320,7 @@ export function CommandPalette({
     onVerify,
     onToggleTheme,
     onOpenThemes,
+    onSelectTheme,
     onOpenShortcuts,
     onOpenSettings,
     onRescanClis,
@@ -321,7 +346,7 @@ export function CommandPalette({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return items;
+    if (!q) return items.filter((item) => !item.searchOnly);
     const messageItems = matches.flatMap<PaletteItem>((match) => {
       const task = tasks.find((t) => t.id === match.taskId);
       if (!task) return [];

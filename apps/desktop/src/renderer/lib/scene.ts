@@ -10,7 +10,7 @@ export interface SceneInfo {
   motion?: SceneMotion;
 }
 
-export type SceneMotion = 'mist' | 'drops' | 'stars' | 'blink' | 'canal' | 'clouds' | 'snow';
+export type SceneMotion = 'drops' | 'stars' | 'canal' | 'strait' | 'clouds' | 'snow' | 'shadowPlay';
 
 export interface Box {
   x: number;
@@ -62,31 +62,6 @@ export interface MotionLayer {
 }
 
 type Draw = MotionLayer['draw'];
-
-/** Thin banks of mist that drift through the valleys. */
-function mist(width: number, height: number): Draw {
-  const banks = [
-    { y: 0.44, size: 0.5, speed: 0.0042, start: 0.1, alpha: 0.2 },
-    { y: 0.53, size: 0.7, speed: -0.003, start: 0.6, alpha: 0.18 },
-    { y: 0.63, size: 0.6, speed: 0.0055, start: 0.4, alpha: 0.14 },
-  ];
-  return (context, seconds) => {
-    for (const { y, size, speed, start, alpha } of banks) {
-      const w = size * width;
-      const place = (((start + seconds * speed) % 1) + 1) % 1;
-      const x = place * (width + 2 * w) - w;
-      context.save();
-      context.translate(x, y * height);
-      context.scale(1, 0.07);
-      const glow = context.createRadialGradient(0, 0, 0, 0, 0, w);
-      glow.addColorStop(0, `rgba(190, 186, 205, ${alpha})`);
-      glow.addColorStop(1, 'rgba(190, 186, 205, 0)');
-      context.fillStyle = glow;
-      context.fillRect(-w, -w, 2 * w, 2 * w);
-      context.restore();
-    }
-  };
-}
 
 /** Drops that run down the window pane. Each one shows the scene upside down, as real ones do. */
 function drops(width: number, height: number, image: HTMLImageElement): Draw {
@@ -179,35 +154,6 @@ function stars(width: number, height: number): Draw {
   };
 }
 
-/** Places in the picture of 1536 by 1024 where the monsters have their eyes. */
-const EYES = [
-  { every: 9, start: 3, skin: '#c97a62', eyes: [[754, 393, 11], [782, 393, 11]] },
-  { every: 13, start: 7, skin: '#829cc2', eyes: [[576, 355, 9.4]] },
-  { every: 11, start: 1, skin: '#97aa7a', eyes: [[953, 355, 6.6], [970, 355, 6.6]] },
-] as const;
-
-/** The monsters on the wall blink from time to time. */
-function blink(width: number): Draw {
-  const scale = width / 1536;
-  return (context, seconds) => {
-    for (const { every, start, skin, eyes } of EYES) {
-      if ((seconds + start) % every > 0.2) continue;
-      for (const [x, y, r] of eyes) {
-        context.fillStyle = skin;
-        context.beginPath();
-        context.arc(x * scale, y * scale, (r + 1.5) * scale, 0, Math.PI * 2);
-        context.fill();
-        context.strokeStyle = '#4b3b3a';
-        context.lineWidth = 2.6 * scale;
-        context.lineCap = 'round';
-        context.beginPath();
-        context.arc(x * scale, (y - r * 0.4) * scale, r * 0.8 * scale, 0.35, Math.PI - 0.35);
-        context.stroke();
-      }
-    }
-  };
-}
-
 /** Rows of text as pixels: each letter is a color of the table. */
 function sprite(context: CanvasRenderingContext2D, rows: readonly string[], colors: Record<string, string>, x: number, y: number) {
   rows.forEach((row, dy) => {
@@ -232,10 +178,15 @@ const GONDOLA = [
   '....kkkkkkkkkkkkkkk...',
 ];
 
-/** The water moves in rows, and a gondola crosses the canal. */
-function canal(width: number, height: number, image: HTMLImageElement): Draw {
+/** Water below the shore line: its rows shift, and some places glint. */
+function water(
+  width: number,
+  height: number,
+  image: HTMLImageElement,
+  shore: number,
+  [bright, dim]: readonly [string, string],
+): Draw {
   const zoom = image.naturalWidth / width;
-  const shore = 115;
   const random = randomFrom(5);
   const glints = Array.from({ length: 60 }, () => ({
     x: random() * width,
@@ -255,9 +206,18 @@ function canal(width: number, height: number, image: HTMLImageElement): Draw {
     for (const glint of glints) {
       const light = Math.sin(seconds * 0.7 + glint.start);
       if (light < 0.35) continue;
-      context.fillStyle = light > 0.8 ? '#1c5f7a' : '#0f4a64';
+      context.fillStyle = light > 0.8 ? bright : dim;
       context.fillRect(Math.round(glint.x), Math.round(glint.y), Math.round(glint.size * light), 1);
     }
+  };
+}
+
+/** A gondola crosses the canal. */
+function canal(width: number, height: number, image: HTMLImageElement): Draw {
+  const shore = 115;
+  const drawWater = water(width, height, image, shore, ['#1c5f7a', '#0f4a64']);
+  return (context, seconds) => {
+    drawWater(context, seconds);
     const x = ((seconds * 2.2 + 210) % (width + 60)) - 40;
     const y = shore + 11 + Math.round(Math.sin(seconds * 0.9) * 0.6);
     const lamp = Math.sin(seconds * 5) > -0.6 ? '#ffd27a' : '#f0a94e';
@@ -268,6 +228,85 @@ function canal(width: number, height: number, image: HTMLImageElement): Draw {
     for (const [dy, w] of [[11, 3], [13, 2], [16, 2]] as const) {
       context.fillRect(Math.round(x + 3 + Math.sin(seconds * 2 + dy)), y + dy, w, 1);
     }
+  };
+}
+
+const FERRY = [
+  '................kk...................',
+  '................yy...................',
+  '................yy.........w.........',
+  '................yy........www........',
+  '..........wwwwwwwwwwwwwwwwwwww.......',
+  '.........wlwlwlwlwlwlwlwlwlwlww......',
+  '......wwwwwwwwwwwwwwwwwwwwwwwwwwww...',
+  '.....wlwlwlwlwlwlwlwlwlwlwlwlwlwlw...',
+  'wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww',
+  '.kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk.',
+  '..rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr..',
+];
+
+/** A city ferry passes the tower, and a few gulls circle around it. */
+function strait(width: number, height: number, image: HTMLImageElement): Draw {
+  const shore = 124;
+  const drawWater = water(width, height, image, shore, ['#a8407a', '#5c3478']);
+  const gulls = [
+    { x: 150, y: 62, wide: 34, high: 9, speed: 0.32, start: 0 },
+    { x: 222, y: 50, wide: 40, high: 12, speed: -0.26, start: 2 },
+    { x: 205, y: 78, wide: 26, high: 7, speed: 0.4, start: 4 },
+  ];
+  return (context, seconds) => {
+    drawWater(context, seconds);
+    const x = ((seconds * 3.4 + 290) % (width + 90)) - 50;
+    const y = shore + 1 + Math.round(Math.sin(seconds * 0.8) * 0.6);
+    for (let i = 0; i < 6; i += 1) {
+      const age = (seconds / 5 + i / 6) % 1;
+      const size = 1 + Math.floor(age * 3);
+      context.fillStyle = `rgba(214, 170, 196, ${(0.4 * (1 - age)).toFixed(3)})`;
+      context.fillRect(Math.round(x + 16 - age * 15), Math.round(y - 2 - age * 9), size, size);
+    }
+    sprite(context, FERRY, { k: '#1c1030', y: '#f0b43c', w: '#f3dccf', l: '#ffb84a', r: '#8c2438' }, x, y);
+    context.fillStyle = '#c9789a';
+    context.fillRect(Math.round(x) - 7, y + 10, 8, 1);
+    context.fillStyle = '#d98a5c';
+    for (const [dy, w] of [[13, 16], [15, 10], [18, 6]] as const) {
+      context.fillRect(Math.round(x + 10 + Math.sin(seconds * 2 + dy) * 1.5), y + dy, w, 1);
+    }
+    context.fillStyle = '#f6d8dc';
+    for (const gull of gulls) {
+      const turn = seconds * gull.speed + gull.start;
+      const gx = Math.round(gull.x + Math.cos(turn) * gull.wide);
+      const gy = Math.round(gull.y + Math.sin(turn) * gull.high);
+      const wing = Math.sin(seconds * 6 + gull.start) > 0 ? -1 : 1;
+      context.fillRect(gx - 1, gy, 3, 1);
+      context.fillRect(gx - 3, gy + wing, 2, 1);
+      context.fillRect(gx + 2, gy + wing, 2, 1);
+    }
+  };
+}
+
+/** Where the puppets are in the picture of 1536 by 1024. Their feet stay on the ground. */
+const PUPPETS = [
+  { x: 758, y: 180, width: 220, height: 336, start: 0 },
+  { x: 538, y: 180, width: 140, height: 336, start: 5 },
+] as const;
+
+/** The two talk in turns, each one nods while it speaks, and the oil lamp flickers. */
+function shadowPlay(width: number, height: number, image: HTMLImageElement): Draw {
+  return (context, seconds) => {
+    for (const puppet of PUPPETS) {
+      const time = (seconds + puppet.start) % 10;
+      if (time > 4) continue;
+      const lean = Math.sin(time * 5.5) * Math.sin((time / 4) * Math.PI) * 7;
+      for (let row = 0; row < puppet.height; row += 2) {
+        // Still at the feet and at the upper edge, so that the cloth has no seam.
+        const share = Math.min(row / 14, 1 - row / puppet.height);
+        const y = puppet.y + row;
+        context.drawImage(image, puppet.x, y, puppet.width, 2, puppet.x + lean * share, y, puppet.width, 2);
+      }
+    }
+    const flicker = 0.5 + 0.25 * Math.sin(seconds * 2.3) + 0.15 * Math.sin(seconds * 7.1) + 0.1 * Math.sin(seconds * 12.7);
+    context.fillStyle = `rgba(8, 3, 0, ${(0.2 * flicker).toFixed(3)})`;
+    context.fillRect(0, 0, width, height);
   };
 }
 
@@ -349,14 +388,16 @@ function snow(width: number, height: number): Draw {
 }
 
 export function createMotion(motion: SceneMotion, pixel: number | undefined, image: HTMLImageElement): MotionLayer {
-  const width = Math.round(image.naturalWidth / (pixel ?? 1.6));
-  const height = Math.round(image.naturalHeight / (pixel ?? 1.6));
+  // The puppets are parts of the picture, so they need all of its pixels.
+  const size = pixel ?? (motion === 'shadowPlay' ? 1 : 1.6);
+  const width = Math.round(image.naturalWidth / size);
+  const height = Math.round(image.naturalHeight / size);
   const draws: Record<SceneMotion, () => Draw> = {
-    mist: () => mist(width, height),
     drops: () => drops(width, height, image),
     stars: () => stars(width, height),
-    blink: () => blink(width),
     canal: () => canal(width, height, image),
+    strait: () => strait(width, height, image),
+    shadowPlay: () => shadowPlay(width, height, image),
     clouds: () => clouds(width),
     snow: () => snow(width, height),
   };

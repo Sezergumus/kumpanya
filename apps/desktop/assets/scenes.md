@@ -11,7 +11,7 @@ Finished by hand after that:
 - Amphora: made smaller, with more clay and more of the key band around it.
 - Grotesque: made smaller on the wall, with three of our own monsters.
 
-Positions in `lib/scene.ts` (eyes, chimney, shore line) belong to these files, so check them after a change.
+Positions in `lib/scene.ts` (puppets, chimney, shore lines) belong to these files, so check them after a change.
 
 ## Alps
 
@@ -67,13 +67,31 @@ Subject: a sixteenth century Ottoman Iznik tile panel that fills the whole pictu
 Style: authentic hand painted underglaze Iznik ceramic photographed straight on, fine dark outlines, slightly raised coral red, soft glossy glaze, tiny irregularities of the brush, even soft light.
 Palette: milk white, cobalt blue, turquoise, coral red, a little emerald green. Bright, clean, low contrast background.
 
+## Karagöz
+
+Subject: a traditional Turkish KaragÃ¶z shadow play. In the upper middle a softly glowing cream cloth screen, lit from behind by one warm oil lamp, with soft edges that fade into a very dark warm room. On the screen exactly two flat jointed leather shadow puppets in side view face each other with a clear gap between them: on the right KaragÃ¶z with a round black beard, a big round turban hat, red and olive green clothes and one long arm raised; on the left Hacivat with a pointed beard, a tall pointed hat and blue and green clothes. Both whole, of the same height. The two puppets together are not wider than 40 percent of the picture and stand between 10 and 45 percent from the top. The lower half and the outer quarters are almost empty dark warm brown, with only a faint glow of the lamp.
+Style: authentic translucent camel leather puppets with small punched holes and fine black outlines, stained glass colors shining through, photographed straight on, natural.
+Palette: warm cream and amber light, ruby red, olive green, deep blue, dark brown to black. The puppets are the only figures. No strings, no hands, no visible sticks.
+
+## Bosphorus
+
+Subject: the Bosphorus in Istanbul at dusk. Exactly in the centre the Maiden's Tower: a white square tower with a balcony and a grey pointed dome with a flagpole, next to its low white building, whole, on its tiny rock islet in the water, windows warmly lit. Behind it the far shore as a low violet silhouette with a few domes and slim minarets, many tiny lights. The tower and islet are not wider than 26 percent of the picture and stand between 14 and 45 percent from the top; the straight waterline of the far shore is at 41 percent from the top and runs across the full width. A thin crescent moon left of the tower. The lower half is calm open water with soft reflections. No boats, no birds.
+Style: masterful 16-bit era pixel art made on a 384x256 pixel canvas and enlarged with hard square pixels of exactly 4x4. Limited palette of about 48 colors, clean clusters, hand-placed highlights, no blur, no anti-aliasing, no smooth gradients.
+Palette: dusk sky from deep plum over magenta to a narrow warm peach band at the horizon, slate violet water with pink reflections, warm amber windows. Fairly dark.
+
+## Kilim
+
+Subject: a flat woven Anatolian kilim that fills the whole picture, photographed straight from above. Exactly in the centre one large stepped diamond medallion with hooked outlines and inside it the elibelinde (hands on hips) motif, with one small eight-pointed star on the left and one on the right. The medallion and stars together are not wider than 44 percent of the picture and stand between 11 and 46 percent from the top, all whole. One narrow band of small geometric ram's horn motifs runs straight across the full width at 5 percent from the top. The lower half is a plain woven madder red field.
+Style: authentic handwoven wool kilim, visible fine weave with small slits, slight color changes of natural dye, crisp stepped geometric shapes, soft even light.
+Palette: deep madder red field, indigo blue, cream wool, ochre yellow, a little dark green. Fairly dark and calm.
+
 ## Added to Rain, Orbit, Grotesque and Meadow
 
 Format: 3:2 landscape, 1536x1024 pixels. It is the background of a desktop app, with chat text on top.
 Composition: the scene must be understood at a glance. Keep the main subject whole and inside the middle 55 percent of the width and the middle 60 percent of the height and away from every edge, because the left and right edges can be cropped. Let the outer edges be simple continuation of the scene. Keep large calm areas.
 Avoid: people, text, letters, logos, signature, watermark, frame, border.
 
-## Added to Alps, Lagoon, Winter, Amphora and Iznik
+## Added to Alps, Lagoon, Winter, Amphora, Iznik, Karagöz, Bosphorus and Kilim
 
 Use this one for new pictures: the subject stays clear of the panels and the start form.
 

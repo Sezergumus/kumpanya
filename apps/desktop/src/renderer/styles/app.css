@@ -468,21 +468,21 @@
 }
 
 /* Hard corners: the pixel scenes, screens and print. */
-:is([data-look='lagoon'], [data-look='meadow'], [data-look='winter'], [data-look='terminal'], [data-look='amber'], [data-look='blueprint'], [data-look='newsprint'])
+:is([data-look='bosphorus'], [data-look='lagoon'], [data-look='meadow'], [data-look='winter'], [data-look='terminal'], [data-look='amber'], [data-look='blueprint'], [data-look='newsprint'])
   :is([class*='rounded-['], .kumpanya-btn, .kumpanya-icon-btn, .kumpanya-code, .kumpanya-composer, .kumpanya-glass) {
   border-radius: 2px !important;
 }
 
-:is([data-look='lagoon'], [data-look='meadow'], [data-look='winter']) :is(h1, .kumpanya-sidebar .app-drag) {
+:is([data-look='bosphorus'], [data-look='lagoon'], [data-look='meadow'], [data-look='winter']) :is(h1, .kumpanya-sidebar .app-drag) {
   font-family: var(--font-mono);
   letter-spacing: -0.03em;
 }
 
-:is([data-look='lagoon'], [data-look='meadow'], [data-look='winter']) :is(.kumpanya-composer, [data-part='start']) {
+:is([data-look='bosphorus'], [data-look='lagoon'], [data-look='meadow'], [data-look='winter']) :is(.kumpanya-composer, [data-part='start']) {
   box-shadow: 0 0 0 1px var(--l2), 4px 4px 0 #00000038 !important;
 }
 
-:is([data-look='lagoon'], [data-look='meadow'], [data-look='winter']) [data-part='message'] {
+:is([data-look='bosphorus'], [data-look='lagoon'], [data-look='meadow'], [data-look='winter']) [data-part='message'] {
   box-shadow: 4px 4px 0 #00000030;
 }
 
@@ -697,6 +697,62 @@
 
 [data-look='iznik'] [data-part='message'] {
   background-color: #1f4fa3 !important;
+}
+
+[data-look='bosphorus'] [data-part='message'] {
+  background-color: #6a2460 !important;
+  border-left: 4px solid var(--ac);
+}
+
+/* Punched leather in front of a lamp: Karagöz. */
+[data-look='karagoz'] :is(.kumpanya-composer, [data-part='start']) {
+  border-color: #a8701f !important;
+  box-shadow: 0 0 40px -12px #e0a04066 !important;
+}
+
+[data-look='karagoz'] :is(.kumpanya-composer, [data-part='start']):focus-within {
+  border-color: var(--ac) !important;
+  box-shadow: 0 0 56px -10px #e0a04099 !important;
+}
+
+[data-look='karagoz'] [data-part='message'] {
+  background-color: #6e1c17 !important;
+  outline: 2px dotted #e8b45c99;
+  outline-offset: -5px;
+  padding: 10px 18px;
+}
+
+/* A woven edge: Kilim. */
+[data-look='kilim'] :is(.kumpanya-composer, [data-part='start'], [data-part='message']) {
+  position: relative;
+  border-radius: 2px !important;
+}
+
+[data-look='kilim'] :is(.kumpanya-composer, [data-part='start']) {
+  border-color: #efe0c6 !important;
+  overflow: visible;
+}
+
+[data-look='kilim'] :is(.kumpanya-composer, [data-part='start']):focus-within {
+  border-color: var(--ac) !important;
+}
+
+[data-look='kilim'] :is(.kumpanya-composer, [data-part='start'])::before {
+  content: '';
+  position: absolute;
+  right: -1px;
+  bottom: 100%;
+  left: -1px;
+  height: 12px;
+  pointer-events: none;
+  background: #24345a
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='12' shape-rendering='crispEdges'><path fill='%23efe0c6' d='M0 12V10H4V8H6V6H8V4H10V2H14V4H16V6H18V8H20V10H24V12Z'/><path fill='%23a3262a' d='M8 12V10H10V8H14V10H16V12Z'/></svg>")
+    0 0 / 24px 12px repeat-x;
+}
+
+[data-look='kilim'] [data-part='message'] {
+  background-color: #24345a !important;
+  border-right: 4px solid #e0a63a;
 }
 
 /* A technical drawing: Blueprint. */

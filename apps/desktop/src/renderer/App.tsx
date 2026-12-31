@@ -48,7 +48,7 @@ import {
   getDaemonBootstrap,
   type ConnectionStatus,
 } from './lib/client';
-import { applyLook, readLastLook, readOwnPicture, saveLastLook, THEMES } from './lib/look';
+import { applyLook, readLastLook, readOwnPicture, saveLastLook, stepTheme, THEMES } from './lib/look';
 import { hasTalk } from './lib/crew';
 import { getTaskBucket } from './lib/taskGrouping';
 import { useTestOffer } from './lib/testOffer';
@@ -2329,6 +2329,12 @@ export function App() {
     }
   };
 
+  const goToTheme = (step: 1 | -1) => {
+    const theme = stepTheme(settings.theme, step);
+    void handleSelectTheme(theme);
+    notify(`Theme: ${THEMES[theme].label}`);
+  };
+
   const handleToggleTheme = useCallback(() => {
     const nextTheme = themeMode === 'light' ? 'dark' : 'light';
     setSettings((prev) => ({ ...prev, theme: nextTheme }));
@@ -2762,6 +2768,12 @@ export function App() {
         break;
       case 'previousTab':
         goToTab(-1);
+        break;
+      case 'nextTheme':
+        goToTheme(1);
+        break;
+      case 'previousTheme':
+        goToTheme(-1);
         break;
       case 'closeTab':
         if (activeView === 'diff') handleViewChange('stream');
@@ -3452,6 +3464,7 @@ export function App() {
         open={paletteOpen}
         platform={platform}
         theme={themeMode}
+        look={settings.theme}
         projects={projects}
         tasks={tasks}
         bots={bots}
@@ -3475,6 +3488,7 @@ export function App() {
         onVerify={handleQuickVerify}
         onToggleTheme={handleToggleTheme}
         onOpenThemes={() => setActiveView('themes')}
+        onSelectTheme={(theme) => void handleSelectTheme(theme)}
         onOpenShortcuts={() => openSettings('shortcuts')}
         onOpenSettings={() => openSettings('general')}
         onRescanClis={() => void handleRescanClis()}

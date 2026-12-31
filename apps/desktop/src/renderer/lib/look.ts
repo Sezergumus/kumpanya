@@ -3,8 +3,11 @@ import { DEFAULT_THEME_OPTIONS, THEME_IDS, type ThemeId, type ThemeOptions } fro
 import alps from '../assets/scenes/alps.webp?inline';
 import amphora from '../assets/scenes/amphora.webp?inline';
 import babel from '../assets/scenes/babel.webp?inline';
+import bosphorus from '../assets/scenes/bosphorus.webp?inline';
 import grotesque from '../assets/scenes/grotesque.webp?inline';
 import iznik from '../assets/scenes/iznik.webp?inline';
+import karagoz from '../assets/scenes/karagoz.webp?inline';
+import kilim from '../assets/scenes/kilim.webp?inline';
 import lagoon from '../assets/scenes/lagoon.webp?inline';
 import meadow from '../assets/scenes/meadow.webp?inline';
 import orbit from '../assets/scenes/orbit.webp?inline';
@@ -35,7 +38,7 @@ export const THEMES: Record<ThemeId, ThemeInfo> = {
     accent: '#d39084',
     bg: '#0f1219',
     side: '#11141d',
-    scene: { picture: alps, subjectMiddle: 0.31, motion: 'mist' },
+    scene: { picture: alps, subjectMiddle: 0.31 },
   },
   rain: {
     label: 'Rain',
@@ -59,7 +62,7 @@ export const THEMES: Record<ThemeId, ThemeInfo> = {
     accent: '#8c2f3c',
     bg: '#fbf3e4',
     side: '#f5e8d2',
-    scene: { picture: grotesque, subjectMiddle: 0.38, motion: 'blink' },
+    scene: { picture: grotesque, subjectMiddle: 0.38 },
   },
   lagoon: {
     label: 'Lagoon',
@@ -117,6 +120,30 @@ export const THEMES: Record<ThemeId, ThemeInfo> = {
     side: '#edf3f7',
     scene: { picture: iznik, subjectMiddle: 0.33 },
   },
+  karagoz: {
+    label: 'Karagöz',
+    mode: 'dark',
+    accent: '#e0a040',
+    bg: '#120a04',
+    side: '#160d05',
+    scene: { picture: karagoz, subjectMiddle: 0.34, motion: 'shadowPlay' },
+  },
+  kilim: {
+    label: 'Kilim',
+    mode: 'dark',
+    accent: '#e0a63a',
+    bg: '#2a0a0c',
+    side: '#310c0e',
+    scene: { picture: kilim, subjectMiddle: 0.3 },
+  },
+  bosphorus: {
+    label: 'Bosphorus',
+    mode: 'dark',
+    accent: '#ff8f66',
+    bg: '#1d1038',
+    side: '#221342',
+    scene: { picture: bosphorus, pixel: 4, subjectMiddle: 0.34, motion: 'strait' },
+  },
   terminal: {
     label: 'Terminal',
     mode: 'dark',
@@ -171,10 +198,16 @@ export const THEMES: Record<ThemeId, ThemeInfo> = {
 export const THEME_GROUPS: readonly { title: string; ids: readonly ThemeId[] }[] = [
   { title: 'Plain', ids: ['light', 'dark'] },
   { title: 'Photo', ids: ['alps', 'rain', 'orbit'] },
-  { title: 'Art', ids: ['babel', 'wave', 'amphora', 'iznik', 'grotesque'] },
-  { title: 'Pixel', ids: ['lagoon', 'meadow', 'winter'] },
+  { title: 'Art', ids: ['babel', 'wave', 'amphora', 'iznik', 'karagoz', 'kilim', 'grotesque'] },
+  { title: 'Pixel', ids: ['bosphorus', 'lagoon', 'meadow', 'winter'] },
   { title: 'Text only', ids: ['terminal', 'amber', 'blueprint', 'manuscript', 'newsprint', 'ink'] },
 ];
+
+/** The theme before or after this one, in the order of that page. */
+export function stepTheme(theme: ThemeId, step: 1 | -1): ThemeId {
+  const ids = THEME_GROUPS.flatMap((group) => group.ids);
+  return ids[(ids.indexOf(theme) + step + ids.length) % ids.length]!;
+}
 
 export interface Look extends ThemeOptions {
   theme: ThemeId;
