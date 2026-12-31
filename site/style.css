@@ -32,7 +32,11 @@ p { text-wrap: pretty; }
 
 /* ---- The journey through the painting ---- */
 .journey { position: relative; background: var(--sky); }
-.stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; background: var(--sky) url(art/babel-small.webp) center top / cover; }
+/* On phones the bars of the browser come and go. The painting fills the window without them, the words stay
+   where they are with them, and paper covers the --under between the two. So nothing jumps and no gap opens. */
+.journey { --under: 0px; }
+@supports (height: 100lvh) { .journey { --under: calc(100lvh - 100svh); } }
+.stage { position: sticky; top: 0; height: 100vh; height: 100lvh; overflow: hidden; background: var(--sky) url(art/babel-small.webp) center top / cover; }
 .stage.ready { background-image: none; }
 .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .stage h1 { position: absolute; inset: 0; transform-origin: 0 0; will-change: transform; font-size: 5.7vw; line-height: 1.22; letter-spacing: -0.02em; }
@@ -46,7 +50,7 @@ p { text-wrap: pretty; }
 .bar nav a { text-decoration: none; }
 .bar nav a:hover { text-decoration: underline; }
 
-.steps { display: flow-root; position: relative; z-index: 2; margin-top: -100vh; margin-top: -100svh; pointer-events: none; }
+.steps { display: flow-root; position: relative; z-index: 2; margin-top: -100vh; margin-top: -100lvh; pointer-events: none; }
 .steps > * { pointer-events: none; }
 .steps a { pointer-events: auto; }
 .intro { height: 145vh; position: relative; }
@@ -80,12 +84,12 @@ p { text-wrap: pretty; }
 
 /* The words stand under the painting, what happens stands in it. */
 .scenes { position: absolute; inset: 0; overflow: hidden; }
-.words { position: absolute; inset: auto 0 0; min-height: var(--strip, clamp(150px, 21vh, 220px)); padding: 20px var(--edge); display: grid; grid-template-columns: auto minmax(0, 1.5fr) minmax(0, 1fr); gap: 0 14px; align-items: center; align-content: center; isolation: isolate; color: #2a1d12; transform: translateY(calc(100% + 40px)); transition: transform .5s cubic-bezier(.22, 1, .36, 1); }
+.words { position: absolute; inset: auto 0 var(--under); min-height: var(--strip, clamp(150px, 21vh, 220px)); padding: 20px var(--edge); display: grid; grid-template-columns: auto minmax(0, 1.5fr) minmax(0, 1fr); gap: 0 14px; align-items: center; align-content: center; isolation: isolate; color: #2a1d12; transform: translateY(calc(100% + 40px + var(--under))); transition: transform .5s cubic-bezier(.22, 1, .36, 1); }
 .on > .words, .past > .words { transform: none; }
 .past > .words > * { opacity: 0; }
 /* A sheet of paper with a torn upper edge. */
 .words::before { content: ''; position: absolute; z-index: -1; inset: auto 0 calc(100% - 26px); height: 46px; background: url(art/torn.webp) 0 0 / auto 100%; filter: drop-shadow(0 -3px 4px rgb(30 20 5 / 38%)); }
-.words::after { content: ''; position: absolute; z-index: -1; inset: 14px 0 0; background: #f3ead3 url(art/paper.webp); }
+.words::after { content: ''; position: absolute; z-index: -1; inset: 14px 0 calc(-1 * var(--under)); background: #f3ead3 url(art/paper.webp); }
 /* Capital, headline, text and buttons share one axis. */
 .words { --tile: clamp(124px, 9.6vw, 160px); }
 .initial { width: var(--tile); height: auto; overflow: visible; }
@@ -94,7 +98,7 @@ p { text-wrap: pretty; }
 .words p { padding-right: 124px; font-size: clamp(18px, 1.4vw, 23px); line-height: 1.4; }
 .flown .words { display: flex; justify-content: center; align-items: center; text-align: center; }
 .flown .words p { padding: 0; max-width: 44em; font-weight: 600; font-size: clamp(19px, 1.6vw, 25px); text-wrap: balance; }
-.walk { position: absolute; z-index: 2; right: var(--edge); bottom: 0; height: var(--strip); display: flex; align-items: center; gap: 8px; color: #2a1d12; transition: opacity .2s ease, visibility .2s; }
+.walk { position: absolute; z-index: 2; right: var(--edge); bottom: var(--under); height: var(--strip); display: flex; align-items: center; gap: 8px; color: #2a1d12; transition: opacity .2s ease, visibility .2s; }
 .walk[inert] { opacity: 0; visibility: hidden; }
 .walk button { position: relative; width: 38px; height: 38px; padding: 0; display: grid; place-items: center; border: 1px solid #2a1d1261; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
 .walk button::after { content: ''; position: absolute; inset: -5px -4px; } /* easier to hit than it looks */

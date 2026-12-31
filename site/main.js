@@ -133,7 +133,7 @@ function pen(p) {
 /** The words stand under the painting, so the camera aims at the part above them. */
 function sceneCamera({ el, words }) {
   const { w, h } = view;
-  const free = h - words.offsetHeight;
+  const free = h - words.offsetHeight - view.under;
   const { near, tablet, look } = el.dataset;
   const [fx, fy, fw] = numbers(!isNarrow() ? look : w > 520 && tablet ? tablet : near);
   // In a low window the camera steps back, so that the scene still fits.
@@ -165,7 +165,7 @@ function fit({ el, spot }, cam) {
 }
 
 function measure() {
-  view = { w: stage.clientWidth, h: stage.clientHeight, dpr: Math.min(devicePixelRatio || 1, MOST_PIXELS) };
+  view = { w: stage.clientWidth, h: stage.clientHeight, under: parseFloat(getComputedStyle(walk).bottom) || 0, dpr: Math.min(devicePixelRatio || 1, MOST_PIXELS) };
   for (const c of [back, front]) {
     c.width = Math.round(view.w * view.dpr);
     c.height = Math.round(view.h * view.dpr);
@@ -212,7 +212,7 @@ function target() {
   return {
     scale,
     x: clamp(a.cam.x + (b.cam.x - a.cam.x) * s, halfW, 1 - halfW),
-    y: clamp(a.cam.y + (b.cam.y - a.cam.y) * s, halfH - SKY, TALL - halfH + ((scenes[0].words.offsetHeight - TORN) * (n === 1 ? t : 1)) / scale),
+    y: clamp(a.cam.y + (b.cam.y - a.cam.y) * s, halfH - SKY, TALL - halfH + ((scenes[0].words.offsetHeight + view.under - TORN) * (n === 1 ? t : 1)) / scale),
   };
 }
 
@@ -363,12 +363,12 @@ function draw(now) {
   const f = front.getContext('2d');
   f.setTransform(dpr, 0, 0, dpr, 0, 0);
   f.clearRect(0, 0, w, h);
+  document.documentElement.style.setProperty('--pitch', clamp(1 - gone * 5, 0, 1));
   title.style.visibility = gone >= 1 ? 'hidden' : 'visible';
   if (gone < 1) {
     const hx = w / 2 - hero.x * hero.scale;
     const hy = h / 2 - hero.y * hero.scale;
     title.style.transform = `translate(${left - hx * k}px, ${top - hy * k}px) scale(${k})`;
-    document.documentElement.style.setProperty('--pitch', clamp(1 - gone * 5, 0, 1));
     title.style.setProperty('--in', `${gone * 26}vw`);
     if (pictures.tower.ready && !isNarrow()) {
       f.imageSmoothingQuality = 'high';
