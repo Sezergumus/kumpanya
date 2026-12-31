@@ -10,6 +10,7 @@ import {
   guestAsBot,
   isTestableFile,
   isTestFile,
+  PROVIDER_LABELS,
   PROVIDER_ORDER,
   PERMISSION_MODE_ORDER,
   DEFAULT_SCHEDULE_PROMPT,
@@ -20,17 +21,21 @@ import {
   type AgentEvent,
   type Bot,
   type CliUsageSummary,
+  type CommandGuess,
   type DaemonWsMessage,
   type DetectedCli,
   type DiffResult,
   type GuestBot,
   type Orchestration,
   type OrchestrationSubtask,
+  type Project,
+  type ProjectChecks,
   type ProviderId,
   type RpcMethod,
   type RpcMethodMap,
   type RpcResponse,
   type QueuedMessage,
+  type RunFailure,
   type RunRecord,
   type Artifact,
   type Task,
@@ -48,7 +53,7 @@ import {
   VERIFICATION_JSON_SCHEMA,
 } from '../cli/adapters/index.js';
 import { prepareAttachments, removeOldPastedFiles, savePastedFile } from '../attachments.js';
-import { buildTitlePrompt, parseTitle, pickTitleModel, titleFromMessage } from '../cli/chat-title.js';
+import { buildTitlePrompt, parseTitle, pickSmallModel, titleFromMessage } from '../cli/chat-title.js';
 import type { McpServerRef } from '../cli/adapters/types.js';
 import { RunProcessManager } from '../cli/process.js';
 import { detectInstalledClis, enrichCliModels, resolveExecutable } from '../cli/resolve.js';
@@ -61,6 +66,7 @@ import { interruptionNote, undoNote } from './interruption.js';
 import { PlanRunner } from './plan-runner.js';
 import { assignWorkers, keepGuestDistinct } from './plan-workers.js';
 import { handoverNote } from './handover.js';
+import { buildCommandPrompt, collectEvidence, parseCommandReply } from '../git/command-guess.js';
 import { prepareRun, suggestChecks, suggestRun } from '../git/project-run.js';
 import {
   describeFailedChecks,
@@ -98,7 +104,7 @@ const DAEMON_VERSION = '0.1.0';
 const MAX_BODY_BYTES = 10 * 1024 * 1024;
 const DISCARD_CANCEL_WAIT_MS = 2000;
 const SCHEDULE_TICK_MS = 20_000;
-const TITLE_TIMEOUT_MS = 60_000;
+const SMALL_MODEL_TIMEOUT_MS = 60_000;
 const USAGE_FRESH_MS = 60_000;
 const USAGE_STALE_MS = 5 * 60_000;
 const MAX_ARTIFACTS = 200;
@@ -485,6 +491,52 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     if (updated) broadcast({ type: 'task.updated', task: updated });
   }
 
+  /** The answer of a small model that sees nothing but the prompt. Undefined when it gives none. */
+  async function askSmallModel(provider: ProviderId, model: string, prompt: string): Promise<string | undefined> {
+    if (closePromise) return undefined;
+    const adapter = getAdapter(provider);
+    // An empty place, so that it cannot read the project or load its rules.
+    const cwd = os.tmpdir();
+    const spec = adapter.buildVerifySpec({ cwd, prompt, model });
+    const resolved = resolveExecutable(spec.binName, store.getSettings().cliOverrides[provider]);
+    if (!resolved) return undefined;
+
+    const id = `small-${crypto.randomUUID()}`;
+    let seq = 0;
+    let finalText: string | undefined;
+    const texts: string[] = [];
+    const parser = adapter.createParser({ runId: id, taskId: id, provider, nextSeq: () => ++seq });
+    const read = (events: AgentEvent[]) => {
+      for (const event of events) {
+        if (event.type === 'text.completed' && !event.parentCallId) texts.push(event.text);
+        else if (event.type === 'run.completed' && event.finalText) finalText = event.finalText;
+      }
+    };
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => processManager.cancel(id), SMALL_MODEL_TIMEOUT_MS);
+      timer.unref();
+      const finish = (answer?: string) => {
+        clearTimeout(timer);
+        resolve(answer);
+      };
+      processManager.start({
+        runId: id,
+        command: resolved.command,
+        args: [...resolved.prefixArgs, ...spec.args],
+        cwd,
+        stdinPrompt: spec.stdinPrompt,
+        env: spec.env,
+        onStdoutLine: (line) => read(parser.pushLine(line)),
+        onStderrLine: () => {},
+        onError: () => finish(),
+        onClose: (code) => {
+          read(parser.flush());
+          finish(code === 0 ? (finalText ?? texts.at(-1)) : undefined);
+        },
+      });
+    });
+  }
+
   /** Asks a small model for a title. Any failure keeps the title taken from the message. */
   async function writeChatTitle(
     taskId: string,
@@ -494,46 +546,65 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     firstTitle: string,
   ): Promise<void> {
     const cli = (await detectClisCached()).find((c) => c.id === provider);
-    const model = pickTitleModel(provider, cli?.models ?? [], chatModel);
-    if (!model || closePromise) return;
+    const model = pickSmallModel(provider, cli?.models ?? [], chatModel);
+    if (!model) return;
+    const title = parseTitle((await askSmallModel(provider, model, buildTitlePrompt(message))) ?? '');
+    // A different title means the user renamed or deleted the chat meanwhile.
+    if (title && !closePromise && store.getTask(taskId)?.title === firstTitle) setTaskTitle(taskId, title);
+  }
 
-    const adapter = getAdapter(provider);
-    const cwd = os.tmpdir();
-    const spec = adapter.buildVerifySpec({ cwd, prompt: buildTitlePrompt(message), model });
-    const resolved = resolveExecutable(spec.binName, store.getSettings().cliOverrides[provider]);
-    if (!resolved) return;
+  /** The last answer about each project. The same files are not paid for twice. */
+  const commandGuesses = new Map<string, { evidence: string; guess: Promise<CommandGuess> }>();
 
-    const id = `title-${crypto.randomUUID()}`;
-    let seq = 0;
-    let finalText: string | undefined;
-    const texts: string[] = [];
-    const parser = adapter.createParser({ runId: id, taskId, provider, nextSeq: () => ++seq });
-    const read = (events: AgentEvent[]) => {
-      for (const event of events) {
-        if (event.type === 'text.completed' && !event.parentCallId) texts.push(event.text);
-        else if (event.type === 'run.completed' && event.finalText) finalText = event.finalText;
+  /** Lets a small model find the commands of a project. Throws when none can tell. */
+  async function askCommands(project: Project, failure?: RunFailure): Promise<CommandGuess> {
+    const settings = store.getSettings();
+    if (!settings.aiCommands) throw new RpcError('AI_OFF', 'Looking for commands with AI is off in the settings.');
+    const folder = failure ? requireTask(failure.taskId).worktreePath : project.path;
+    const evidence = await collectEvidence(folder);
+
+    const ask = async (): Promise<CommandGuess> => {
+      const clis = (await detectClisCached()).filter((c) => c.installed && getAdapter(c.id).supportsVerify);
+      clis.sort((a, b) => Number(b.id === settings.defaultProvider) - Number(a.id === settings.defaultProvider));
+      const small = clis.flatMap((cli) => {
+        const model = pickSmallModel(cli.id, cli.models ?? [], settings.defaultModels?.[cli.id]);
+        const label = cli.models?.find((m) => m.id === model)?.label ?? model;
+        return model ? [{ provider: cli.id, model, label }] : [];
+      });
+      if (small.length === 0) throw new RpcError('NO_SMALL_MODEL', 'No installed CLI has a small model for this.');
+      const prompt = buildCommandPrompt(evidence.text, process.platform === 'win32', failure);
+      // The first one may not be signed in.
+      for (const { provider, model, label } of small.slice(0, 2)) {
+        const guess = parseCommandReply((await askSmallModel(provider, model, prompt)) ?? '', evidence);
+        if (guess) return { ...guess, by: `${PROVIDER_LABELS[provider]}, ${label}` };
       }
+      throw new RpcError('NO_ANSWER', 'The small model gave no answer that could be read.');
     };
-    const timer = setTimeout(() => processManager.cancel(id), TITLE_TIMEOUT_MS);
-    timer.unref();
-    processManager.start({
-      runId: id,
-      command: resolved.command,
-      args: [...resolved.prefixArgs, ...spec.args],
-      cwd,
-      stdinPrompt: spec.stdinPrompt,
-      env: spec.env,
-      onStdoutLine: (line) => read(parser.pushLine(line)),
-      onStderrLine: () => {},
-      onError: () => clearTimeout(timer),
-      onClose: (code) => {
-        clearTimeout(timer);
-        read(parser.flush());
-        const title = code === 0 ? parseTitle(finalText ?? texts.at(-1) ?? '') : undefined;
-        // A different title means the user renamed or deleted the chat meanwhile.
-        if (title && store.getTask(taskId)?.title === firstTitle) setTaskTitle(taskId, title);
-      },
+
+    if (failure) return ask();
+    const known = commandGuesses.get(project.id);
+    if (known?.evidence === evidence.text) return known.guess;
+    const entry = { evidence: evidence.text, guess: ask() };
+    commandGuesses.set(project.id, entry);
+    // The next question may find a CLI that works.
+    entry.guess.catch(() => {
+      if (commandGuesses.get(project.id) === entry) commandGuesses.delete(project.id);
     });
+    return entry.guess;
+  }
+
+  /** The test command of a project. A small model is asked only when there are tests nobody could place. */
+  async function findChecks(project: Project): Promise<ProjectChecks & { reason?: string }> {
+    const checks = await suggestChecks(project.path, project.run);
+    if (checks.test || !store.getSettings().aiCommands) return checks;
+    if (!(await collectEvidence(project.path)).hasTests) return checks;
+    try {
+      const { test, setup, reason, by } = await askCommands(project);
+      if (!test) return checks;
+      return { test, setup: project.run?.setup || setup || checks.setup, reason: `${reason} (${by})` };
+    } catch {
+      return checks;
+    }
   }
 
   function crewOf(seat: CrewSeat): Bot[] {
@@ -765,7 +836,8 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     if (!project || project.checks?.test || !fs.existsSync(task.worktreePath)) return false;
     const { files } = await getWorktreeDiff(task.worktreePath);
     if (!files.some((f) => isTestableFile(f.path)) || files.some((f) => isTestFile(f.path))) return false;
-    return !(await suggestChecks(task.worktreePath)).test;
+    if ((await suggestChecks(task.worktreePath)).test) return false;
+    return !(await findChecks(project)).test;
   }
 
   /** Where the files of a task can be. The work of a merged worktree lives on in the project. */
@@ -1966,8 +2038,8 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
           // A plan that cannot start stays open with its button.
           void (async () => {
             // The app runs a test command by itself only after the user has seen it once.
-            const { checks, path, run } = requireProject(projectId);
-            const isUnseen = !checks && (await suggestChecks(path, run)).test !== '';
+            const project = requireProject(projectId);
+            const isUnseen = !project.checks && (await findChecks(project)).test !== '';
             if (planApproval === 'never' || !isUnseen) await executeOrchestration(next.id);
           })().catch(() => {});
         }
@@ -2260,7 +2332,12 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       case 'project.suggestChecks': {
         const p = params as RpcMethodMap['project.suggestChecks']['params'];
         const project = requireProject(p.projectId);
-        return (await suggestChecks(project.path, project.run)) as RpcMethodMap[M]['result'];
+        return (await findChecks(project)) as RpcMethodMap[M]['result'];
+      }
+
+      case 'project.askCommands': {
+        const p = params as RpcMethodMap['project.askCommands']['params'];
+        return (await askCommands(requireProject(p.projectId), p.failure)) as RpcMethodMap[M]['result'];
       }
 
       case 'project.setChecks': {

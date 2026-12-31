@@ -100,6 +100,7 @@ export function SettingsModal({
   const [reviewJobs, setReviewJobs] = useState(settings.reviewJobs);
   const [planApproval, setPlanApproval] = useState(settings.planApproval);
   const [autoTitles, setAutoTitles] = useState(settings.autoTitles);
+  const [aiCommands, setAiCommands] = useState(settings.aiCommands);
   const [hiddenParts, setHiddenParts] = useState(settings.hiddenParts);
   const [testDrafts, setTestDrafts] = useState<Record<string, TestsDraft>>({});
   const [saving, setSaving] = useState(false);
@@ -136,6 +137,7 @@ export function SettingsModal({
       setPlanApproval(settings.planApproval);
       setReviewJobs(settings.reviewJobs);
       setAutoTitles(settings.autoTitles);
+      setAiCommands(settings.aiCommands);
       setHiddenParts(settings.hiddenParts);
     }
   }, [open, settings]);
@@ -182,6 +184,7 @@ export function SettingsModal({
         planApproval,
         reviewJobs,
         autoTitles,
+        aiCommands,
         hiddenParts,
       });
       setSaved(true);
@@ -355,6 +358,23 @@ export function SettingsModal({
                       label="Name chats with AI"
                       checked={autoTitles}
                       onChange={setAutoTitles}
+                    />
+                  </div>
+
+                  {/* Commands */}
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      <div className="text-[13px] font-medium" style={{ color: 'var(--ink)' }}>
+                        Find run and test commands with AI
+                      </div>
+                      <div className="mt-0.5 text-[12px]" style={{ color: 'var(--mu)' }}>
+                        Asks a small model when the project files do not make them clear. You confirm them before they run.
+                      </div>
+                    </div>
+                    <Switch
+                      label="Find run and test commands with AI"
+                      checked={aiCommands}
+                      onChange={setAiCommands}
                     />
                   </div>
 

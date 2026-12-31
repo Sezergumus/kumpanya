@@ -159,6 +159,17 @@ export const RpcParamSchemas = {
   'project.add': z.object({ path: z.string().min(1) }),
   'project.remove': z.object({ projectId: z.string().min(1) }),
   'project.suggestRun': z.object({ projectId: z.string().min(1) }),
+  'project.askCommands': z.object({
+    projectId: z.string().min(1),
+    failure: z
+      .object({
+        taskId: z.string().min(1),
+        command: z.string().max(1000),
+        setup: z.string().max(1000),
+        output: z.string().max(20_000),
+      })
+      .optional(),
+  }),
   'project.suggestChecks': z.object({ projectId: z.string().min(1) }),
   'project.setChecks': z.object({
     projectId: z.string().min(1),
@@ -391,6 +402,7 @@ export const RpcParamSchemas = {
     planApproval: z.enum(PLAN_APPROVALS).optional(),
     reviewJobs: z.boolean().optional(),
     autoTitles: z.boolean().optional(),
+    aiCommands: z.boolean().optional(),
     hiddenParts: z.array(z.enum(UI_PARTS)).optional(),
   }),
 } as const;

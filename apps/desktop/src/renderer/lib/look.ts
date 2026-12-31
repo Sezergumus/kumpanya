@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { DEFAULT_THEME_OPTIONS, THEME_IDS, type ThemeId, type ThemeOptions } from '@kumpanya/protocol';
+import alpsPainted from '../assets/scenes/alps-painted.webp?inline';
+import alpsPhoto from '../assets/scenes/alps-photo.webp?inline';
 import blossom from '../assets/scenes/blossom.webp?inline';
 import circuit from '../assets/scenes/circuit.webp?inline';
 import dunes from '../assets/scenes/dunes.webp?inline';
@@ -26,6 +28,8 @@ export const THEMES: Record<ThemeId, ThemeInfo> = {
   light: { label: 'Light', mode: 'light', accent: '#2a62e4', bg: '#ffffff', side: '#f3f3f4' },
   dark: { label: 'Dark', mode: 'dark', accent: '#2a62e4', bg: '#141517', side: '#0e0f10' },
   peaks: { label: 'Peaks', mode: 'dark', accent: '#d39084', bg: '#0f1219', side: '#11141d', scene: peaks },
+  'alps-painted': { label: 'Alps, painted', mode: 'dark', accent: '#d39084', bg: '#0f1219', side: '#11141d', scene: alpsPainted },
+  'alps-photo': { label: 'Alps, photo', mode: 'dark', accent: '#d39084', bg: '#0f1219', side: '#11141d', scene: alpsPhoto },
   harbour: { label: 'Harbour', mode: 'dark', accent: '#e08a4f', bg: '#0f0d17', side: '#120f1b', scene: harbour },
   pines: { label: 'Pines', mode: 'dark', accent: '#6fa26c', bg: '#080d0b', side: '#0a100d', scene: pines },
   hills: { label: 'Hills', mode: 'light', accent: '#2f7d5b', bg: '#fbf8f1', side: '#f4efe4', scene: hills },
@@ -40,7 +44,7 @@ export const THEMES: Record<ThemeId, ThemeInfo> = {
 /** The order of the page with all themes. */
 export const THEME_GROUPS: readonly { title: string; ids: readonly ThemeId[] }[] = [
   { title: 'Plain', ids: ['light', 'dark'] },
-  { title: 'Places', ids: ['peaks', 'harbour', 'pines', 'hills', 'dunes', 'blossom'] },
+  { title: 'Places', ids: ['alps-painted', 'alps-photo', 'peaks', 'harbour', 'pines', 'hills', 'dunes', 'blossom'] },
   { title: 'Seasons', ids: ['newyear', 'spooky'] },
   { title: 'Technology', ids: ['circuit', 'orbit'] },
 ];

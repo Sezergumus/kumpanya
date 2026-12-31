@@ -8,6 +8,9 @@ const LAST_PORT = 4999;
 const CHECK_EVERY_MS = 400;
 /** A project that prints another address may still open the port it was given. */
 const OTHER_PORT_WAIT_MS = 4000;
+const MAX_OUTPUT_CHARS = 6000;
+/** Titles of windows and links. */
+const OTHER_CODES = /\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)/g;
 const ANSI_CODES = /\u001b\[[0-9;?]*[A-Za-z]/g;
 const LOCAL_ADDRESS = /(https?):\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\]):(\d{2,5})/g;
 
@@ -113,6 +116,12 @@ export class DevServers {
     }
     this.change(state, {});
     void this.waitForPage(state);
+  }
+
+  /** The end of what a program wrote, as plain text. */
+  getOutput(taskId: string): string {
+    const text = this.terminals.getOutput(outputId(taskId)).replace(OTHER_CODES, '').replace(ANSI_CODES, '');
+    return text.replace(/\r+\n?/g, '\n').replace(/\n{3,}/g, '\n\n').trim().slice(-MAX_OUTPUT_CHARS);
   }
 
   async stop(taskId: string): Promise<void> {

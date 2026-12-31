@@ -49,6 +49,27 @@ export interface ProjectRun {
   copy: string[];
 }
 
+/** A start that ended with an error. */
+export interface RunFailure {
+  taskId: string;
+  command: string;
+  setup: string;
+  output: string;
+}
+
+/** What a small model thinks of a project. Nothing of it runs before the user agrees. */
+export interface CommandGuess {
+  command: string;
+  setup: string;
+  test: string;
+  /** One sentence for the user. */
+  reason: string;
+  /** The model that answered. */
+  by: string;
+  /** Another command does not help, something in the project has to change. */
+  isProjectFault: boolean;
+}
+
 /** Commands the app runs by itself on the work of a job. */
 export interface ProjectChecks {
   /** Empty when the project has no tests. */
@@ -462,6 +483,8 @@ export const THEME_IDS = [
   'light',
   'dark',
   'peaks',
+  'alps-painted',
+  'alps-photo',
   'harbour',
   'pines',
   'hills',
@@ -531,6 +554,8 @@ export interface AppSettings {
   reviewJobs: boolean;
   /** Let a small model name new chats. */
   autoTitles: boolean;
+  /** Let a small model look for the commands that start and test a project. */
+  aiCommands: boolean;
   hiddenParts: UiPart[];
 }
 
@@ -651,13 +676,19 @@ export interface RpcMethodMap {
     params: { projectId: string };
     result: ProjectRun;
   };
+  /** Asks a small model how the project starts, or why a start failed. */
+  'project.askCommands': {
+    params: { projectId: string; failure?: RunFailure };
+    result: CommandGuess;
+  };
   'project.setRun': {
     params: { projectId: string; run: ProjectRun };
     result: Project;
   };
   'project.suggestChecks': {
     params: { projectId: string };
-    result: ProjectChecks;
+    /** `reason` says where a small model found the command. */
+    result: ProjectChecks & { reason?: string };
   };
   'project.setChecks': {
     params: { projectId: string; checks: ProjectChecks };

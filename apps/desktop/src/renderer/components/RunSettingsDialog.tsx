@@ -1,11 +1,12 @@
-import React, { useEffect, useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { Project, ProjectRun } from '@kumpanya/protocol';
+import type { CommandGuess, Project, ProjectRun } from '@kumpanya/protocol';
 import { Button } from './Button';
 
 function Field({
   label,
   hint,
+  was,
   value,
   placeholder,
   disabled,
@@ -14,6 +15,8 @@ function Field({
 }: {
   label: string;
   hint: string;
+  /** The value of the start that failed, when this one is different. */
+  was?: string;
   value: string;
   placeholder: string;
   disabled: boolean;
@@ -40,21 +43,36 @@ function Field({
         style={{ backgroundColor: 'var(--in)', borderColor: 'var(--l2)', color: 'var(--ink)' }}
       />
       <p id={`${id}-hint`} className="mt-1 text-[12px]" style={{ color: 'var(--mu)' }}>
-        {hint}
+        {was === undefined || was === value ? (
+          hint
+        ) : (
+          <>
+            Before: <code className="no-ligatures font-mono break-all">{was || 'nothing'}</code>
+          </>
+        )}
       </p>
     </div>
   );
 }
 
-/** Asks how a project starts. Shown on the first run and from the menu next to the button. */
+/** Asks how a project starts. Shown on the first run, from the menu next to the button and after a failed start. */
 export function RunSettingsDialog({
   project,
   onSuggest,
+  onAsk,
+  isFix = false,
+  onTellBot,
   onSave,
   onClose,
 }: {
   project: Project;
   onSuggest: () => Promise<ProjectRun>;
+  /** Asks a small model. Left out when that is off in the settings. */
+  onAsk?: () => Promise<CommandGuess>;
+  /** Opened for a start that failed, so the model is asked at once. */
+  isFix?: boolean;
+  /** Hands the error to the bot of the task. */
+  onTellBot?: () => void;
   /** Resolves to the error text, or null when it was saved. */
   onSave: (run: ProjectRun, start: boolean) => Promise<string | null>;
   onClose: () => void;
@@ -67,6 +85,58 @@ export function RunSettingsDialog({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [asking, setAsking] = useState(false);
+  const [guess, setGuess] = useState<CommandGuess | null>(null);
+  const [askError, setAskError] = useState<string | null>(null);
+  const isOpen = useRef(true);
+  /** What the user typed is never replaced by an answer that comes later. */
+  const typed = useRef(false);
+  const type = (set: (value: string) => void) => (value: string) => {
+    typed.current = true;
+    set(value);
+  };
+
+  const ask = async () => {
+    if (!onAsk) return;
+    typed.current = false;
+    setAsking(true);
+    setAskError(null);
+    setGuess(null);
+    try {
+      const answer = await onAsk();
+      if (!isOpen.current) return;
+      setGuess(answer);
+      if (typed.current || answer.isProjectFault || !answer.command) return;
+      setCommand(answer.command);
+      setSetup(answer.setup);
+    } catch (err) {
+      if (isOpen.current) setAskError(err instanceof Error ? err.message : 'The model could not be asked.');
+    } finally {
+      if (isOpen.current) setAsking(false);
+    }
+  };
+
+  useEffect(() => {
+    isOpen.current = true;
+    if (isFix) void ask();
+    return () => {
+      isOpen.current = false;
+    };
+    // Only for the dialog as it opens.
+  }, []);
+
+  const answerText = asking
+    ? isFix
+      ? 'Reading the error…'
+      : 'Asking a small model…'
+    : askError
+      ? askError
+      : guess && !guess.command
+        ? `${guess.by} could not tell. ${guess.reason}`
+        : guess
+          ? `${guess.reason} Found by ${guess.by}.`
+          : 'Not sure? A small model can look at the project.';
+
   useEffect(() => {
     if (!loading) return;
     let active = true;
@@ -76,6 +146,7 @@ export function RunSettingsDialog({
         setCommand(run.command);
         setSetup(run.setup);
         setCopy(run.copy.join(', '));
+        if (!run.command) void ask();
       })
       .catch(() => {
         // The guess is only a help. The fields stay empty.
@@ -135,16 +206,17 @@ export function RunSettingsDialog({
         }}
       >
         <h2 id={titleId} className="text-[15px] leading-[1.35] font-semibold">
-          How does {project.name} start?
+          {isFix ? `${project.name} did not start` : `How does ${project.name} start?`}
         </h2>
         <Field
           label="Start command"
           hint="Every task gets its own port, in PORT. Write {port} if the command needs it."
           placeholder={loading ? 'Looking at the project…' : 'npm run dev'}
+          was={isFix ? project.run?.command : undefined}
           value={command}
           disabled={loading}
           autoFocus
-          onChange={setCommand}
+          onChange={type(setCommand)}
         />
         <Field
           label="Setup command"
@@ -152,7 +224,8 @@ export function RunSettingsDialog({
           placeholder={loading ? '' : 'npm install'}
           value={setup}
           disabled={loading}
-          onChange={setSetup}
+          was={isFix ? project.run?.setup : undefined}
+          onChange={type(setSetup)}
         />
         <Field
           label="Files to copy"
@@ -162,6 +235,25 @@ export function RunSettingsDialog({
           disabled={loading}
           onChange={setCopy}
         />
+        {onAsk && !loading && (
+          <div className="mt-4 flex items-center gap-3 border-t pt-4 text-[12px]" style={{ borderColor: 'var(--ln)' }}>
+            <p role="status" className="min-w-0 flex-1 [overflow-wrap:anywhere]" style={{ color: 'var(--mu)' }}>
+              {answerText}
+            </p>
+            {guess?.isProjectFault && onTellBot ? (
+              <Button size="sm" onClick={onTellBot}>
+                Tell the bot
+              </Button>
+            ) : (
+              // The same files get the same answer, only an error can be read again.
+              (!guess || isFix) && (
+                <Button size="sm" disabled={asking || saving} onClick={() => void ask()}>
+                  {guess || askError ? 'Ask again' : 'Ask AI'}
+                </Button>
+              )
+            )}
+          </div>
+        )}
         {error && (
           <p role="alert" className="mt-3 text-[13px]" style={{ color: 'var(--rd)' }}>
             {error}

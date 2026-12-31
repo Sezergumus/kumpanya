@@ -35,6 +35,7 @@ export function TerminalPanel({
   cwd,
   look,
   onRestart,
+  onFix,
   insert,
   onInserted,
 }: {
@@ -44,6 +45,8 @@ export function TerminalPanel({
   look: string;
   /** Left out for a shell, which starts again by itself. */
   onRestart?: () => void;
+  /** Set after a start that failed. */
+  onFix?: () => void;
   /** A command to write behind the prompt. The user runs it. */
   insert?: string;
   onInserted?: () => void;
@@ -207,7 +210,12 @@ export function TerminalPanel({
           className="flex h-14 shrink-0 items-center justify-between gap-3 border-t px-4 text-[12px]"
           style={{ borderColor: 'var(--ln)', color: 'var(--mu)' }}
         >
-          <span className="min-w-0 truncate">{ended}</span>
+          <span className="min-w-0 flex-1 truncate">{onFix ? 'The project stopped with an error.' : ended}</span>
+          {onFix && (
+            <Button size="sm" onClick={onFix}>
+              Fix with AI
+            </Button>
+          )}
           <Button variant="secondary" size="sm" onClick={() => (onRestart ? onRestart() : setSession((n) => n + 1))}>
             Start again
           </Button>

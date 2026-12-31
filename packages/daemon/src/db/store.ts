@@ -59,6 +59,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   planApproval: 'big',
   reviewJobs: true,
   autoTitles: true,
+  aiCommands: true,
   hiddenParts: [],
 };
 
@@ -1840,6 +1841,7 @@ export class DaemonStore {
           (parsed.autoStartPlans ? 'never' : DEFAULT_SETTINGS.planApproval),
         reviewJobs: parsed.reviewJobs !== false,
         autoTitles: parsed.autoTitles !== false,
+        aiCommands: parsed.aiCommands !== false,
         hiddenParts: UI_PARTS.filter((part) => parsed.hiddenParts?.includes(part)),
       };
       if (parsed.defaultModels) {
@@ -1876,6 +1878,7 @@ export class DaemonStore {
       planApproval: patch.planApproval ?? current.planApproval,
       reviewJobs: patch.reviewJobs ?? current.reviewJobs,
       autoTitles: patch.autoTitles ?? current.autoTitles,
+      aiCommands: patch.aiCommands ?? current.aiCommands,
       hiddenParts: patch.hiddenParts ?? current.hiddenParts,
     };
 

@@ -91,7 +91,7 @@ describe('taking back messages', () => {
     } else fs.chmodSync(cli, 0o755);
     daemon = await startDaemon({ kumpanyaHome: file('home') });
     const cliOverrides = { claude: cli, codex: cli, agy: cli, opencode: cli, copilot: cli };
-    await rpc('settings.update', { cliOverrides, autoTitles: false });
+    await rpc('settings.update', { cliOverrides, autoTitles: false, aiCommands: false });
   });
 
   afterEach(async () => {

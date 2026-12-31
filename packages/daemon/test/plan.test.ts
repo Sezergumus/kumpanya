@@ -206,7 +206,7 @@ describe('plans', () => {
         })) as unknown as CliUsageSummary[],
     });
     const cliOverrides = { claude: cli, codex: cli, agy: cli, opencode: cli, copilot: cli };
-    await rpc('settings.update', { cliOverrides, autoTitles: false, planApproval: 'always', reviewJobs: false });
+    await rpc('settings.update', { cliOverrides, autoTitles: false, aiCommands: false, planApproval: 'always', reviewJobs: false });
     projectId = (await rpc('project.add', { path: repo })).id;
   });
 

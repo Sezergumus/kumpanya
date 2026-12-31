@@ -5,6 +5,8 @@ import { Command } from './PlanChecks';
 import { Select } from './Select';
 import { Switch } from './Switch';
 
+type ChecksGuess = ProjectChecks & { reason?: string };
+
 export interface TestsDraft extends ProjectChecks {
   grow: boolean;
 }
@@ -22,17 +24,17 @@ export function ProjectTests({
   initialId: string | null;
   drafts: Readonly<Record<string, TestsDraft>>;
   onChange: (projectId: string, draft: TestsDraft) => void;
-  onSuggest: (projectId: string) => Promise<ProjectChecks | null>;
+  onSuggest: (projectId: string) => Promise<ChecksGuess | null>;
   onWriteTests: (projectId: string) => void;
 }) {
   const [id, setId] = useState(initialId ?? projects[0]?.id ?? '');
-  const [found, setFound] = useState<Record<string, ProjectChecks | null>>({});
+  const [found, setFound] = useState<Record<string, ChecksGuess | null>>({});
   const project = projects.find((p) => p.id === id);
 
   useEffect(() => {
     if (!id) return;
     let active = true;
-    const keep = (checks: ProjectChecks | null) =>
+    const keep = (checks: ChecksGuess | null) =>
       active && setFound((prev) => ({ ...prev, [id]: checks }));
     onSuggest(id).then(keep, () => keep(null));
     return () => {
@@ -92,15 +94,25 @@ export function ProjectTests({
             onChange={(setup) => change({ setup })}
           />
         </div>
+        {guess === undefined && !draft.test && (
+          <p role="status" className="mt-2 pl-[100px] text-[12px]" style={{ color: 'var(--mu)' }}>
+            Looking at the project…
+          </p>
+        )}
         {guess?.test && guess.test !== draft.test && (
           <div className="mt-2 flex items-center gap-2 pl-[100px] text-[12px]" style={{ color: 'var(--mu)' }}>
             <span className="min-w-0 truncate">
               Found in the project: <code className="no-ligatures font-mono">{guess.test}</code>
             </span>
-            <Button size="sm" className="shrink-0" onClick={() => change(guess)}>
+            <Button size="sm" className="shrink-0" onClick={() => change({ test: guess.test, setup: guess.setup })}>
               Use it
             </Button>
           </div>
+        )}
+        {guess?.reason && guess.test !== project.checks?.test && (
+          <p className="mt-1 pl-[100px] text-[12px]" style={{ color: 'var(--mu)' }}>
+            {guess.reason}
+          </p>
         )}
         {hasNone && (
           <div className="mt-2 flex items-center gap-2 pl-[100px] text-[12px]" style={{ color: 'var(--mu)' }}>

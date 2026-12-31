@@ -215,6 +215,7 @@ describe('DaemonStore', () => {
       planApproval: 'big',
       reviewJobs: true,
       autoTitles: true,
+      aiCommands: true,
       hiddenParts: [],
     });
 

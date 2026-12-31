@@ -245,6 +245,57 @@ describe('daemon server', () => {
     }
   });
 
+  it('asks a small model for the commands of a project once, and again after a failed start', async () => {
+    const log = path.join(rootDir, 'prompts.jsonl');
+    fs.writeFileSync(
+      path.join(rootDir, 'hang.js'),
+      `#!${process.execPath}
+let input = '';
+process.stdin.on('data', (chunk) => (input += chunk));
+process.stdin.on('end', () => {
+  const prompt = input + process.argv.join(' ');
+  require('node:fs').appendFileSync(${JSON.stringify(log)}, JSON.stringify(prompt) + '\\n');
+  const failed = prompt.includes('<failed_start>');
+  const result = JSON.stringify({ start: failed ? 'make dev' : 'make up', setup: 'make deps', test: 'make check', reason: 'From the Makefile.', cause: 'command' });
+  console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result }));
+});
+`,
+    );
+    const repo = path.join(rootDir, 'repo');
+    fs.mkdirSync(path.join(repo, 'spec'), { recursive: true });
+    git(repo, ['init', '-b', 'main']);
+    git(repo, ['config', 'user.name', 'T']);
+    git(repo, ['config', 'user.email', 't@example.invalid']);
+    fs.writeFileSync(path.join(repo, 'Makefile'), 'up:\n\tserve\n');
+    fs.writeFileSync(path.join(repo, 'spec/order_spec.lua'), 'it()');
+    fs.writeFileSync(path.join(repo, 'order.test.js'), '');
+    git(repo, ['add', '.']);
+    git(repo, ['commit', '-m', 'first']);
+
+    daemon = await startDaemon({ kumpanyaHome: home });
+    await rpc('settings.update', { cliOverrides: { claude: cliPath } });
+    const project = await rpc('project.add', { path: repo });
+    // The app also asks the CLI for its version.
+    const prompts = () =>
+      fs.readFileSync(log, 'utf8').trim().split('\n').filter((prompt) => prompt.includes('Find the commands'));
+
+    const guess = await rpc('project.askCommands', { projectId: project.id });
+    expect(guess).toMatchObject({ command: 'make up', setup: 'make deps', test: 'make check', by: expect.stringMatching(/^Claude Code, .*haiku/i) });
+    expect(await rpc('project.suggestChecks', { projectId: project.id })).toMatchObject({ test: 'make check' });
+    expect(prompts()).toHaveLength(1);
+
+    const task = await rpc('task.create', { projectId: project.id, title: 'T', provider: 'claude', useWorktree: false });
+    const failure = { taskId: task.id, command: 'make up', setup: '', output: 'port 80 is taken, API_KEY=abc123' };
+    const fix = await rpc('project.askCommands', { projectId: project.id, failure });
+    expect(fix.command).toBe('make dev');
+    expect(prompts()[1]).toContain('port 80 is taken');
+    expect(prompts()[1]).not.toContain('abc123');
+
+    await rpc('settings.update', { aiCommands: false });
+    await expect(rpc('project.askCommands', { projectId: project.id })).rejects.toThrow('off');
+    expect(await rpc('project.suggestChecks', { projectId: project.id })).toMatchObject({ test: '' });
+  }, 30_000);
+
   it('names a new chat after its topic and keeps a title the user typed', async () => {
     const release = path.join(rootDir, 'release.txt');
     // Title requests name a small model and wait for the release file. Other runs end at once.

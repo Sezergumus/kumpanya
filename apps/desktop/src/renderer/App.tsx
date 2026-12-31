@@ -130,6 +130,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   planApproval: 'big',
   reviewJobs: true,
   autoTitles: true,
+  aiCommands: true,
   hiddenParts: [],
 };
 
@@ -269,6 +270,8 @@ export function App() {
   const [preparingRun, setPreparingRun] = useState<string | null>(null);
   /** The task whose run settings are open. */
   const [runSettingsFor, setRunSettingsFor] = useState<string | null>(null);
+  /** The same dialog, opened because the start failed. */
+  const [fixesRun, setFixesRun] = useState(false);
   /** Chats and bots open their side panel one by one, since most never need it. */
   const [chatPanelOpen, setChatPanelOpen] = useState<Record<string, boolean>>({});
   const [isWideForSplit, setIsWideForSplit] = useState(() =>
@@ -2340,6 +2343,7 @@ export function App() {
     const host = window.kumpanyaHost;
     if (!client || !host) return;
     if (!projects.find((p) => p.id === task.projectId)?.run) {
+      setFixesRun(false);
       setRunSettingsFor(task.id);
       return;
     }
@@ -2379,6 +2383,24 @@ export function App() {
     } catch (err) {
       return err instanceof Error ? err.message : 'Could not save';
     }
+  };
+
+  const readFailure = async (task: Task) => {
+    const run = projects.find((p) => p.id === task.projectId)?.run;
+    const output = (await window.kumpanyaHost?.devServer.output(task.id)) ?? '';
+    return { taskId: task.id, command: run?.command ?? '', setup: run?.setup ?? '', output };
+  };
+  const askCommands = async (task: Task) => {
+    if (!client || !task.projectId) throw new Error('Not connected yet');
+    const failure = fixesRun ? await readFailure(task) : undefined;
+    return client.rpc('project.askCommands', { projectId: task.projectId, failure });
+  };
+  const tellBotAboutRun = async (task: Task) => {
+    const { command, output } = await readFailure(task);
+    const text = `The project does not start with \`${command}\`. Find the cause and fix it.\n\n\`\`\`\n${output.slice(-3000)}\n\`\`\``;
+    prependDraft(task.id, text, []);
+    setRunSettingsFor(null);
+    window.setTimeout(() => composerRef.current?.focus(), 60);
   };
 
   const suggestChecks = useCallback(
@@ -2577,7 +2599,10 @@ export function App() {
             setActiveView('stream');
             setRightPanelOpen(true);
           },
-          onOpenSettings: () => setRunSettingsFor(activeTask.id),
+          onOpenSettings: () => {
+            setFixesRun(false);
+            setRunSettingsFor(activeTask.id);
+          },
         }
       : undefined;
   const canPickDirectory = Boolean(window.kumpanyaHost?.pickDirectory);
@@ -3160,6 +3185,14 @@ export function App() {
                         cwd={activeTask.worktreePath}
                         look={`${settings.theme} ${settings.themeOptions.accent}`}
                         onRestart={() => void handleStartProject(activeTask)}
+                        onFix={
+                          settings.aiCommands && devServers[activeTask.id]?.status === 'failed'
+                            ? () => {
+                                setFixesRun(true);
+                                setRunSettingsFor(activeTask.id);
+                              }
+                            : undefined
+                        }
                       />
                     ) : !isWorkspaceTask ? (
                       <>
@@ -3486,11 +3519,14 @@ export function App() {
           onConfirm={handleUndo}
         />
       )}
-      {runSettingsProject && (
+      {runSettingsProject && runSettingsTask && (
         <RunSettingsDialog
           key={runSettingsFor}
           project={runSettingsProject}
           onSuggest={() => client.rpc('project.suggestRun', { projectId: runSettingsProject.id })}
+          onAsk={settings.aiCommands ? () => askCommands(runSettingsTask) : undefined}
+          isFix={fixesRun}
+          onTellBot={() => void tellBotAboutRun(runSettingsTask)}
           onSave={handleSaveRun}
           onClose={() => setRunSettingsFor(null)}
         />

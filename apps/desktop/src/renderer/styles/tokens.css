@@ -152,7 +152,9 @@
 
 /* Themes with a picture. They build on the light or dark palette above. The accent comes from
    lib/look.ts, which also holds --bg and --sd for the preview cards. */
-[data-look='peaks'] {
+[data-look='peaks'],
+[data-look='alps-painted'],
+[data-look='alps-photo'] {
   --sd: #11141d;
   --bg: #0f1219;
   --pn: #141823;

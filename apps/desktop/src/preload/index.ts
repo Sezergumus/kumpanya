@@ -81,6 +81,8 @@ export interface KumpanyaDevServerApi {
   /** Starts the project of a task on its own port. Stops the one that runs. */
   start: (taskId: string, plan: RunPlan) => Promise<{ ok: boolean; error?: string }>;
   stop: (taskId: string) => Promise<void>;
+  /** The end of what it wrote, as plain text. */
+  output: (taskId: string) => Promise<string>;
   onState: (cb: (state: DevServerState) => void) => () => void;
 }
 
@@ -138,6 +140,7 @@ const hostApi: KumpanyaHostApi = {
     stop: async (taskId) => {
       await ipcRenderer.invoke('kumpanya:devServerStop', taskId);
     },
+    output: (taskId) => ipcRenderer.invoke('kumpanya:devServerOutput', taskId) as Promise<string>,
     onState: (cb) => subscribe('kumpanya:devServerState', cb),
   },
   terminal: {

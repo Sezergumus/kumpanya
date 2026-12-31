@@ -86,7 +86,7 @@ describe('crew', () => {
     } else fs.chmodSync(script, 0o755);
     daemon = await startDaemon({ kumpanyaHome: path.join(rootDir, 'home'), crewWaitMs: 1000 });
     const cliOverrides = { claude: cli, codex: cli, agy: cli, opencode: cli, copilot: cli };
-    await rpc('settings.update', { cliOverrides, autoTitles: false });
+    await rpc('settings.update', { cliOverrides, autoTitles: false, aiCommands: false });
   });
 
   afterEach(async () => {

@@ -703,6 +703,10 @@ function registerIpcHandlers(): void {
     devServers.stop(String(taskId)),
   );
 
+  ipcMain.handle('kumpanya:devServerOutput', (_event, taskId: unknown) =>
+    devServers.getOutput(String(taskId)),
+  );
+
   ipcMain.handle('kumpanya:notify', (_event, payload: unknown) => {
     const { title, body, taskId } = (payload ?? {}) as Record<string, unknown>;
     if (typeof title !== 'string' || typeof body !== 'string' || typeof taskId !== 'string') return;

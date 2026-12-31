@@ -188,7 +188,7 @@ export function PlanPage({
     if (!needsGuess) return;
     let isCurrent = true;
     void onSuggestChecks(project.id)
-      .then((guess) => isCurrent && setChecks((known) => known ?? guess))
+      .then((guess) => isCurrent && setChecks((known) => known ?? (guess && { test: guess.test, setup: guess.setup })))
       .catch(() => {});
     return () => {
       isCurrent = false;

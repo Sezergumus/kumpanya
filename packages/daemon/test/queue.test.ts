@@ -72,7 +72,7 @@ describe('message queue', () => {
     } else fs.chmodSync(cli, 0o755);
     daemon = await startDaemon({ kumpanyaHome: file('home') });
     const cliOverrides = { claude: cli, codex: cli, agy: cli, opencode: cli, copilot: cli };
-    await rpc('settings.update', { cliOverrides, autoTitles: false });
+    await rpc('settings.update', { cliOverrides, autoTitles: false, aiCommands: false });
     taskId = (await rpc('task.create', { projectId: null, title: 'Chat', provider: 'claude' })).id;
   });
 

@@ -11,8 +11,8 @@ export function titleFromMessage(message: string): string {
   return line.length <= MAX_TITLE_CHARS ? line : `${line.slice(0, MAX_TITLE_CHARS - 1).trimEnd()}…`;
 }
 
-/** A cheap model from the same vendor, or undefined so a title never costs a large model. */
-export function pickTitleModel(
+/** A cheap model from the same vendor, or undefined so that small questions never cost a large one. */
+export function pickSmallModel(
   provider: ProviderId,
   presets: readonly ModelPreset[],
   chatModel?: string,

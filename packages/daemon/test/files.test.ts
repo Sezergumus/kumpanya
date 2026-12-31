@@ -93,7 +93,7 @@ describe('files of a task', () => {
     } else fs.chmodSync(cli, 0o755);
     daemon = await startDaemon({ kumpanyaHome: path.join(dir, 'home') });
     const cliOverrides = { claude: cli, codex: cli, agy: cli, opencode: cli, copilot: cli };
-    await rpc('settings.update', { cliOverrides, autoTitles: false });
+    await rpc('settings.update', { cliOverrides, autoTitles: false, aiCommands: false });
     const project = await rpc('project.add', { path: repo });
     const task = await rpc('task.create', {
       projectId: project.id,
