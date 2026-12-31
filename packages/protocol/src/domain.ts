@@ -458,7 +458,20 @@ export interface VerificationRecord {
 export const UI_PARTS = ['usageBar', 'bots', 'verify', 'commitReview', 'orchestrator'] as const;
 export type UiPart = (typeof UI_PARTS)[number];
 
-export const THEME_IDS = ['light', 'dark', 'peaks', 'harbour', 'pines', 'hills'] as const;
+export const THEME_IDS = [
+  'light',
+  'dark',
+  'peaks',
+  'harbour',
+  'pines',
+  'hills',
+  'dunes',
+  'blossom',
+  'newyear',
+  'spooky',
+  'circuit',
+  'orbit',
+] as const;
 export type ThemeId = (typeof THEME_IDS)[number];
 
 /** Which picture is behind the window: the theme's, the user's own, or none. */
@@ -477,7 +490,12 @@ export interface ThemeOptions {
   chatStrength: number;
   /** Percent of the sidebar color over the picture. */
   sidebarTint: number;
+  /** Percent of what lies behind the window that shows through it. */
+  transparency: number;
 }
+
+/** Above this, text is hard to read. */
+export const MAX_TRANSPARENCY = 50;
 
 export const DEFAULT_THEME_OPTIONS: ThemeOptions = {
   accent: null,
@@ -486,6 +504,7 @@ export const DEFAULT_THEME_OPTIONS: ThemeOptions = {
   strength: 90,
   chatStrength: 18,
   sidebarTint: 62,
+  transparency: 0,
 };
 
 /** When a plan waits for the user before it starts. */

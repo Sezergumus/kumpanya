@@ -37,6 +37,7 @@ import {
   type RunRecord,
   type SkillInfo,
   type Task,
+  type ThemeId,
   type VerificationIssue,
   type VerificationRecord,
   FIRST_TESTS_PROMPT,
@@ -53,7 +54,7 @@ import { getTaskBucket } from './lib/taskGrouping';
 import { useTestOffer } from './lib/testOffer';
 import { useGithubLists, type LibraryTab } from './lib/library';
 import { clearDraft, prependDraft, takeFromDraft, restoreDraft } from './lib/drafts';
-import { isPrimaryMod } from './lib/shortcuts';
+import { matchShortcut, type ShortcutId } from './lib/shortcuts';
 import { formatVerificationSummary } from './lib/verification';
 import type { KumpanyaPlatform } from './env';
 import { BrandMark } from './components/BrandMark';
@@ -91,6 +92,7 @@ import { PanelActions, SidePanel, type PanelAction } from './components/SidePane
 import { usePullRequest } from './lib/pullRequests';
 import { useDevServers } from './lib/devServers';
 import { LibraryPage } from './components/LibraryPage';
+import { ThemesPage } from './components/ThemesPage';
 import { RunSettingsDialog } from './components/RunSettingsDialog';
 import type { RunButtonProps } from './components/RunButton';
 import { useFlash } from './lib/useFlash';
@@ -1039,7 +1041,7 @@ export function App() {
       setActiveTaskId(taskId);
       if (target && target.kind !== 'workspace') {
         setActiveView('stream');
-      } else if (activeView === 'commits' || activeView === 'orchestrate' || activeView === 'bot' || activeView === 'library') {
+      } else if (activeView === 'commits' || activeView === 'orchestrate' || activeView === 'bot' || activeView === 'library' || activeView === 'themes') {
         setActiveView('stream');
       }
       if (client) {
@@ -2262,6 +2264,22 @@ export function App() {
     [client]
   );
 
+  const handleSelectTheme = async (theme: ThemeId) => {
+    // A theme starts with its own color and picture. A picture of the user's own stays.
+    const { picture } = settings.themeOptions;
+    const themeOptions = {
+      ...settings.themeOptions,
+      accent: null,
+      picture: picture === 'own' ? picture : ('theme' as const),
+    };
+    setSettings((prev) => ({ ...prev, theme, themeOptions }));
+    try {
+      await client?.rpc('settings.update', { theme, themeOptions });
+    } catch {
+      notify('The theme could not be kept for the next start', 'error');
+    }
+  };
+
   const handleToggleTheme = useCallback(() => {
     const nextTheme = themeMode === 'light' ? 'dark' : 'light';
     setSettings((prev) => ({ ...prev, theme: nextTheme }));
@@ -2271,91 +2289,6 @@ export function App() {
       });
     }
   }, [themeMode, client]);
-
-  // Global keyboard shortcuts
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const mod = isPrimaryMod(e, platform);
-      const key = e.key.toLowerCase();
-
-      if (mod && key === 'k') {
-        e.preventDefault();
-        setPaletteOpen((v) => !v);
-        return;
-      }
-
-      if (e.key === 'Escape') {
-        if (paletteOpen) {
-          e.preventDefault();
-          setPaletteOpen(false);
-        } else if (settingsOpen) {
-          e.preventDefault();
-          setSettingsOpen(false);
-        }
-        return;
-      }
-
-      if (mod && key === 'n') {
-        e.preventDefault();
-        if (activeProject) handleNewTask();
-        else void handleNewChat();
-        return;
-      }
-
-      if (mod && key === 'b') {
-        e.preventDefault();
-        setSidebarByKey(true);
-        setSidebarOpen((v) => !v);
-        return;
-      }
-
-      if (mod && key === '1' && activeTask) {
-        e.preventDefault();
-        handleViewChange('stream');
-        return;
-      }
-
-      if (mod && key === '2' && activeTask) {
-        e.preventDefault();
-        handleViewChange('diff');
-        return;
-      }
-
-      if (mod && e.shiftKey && key === 'v' && activeTask) {
-        e.preventDefault();
-        handleQuickVerify();
-        return;
-      }
-
-      if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && projectTasks.length > 0) {
-        e.preventDefault();
-        const idx = projectTasks.findIndex((t) => t.id === activeTaskId);
-        const delta = e.key === 'ArrowDown' ? 1 : -1;
-        const nextIdx =
-          idx === -1
-            ? 0
-            : (idx + delta + projectTasks.length) % projectTasks.length;
-        const next = projectTasks[nextIdx];
-        if (next) handleSelectTask(next.id);
-      }
-    };
-
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [
-    platform,
-    paletteOpen,
-    settingsOpen,
-    activeProject,
-    activeTask,
-    activeTaskId,
-    projectTasks,
-    handleNewTask,
-    handleNewChat,
-    handleViewChange,
-    handleQuickVerify,
-    handleSelectTask,
-  ]);
 
   const handleStartProject = async (task: Task) => {
     const host = window.kumpanyaHost;
@@ -2518,6 +2451,31 @@ export function App() {
   const sidePanel = usePresence<HTMLElement>(sidePanelOpen, 'marginRight', { scope: `${activeTaskId}:${activeView}` });
   const changesOpen = isWorkspaceTask && sidePanelOpen && !activeTool;
 
+  const runShortcutRef = useRef<(id: ShortcutId) => void>(() => {});
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (paletteOpen) setPaletteOpen(false);
+        else if (settingsOpen) setSettingsOpen(false);
+        else return;
+        e.preventDefault();
+        return;
+      }
+      const id = matchShortcut(e, platform);
+      if (!id) return;
+      e.preventDefault();
+      runShortcutRef.current(id);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [platform, paletteOpen, settingsOpen]);
+
+  useEffect(
+    () => window.kumpanyaHost?.onShortcut((id) => runShortcutRef.current(id as ShortcutId)),
+    [],
+  );
+
   if (booting) return <StartFrame platform={platform} />;
 
   if (bootError || !client) {
@@ -2631,6 +2589,119 @@ export function App() {
   const hasMessageBox =
     (activeView === 'stream' && Boolean(activeTask || activeProject)) ||
     (activeView === 'diff' && isWideForSplit);
+  const goToRow = (step: 1 | -1) => {
+    const rows = [...document.querySelectorAll<HTMLElement>('[data-nav-row]')];
+    if (rows.length === 0) return;
+    const at = rows.findIndex((row) => row.getAttribute('aria-current') === 'true');
+    const next = rows[at < 0 ? 0 : (at + step + rows.length) % rows.length];
+    next?.click();
+    next?.scrollIntoView({ block: 'nearest' });
+  };
+  const goToTab = (step: 1 | -1) => {
+    if (!activeTask || !sidePanelOpen || activeView !== 'stream') return;
+    const ids = [null, ...taskTabs.tools.map((tool) => tool.id)];
+    const at = ids.indexOf(taskTabs.active);
+    sideTabs.select(activeTask.id, ids[(at + step + ids.length) % ids.length] ?? null);
+  };
+  const focusMessageBox = () => {
+    const box = document.querySelector<HTMLTextAreaElement>('main .kumpanya-composer textarea');
+    box?.focus();
+  };
+  const openTool = (kind: 'terminal' | 'browser') => {
+    if (!activeTask || !hasTools) return;
+    setActiveView('stream');
+    if (kind === 'browser') sideTabs.add(activeTask.id, kind);
+    else sideTabs.show(activeTask.id, kind);
+    showSidePanel(activeTask);
+  };
+
+  const runShortcut = (id: ShortcutId): void => {
+    // Behind a dialog nothing may change.
+    const dialogOpen = settingsOpen || document.querySelector('[aria-modal="true"]') !== null;
+    if (id === 'palette') {
+      if (!dialogOpen || paletteOpen) setPaletteOpen((open) => !open);
+      return;
+    }
+    if (dialogOpen || paletteOpen) return;
+    switch (id) {
+      case 'newTask':
+        if (activeProject) handleNewTask();
+        else void handleNewChat();
+        break;
+      case 'newChat':
+        void handleNewChat();
+        break;
+      case 'previousRow':
+        goToRow(-1);
+        break;
+      case 'nextRow':
+        goToRow(1);
+        break;
+      case 'settings':
+        openSettings('general');
+        break;
+      case 'shortcuts':
+        openSettings('shortcuts');
+        break;
+      case 'composer':
+        focusMessageBox();
+        break;
+      case 'chat':
+        if (activeTask) handleViewChange('stream');
+        break;
+      case 'changes':
+        if (isWorkspaceTask) handleViewChange('diff');
+        break;
+      case 'review':
+        if (isWorkspaceTask) handleQuickVerify();
+        break;
+      case 'stop':
+        if (activeTask?.status === 'running') void handleStopRun();
+        break;
+      case 'sidebar':
+        setSidebarByKey(true);
+        setSidebarOpen((open) => !open);
+        break;
+      case 'sidePanel':
+        if (activeView === 'diff') handleViewChange('stream');
+        else if (activeView !== 'stream' || !activeTask) break;
+        else if (isWorkspaceTask) setRightPanelOpen((open) => !open);
+        else if (hasTools) setChatPanelOpen((prev) => ({ ...prev, [activeTask.id]: !sidePanelOpen }));
+        break;
+      case 'terminal':
+        if (document.activeElement?.closest('.xterm')) focusMessageBox();
+        else {
+          openTool('terminal');
+          // A new terminal takes the focus itself, one that is already on screen does not.
+          window.requestAnimationFrame(() => {
+            const shells = document.querySelectorAll<HTMLElement>('.xterm-helper-textarea');
+            [...shells].find((shell) => shell.closest('.xterm')?.checkVisibility())?.focus();
+          });
+        }
+        break;
+      case 'browser':
+        openTool('browser');
+        break;
+      case 'nextTab':
+        goToTab(1);
+        break;
+      case 'previousTab':
+        goToTab(-1);
+        break;
+      case 'closeTab':
+        if (activeView === 'diff') handleViewChange('stream');
+        else if (activeView === 'stream' && activeTask && sidePanelOpen && activeTool) {
+          sideTabs.close(activeTask.id, activeTool);
+          // The focus was in the closed tab. Do not lose it, unless the next tab took it.
+          window.setTimeout(() => {
+            if (document.activeElement === document.body) focusMessageBox();
+          }, 50);
+        }
+        break;
+    }
+  };
+  runShortcutRef.current = runShortcut;
+
   const notifyTask: Notify = (message, tone) => notify(message, tone, activeTask?.id);
 
   const handleOpenNews = (card: NewsCard) => {
@@ -2899,6 +2970,12 @@ export function App() {
                 onOpenArtifact={(taskId, path) => openFile({ path }, taskId)}
                 onRestore={(taskId) => void handleArchiveTasks([taskId], false)}
                 onDelete={handleDeleteTask}
+              />
+            ) : activeView === 'themes' ? (
+              <ThemesPage
+                theme={settings.theme}
+                onSelect={(theme) => void handleSelectTheme(theme)}
+                onAdjust={() => openSettings('appearance')}
               />
             ) : activeView === 'commits' && activeProject ? (
               <CommitReviewView
@@ -3312,6 +3389,8 @@ export function App() {
         onOpenLibrary={openLibrary}
         onVerify={handleQuickVerify}
         onToggleTheme={handleToggleTheme}
+        onOpenThemes={() => setActiveView('themes')}
+        onOpenShortcuts={() => openSettings('shortcuts')}
         onOpenSettings={() => openSettings('general')}
         onRescanClis={() => void handleRescanClis()}
         onSearchMessages={handleSearchMessages}
@@ -3331,6 +3410,10 @@ export function App() {
         projectId={activeProjectId}
         onSuggestChecks={suggestChecks}
         onSaveProject={handleSaveProjectTests}
+        onBrowseThemes={() => {
+          setSettingsOpen(false);
+          setActiveView('themes');
+        }}
         onWriteTests={(projectId) => {
           setSettingsOpen(false);
           prependDraft(`new:${projectId}`, FIRST_TESTS_PROMPT, []);

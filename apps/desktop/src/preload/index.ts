@@ -91,6 +91,10 @@ export interface KumpanyaHostApi {
   platform: NodeJS.Platform;
   getBootstrap: () => Promise<KumpanyaBootstrap>;
   setTheme: (theme: 'light' | 'dark') => Promise<{ ok: boolean }>;
+  /** Percent of what lies behind the window that shows through it. */
+  setTransparency: (percent: number) => Promise<void>;
+  /** A shortcut pressed inside an embedded page, where the window does not see it. */
+  onShortcut: (cb: (id: string) => void) => () => void;
   /** Size of the whole window. 1 is normal. */
   setZoom: (factor: number) => void;
   pickDirectory: () => Promise<string | null>;
@@ -174,6 +178,10 @@ const hostApi: KumpanyaHostApi = {
   platform: process.platform,
   getBootstrap: () => ipcRenderer.invoke('kumpanya:getBootstrap') as Promise<KumpanyaBootstrap>,
   setTheme: (theme) => ipcRenderer.invoke('kumpanya:setTheme', theme) as Promise<{ ok: boolean }>,
+  setTransparency: async (percent) => {
+    await ipcRenderer.invoke('kumpanya:setTransparency', percent);
+  },
+  onShortcut: (cb) => subscribe('kumpanya:shortcut', cb),
   setZoom: (factor) => webFrame.setZoomFactor(factor),
   pickDirectory: () => ipcRenderer.invoke('kumpanya:pickDirectory') as Promise<string | null>,
   openPath: (targetPath) => ipcRenderer.invoke('kumpanya:openPath', targetPath) as Promise<string>,

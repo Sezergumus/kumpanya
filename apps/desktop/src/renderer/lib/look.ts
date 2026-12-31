@@ -1,9 +1,15 @@
 import { useSyncExternalStore } from 'react';
 import { DEFAULT_THEME_OPTIONS, THEME_IDS, type ThemeId, type ThemeOptions } from '@kumpanya/protocol';
+import blossom from '../assets/scenes/blossom.webp?inline';
+import circuit from '../assets/scenes/circuit.webp?inline';
+import dunes from '../assets/scenes/dunes.webp?inline';
 import harbour from '../assets/scenes/harbour.webp?inline';
 import hills from '../assets/scenes/hills.webp?inline';
+import newyear from '../assets/scenes/newyear.webp?inline';
+import orbit from '../assets/scenes/orbit.webp?inline';
 import peaks from '../assets/scenes/peaks.webp?inline';
 import pines from '../assets/scenes/pines.webp?inline';
+import spooky from '../assets/scenes/spooky.webp?inline';
 
 export interface ThemeInfo {
   label: string;
@@ -23,7 +29,21 @@ export const THEMES: Record<ThemeId, ThemeInfo> = {
   harbour: { label: 'Harbour', mode: 'dark', accent: '#e08a4f', bg: '#0f0d17', side: '#120f1b', scene: harbour },
   pines: { label: 'Pines', mode: 'dark', accent: '#6fa26c', bg: '#080d0b', side: '#0a100d', scene: pines },
   hills: { label: 'Hills', mode: 'light', accent: '#2f7d5b', bg: '#fbf8f1', side: '#f4efe4', scene: hills },
+  dunes: { label: 'Dunes', mode: 'light', accent: '#b4632a', bg: '#fdf8ee', side: '#f7eedd', scene: dunes },
+  blossom: { label: 'Blossom', mode: 'light', accent: '#b8456e', bg: '#fff9f9', side: '#fbeff1', scene: blossom },
+  newyear: { label: 'New Year', mode: 'dark', accent: '#e0a84a', bg: '#0d1328', side: '#101731', scene: newyear },
+  spooky: { label: 'Spooky', mode: 'dark', accent: '#e8833a', bg: '#130c1b', side: '#170f20', scene: spooky },
+  circuit: { label: 'Circuit', mode: 'dark', accent: '#2fb6cf', bg: '#07111b', side: '#091520', scene: circuit },
+  orbit: { label: 'Orbit', mode: 'dark', accent: '#a183f0', bg: '#0b0b1c', side: '#0e0e22', scene: orbit },
 };
+
+/** The order of the page with all themes. */
+export const THEME_GROUPS: readonly { title: string; ids: readonly ThemeId[] }[] = [
+  { title: 'Plain', ids: ['light', 'dark'] },
+  { title: 'Places', ids: ['peaks', 'harbour', 'pines', 'hills', 'dunes', 'blossom'] },
+  { title: 'Seasons', ids: ['newyear', 'spooky'] },
+  { title: 'Technology', ids: ['circuit', 'orbit'] },
+];
 
 export interface Look extends ThemeOptions {
   theme: ThemeId;
@@ -136,6 +156,8 @@ export function applyLook(look: Look, ownPicture: string | null): void {
   root.style.setProperty('--picture-strength', String(look.strength / 100));
   root.style.setProperty('--picture-chat-strength', String(look.chatStrength / 100));
   root.style.setProperty('--side-tint', `${look.sidebarTint}%`);
+
+  void window.kumpanyaHost?.setTransparency(look.transparency);
 
   const accentVars = ['--ac', '--ac-fg', '--ac-on'];
   if (!look.accent && !info.scene) {

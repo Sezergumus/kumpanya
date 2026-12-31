@@ -4,9 +4,11 @@ import {
   FileDiff,
   FolderGit2,
   GitCommitHorizontal,
+  Keyboard,
   Layers,
   MessageSquare,
   Moon,
+  Palette,
   Plus,
   RefreshCw,
   Search,
@@ -57,6 +59,8 @@ interface CommandPaletteProps {
   onOpenLibrary: (tab: LibraryTab) => void;
   onVerify: () => void;
   onToggleTheme: () => void;
+  onOpenThemes: () => void;
+  onOpenShortcuts: () => void;
   onOpenSettings: () => void;
   onRescanClis: () => void;
   onSearchMessages: (query: string) => Promise<MessageMatch[]>;
@@ -89,6 +93,8 @@ export function CommandPalette({
   onOpenLibrary,
   onVerify,
   onToggleTheme,
+  onOpenThemes,
+  onOpenShortcuts,
   onOpenSettings,
   onRescanClis,
   onSearchMessages,
@@ -112,6 +118,7 @@ export function CommandPalette({
         id: 'act_new_chat',
         group: 'Actions',
         label: 'New chat without a project',
+        shortcut: formatShortcut(platform, 'Mod+Shift+N'),
         icon: <MessageSquare size={14} strokeWidth={1.7} />,
         onSelect: onNewChat,
       },
@@ -173,7 +180,7 @@ export function CommandPalette({
           id: 'act_verify',
           group: 'Actions',
           label: 'AI review with another CLI',
-          shortcut: formatShortcut(platform, 'Mod+Shift+V'),
+          shortcut: formatShortcut(platform, 'Mod+Shift+R'),
           icon: <ShieldCheck size={14} strokeWidth={1.7} style={{ color: 'var(--verify-accent)' }} />,
           onSelect: onVerify,
         }
@@ -190,6 +197,13 @@ export function CommandPalette({
       });
     }
     actions.push(
+      {
+        id: 'act_themes',
+        group: 'Actions',
+        label: 'Themes',
+        icon: <Palette size={14} strokeWidth={1.7} />,
+        onSelect: onOpenThemes,
+      },
       {
         id: 'act_theme',
         group: 'Actions',
@@ -208,8 +222,17 @@ export function CommandPalette({
         id: 'act_settings',
         group: 'Actions',
         label: 'Open settings',
+        shortcut: formatShortcut(platform, 'Mod+,'),
         icon: <Settings size={14} strokeWidth={1.7} />,
         onSelect: onOpenSettings,
+      },
+      {
+        id: 'act_shortcuts',
+        group: 'Actions',
+        label: 'Keyboard shortcuts',
+        shortcut: formatShortcut(platform, 'Mod+/'),
+        icon: <Keyboard size={14} strokeWidth={1.7} />,
+        onSelect: onOpenShortcuts,
       }
     );
 
@@ -272,6 +295,8 @@ export function CommandPalette({
     onOpenLibrary,
     onVerify,
     onToggleTheme,
+    onOpenThemes,
+    onOpenShortcuts,
     onOpenSettings,
     onRescanClis,
   ]);

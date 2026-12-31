@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, ImagePlus, Minus, Plus } from 'lucide-react';
-import { DEFAULT_THEME_OPTIONS, THEME_IDS, type PictureSource } from '@kumpanya/protocol';
+import { DEFAULT_THEME_OPTIONS, MAX_TRANSPARENCY, type PictureSource } from '@kumpanya/protocol';
 import { THEMES, readPictureFile, type Look } from '../lib/look';
 import { UI_SCALES, resetUiScale, stepUiScale, useUiScale } from '../lib/uiScale';
 import { Button, IconButton } from './Button';
@@ -69,10 +69,13 @@ export function AppearanceSettings({
   look,
   ownPicture,
   onChange,
+  onBrowseThemes,
 }: {
   look: Look;
   ownPicture: string | null;
   onChange: (look: Look, ownPicture: string | null) => void;
+  /** Leaves the dialog for the page with all themes. */
+  onBrowseThemes: () => void;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [fileError, setFileError] = useState<string | null>(null);
@@ -120,6 +123,8 @@ export function AppearanceSettings({
     </Row>
   );
 
+  // Electron cannot do this on Linux.
+  const canSeeThrough = window.kumpanyaHost && window.kumpanyaHost.platform !== 'linux';
   const swatches = [info.accent, ...ACCENTS.filter((color) => color !== info.accent)];
   const isCustomAccent = !swatches.includes(accent);
   const sources: { value: PictureSource; label: string }[] = [
@@ -137,46 +142,21 @@ export function AppearanceSettings({
         </>
       )}
 
-      <div role="radiogroup" aria-label="Theme" className="grid grid-cols-3 gap-x-3 gap-y-2.5">
-        {THEME_IDS.map((id) => {
-          const theme = THEMES[id];
-          const active = look.theme === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              role="radio"
-              aria-checked={active}
-              // A theme starts with its own color and picture. A picture of the user's own stays.
-              onClick={() =>
-                set({ theme: id, accent: null, picture: look.picture === 'own' ? 'own' : 'theme' })
-              }
-              className="cursor-pointer text-left text-[12px]"
-              style={{ color: active ? 'var(--ink)' : 'var(--mu)', fontWeight: active ? 550 : 400 }}
-            >
-              <span
-                className="relative mb-1.5 block h-[74px] rounded-[8px] bg-cover bg-center"
-                style={{
-                  backgroundImage: theme.scene
-                    ? `url(${theme.scene})`
-                    : `linear-gradient(90deg, ${theme.side} 30%, ${theme.bg} 30%)`,
-                  boxShadow: active
-                    ? '0 0 0 2px var(--in), 0 0 0 4px var(--ac)'
-                    : '0 0 0 1px var(--l2)',
-                }}
-              >
-                <span
-                  className="absolute right-2 bottom-2 h-[13px] w-[13px] rounded-full"
-                  style={{ backgroundColor: theme.accent, boxShadow: '0 0 0 1.5px #ffffff99' }}
-                />
-              </span>
-              {theme.label}
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="border-t" style={{ borderColor: 'var(--ln)' }} />
+      <Row label="Theme">
+        <Button variant="secondary" onClick={onBrowseThemes}>
+          <span
+            className="h-4 w-6 rounded-[4px] bg-cover bg-center"
+            style={{
+              backgroundImage: info.scene
+                ? `url(${info.scene})`
+                : `linear-gradient(90deg, ${info.side} 30%, ${info.bg} 30%)`,
+              boxShadow: '0 0 0 1px var(--l2)',
+            }}
+          />
+          <span>{info.label}</span>
+          <span style={{ color: 'var(--mu)' }}>Change…</span>
+        </Button>
+      </Row>
 
       <Row label="Accent color">
         <div className="flex items-center gap-2">
@@ -214,6 +194,27 @@ export function AppearanceSettings({
           </label>
         </div>
       </Row>
+
+      {canSeeThrough && (
+        <Row label="Window transparency" hint="Shows the apps behind this window">
+          <div className="flex items-center gap-3">
+            <span className="tabular-nums text-[12px]" style={{ color: 'var(--mu)' }}>
+              {look.transparency === 0 ? 'Off' : `${look.transparency}%`}
+            </span>
+            <input
+              type="range"
+              aria-label="Window transparency"
+              min={0}
+              max={MAX_TRANSPARENCY}
+              step={5}
+              value={look.transparency}
+              onChange={(e) => set({ transparency: Number(e.target.value) })}
+              className="w-[170px] cursor-pointer"
+              style={{ accentColor: 'var(--ac)' }}
+            />
+          </div>
+        </Row>
+      )}
 
       <Row label="Background picture">
         <div className="flex items-center gap-2">

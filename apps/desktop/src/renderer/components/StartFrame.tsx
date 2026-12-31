@@ -20,7 +20,7 @@ export function StartFrame({ platform }: { platform: KumpanyaPlatform }) {
       </div>
       <div className="relative min-w-0 flex-1">
         <div
-          className="app-drag flex h-[48px] items-center justify-end border-b pr-2"
+          className="app-drag flex h-[48px] items-center justify-end border-b"
           style={{ background: 'var(--head-bg)', borderColor: 'var(--ln)' }}
         >
           {!mac && window.kumpanyaHost?.closeWindow && <WindowControls />}

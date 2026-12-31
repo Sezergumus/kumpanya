@@ -48,7 +48,7 @@ import {
   type BotStatusTone,
   type TaskBucket,
 } from '../lib/taskGrouping';
-import { formatShortcut } from '../lib/shortcuts';
+import { formatShortcut, withKeys } from '../lib/shortcuts';
 import { formatCompactAge } from '../lib/time';
 import { BotAvatar, getBotAvatarMood } from './BotAvatar';
 import { Button, IconButton } from './Button';
@@ -693,6 +693,8 @@ export function Sidebar({
       <button
         key={task.id}
         type="button"
+        data-nav-row=""
+        aria-current={selected || undefined}
         onClick={() => {
           if (!isRenaming) onSelectTask(task.id);
         }}
@@ -782,6 +784,8 @@ export function Sidebar({
       <button
         key={orc.id}
         type="button"
+        data-nav-row=""
+        aria-current={selected || undefined}
         onClick={() => onSelectOrchestration(orc.id)}
         onContextMenu={(e) => {
           const menuItems: ContextMenuItem[] = [
@@ -864,6 +868,8 @@ export function Sidebar({
       <button
         key={task.id}
         type="button"
+        data-nav-row=""
+        aria-current={selected || undefined}
         onClick={() => {
           if (!isRenaming) onSelectTask(task.id);
         }}
@@ -992,7 +998,7 @@ export function Sidebar({
         <span className="flex-1" />
         <IconButton
           onClick={onToggleSidebar}
-          title="Hide sidebar"
+          title={withKeys('Hide sidebar', 'sidebar')}
           aria-label="Hide sidebar"
           className="app-no-drag"
         >
@@ -1014,7 +1020,7 @@ export function Sidebar({
           <span className="flex-1" />
           <ChevronDown size={14} strokeWidth={1.7} style={{ color: 'var(--fa)' }} />
         </Button>
-        <IconButton onClick={onOpenPalette} title="Search commands and tasks" aria-label="Search">
+        <IconButton onClick={onOpenPalette} title={withKeys('Search commands and tasks', 'palette')} aria-label="Search">
           <Search size={16} strokeWidth={1.7} />
         </IconButton>
         <IconButton
@@ -1221,6 +1227,8 @@ export function Sidebar({
                   key={bot.id}
                   type="button"
                   title={nextRun ? `${status.label}. Next start: ${nextRun}` : status.label}
+                  data-nav-row=""
+                  aria-current={selected || undefined}
                   onClick={() => onSelectTask(bot.taskId)}
                   onContextMenu={(e) => openContextMenu(e, buildBotMenuItems(bot))}
                   className={`flex h-9 w-full min-w-0 items-center gap-1.5 rounded-[8px] pr-2 pl-1 text-left text-[13px] transition-colors ${
@@ -1268,7 +1276,7 @@ export function Sidebar({
         className="relative flex h-12 shrink-0 items-center gap-0.5 border-t px-2.5"
         style={{ borderColor: 'var(--ln)' }}
       >
-        <IconButton onClick={() => onOpenSettings('general')} title="Settings" aria-label="Settings">
+        <IconButton onClick={() => onOpenSettings('general')} title={withKeys('Settings', 'settings')} aria-label="Settings">
           <Settings size={16} strokeWidth={1.7} />
         </IconButton>
         {isVisible('usageBar') && (

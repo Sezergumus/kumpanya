@@ -93,6 +93,10 @@ export interface KumpanyaHostApi {
   platform: KumpanyaPlatform;
   getBootstrap: () => Promise<KumpanyaBootstrap>;
   setTheme: (theme: 'light' | 'dark') => Promise<{ ok: boolean }>;
+  /** Percent of what lies behind the window that shows through it. */
+  setTransparency: (percent: number) => Promise<void>;
+  /** A shortcut pressed inside an embedded page, where the window does not see it. */
+  onShortcut: (cb: (id: string) => void) => () => void;
   /** Size of the whole window. 1 is normal. */
   setZoom: (factor: number) => void;
   pickDirectory: () => Promise<string | null>;

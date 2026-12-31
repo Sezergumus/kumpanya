@@ -51,6 +51,7 @@ import { runsToUndo } from '../lib/undo';
 import { copyToClipboard } from '../lib/client';
 import { askedName, crewToolOf } from '../lib/crew';
 import { useFlash } from '../lib/useFlash';
+import { withKeys } from '../lib/shortcuts';
 import {
   QueuedMessages,
   SEND_NOW_HINT,
@@ -1739,7 +1740,7 @@ export function StreamView({
                 variant="danger"
                 onClick={onStopRun}
                 aria-label="Stop"
-                title="Stop run"
+                title={withKeys('Stop', 'stop')}
                 className="kumpanya-btn-square ml-1"
               >
                 <Square size={12} fill="currentColor" strokeWidth={0} />

@@ -1,4 +1,4 @@
-import { session, shell, WebContentsView, type BrowserWindow, type Rectangle } from 'electron';
+import { session, shell, WebContentsView, type BrowserWindow, type Input, type Rectangle } from 'electron';
 
 /** What the panel needs to draw its address bar. */
 export interface BrowserState {
@@ -82,6 +82,8 @@ export class TaskBrowser {
   constructor(
     private readonly getWindow: () => BrowserWindow | null,
     private readonly onState: (state: BrowserState) => void,
+    /** Returns true for a key that belongs to the app and not to the page. */
+    private readonly onKey: (input: Input) => boolean,
   ) {}
 
   private prepareSession(): void {
@@ -130,6 +132,13 @@ export class TaskBrowser {
     contents.setWindowOpenHandler(({ url }) => {
       if (isWebAddress(url)) void contents.loadURL(url).catch(() => {});
       return { action: 'deny' };
+    });
+    contents.on('before-input-event', (event, input) => {
+      if (input.type !== 'keyDown') return;
+      const reload = input.key === 'F5' || ((input.control || input.meta) && input.key.toLowerCase() === 'r');
+      if (reload && !input.shift) contents.reload();
+      else if (!this.onKey(input)) return;
+      event.preventDefault();
     });
     contents.on('did-start-loading', emit);
     contents.on('did-stop-loading', emit);

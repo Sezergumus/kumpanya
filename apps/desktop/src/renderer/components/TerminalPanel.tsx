@@ -4,6 +4,7 @@ import { Terminal, type ITheme } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import type { TerminalOutput } from '../env';
 import { Button } from './Button';
+import { matchInShell } from '../lib/shortcuts';
 
 const FONT_SIZE = 12.5;
 /** A new shell is ready once it has been quiet for a moment. */
@@ -99,7 +100,10 @@ export function TerminalPanel({
       terminal.open(area);
       fit.fit();
       terminal.attachCustomKeyEventHandler((e) => {
-        if (e.type !== 'keydown' || !e.ctrlKey || e.altKey) return true;
+        if (e.type !== 'keydown') return true;
+        // Without this the shell would swallow the shortcuts of the app.
+        if (matchInShell(e, window.kumpanyaHost?.platform ?? 'win32')) return false;
+        if (!e.ctrlKey || e.altKey) return true;
         const key = e.key.toLowerCase();
         // Leave these to the browser, which copies and pastes. Ctrl+C without a selection still interrupts.
         if (key === 'v' && window.kumpanyaHost?.platform !== 'darwin') return false;

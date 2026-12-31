@@ -10,6 +10,7 @@ import {
   MAX_PARALLEL_JOBS,
   PICTURE_SOURCES,
   PLAN_APPROVALS,
+  MAX_TRANSPARENCY,
   THEME_IDS,
   UI_PARTS,
 } from './domain.js';
@@ -136,6 +137,8 @@ export const ThemeOptionsSchema = z.object({
   strength: z.number().min(0).max(100),
   chatStrength: z.number().min(0).max(100),
   sidebarTint: z.number().min(0).max(100),
+  // Settings from before this option have no value.
+  transparency: z.number().min(0).max(MAX_TRANSPARENCY).default(0),
 });
 
 const TaskRunSchema = z.object({

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, FolderGit2, LayoutPanelLeft, ListChecks, Palette, SlidersHorizontal, Terminal, X } from 'lucide-react';
+import { Check, FolderGit2, LayoutPanelLeft, Keyboard, ListChecks, Palette, SlidersHorizontal, Terminal, X } from 'lucide-react';
 import {
   PROVIDER_LABELS,
   MAX_PARALLEL_JOBS,
@@ -15,6 +15,7 @@ import {
 } from '@kumpanya/protocol';
 import { applyLook, readOwnPicture, saveOwnPicture, type Look } from '../lib/look';
 import { AppearanceSettings } from './AppearanceSettings';
+import { ShortcutList } from './ShortcutList';
 import { Button, IconButton } from './Button';
 import { ProviderIcon } from './ProviderIcon';
 import { ProjectTests, type TestsDraft } from './ProjectTests';
@@ -22,7 +23,7 @@ import { RescanButton } from './RescanButton';
 import { Select } from './Select';
 import { Switch } from './Switch';
 
-export type SettingsTab = 'general' | 'appearance' | 'layout' | 'workspace' | 'tests' | 'clis';
+export type SettingsTab = 'general' | 'appearance' | 'layout' | 'workspace' | 'tests' | 'clis' | 'shortcuts';
 
 const LAYOUT_PARTS: ReadonlyArray<{ id: UiPart; label: string; hint: string }> = [
   { id: 'usageBar', label: 'Usage', hint: 'Remaining CLI limits, next to the settings icon' },
@@ -52,6 +53,7 @@ interface SettingsModalProps {
   projectId: string | null;
   onSuggestChecks: (projectId: string) => Promise<ProjectChecks | null>;
   onSaveProject: (projectId: string, checks: ProjectChecks, grow: boolean) => Promise<void>;
+  onBrowseThemes: () => void;
   /** Closes the settings and gets a task for it ready. */
   onWriteTests: (projectId: string) => void;
 }
@@ -80,6 +82,7 @@ export function SettingsModal({
   projectId,
   onSuggestChecks,
   onSaveProject,
+  onBrowseThemes,
   onWriteTests,
 }: SettingsModalProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
@@ -201,6 +204,7 @@ export function SettingsModal({
     { id: 'workspace', label: 'Workspace', icon: <FolderGit2 size={14} strokeWidth={1.7} /> },
     { id: 'tests', label: 'Tests', icon: <ListChecks size={14} strokeWidth={1.7} /> },
     { id: 'clis', label: 'CLIs', icon: <Terminal size={14} strokeWidth={1.7} />, badge: readyCount },
+    { id: 'shortcuts', label: 'Shortcuts', icon: <Keyboard size={14} strokeWidth={1.7} /> },
   ];
 
   return (
@@ -290,12 +294,19 @@ export function SettingsModal({
                 <AppearanceSettings
                   look={look}
                   ownPicture={ownPicture}
+                  onBrowseThemes={onBrowseThemes}
                   onChange={(nextLook, nextPicture) => {
                     setLook(nextLook);
                     setOwnPicture(nextPicture);
                     applyLook(nextLook, nextPicture);
                   }}
                 />
+              </div>
+            )}
+
+            {activeTab === 'shortcuts' && (
+              <div role="tabpanel" id="settings-panel-shortcuts" aria-labelledby="settings-tab-shortcuts">
+                <ShortcutList platform={window.kumpanyaHost?.platform ?? 'win32'} />
               </div>
             )}
 

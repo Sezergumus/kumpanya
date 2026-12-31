@@ -7,6 +7,7 @@ import { PanelResizer } from './PanelResizer';
 import { FileIcon } from './FileIcon';
 import { ContextMenu } from './ContextMenu';
 import { anchorRect } from '../lib/anchorRect';
+import { withKeys } from '../lib/shortcuts';
 
 const TOOL_ICONS = {
   browser: Globe,
@@ -128,7 +129,7 @@ export function SidePanel({
                 </button>
                 <button
                   type="button"
-                  title="Close tab"
+                  title={selected ? withKeys('Close tab', 'closeTab') : 'Close tab'}
                   aria-label={`Close ${label}`}
                   onClick={() => onClose(tool)}
                   className="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-[6px] transition-colors hover:bg-[var(--hv)]"

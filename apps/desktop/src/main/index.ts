@@ -8,6 +8,7 @@ import {
   BrowserWindow,
   dialog,
   ipcMain,
+  Menu,
   nativeImage,
   Notification,
   shell,
@@ -17,10 +18,11 @@ import {
 
 import { TaskBrowser } from './browser';
 import { startBrowserMcp } from './browserMcp';
-import type { RunPlan } from '@kumpanya/protocol';
+import { MAX_TRANSPARENCY, type RunPlan } from '@kumpanya/protocol';
 import { DevServers } from './devServers';
 import { registerFileScheme, serveFiles, shareFolder } from './filePages';
 import { TaskTerminals } from './terminal';
+import { matchInPage } from '../renderer/lib/shortcuts';
 
 interface BootstrapInfo {
   port: number;
@@ -108,9 +110,45 @@ function sendToWindow(channel: string, payload: unknown): void {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
 }
 
+/** Sends a shortcut from an embedded page to the window. */
+function passShortcut(input: Electron.Input): boolean {
+  if (!mainWindow || mainWindow.isDestroyed()) return false;
+  const id = matchInPage(
+    {
+      key: input.key,
+      ctrlKey: input.control,
+      metaKey: input.meta,
+      shiftKey: input.shift,
+      altKey: input.alt,
+    },
+    process.platform,
+  );
+  if (!id) return false;
+  mainWindow.webContents.focus();
+  sendToWindow('kumpanya:shortcut', id);
+  return true;
+}
+
+/**
+ * The default menu closes the window with Ctrl+W and reloads it with Ctrl+R, which loses what the
+ * user was writing. Only a Mac needs a menu, for copy and paste.
+ */
+function setAppMenu(): void {
+  Menu.setApplicationMenu(
+    process.platform === 'darwin'
+      ? Menu.buildFromTemplate([
+          { role: 'appMenu' },
+          { role: 'editMenu' },
+          { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }, { role: 'front' }] },
+        ])
+      : null,
+  );
+}
+
 const browser = new TaskBrowser(
   () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : null),
   (state) => sendToWindow('kumpanya:browserState', state),
+  passShortcut,
 );
 
 const terminals = new TaskTerminals(
@@ -278,8 +316,8 @@ async function confirmQuit(): Promise<boolean> {
   const options: Electron.MessageBoxOptions = {
     type: 'warning',
     title: 'Kumpanya',
-    message: count === 1 ? 'An agent is still running.' : `${count} agents are still running.`,
-    detail: 'Quitting stops them. Changes already written to their worktrees are kept.',
+    message: count === 1 ? 'A bot is still working.' : `${count} bots are still working.`,
+    detail: 'Quitting stops the work. Changes already written to their worktrees are kept.',
     buttons: ['Keep running', 'Stop and quit'],
     defaultId: 0,
     cancelId: 0,
@@ -352,6 +390,21 @@ function createWindow(): BrowserWindow {
   win.on('unmaximize', emitWindowState);
   win.on('enter-full-screen', emitWindowState);
   win.on('leave-full-screen', emitWindowState);
+
+  win.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown') return;
+    const contents = win.webContents;
+    if (input.key === 'F11') {
+      win.setFullScreen(!win.isFullScreen());
+    } else if (!app.isPackaged && input.control && input.shift && input.key.toLowerCase() === 'i') {
+      contents.toggleDevTools();
+    } else {
+      // Pages and PDFs in the chat are frames that keep their keys to themselves.
+      const inFrame = contents.focusedFrame && contents.focusedFrame !== contents.mainFrame;
+      if (!inFrame || !passShortcut(input)) return;
+    }
+    event.preventDefault();
+  });
 
   win.once('ready-to-show', () => {
     win.show();
@@ -432,6 +485,11 @@ function registerIpcHandlers(): void {
       applyWindowTheme(theme);
     }
     return { ok: true };
+  });
+
+  ipcMain.handle('kumpanya:setTransparency', (_event, percent: unknown) => {
+    const value = Math.min(MAX_TRANSPARENCY, Math.max(0, Number(percent) || 0));
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setOpacity(1 - value / 100);
   });
 
   ipcMain.handle('kumpanya:windowMinimize', () => {
@@ -723,6 +781,7 @@ registerFileScheme();
 
 void app.whenReady().then(async () => {
   if (!hasInstanceLock) return;
+  setAppMenu();
   registerIpcHandlers();
   serveFiles();
   moveOldBrowserData();

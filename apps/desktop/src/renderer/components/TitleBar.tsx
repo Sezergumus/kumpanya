@@ -7,7 +7,7 @@ import {
   Settings,
 } from 'lucide-react';
 import type { Bot, Project, Task } from '@kumpanya/protocol';
-import { isMac } from '../lib/shortcuts';
+import { isMac, withKeys } from '../lib/shortcuts';
 import type { KumpanyaPlatform } from '../env';
 import { BotAvatar, type BotAvatarMood } from './BotAvatar';
 import { Button, IconButton } from './Button';
@@ -15,7 +15,7 @@ import { LIBRARY_TABS, type LibraryCounts, type LibraryTab } from '../lib/librar
 import { RunButton, type RunButtonProps } from './RunButton';
 import { HeaderLine, type HeaderMessage } from './Messages';
 
-export type MainView = 'stream' | 'diff' | 'commits' | 'orchestrate' | 'bot' | 'library';
+export type MainView = 'stream' | 'diff' | 'commits' | 'orchestrate' | 'bot' | 'library' | 'themes';
 
 export function WindowControls() {
   const [maximized, setMaximized] = useState(false);
@@ -36,65 +36,48 @@ export function WindowControls() {
     };
   }, []);
 
-  const btnClass =
-    'inline-grid h-[26px] w-[28px] place-items-center rounded-[6px] transition-colors';
+  // Flush with the top right corner, so the pointer cannot miss the close button.
+  const button = (label: string, onClick: () => void, icon: React.ReactNode, danger = false) => (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      className={`grid h-full w-[46px] place-items-center text-[var(--mu)] transition-colors duration-100 ${
+        danger ? 'hover:bg-[#c42b1c] hover:text-white' : 'hover:bg-[var(--sl)] hover:text-[var(--ink)]'
+      }`}
+    >
+      <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" aria-hidden="true">
+        {icon}
+      </svg>
+    </button>
+  );
 
   return (
-    <div className="app-no-drag flex shrink-0 items-center gap-0.5" data-window-controls="">
-      <button
-        type="button"
-        aria-label="Minimize"
-        title="Minimize"
-        onClick={() => void window.kumpanyaHost?.minimizeWindow?.()}
-        className={`${btnClass} text-[var(--mu)] hover:bg-[var(--hv)] hover:text-[var(--ink)]`}
-      >
-        <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
-          <path d="M1.5 5.25H8.5" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" />
-        </svg>
-      </button>
-      <button
-        type="button"
-        aria-label={maximized ? 'Restore' : 'Maximize'}
-        title={maximized ? 'Restore' : 'Maximize'}
-        onClick={() => {
-          void window.kumpanyaHost?.toggleMaximizeWindow?.().then((next) => {
-            setMaximized(next);
-          });
-        }}
-        className={`${btnClass} text-[var(--mu)] hover:bg-[var(--hv)] hover:text-[var(--ink)]`}
-      >
-        {maximized ? (
-          <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
-            <rect x="1.5" y="3.25" width="5.25" height="5.25" rx="1" stroke="currentColor" strokeWidth="1.2" />
-            <path
-              d="M3.25 3.25V2.25C3.25 1.83579 3.58579 1.5 4 1.5H7.75C8.16421 1.5 8.5 1.83579 8.5 2.25V6C8.5 6.41421 8.16421 6.75 7.75 6.75H6.75"
-              stroke="currentColor"
-              strokeWidth="1.2"
-              strokeLinecap="round"
-            />
-          </svg>
+    <div className="app-no-drag flex h-[47px] shrink-0 self-start" data-window-controls="">
+      {button(
+        'Minimize',
+        () => void window.kumpanyaHost?.minimizeWindow?.(),
+        <path d="M1 6.5h10" />,
+      )}
+      {button(
+        maximized ? 'Restore' : 'Maximize',
+        () => void window.kumpanyaHost?.toggleMaximizeWindow?.().then(setMaximized),
+        maximized ? (
+          <>
+            <rect x="1.5" y="3.5" width="7" height="7" rx="1" />
+            <path d="M3.5 3.5V2.5a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-1" />
+          </>
         ) : (
-          <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
-            <rect x="1.75" y="1.75" width="6.5" height="6.5" rx="1.2" stroke="currentColor" strokeWidth="1.2" />
-          </svg>
-        )}
-      </button>
-      <button
-        type="button"
-        aria-label="Close"
-        title="Close"
-        onClick={() => void window.kumpanyaHost?.closeWindow?.()}
-        className={`${btnClass} text-[var(--mu)] hover:bg-[#e5484d] hover:text-white`}
-      >
-        <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
-          <path
-            d="M2.25 2.25L7.75 7.75M7.75 2.25L2.25 7.75"
-            stroke="currentColor"
-            strokeWidth="1.25"
-            strokeLinecap="round"
-          />
-        </svg>
-      </button>
+          <rect x="1.5" y="1.5" width="9" height="9" rx="1" />
+        ),
+      )}
+      {button(
+        'Close',
+        () => void window.kumpanyaHost?.closeWindow?.(),
+        <path d="M1.5 1.5l9 9M10.5 1.5l-9 9" strokeLinecap="round" />,
+        true,
+      )}
     </div>
   );
 }
@@ -112,7 +95,7 @@ interface TitleBarProps {
   sidePanelOpen: boolean;
   /** Left out when this conversation has nothing to show in the side panel. */
   onToggleSidePanel?: () => void;
-  onViewChange: (view: Exclude<MainView, 'bot' | 'library'>) => void;
+  onViewChange: (view: Exclude<MainView, 'bot' | 'library' | 'themes'>) => void;
   onRenameTask: (taskId: string, title: string) => void;
   onEditBot: (bot: Bot) => void;
   botHeader?: {
@@ -178,8 +161,8 @@ export function TitleBar({
 
   const mac = isMac(platform);
   const leftPad = mac && !sidebarOpen ? 'pl-[76px]' : 'pl-6';
-  const rightPad = mac ? 'pr-3' : 'pr-2';
   const showWindowControls = !mac && Boolean(window.kumpanyaHost?.closeWindow);
+  const rightPad = showWindowControls ? '' : 'pr-3';
 
   const startRename = () => {
     if (!task) return;
@@ -209,6 +192,7 @@ export function TitleBar({
     task &&
       activeView !== 'bot' &&
       activeView !== 'library' &&
+      activeView !== 'themes' &&
       activeView !== 'commits' &&
       activeView !== 'orchestrate' &&
       task.kind === 'bot' &&
@@ -217,8 +201,6 @@ export function TitleBar({
   const hasBackAction = activeView === 'commits' && hasActiveProject;
   const hasSidePanel =
     isWorkspaceReview || Boolean(task && activeView === 'stream' && onToggleSidePanel);
-  const hasRightActions =
-    hasBotActions || hasWorkspaceActions || hasBotChatActions || hasBackAction || hasSidePanel || roomTitle;
 
   return (
     <header
@@ -233,7 +215,7 @@ export function TitleBar({
         {!sidebarOpen && (
           <IconButton
             onClick={onToggleSidebar}
-            title="Show sidebar"
+            title={withKeys('Show sidebar', 'sidebar')}
             aria-label="Show sidebar"
             className="app-no-drag -ml-3.5"
           >
@@ -278,6 +260,10 @@ export function TitleBar({
               );
             })}
           </div>
+        ) : activeView === 'themes' ? (
+          <span className="truncate text-[13px] font-[550]" style={{ color: 'var(--ink)' }}>
+            Themes
+          </span>
         ) : activeView === 'commits' ? (
           <div className="flex min-w-0 items-center gap-2">
             <span className="truncate text-[13px] font-[550]" style={{ color: 'var(--ink)' }}>
@@ -433,7 +419,7 @@ export function TitleBar({
               if (isWorkspaceReview) onViewChange('stream');
               else onToggleSidePanel?.();
             }}
-            title="Toggle side panel"
+            title={withKeys('Right panel', 'sidePanel')}
             aria-label="Toggle side panel"
           >
             <PanelRight size={16} strokeWidth={1.7} />
@@ -449,14 +435,6 @@ export function TitleBar({
               <span>Back to tasks</span>
             </Button>
           </div>
-        )}
-
-        {hasRightActions && showWindowControls && (
-          <span
-            className="mx-1.5 h-4 w-px shrink-0"
-            style={{ backgroundColor: 'var(--l2)' }}
-            aria-hidden="true"
-          />
         )}
 
         {showWindowControls && <WindowControls />}
