@@ -130,7 +130,8 @@ describe('daemon server', () => {
     });
     store.close();
 
-    daemon = await startDaemon({ kumpanyaHome: home });
+    // The real quota of this computer could hold the plan back.
+    daemon = await startDaemon({ kumpanyaHome: home, readUsage: async () => [] });
     await expect(rpc('orchestration.execute', { orchestrationId: orch.id })).rejects.toThrow();
     expect(await rpc('task.list', {})).toEqual([]);
     expect((await rpc('orchestration.list', {}))[0]?.status).toBe('awaiting_approval');
