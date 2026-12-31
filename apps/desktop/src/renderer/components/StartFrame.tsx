@@ -13,7 +13,7 @@ export function StartFrame({ platform }: { platform: KumpanyaPlatform }) {
       <Backdrop quiet />
       <div
         className="kumpanya-sidebar relative w-[252px] shrink-0 border-r lg:w-[288px]"
-        style={{ backgroundColor: 'var(--sd)', borderColor: 'var(--ln)' }}
+        style={{ backgroundColor: 'var(--side-bg)', borderColor: 'var(--ln)' }}
       >
         <div className={`app-drag flex h-[48px] items-center ${mac ? 'pl-[76px]' : 'pl-4'}`}>
           <span className="text-[14px] font-semibold tracking-[-0.02em] select-none">Kumpanya</span>

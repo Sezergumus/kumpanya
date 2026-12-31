@@ -2,7 +2,6 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useShownLook } from '../lib/look';
 import { getMiddle, onMiddleChange } from '../lib/middle';
 import { createMotion, placeScene } from '../lib/scene';
-import { lightSidebar } from '../lib/sideLight';
 import { drawWhileSeen } from '../lib/whileSeen';
 import { Weather } from './Weather';
 
@@ -59,10 +58,9 @@ function useImage(picture: string | null): HTMLImageElement | null {
   return image;
 }
 
-/** The theme picture between the sidebar and the panel on the right, under a veil in the background color. */
+/** The theme picture behind the window, centred between the panels, under a veil in the background color. */
 export function Backdrop({ quiet = false }: { quiet?: boolean }) {
-  const shown = useShownLook();
-  const { look, picture, scene, weather, dark } = shown;
+  const { look, picture, scene, weather, dark } = useShownLook();
   const image = useImage(picture);
   const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -81,21 +79,29 @@ export function Backdrop({ quiet = false }: { quiet?: boolean }) {
     const place = () => {
       const view = { width: root.clientWidth, height: root.clientHeight };
       if (view.width === 0 || view.height === 0) return;
-      const middle = getMiddle();
-      // The title bar also lies above an open panel. The picture ends where the panel starts.
-      root.style.clipPath = `inset(0 ${view.width - middle.right}px 0 ${middle.left}px)`;
       const ratio = window.devicePixelRatio;
       const [width, height] = [Math.round(view.width * ratio), Math.round(view.height * ratio)];
       if (canvas.width !== width || canvas.height !== height) {
         canvas.width = width;
         canvas.height = height;
       }
-      const box = placeScene(view, middle, size, scene ?? {});
+      const box = placeScene(view, getMiddle(), size, scene ?? {});
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
       context.clearRect(0, 0, view.width, view.height);
       context.imageSmoothingEnabled = !pixels;
       context.imageSmoothingQuality = 'high';
       context.drawImage(source, box.x, box.y, box.width, box.height);
+      // Centred between the panels, the picture can end behind the sidebar or in the title bar above
+      // the right panel. It goes on there as in a mirror, so no edge shows.
+      const mirror = (edge: number) => {
+        context.save();
+        context.translate(2 * edge, 0);
+        context.scale(-1, 1);
+        context.drawImage(source, box.x, box.y, box.width, box.height);
+        context.restore();
+      };
+      if (box.x > 0) mirror(box.x);
+      if (box.x + box.width < view.width) mirror(box.x + box.width);
       const layer = motionRef.current;
       if (layer) {
         layer.style.transform = `translate(${box.x}px, ${box.y}px)`;
@@ -113,11 +119,6 @@ export function Backdrop({ quiet = false }: { quiet?: boolean }) {
       stop();
     };
   }, [image, scene, pixels, moves]);
-
-  // Every change of the look counts here, also a new sidebar color in the theme editor.
-  useLayoutEffect(() => {
-    lightSidebar(picture ? image : null, 1 - look.sidebarTint / 100);
-  }, [shown, image, picture, look.sidebarTint]);
 
   useEffect(() => {
     const canvas = motionRef.current;

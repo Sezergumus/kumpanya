@@ -426,9 +426,8 @@
   opacity: calc(1 - var(--picture-strength));
 }
 
-/* The colors of the picture's left edge, from lib/sideLight.ts. */
-.kumpanya-sidebar {
-  background-image: var(--side-light, none);
+[data-picture] .kumpanya-sidebar {
+  backdrop-filter: blur(18px);
 }
 
 /* Text that would otherwise lie straight on the picture. */

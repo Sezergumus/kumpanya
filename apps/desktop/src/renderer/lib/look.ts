@@ -358,6 +358,14 @@ export function previewTheme(theme: OwnTheme | null): void {
 
 export const isPreviewing = () => preview !== null;
 
+/** How solid the sidebar is. Its words are only readable on its own color, so a dark one stays dark in a light window. */
+function getSideTint(look: Look, own: OwnTheme | undefined, picture: string | null): number {
+  if (!own) return look.sidebarTint;
+  if (!picture) return 100;
+  const differs = isDark(own.colors.sidebar) !== isDark(own.colors.background);
+  return differs ? Math.max(look.sidebarTint, 94) : look.sidebarTint;
+}
+
 function draw(): void {
   const look: Look = preview ? { ...saved.look, accent: null, picture: 'theme' } : saved.look;
   const info = preview ? describeOwnTheme(preview) : getThemeInfo(look.theme);
@@ -376,6 +384,7 @@ function draw(): void {
   root.toggleAttribute('data-still', !look.motion);
   root.style.setProperty('--picture-strength', String(strengths.strength / 100));
   root.style.setProperty('--picture-chat-strength', String(strengths.chatStrength / 100));
+  root.style.setProperty('--side-tint', `${getSideTint(look, own, picture)}%`);
   dressRoot(own ?? null);
   setWindowStyle(own && look.customStyles ? own.style : '');
 
