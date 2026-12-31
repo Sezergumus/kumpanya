@@ -700,13 +700,13 @@ export function NewTaskEmptyState({
                       ? `Isolated worktree from ${baseBranch}`
                       : `Run directly in ${baseBranch}`
                   }
-                  className="kumpanya-press inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] px-2 text-[12px] hover:bg-[var(--hv)]"
+                  className="kumpanya-press inline-flex h-7 min-w-7 items-center gap-1.5 whitespace-nowrap rounded-[6px] px-2 text-[12px] hover:bg-[var(--hv)]"
                   style={{
                     color: useWorktree ? 'var(--ac-fg)' : 'var(--mu)',
                   }}
                 >
-                  <GitBranch size={12} strokeWidth={1.7} />
-                  <span className="@max-[440px]:hidden">{useWorktree ? 'Worktree' : 'Current repo'}</span>
+                  <GitBranch size={12} strokeWidth={1.7} className="shrink-0" />
+                  <span className="truncate @max-[720px]:hidden">{useWorktree ? 'Worktree' : 'Current repo'}</span>
                 </button>
 
                 <span
